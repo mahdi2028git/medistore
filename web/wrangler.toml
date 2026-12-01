@@ -1,0 +1,13 @@
+name = "medistore-nuxt"
+main = ".output/server/index.mjs"
+compatibility_date = "2026-12-01"
+compatibility_flags = ["nodejs_compat"]
+
+[assets]
+directory = ".output/public"
+binding = "ASSETS"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "medistore-db"
+database_id = "489a419b-1377-4664-9ef8-892052621d8f"
