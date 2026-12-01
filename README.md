@@ -16,6 +16,12 @@
 | backend/schema.sql | ساختار اولیه جدول محصولات |
 | backend/wrangler.toml | تنظیمات اولیه Worker |
 
+## پیش‌نمایش فروشگاه
+
+[مشاهده نمونه فارسی Vue روی Cloudflare Workers](https://medistore-demo.mahdigithub28.workers.dev/)
+
+پیش‌نمایش عمومی شامل کاتالوگ نمونه، جست‌وجو و سبد محلی است. سفارش به سرور ارسال نمی‌شود. پنل مدیریت و اطلاعات مشتریان در پیش‌نمایش منتشر نشده‌اند.
+
 ## اجرای محلی
 در ریشه پروژه دستور `python -m http.server 8000` را اجرا کنید. سپس http://localhost:8000 و http://localhost:8000/admin.html را باز کنید. اتصال اینترنت برای Vue CDN لازم است.
 
