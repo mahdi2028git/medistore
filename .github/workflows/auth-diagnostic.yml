@@ -1,0 +1,17 @@
+name: Authentication diagnostic
+on:
+  push:
+    paths: ['.github/workflows/auth-diagnostic.yml']
+  workflow_dispatch:
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check database and registration validation
+        run: |
+          base=https://medistore-nuxt.mahdigithub28.workers.dev
+          curl -sS -i "$base/api/health"
+          echo
+          curl -sS -i -X POST "$base/api/register" -H 'Content-Type: application/json' -d '{}'
+          echo
+          curl -sS -i -X POST "$base/api/login" -H 'Content-Type: application/json' -d '{"email":"diagnostic@example.invalid","password":"diagnostic-only"}'
