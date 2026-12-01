@@ -1,0 +1,1 @@
+export default {async fetch(request,env){const url=new URL(request.url);if(request.method==='GET' && url.pathname==='/api/products'){const {results}=await env.DB.prepare('SELECT id,name,price_rial FROM products').all();return Response.json(results);}return new Response('Not found',{status:404});}};
