@@ -1,0 +1,4 @@
+name = "medistore-api"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+# Configure a real D1 binding named DB before deployment.
