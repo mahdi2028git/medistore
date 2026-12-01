@@ -1,0 +1,1 @@
+CREATE TABLE IF NOT EXISTS products (id INTEGER PRIMARY KEY, name TEXT NOT NULL, price_rial INTEGER CHECK(price_rial >= 0));
