@@ -1,0 +1,1 @@
+export default defineEventHandler(async event=>{const token=getCookie(event,'medisession');if(token)await getDB(event).prepare('DELETE FROM sessions WHERE token=?').bind(token).run();deleteCookie(event,'medisession',{path:'/'});return {ok:true}})
