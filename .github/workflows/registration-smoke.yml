@@ -1,0 +1,30 @@
+name: Registration smoke test
+on:
+  push:
+    paths: ['.github/workflows/registration-smoke.yml']
+  workflow_dispatch:
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Register and login
+        run: |
+          base=https://medistore-nuxt.mahdigithub28.workers.dev
+          email="smoke-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}@example.invalid"
+          password=$(openssl rand -hex 24)
+          echo "::add-mask::$password"
+          payload=$(jq -nc --arg email "$email" --arg password "$password" '{name:"Automated test",email:$email,password:$password}')
+          code=$(curl -sS -o response.json -w '%{http_code}' -c cookies -H 'Content-Type: application/json' -d "$payload" "$base/api/register")
+          echo "Registration HTTP $code"
+          cat response.json
+          test "$code" = 201
+          curl -fsS -b cookies "$base/api/me"
+          curl -fsS -H 'Content-Type: application/json' -d "$payload" "$base/api/login"
+      - name: Remove test account
+        if: always()
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: 6b69469c755b76ca66f2e7bb9fec45dd
+        run: |
+          email="smoke-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}@example.invalid"
+          npx --yes wrangler d1 execute 489a419b-1377-4664-9ef8-892052621d8f --remote --command "DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE email='$email'); DELETE FROM users WHERE email='$email';"
