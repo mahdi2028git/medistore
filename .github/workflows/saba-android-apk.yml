@@ -36,6 +36,11 @@ jobs:
         run: node --check android/saba-calculator/mobile/generated-validate.js
       - name: Production unit tests
         run: node tools/saba-production.test.cjs
+      - name: Browser smoke tests for website and offline app
+        run: |
+          npm install --no-save --no-package-lock playwright
+          npx playwright install --with-deps chromium
+          node tools/saba-browser.test.cjs
       - name: Compile debug APK
         run: gradle -p android/saba-calculator --no-daemon assembleDebug
       - name: Verify APK

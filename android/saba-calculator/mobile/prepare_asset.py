@@ -12,7 +12,7 @@ assert len(html) > 30000, 'Source HTML is unexpectedly short'
 mobile_css = '''
 /* Mobile worker edition: keep admin inputs in DOM for original calculations,
    but do not expose formula editing to workshop operators. */
-#settings,#bom,#settingsnav,nav button[onclick*="/settings"] {display:none!important}
+#settings,#bom,#review,#settingsnav,nav button[onclick*="/settings"] {display:none!important}
 body {font-size:16px; -webkit-text-size-adjust:100%; overflow-wrap:break-word}
 header {padding:16px 14px} header h1 {font-size:21px}
 main {padding:8px} section {padding:13px;margin:9px 0}
@@ -45,7 +45,6 @@ document.getElementById('worker-share').addEventListener('click', function() {
     'مواد مورد نیاز:', rows,
     'بسته بندی:', txt('packing'),
     'برشکاری:', txt('cutresult'),
-    'هزینه:', txt('cost'),
     'هشدار: تأیید نهایی با سرپرست کارگاه است.'
   ].join('\n');
   if (typeof SabaApp !== 'undefined') SabaApp.shareReport(report);
@@ -57,8 +56,8 @@ html = html.replace('</html>', share_js + '</html>', 1)
 output = root / 'android/saba-calculator/app/src/main/assets'
 output.mkdir(parents=True, exist_ok=True)
 (output/'index.html').write_text(html, encoding='utf-8')
-js = re.search(r'<script>([\s\S]*?)</script>', html)
-assert js is not None, 'Main JavaScript is missing'
+js = re.findall(r'<script>([\s\S]*?)</script>', html)
+assert js, 'Main JavaScript is missing'
 check = root/'android/saba-calculator/mobile/generated-validate.js'
-check.write_text(js.group(1), encoding='utf-8')
+check.write_text('\n;\n'.join(js), encoding='utf-8')
 print(f'Offline asset prepared: {len(html):,} characters, no network resources.')
