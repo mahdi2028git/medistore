@@ -12,7 +12,7 @@ assert len(html) > 30000, 'Source HTML is unexpectedly short'
 mobile_css = '''
 /* Mobile worker edition: keep admin inputs in DOM for original calculations,
    but do not expose formula editing to workshop operators. */
-#settings,#bom,#review,#settingsnav,nav button[onclick*="/settings"] {display:none!important}
+/* Local management uses the shared settings-mode navigation. */
 body {font-size:16px; -webkit-text-size-adjust:100%; overflow-wrap:break-word}
 header {padding:16px 14px} header h1 {font-size:21px}
 main {padding:8px} section {padding:13px;margin:9px 0}
@@ -24,7 +24,7 @@ label,button,select,input {font-size:16px}
 @media(max-width:600px){.grid{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}}
 '''
 html = html.replace('</style>', mobile_css + '</style>', 1)
-html = html.replace('<main>', '''<div id="worker-banner">نسخه آفلاین آزمایشی برای کارگاه‌ها | اعداد غیرقطعی را سرپرست تولید تأیید کند. | تنظیمات فرمول فقط در سایت مدیر قابل تغییر است.</div><main>''', 1)
+html = html.replace('<main>', '''<div id="worker-banner">نسخه آفلاین آزمایشی برای کارگاه‌ها | اعداد غیرقطعی را سرپرست تولید تأیید کند. | تنظیمات این نسخه روی همین دستگاه ذخیره می‌شود.</div><main>''', 1)
 html = html.replace('<nav>', '<nav><button id="worker-share" type="button">اشتراک گزارش</button>', 1)
 # App is a self-contained snapshot; no remote fetching and no API keys.
 share_js = r"""
