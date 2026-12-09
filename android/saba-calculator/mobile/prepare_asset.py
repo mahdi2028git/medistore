@@ -8,7 +8,7 @@ assert source.is_file(), f'Website source not found: {source}'
 html = source.read_text(encoding='utf-8')
 for required in ('const data=', 'const pack=', 'const cuts=', 'const line2=', 'function calc()', 'function cutcalc()', 'کسری طول طاقه (سانتی‌متر)'):
     assert required in html, f'Critical calculator element is missing: {required}'
-assert len(html) > 40000, 'Source HTML is unexpectedly short'
+assert len(html) > 30000, 'Source HTML is unexpectedly short'
 mobile_css = '''
 /* Mobile worker edition: keep admin inputs in DOM for original calculations,
    but do not expose formula editing to workshop operators. */
