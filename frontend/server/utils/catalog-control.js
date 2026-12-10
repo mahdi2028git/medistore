@@ -1,11 +1,14 @@
 import {sabaGoods} from './saba-goods.js'
 import {registeredCatalog} from './registered-catalog.js'
+import {registrationSeed} from './registration-seed.js'
 export function mergeCatalog(updates,visibility,prices){
- const all=new Map([...registeredCatalog.map(p=>({...p,registration_status:'approved',is_new:false})),...sabaGoods].map(p=>[p.id,p]))
+ const seedIds=new Set(registrationSeed.map(p=>p.id))
+ const base=new Map(registeredCatalog.map(p=>[p.id,p]))
+ const all=new Map([...registrationSeed.map(p=>({...base.get(p.id),...p,kind:'gtin',group:base.get(p.id)?.group||'محصولات ثبت‌شده',orderable:p.registration_status==='approved',is_new:false})),...sabaGoods].map(p=>[p.id,p]))
  for(const row of updates){
   const old=all.get(row.id)
   if(old&&old.kind!=='gtin')throw Error('Catalog ID collision')
-  all.set(row.id,{...old,id:row.id,kind:'gtin',name:row.name,group:old?.group||'محصولات ثبت‌شده',gtin:row.gtin,irc_code:row.irc_code,ir_code:row.ir_code,registration_status:row.status,orderable:true,is_new:!registeredCatalog.some(x=>x.id===row.id)})
+  all.set(row.id,{...old,id:row.id,kind:'gtin',name:row.name,group:old?.group||'محصولات ثبت‌شده',gtin:row.gtin,irc_code:row.irc_code,ir_code:row.ir_code,registration_status:row.status,orderable:true,is_new:!seedIds.has(row.id)})
  }
  const settings=new Map(visibility.map(x=>[x.product_id,x])),priceMap=new Map(prices.map(x=>[x.id,x.price_rial]))
  return [...all.values()].map(p=>{

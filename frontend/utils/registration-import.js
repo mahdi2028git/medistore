@@ -47,7 +47,7 @@ export function previewRegistrations(input,current){
   if(!status)errors.push('وضعیت نامشخص')
   if(gtin&&!validGTIN(gtin))errors.push('GTIN یا رقم کنترل نامعتبر')
   if(status==='approved'&&!gtin&&!previous?.gtin)errors.push('GTIN برای وضعیت تأییدشده لازم است')
-  if(irc&&!/^\d{16}$/.test(irc))errors.push('IRC باید ۱۶ رقم و در اکسل از نوع متن باشد')
+  if(irc&&(typeof r?.irc!=='string'||!/^\d{16}$/.test(irc)))errors.push('IRC باید ۱۶ رقم و در اکسل از نوع متن باشد')
   if(irCode&&!/^[a-zA-Z0-9]{1,40}$/.test(irCode))errors.push('IR Code نامعتبر')
   if(previous?.gtin&&gtin&&previous.gtin!==gtin)errors.push('تغییر GTIN قبلی نیازمند بررسی جداگانه است')
   if(gtin&&byCode.has(gtin)&&byCode.get(gtin)!==id)errors.push('GTIN متعلق به شناسه دیگری است')
