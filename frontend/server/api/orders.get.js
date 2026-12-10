@@ -1,7 +1,14 @@
+import {customerProduct} from '../utils/catalog-control'
 export default defineEventHandler(async event => {
- const user = await currentUser(event)
- if (!user) throw createError({statusCode:401,statusMessage:'Authentication required'})
- const db = getDB(event)
- const {results} = await db.prepare('SELECT id,status,created_at FROM orders WHERE user_id=? ORDER BY created_at DESC').bind(user.id).all()
- return results
+ setHeader(event,'Cache-Control','private, no-store')
+ const user=await currentUser(event)
+ if(!user)throw createError({statusCode:401,statusMessage:'ابتدا وارد حساب شوید'})
+ const db=getDB(event)
+ const r=await db.batch([
+  db.prepare('SELECT id,status,created_at FROM orders WHERE user_id=? ORDER BY created_at DESC,id DESC LIMIT 100').bind(user.id),
+  db.prepare('SELECT oi.order_id,p.name,oi.quantity FROM order_items oi JOIN products p ON p.id=oi.product_id JOIN orders o ON o.id=oi.order_id WHERE o.user_id=? AND o.id IN (SELECT id FROM orders WHERE user_id=? ORDER BY created_at DESC,id DESC LIMIT 100)').bind(user.id,user.id)
+ ])
+ const byOrder=new Map()
+ for(const i of r[1].results){if(!byOrder.has(i.order_id))byOrder.set(i.order_id,[]);byOrder.get(i.order_id).push({name:customerProduct({name:i.name}).name,quantity:i.quantity})}
+ return r[0].results.map(o=>({...o,items:byOrder.get(o.id)||[]}))
 })
