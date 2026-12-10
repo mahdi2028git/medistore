@@ -14,7 +14,7 @@ export async function currentImedAdmin(event){
 export function imedPath(path){return path==='/matching'||path==='/'||path==='/index.html'?IMED_PREFIX:IMED_PREFIX+path}
 export function rewriteImedText(text){
  // Rewrite only known root-relative routes in the legacy app, never customer data or external links.
- return text.replace(/(["'\x60])\/(matching|workspace|login|users\.html|forgot-password\.html|mihan-v10\.html|mihan-xml-review\.html|import-data|index\.html|api|assets)(?=\/|[?"'\x60#&])/g,(_m,q,path)=>q+imedPath('/'+path))
+ return text.replace(/(cloudApi\s*\(\s*["'\x60]\/[a-zA-Z0-9_/-]+(?=[?"'\x60]))|(["'\x60])\/(matching|workspace|login|users\.html|forgot-password\.html|mihan-v10\.html|mihan-xml-review\.html|import-data|index\.html|api|assets)(?=\/|[?"'\x60#&])/g,(m,relativeApi,q,path)=>relativeApi?m:q+imedPath('/'+path))
  .replace(/\bhref=(["'])\/\1/g,(_m,q)=>'href='+q+IMED_PREFIX+q)
 }
 function redirectTo(path){return new Response(null,{status:302,headers:{...noStore,location:path}})}
