@@ -18,3 +18,7 @@ database_id = "489a419b-1377-4664-9ef8-892052621d8f"
 [[services]]
 binding = "IMED_MANAGER"
 service = "imed-manager-site"
+
+[[services]]
+binding = "SABA_PLANNER"
+service = "saba-production-planner"
