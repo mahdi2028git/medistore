@@ -1,5 +1,4 @@
 <script setup>
-const orders=ref([]),message=ref('برای مشاهده سفارش‌ها باید با حساب مدیر وارد شوید.')
-async function load(){try{orders.value=await $fetch('/api/admin/orders');message.value=orders.value.length+' سفارش'}catch(e){orders.value=[];message.value=[401,403].includes(e.statusCode)?'برای مشاهده سفارش‌ها با حساب مدیر وارد شوید.':'دریافت سفارش‌ها ممکن نیست. دوباره تلاش کنید.'}}
+await navigateTo('/dashboard', { redirectCode: 302, replace: true })
 </script>
-<template><header><nav><NuxtLink to="/">بازگشت به فروشگاه</NuxtLink><strong>مدیریت مدی‌طوس</strong></nav></header><main><section><h1>سفارش‌های مشتریان</h1><button @click="load">دریافت سفارش‌ها</button><p role="status">{{message}}</p><article v-for="o in orders" :key="o.id"><strong>{{o.name}}</strong> — {{o.email}}<p>کد: {{o.id}} | وضعیت: {{o.status==='pending'?'در انتظار بررسی':o.status==='approved'?'تأیید شده':o.status==='cancelled'?'لغو شده':'نیازمند بررسی'}} | تاریخ: {{o.created_at}}</p></article></section><section><h2>مدیریت آیمد</h2><a href="/dashboard/imed-manager" >ورود به مدیریت آیمد</a></section></main></template>
+<template><p><NuxtLink to="/dashboard">ورود به پنل مدیریت</NuxtLink></p></template>

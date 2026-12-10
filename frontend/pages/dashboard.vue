@@ -1,0 +1,7 @@
+<script setup>
+const {data:account,error:authError}=await useFetch('/api/me',{key:'meditoos-dashboard-account'})
+if(authError.value||account.value?.role!=='admin') await navigateTo('/',{replace:true})
+const orders=ref([]),message=ref('برای مشاهده سفارش‌ها باید با حساب مدیر وارد شوید.')
+async function load(){try{orders.value=await $fetch('/api/admin/orders');message.value=orders.value.length+' سفارش'}catch(e){orders.value=[];message.value=[401,403].includes(e.statusCode)?'برای مشاهده سفارش‌ها با حساب مدیر وارد شوید.':'دریافت سفارش‌ها ممکن نیست. دوباره تلاش کنید.'}}
+</script>
+<template><header><nav><NuxtLink to="/">بازگشت به فروشگاه</NuxtLink><strong>مدیریت مدی‌طوس</strong></nav></header><main v-if="account?.role==='admin'"><section><h1>سفارش‌های مشتریان</h1><button @click="load">دریافت سفارش‌ها</button><p role="status">{{message}}</p><article v-for="o in orders" :key="o.id"><strong>{{o.name}}</strong> — {{o.email}}<p>کد: {{o.id}} | وضعیت: {{o.status==='pending'?'در انتظار بررسی':o.status==='approved'?'تأیید شده':o.status==='cancelled'?'لغو شده':'نیازمند بررسی'}} | تاریخ: {{o.created_at}}</p></article></section><section><h2>محاسبات تولید صبا</h2><p>محاسبات برش، مواد و تولید بدون نیاز به ورود.</p><a href="https://saba-production-planner.mahdigithub28.workers.dev/#calc">ورود به محاسبات تولید</a></section><section><h2>مدیریت آیمد</h2><a href="/dashboard/imed-manager" >ورود به مدیریت آیمد</a></section></main></template>
