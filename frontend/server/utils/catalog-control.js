@@ -13,14 +13,36 @@ export function mergeCatalog(updates,visibility,prices){
  const settings=new Map(visibility.map(x=>[x.product_id,x])),priceMap=new Map(prices.map(x=>[x.id,x.price_rial]))
  return [...all.values()].map(p=>{
   const v=settings.get(p.id),approved=p.kind==='goods'||p.registration_status==='approved',visible=approved&&(v?!!v.visible:!p.is_new),featured=visible&&p.kind==='gtin'&&(v?!!v.featured:!p.is_new)
-  return {...p,visible,featured,orderable:approved&&p.orderable!==false,price_rial:p.orderable!==false?priceMap.get(p.id)??null:null}
+  return {...p,visible,featured,orderable:approved&&p.orderable!==false,price_rial:priceMap.get(p.id)??null}
  })
 }
-export async function readCatalog(db){
- const r=await db.batch([db.prepare('SELECT id,name,gtin,irc_code,ir_code,status FROM catalog_registration_updates'),db.prepare('SELECT product_id,visible,featured FROM catalog_visibility'),db.prepare('SELECT id,price_rial FROM products')])
- return mergeCatalog(r[0].results,r[1].results,r[2].results)
+const fields={name:'نام',group:'دسته‌بندی',model:'مدل',color:'رنگ',size:'اندازه',material:'جنس',usage:'نوع مصرف',sterility:'وضعیت استریل',pack:'تعداد در بسته',description:'توضیحات'}
+const detailKeys=['model','color','size','material','usage','sterility','pack']
+export function validateProductProfile(body){
+ if(!body||!Number.isSafeInteger(body.id)||body.id<=0||!body.profile||typeof body.profile!=='object'||Array.isArray(body.profile)||!Object.hasOwn(body,'price_rial'))throw Error('اطلاعات محصول نامعتبر است')
+ if(Object.keys(body.profile).some(k=>!Object.hasOwn(fields,k)))throw Error('فیلد نامعتبر')
+ if(body.price_rial!==null&&(!Number.isSafeInteger(body.price_rial)||body.price_rial<0||body.price_rial>1000000000000))throw Error('قیمت باید عدد صحیح ریالی و غیرمنفی باشد')
+ const profile={}
+ for(const k of Object.keys(fields)){
+  if(!Object.hasOwn(body.profile,k))continue
+  const v=body.profile[k];if(typeof v!=='string'||v.length>(k==='description'?1500:180))throw Error('مقدار '+fields[k]+' نامعتبر است')
+  const s=v.trim()
+  if(/\b(?:GTIN|IRC|IR[\s_-]*CODE)\b|کد\s*(?:کالا|ثبت|محصول)|\b[0-9۰-۹٠-٩]{13,16}\b/i.test(s))throw Error('شناسه داخلی را در مشخصات مشتری وارد نکنید')
+  if((k==='name'||k==='group')&&!s)throw Error(fields[k]+' نمی‌تواند خالی باشد')
+  profile[k]=s
+ }
+ return {id:body.id,profile,price_rial:body.price_rial}
 }
-function customerProduct(p){
+export function attachProfiles(rows,profiles){
+ const m=new Map(profiles.map(x=>[x.product_id,x.payload]))
+ return rows.map(p=>{let profile={};try{const raw=JSON.parse(m.get(p.id)||'{}');for(const k of Object.keys(fields))if(typeof raw[k]==='string')profile[k]=raw[k]}catch{}return {...p,profile}})
+}
+
+export async function readCatalog(db){
+ const r=await db.batch([db.prepare('SELECT id,name,gtin,irc_code,ir_code,status FROM catalog_registration_updates'),db.prepare('SELECT product_id,visible,featured FROM catalog_visibility'),db.prepare('SELECT id,price_rial FROM products'),db.prepare('SELECT product_id,payload FROM catalog_product_profiles')])
+ return attachProfiles(mergeCatalog(r[0].results,r[1].results,r[2].results),r[3].results)
+}
+export function customerProduct(p){
  const clean=v=>String(v??'').replace(/[۰-۹]/g,x=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(x))).replace(/[٠-٩]/g,x=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(x))).replace(/ي/g,'ی').replace(/ك/g,'ک').replace(/\s+/g,' ').trim();
  const safe=v=>clean(v).replace(/\b(?:GTIN|IRC|IR[\s_-]*CODE)\s*[:：]?\s*[A-Za-z0-9_-]+/gi,'').replace(/کد\s*(?:کالا|ثبت|محصول)\s*[:：]?\s*[0-9A-Za-z_-]+/g,'').trim();
  const name=safe(p.name),text=clean(name+' '+String(p.label??'')).replace(/‌/g,' ');
@@ -45,7 +67,9 @@ function customerProduct(p){
  if(pack)add('تعداد در بسته',(pack[1]||pack[2])+' عدد');
  if(/غیر\s*استریل/.test(text))add('وضعیت استریل','غیراستریل');
  if(/یک\s*بار\s*مصرف/.test(text))add('نوع مصرف','یک‌بارمصرف');
- return {id:p.id,name,group:safe(p.group)==='محصولات ثبت‌شده'?'سایر محصولات صبا':safe(p.group),unit:safe(p.unit),orderable:p.orderable!==false,price_rial:p.price_rial??null,featured:!!p.featured,specs:attrs};
+ const custom=p.profile||{},specs=attrs.filter(s=>!detailKeys.some(k=>Object.hasOwn(custom,k)&&s.label===fields[k]));
+ for(const k of detailKeys)if(custom[k])specs.push({label:fields[k],value:safe(custom[k])});
+ return {id:p.id,name:safe(custom.name)||name,group:safe(custom.group)||(safe(p.group)==='محصولات ثبت‌شده'?'سایر محصولات صبا':safe(p.group)),unit:safe(p.unit),orderable:p.orderable!==false,price_rial:p.price_rial??null,featured:!!p.featured,specs,description:safe(custom.description)};
 }
 export function publicCatalog(rows){
  return rows.filter(p=>p.visible).map(customerProduct)

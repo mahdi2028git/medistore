@@ -7,3 +7,6 @@ CREATE TABLE IF NOT EXISTS order_items(order_id TEXT NOT NULL REFERENCES orders(
 -- Stable operational read models; no version-specific tables or destructive migration.
 CREATE TABLE IF NOT EXISTS catalog_registration_updates(id INTEGER PRIMARY KEY,name TEXT NOT NULL,gtin TEXT UNIQUE,irc_code TEXT,ir_code TEXT,status TEXT NOT NULL CHECK(status IN ('approved','pending','cancelled')),source_file TEXT NOT NULL,source_sheet TEXT,source_row INTEGER,record_version TEXT NOT NULL DEFAULT 'v1',updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS catalog_visibility(product_id INTEGER PRIMARY KEY,visible INTEGER NOT NULL CHECK(visible IN (0,1)),featured INTEGER NOT NULL CHECK(featured IN (0,1) AND featured<=visible),record_version TEXT NOT NULL DEFAULT 'v1',updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+
+-- Display details; original registrations and Sepidar IDs are not modified.
+CREATE TABLE IF NOT EXISTS catalog_product_profiles(product_id INTEGER PRIMARY KEY,payload TEXT NOT NULL CHECK(json_valid(payload)),updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
