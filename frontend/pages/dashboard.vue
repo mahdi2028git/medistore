@@ -1,7 +1,28 @@
 <script setup>
 import {parseRegistrationSheets} from '../utils/registration-import'
 const {data:account,error:authError}=await useFetch('/api/admin/session',{key:'meditoos-dashboard-account'})
-if(authError.value||account.value?.role!=='admin') await navigateTo('/dashboard/imed-manager/login?next=dashboard',{external:true,replace:true})
+const adminEmail=ref(''),adminPassword=ref(''),adminLoginBusy=ref(false),adminLoginNotice=ref(''),adminShowPassword=ref(false)
+async function adminLogin(){
+ if(adminLoginBusy.value)return
+ adminLoginNotice.value='';adminLoginBusy.value=true
+ try{
+  if(!globalThis.crypto?.subtle)throw Error('برای ورود از مرورگر امن استفاده کنید.')
+  const email=adminEmail.value.trim().toLowerCase()
+  const challenge=await $fetch('/dashboard/imed-manager/api/login/challenge',{method:'POST',body:{email}})
+  if(!challenge?.salt||!/^[a-f0-9]{64}$/.test(challenge.nonce)||challenge.iterations!==310000)throw Error('پاسخ ورود نامعتبر است؛ دوباره تلاش کنید.')
+  const enc=new TextEncoder()
+  const base=await crypto.subtle.importKey('raw',enc.encode(adminPassword.value),'PBKDF2',false,['deriveBits'])
+  const derived=await crypto.subtle.deriveBits({name:'PBKDF2',salt:enc.encode(challenge.salt),iterations:challenge.iterations,hash:'SHA-256'},base,256)
+  const key=await crypto.subtle.importKey('raw',derived,{name:'HMAC',hash:'SHA-256'},false,['sign'])
+  const proof=Array.from(new Uint8Array(await crypto.subtle.sign('HMAC',key,enc.encode(challenge.nonce))),x=>x.toString(16).padStart(2,'0')).join('')
+  const result=await $fetch('/dashboard/imed-manager/api/login',{method:'POST',body:{email,nonce:challenge.nonce,proof}})
+  if(result?.role!=='admin')throw Error('دسترسی مدیر تأیید نشد.')
+  adminPassword.value=''
+  const verified=await $fetch('/api/admin/session')
+  if(verified?.role!=='admin')throw Error('نشست مدیر تأیید نشد؛ دوباره وارد شوید.')
+  window.location.replace('/dashboard')
+ }catch(e){const status=e.statusCode||e.response?.status;adminLoginNotice.value=status===401?'ایمیل یا رمز عبور مدیر اشتباه است یا درخواست ورود منقضی شده.':status===403?'دسترسی مدیر لازم است.':status>=500?'سرویس ورود مدیریت در دسترس نیست؛ دوباره تلاش کنید.':e.data?.error||e.message||'ورود انجام نشد.'}finally{adminLoginBusy.value=false}
+}
 const tab=ref('overview'),search=ref(''),statusFilter=ref('all'),loading=ref(false),message=ref(''),report=ref(null),products=ref([]),productError=ref(false)
 const menus=[{id:'overview',icon:'▦',name:'نمای کلی'},{id:'orders',icon:'▤',name:'سفارش‌های مشتریان'},{id:'products',icon:'◇',name:'محصولات صبا'},{id:'registrations',icon:'▣',name:'به‌روزرسانی GTIN و IRC'},{id:'customers',icon:'◎',name:'مشتریان'}]
 const statusName=s=>({pending:'در انتظار بررسی',approved:'تأیید شده',cancelled:'لغو شده'}[s]||s)
@@ -29,10 +50,25 @@ const editFields=[['name','نام نمایشی'],['group','دسته‌بندی']
 function openProduct(p){const v=p.customer||p,sp=Object.fromEntries((v.specs||[]).map(s=>[s.label,s.value]));editProduct.value=p;profileDraft.value={name:v.name||p.name,group:v.group||p.group||'سایر محصولات صبا',model:sp['مدل']||'',color:sp['رنگ']||'',size:sp['اندازه']||'',material:sp['جنس']||'',usage:sp['نوع مصرف']||'',sterility:sp['وضعیت استریل']||'',pack:sp['تعداد در بسته']||'',description:v.description||''};priceDraft.value=p.price_rial==null?'':String(p.price_rial);profileMessage.value=''}
 async function saveProduct(){if(profileBusy.value||!editProduct.value)return;let price=priceDraft.value===''?null:Number(priceDraft.value);if(price!==null&&(!Number.isSafeInteger(price)||price<0||price>1000000000000)){profileMessage.value='قیمت ریالی معتبر وارد کنید.';return}profileBusy.value=true;profileMessage.value='';try{const p=editProduct.value;const r=await $fetch('/api/admin/catalog-product',{method:'POST',body:{id:p.id,profile:{...profileDraft.value},price_rial:price}});p.profile=r.profile;p.price_rial=r.price_rial;p.customer=r.customer;catalogNotice.value='مشخصات و قیمت '+r.customer.name+' ذخیره شد.';editProduct.value=null}catch(e){profileMessage.value=e.data?.statusMessage||'ذخیره نشد؛ اطلاعات فرم محفوظ است.'}finally{profileBusy.value=false}}
 function downloadTemplate(){const a=document.createElement('a');const blob=new Blob(['\ufeffشناسه درخواست,نام محصول,GTIN,IRC,IR Code,وضعیت\r\n'],{type:'text/csv;charset=utf-8'});const url=URL.createObjectURL(blob);a.href=url;a.download='GTIN-import-template.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
-onMounted(load)
+onMounted(()=>{if(account.value?.role==='admin')load()})
 </script>
 <template>
-<div v-if="account?.role==='admin'" class="admin-shell">
+<div v-if="account?.role!=='admin'" class="manager-login" dir="rtl">
+ <section class="manager-login-card">
+ <a href="/" class="manager-login-back">بازگشت به فروشگاه</a>
+ <img src="/meditoos-icon.png" alt="مدیتوس" width="72" height="72">
+ <h1>ورود به مدیریت مدیتوس</h1>
+ <p>با حساب مدیر وارد داشبورد فروشگاه شوید.</p>
+ <form @submit.prevent="adminLogin">
+ <label>ایمیل مدیر<input v-model.trim="adminEmail" type="email" autocomplete="username" required maxlength="254"></label>
+ <label>رمز عبور<input v-model="adminPassword" :type="adminShowPassword?'text':'password'" autocomplete="current-password" required maxlength="128"></label>
+ <label class="show-admin-password"><input v-model="adminShowPassword" type="checkbox"> نمایش رمز عبور</label>
+ <button :disabled="adminLoginBusy">{{adminLoginBusy?'در حال بررسی…':'ورود به داشبورد'}}</button>
+ </form>
+ <p v-if="adminLoginNotice" role="alert">{{adminLoginNotice}}</p>
+ </section>
+</div>
+<div v-else class="admin-shell">
 <aside class="admin-sidebar"><a class="admin-logo" href="/">مدی‌طوس <small>مرکز مدیریت فروشگاه</small></a><span class="nav-label">فروشگاه</span>
 <button v-for="m in menus" :key="m.id" :class="['side-link',{active:tab===m.id}]" @click="choose(m.id)"><span>{{m.icon}}</span>{{m.name}}</button>
 <span class="nav-label">سرویس‌های مرتبط</span><a class="side-link" href="https://saba-production-planner.mahdigithub28.workers.dev/#calc"><span>⌘</span> تولیدیار صبا</a><a class="side-link" href="/dashboard/imed-manager"><span>▧</span> مدیریت آیمد میهن</a>
@@ -48,4 +84,4 @@ onMounted(load)
 </template>
 <style scoped>
 .admin-shell{min-height:100vh;display:grid;grid-template-columns:244px minmax(0,1fr);background:#f4f7fa}.admin-sidebar{display:flex;flex-direction:column;gap:7px;background:#102e42;color:#fff;padding:24px 16px;position:sticky;top:0;height:100vh;overflow:auto}.admin-logo{font-size:27px;font-weight:800;color:#fff;line-height:1.5;padding:0 10px 24px}.admin-logo small{display:block;color:#a6c5d0;font-size:12px;font-weight:400}.nav-label{font-size:12px;color:#8fb4c5;margin:16px 10px 5px}.side-link{display:flex;gap:10px;align-items:center;text-align:right;background:transparent;color:#dcebf1;font-size:14px;padding:13px;border-radius:10px;text-decoration:none}.side-link span{font-size:18px}.side-link.active,.side-link:hover{background:#087d79;color:white}.side-bottom{margin-top:auto;display:grid;gap:5px}.admin-main{padding:clamp(16px,3vw,40px);min-width:0}.admin-top,.section-head,.order-summary,.item-line,summary{display:flex;justify-content:space-between;align-items:center;gap:12px}.admin-top h1{margin:5px 0;font-size:28px}.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:20px 0}.metrics article{padding:18px;margin:0;box-shadow:none;border-radius:14px}.metrics strong{display:block;font-size:32px;color:#087d79}.metrics span,.order-summary small,.item-line small,.empty small{display:block;font-size:12px;color:#526a76}.dashboard-grid{display:grid;grid-template-columns:1.6fr 1fr;gap:16px}.admin-main section{margin:12px 0;border-radius:16px;padding:20px}.section-head h2{margin:0}.empty{padding:36px 10px;text-align:center;color:#526a76}.order-summary,.item-line{border-bottom:1px solid #e5ecee;padding:12px 0}.status{background:#e8f3f2;color:#086660;padding:4px 10px;border-radius:8px;font-size:12px;white-space:nowrap}.quick-grid{display:grid;gap:12px}.quick-grid a{padding:12px;background:#eef5f6;border-radius:10px}.filters{display:flex;gap:10px;margin:18px 0;flex-wrap:wrap}.filters input{flex:1;min-width:160px}select{font:inherit;border:1px solid #c5d7db;border-radius:10px;padding:10px;background:white}.order-detail{border:1px solid #dce7e9;padding:14px;border-radius:12px;margin:12px 0;overflow-wrap:anywhere}summary{cursor:pointer;flex-wrap:wrap}.notice{background:#fff5e0;padding:12px;border-radius:10px}.catalog-list{margin-top:12px}@media(max-width:900px){.admin-shell{grid-template-columns:180px minmax(0,1fr)}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.dashboard-grid{grid-template-columns:1fr}}@media(max-width:620px){.admin-shell{display:block}.admin-sidebar{height:auto;position:relative;display:flex;flex-direction:row;flex-wrap:wrap;padding:12px;gap:5px}.admin-logo{width:100%;font-size:22px;padding:0 5px 4px}.nav-label{display:none}.side-link{font-size:12px;padding:8px 10px}.side-link span{display:none}.side-bottom{margin:0;display:flex;gap:4px}.admin-main{padding:12px}.admin-top h1{font-size:22px}.metrics article{padding:12px}.metrics strong{font-size:26px}.admin-main section{padding:14px}.section-head{flex-wrap:wrap}}
-.visibility-controls{display:flex;flex-direction:column;gap:6px;align-items:flex-start;font-size:13px}.visibility-controls label,.confirm-import{display:flex;gap:8px;align-items:center}.visibility-controls input,.confirm-import input,.registry-scroll input{width:auto}.confirm-import{margin:14px 0}.registry-scroll{overflow:auto;margin:15px 0}.registry-scroll table{border-collapse:collapse;min-width:720px;width:100%;font-size:13px}.registry-scroll td,.registry-scroll th{border-bottom:1px solid #dce7e9;padding:10px;text-align:right}.registry-scroll th{background:#edf5f5}.registry-scroll td{overflow-wrap:anywhere}.profile-overlay{position:fixed;inset:0;background:#102e4288;z-index:1000;display:grid;place-items:center;padding:12px}.profile-form{background:#fff;color:#183044;border-radius:16px;padding:20px;max-width:680px;width:100%;max-height:90vh;overflow:auto;box-shadow:0 12px 40px #102e4244}.profile-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.profile-grid label{display:grid;gap:6px;min-width:0;font-size:13px;font-weight:600}.profile-grid input,.profile-grid textarea{width:100%;box-sizing:border-box;font:inherit;border:1px solid #c8d6dd;border-radius:8px;padding:10px;min-width:0}.profile-grid .wide{grid-column:1/-1}@media(max-width:540px){.profile-grid{grid-template-columns:1fr}.profile-form{padding:14px}}</style>
+.visibility-controls{display:flex;flex-direction:column;gap:6px;align-items:flex-start;font-size:13px}.visibility-controls label,.confirm-import{display:flex;gap:8px;align-items:center}.visibility-controls input,.confirm-import input,.registry-scroll input{width:auto}.confirm-import{margin:14px 0}.registry-scroll{overflow:auto;margin:15px 0}.registry-scroll table{border-collapse:collapse;min-width:720px;width:100%;font-size:13px}.registry-scroll td,.registry-scroll th{border-bottom:1px solid #dce7e9;padding:10px;text-align:right}.registry-scroll th{background:#edf5f5}.registry-scroll td{overflow-wrap:anywhere}.profile-overlay{position:fixed;inset:0;background:#102e4288;z-index:1000;display:grid;place-items:center;padding:12px}.profile-form{background:#fff;color:#183044;border-radius:16px;padding:20px;max-width:680px;width:100%;max-height:90vh;overflow:auto;box-shadow:0 12px 40px #102e4244}.profile-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.profile-grid label{display:grid;gap:6px;min-width:0;font-size:13px;font-weight:600}.profile-grid input,.profile-grid textarea{width:100%;box-sizing:border-box;font:inherit;border:1px solid #c8d6dd;border-radius:8px;padding:10px;min-width:0}.profile-grid .wide{grid-column:1/-1}@media(max-width:540px){.profile-grid{grid-template-columns:1fr}.profile-form{padding:14px}}.manager-login{min-height:100vh;display:grid;place-items:center;padding:20px;background:#edf5f5;color:#183044}.manager-login-card{width:100%;max-width:440px;background:#fff;padding:26px;border-radius:20px;box-shadow:0 12px 40px #102e421c;box-sizing:border-box}.manager-login-back{display:block;color:#12645f;margin-bottom:20px;font-size:13px}.manager-login-card h1{font-size:25px;margin:12px 0}.manager-login-card form{display:grid;gap:12px;margin:18px 0}.manager-login-card label{display:grid;gap:5px;font-weight:600}.manager-login-card input{width:100%;box-sizing:border-box;padding:12px;border:1px solid #c8d6dd;border-radius:9px;font:inherit}.manager-login-card .show-admin-password{display:flex;align-items:center;font-size:13px}.show-admin-password input{width:auto}.manager-login-card button{min-height:45px}</style>

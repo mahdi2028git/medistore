@@ -1,10 +1,13 @@
 name: Registration smoke test
 on:
-  push:
-    paths: ['.github/workflows/registration-smoke.yml']
+  workflow_run:
+    workflows: ['Nuxt build and Cloudflare deploy']
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
 jobs:
   smoke:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
       - name: Register and login
@@ -22,6 +25,8 @@ jobs:
           curl -fsS -c cookies -H 'Content-Type: application/json' -d "$payload" "$base/api/login" | jq -e '.user.role == "customer"' >/dev/null
           curl -fsS -b cookies "$base/api/me" | jq -e '.role == "customer"' >/dev/null
           echo "Registration, sign-in and session checks passed"
+          curl -fsS "$base/dashboard" | grep -q 'ورود به مدیریت مدیتوس'
+          echo 'Manager dashboard sign-in page available'
       - name: Remove test account
         if: always()
         env:

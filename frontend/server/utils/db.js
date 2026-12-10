@@ -1,4 +1,4 @@
-import { pbkdf2 } from 'node:crypto'
+import { pbkdf2, scrypt, timingSafeEqual } from 'node:crypto'
 export function getDB(event) {
   const db = event.context.cloudflare?.env?.DB
   if (!db) {
@@ -13,5 +13,15 @@ export async function currentUser(event){
   if(!token || !/^[a-f0-9]{64}$/.test(token))return null
   return await getDB(event).prepare("SELECT users.id,users.name,users.email,users.role FROM sessions JOIN users ON users.id=sessions.user_id WHERE sessions.token=? AND sessions.expires_at>datetime('now')").bind(token).first()
 }
-export async function passwordHash(password,salt){return await new Promise((resolve,reject)=>pbkdf2(password,salt,210000,32,'sha256',(err,key)=>err?reject(err):resolve(key.toString('hex'))))}
+const scryptHash=(password,salt)=>new Promise((resolve,reject)=>scrypt(password,salt,32,{N:32768,r:8,p:3,maxmem:64*1024*1024},(err,key)=>err?reject(err):resolve(key)))
+const legacyHash=(password,salt)=>new Promise((resolve,reject)=>pbkdf2(password,salt,210000,32,'sha256',(err,key)=>err?reject(err):resolve(key)))
+export async function passwordHash(password,salt){return 'scrypt-v1:'+ (await scryptHash(password,salt)).toString('hex')}
+export async function verifyPassword(password,salt,stored){
+ if(typeof stored!=='string')return false
+ let expected,actual
+ if(/^scrypt-v1:[0-9a-f]{64}$/.test(stored)){expected=Buffer.from(stored.slice(10),'hex');actual=await scryptHash(password,salt)}
+ else if(/^[0-9a-f]{64}$/.test(stored)){expected=Buffer.from(stored,'hex');actual=await legacyHash(password,salt)}
+ else return false
+ return timingSafeEqual(expected,actual)
+}
 export async function createSession(event,user){const token=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('');await getDB(event).prepare("INSERT INTO sessions(token,user_id,expires_at) VALUES(?,?,datetime('now','+7 days'))").bind(token,user.id).run();setCookie(event,'medisession',token,{httpOnly:true,secure:true,sameSite:'lax',path:'/',maxAge:604800});return {user:publicUser(user)}}
