@@ -18,9 +18,9 @@ async function authenticate() { if(authBusy.value)return;authMessage.value='';if
 async function logout(){try{await $fetch('/api/logout',{method:'POST'});user.value=null;orders.value=[];authMessage.value='از حساب خارج شدید.'}catch{authMessage.value='خروج ممکن نیست. دوباره تلاش کنید.'}}
 async function order(){if(busy.value)return;if(!online.value){message.value='سبد روی دستگاه محفوظ است؛ برای ثبت نهایی اتصال لازم است.';return}busy.value=true;try{const result=await $fetch('/api/orders',{method:'POST',body:{items:cart.value.map(p=>({product_id:p.id,quantity:p.quantity}))}});cart.value=[];message.value='درخواست سفارش ثبت شد: '+result.id;await history()}catch(e){message.value=e.statusCode===401?'ابتدا وارد حساب کاربری شوید.':e.statusCode===400?'اقلام و تعداد سفارش را بررسی کنید.':'ثبت سفارش ناموفق بود. دوباره تلاش کنید.'}finally{busy.value=false}}
 const query=ref(''),group=ref('همه محصولات'),selected=ref(null),catalogMode=ref('registered'),sort=ref('default'),limit=ref(24),favorites=ref([]),onlyFavorites=ref(false),compare=ref([]),showCompare=ref(false)
-const activeCatalog=computed(()=>(products.value||[]).filter(p=>catalogMode.value==='registered'?p.kind==='gtin':p.kind==='goods'))
-const featuredCount=computed(()=>(products.value||[]).filter(p=>p.kind==='gtin').length)
-const goodsCount=computed(()=>(products.value||[]).filter(p=>p.kind==='goods').length)
+const activeCatalog=computed(()=>(products.value||[]).filter(p=>catalogMode.value==='registered'?p.kind==='gtin'&&p.featured:p.kind==='goods'||p.kind==='gtin'&&!p.featured))
+const featuredCount=computed(()=>(products.value||[]).filter(p=>p.kind==='gtin'&&p.featured).length)
+const goodsCount=computed(()=>(products.value||[]).filter(p=>p.kind==='goods'||p.kind==='gtin'&&!p.featured).length)
 function switchCatalog(mode){catalogMode.value=mode;group.value='همه محصولات';query.value='';onlyFavorites.value=false;limit.value=24;go('catalog')}
 function toggleFavorite(p){favorites.value=favorites.value.includes(p.id)?favorites.value.filter(id=>id!==p.id):[...favorites.value,p.id];try{localStorage.setItem('meditoos-favorites',JSON.stringify(favorites.value))}catch{localWarning.value='ذخیره علاقه‌مندی‌ها ممکن نیست.'}}
 function toggleCompare(p){if(compare.value.includes(p.id))compare.value=compare.value.filter(id=>id!==p.id);else if(compare.value.length<3)compare.value=[...compare.value,p.id];else message.value='حداکثر سه محصول را مقایسه کنید.'}

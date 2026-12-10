@@ -1,0 +1,2 @@
+import {currentImedAdmin} from './imed-integration'
+export async function requireCatalogAdmin(event,write=false){setHeader(event,'Cache-Control','private, no-store');if(!(await currentImedAdmin(event)))throw createError({statusCode:403,statusMessage:'دسترسی مدیر لازم است'});if(write&&getRequestHeader(event,'origin')!==getRequestURL(event).origin)throw createError({statusCode:403,statusMessage:'درخواست از مبدا نامعتبر'});}
