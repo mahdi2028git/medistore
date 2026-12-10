@@ -22,6 +22,6 @@ export default defineEventHandler(async event => {
  } catch (error) {
  if (error.statusCode === 409) throw error
  console.error('Registration failed at',stage,error)
- throw createError({statusCode:500,statusMessage:'Registration failed',data:{stage}})
+ throw createError({statusCode:500,statusMessage:'Registration failed',message:'ثبت‌نام موقتاً ممکن نیست. دوباره تلاش کنید.'})
  }
 })

@@ -3,10 +3,10 @@ export default defineEventHandler(async event => {
  try {
   const db = getDB(event)
   const result = await db.prepare("SELECT COUNT(*) AS n FROM users").first()
-  return {ok:true,database:'connected',schema:typeof result?.n==='number'?'ready':'unknown'}
+  return {ok:typeof result?.n==='number'}
  } catch(error) {
   console.error('D1 health check failed',error)
   setResponseStatus(event,503)
-  return {ok:false,database:'unavailable',reason:error.statusCode===503?'binding_missing':'query_failed'}
+  return {ok:false}
  }
 })
