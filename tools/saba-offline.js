@@ -1,0 +1,4 @@
+const CACHE='saba-calculator-offline-v1';
+self.addEventListener('install',e=>e.waitUntil((async()=>{const c=await caches.open(CACHE);await c.add('/');await self.skipWaiting()})()));
+self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));
+self.addEventListener('fetch',e=>{const r=e.request,u=new URL(r.url);if(r.method!=='GET'||r.mode!=='navigate'||u.origin!==self.location.origin||!['/','/settings','/v2-preview'].includes(u.pathname)||u.search)return;e.respondWith((async()=>{const c=await caches.open(CACHE);try{const n=await fetch(r,{credentials:'omit'});if(n.ok&&n.headers.get('content-type')?.includes('text/html')){await c.put(u.pathname,n.clone());return n}if(n.status<500)return n}catch{}return await c.match(u.pathname)||await c.match('/')||new Response('Offline',{status:503})})())});
