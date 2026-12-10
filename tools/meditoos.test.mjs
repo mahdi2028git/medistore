@@ -37,3 +37,6 @@ test('IMED login paths are not prefixed twice',()=>{
  assert.match(s,/cloudApi\('\/login'\)/)
  assert.match(s,/location.href='\/dashboard\/imed-manager'/)
 })
+
+import {registeredCatalog} from '../frontend/server/utils/registered-catalog.js'
+test('Separate 23 approved GTIN models and Sepidar goods; no duplicate IDs',()=>{assert.equal(registeredCatalog.length,23);assert.equal(sabaGoods.length,290);assert.equal(new Set([...registeredCatalog,...sabaGoods].map(p=>p.id)).size,313);assert.ok(registeredCatalog.every(p=>p.kind==='gtin'&&/^\\d{13,14}$/.test(p.gtin)));assert.ok(sabaGoods.every(p=>p.kind==='goods'&&p.code));assert.ok(sabaGoods.some(p=>p.orderable===false))})
