@@ -72,5 +72,5 @@ export function customerProduct(p){
  return {id:p.id,name:safe(custom.name)||name,group:safe(custom.group)||(safe(p.group)==='محصولات ثبت‌شده'?'سایر محصولات صبا':safe(p.group)),unit:safe(p.unit),orderable:p.orderable!==false,price_rial:p.price_rial??null,featured:!!p.featured,specs,description:safe(custom.description)};
 }
 export function publicCatalog(rows){
- return rows.filter(p=>p.visible).map(customerProduct)
+ return rows.filter(p=>p.visible&&p.kind==='gtin'&&p.registration_status==='approved'&&typeof p.gtin==='string'&&p.gtin.trim()!=='').map(customerProduct)
 }
