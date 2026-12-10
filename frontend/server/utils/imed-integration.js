@@ -1,4 +1,4 @@
-import { getCookie, getMethod, getRequestHeader, getRequestURL, readRawBody, createError } from 'h3'
+import { getCookie, getMethod, getRequestHeader, getRequestURL, readRawBody, createError, setCookie, deleteCookie, setHeader } from 'h3'
 export const IMED_PREFIX='/dashboard/imed-manager'
 const ORIGINAL='https://imed-manager-site.mahdigithub28.workers.dev'
 const PAGES=new Set(['/matching','/workspace','/login','/users.html','/forgot-password.html','/mihan-v10.html','/mihan-xml-review.html','/import-data','/index.html'])
@@ -28,7 +28,7 @@ export async function handleImedRequest(event){
  // Mutating requests must originate from the same HTTPS site.
  const origin='https://'+incoming.host;
  if(!['GET','HEAD'].includes(method)&&getRequestHeader(event,'origin')!==origin)return errorResponse('مبدأ نامعتبر',403);
- const publicRequest=(suffix==='/login'&&['GET','HEAD'].includes(method))||(method==='POST'&&PUBLIC_POST.has(suffix));
+ const publicRequest=(suffix==='/login'&&['GET','HEAD'].includes(method))||(suffix==='/api/session'&&method==='GET')||(method==='POST'&&PUBLIC_POST.has(suffix));
  if(!publicRequest&&!(await currentImedAdmin(event))){
   if(suffix.startsWith('/api/')||ASSETS.has(suffix))return errorResponse('ورود مدیر لازم است',403);
   return redirectTo(IMED_PREFIX+'/login');
@@ -45,12 +45,29 @@ export async function handleImedRequest(event){
  const loc=out.get('location');if(loc){const u=new URL(loc,target);if(u.origin!==target.origin&&u.origin!==ORIGINAL)return errorResponse('مسیر بازگشت نامعتبر',502);out.set('location',imedPath(u.pathname)+u.search+u.hash);}
  if(method==='HEAD'||[204,304].includes(upstream.status))return new Response(null,{status:upstream.status,headers:out});
  const type=out.get('content-type')||'';
- if(suffix==='/api/login'&&upstream.ok){const j=await upstream.json();if(j.role!=='admin'){out.delete('set-cookie');return errorResponse('فقط حساب مدیر مجاز است',403)}return new Response(JSON.stringify(j),{status:upstream.status,headers:out})}
+ if(suffix==='/api/login'&&upstream.ok){
+  const j=await upstream.json();
+  if(j.role!=='admin')return errorResponse('فقط حساب مدیر مجاز است',403);
+  const issued=upstream.headers.get('set-cookie')||'';
+  const sid=issued.match(/(?:^|[,;]\s*)imed_session=([a-f0-9]{64})(?=;|$)/)?.[1];
+  if(!sid)return errorResponse('نشست ورود از سامانه آیمد دریافت نشد؛ دوباره تلاش کنید.',502);
+  const verified=await binding(event).fetch(new Request(ORIGINAL+'/api/session',{headers:{cookie:'imed_session='+sid},redirect:'manual'}));
+  if(!verified.ok||(await verified.json()).role!=='admin')return errorResponse('اعتبار نشست مدیر تأیید نشد؛ دوباره تلاش کنید.',502);
+  // Use H3's native cookie API so Nitro persists the host-only cookie on the outer response.
+  setCookie(event,'imed_session',sid,{httpOnly:true,secure:true,sameSite:'strict',path:'/',maxAge:28800});
+  setHeader(event,'Cache-Control','private, no-store');
+  return {ok:true,role:'admin'};
+ }
+ if(suffix==='/api/logout'&&upstream.ok){
+  deleteCookie(event,'imed_session',{httpOnly:true,secure:true,sameSite:'strict',path:'/'});
+  setHeader(event,'Cache-Control','private, no-store');
+  return {ok:true};
+ }
  if(type.includes('text/html')){
   let html=await upstream.text();
   if(suffix==='/login'&&incoming.searchParams.get('next')==='dashboard')html=html.replaceAll("location.href='/matching'","location.href='/dashboard'");
   html=rewriteImedText(html);
-  if(suffix==='/login')html=html.replace('ورود به IMED Manager','ورود به پنل مدیریت مدیتوس').replace('<form id="authForm"','<form id="authForm"');
+  if(suffix==='/login')html=html.replace('ورود به IMED Manager','ورود به مدیریت آیمد');
   if(suffix==='/matching')html=html.replace('<div class="shared-header-actions">','<div class="shared-header-actions"><a href="/dashboard">پنل مدیریت مدیتوس</a>');
   // All private embedded documents are same-origin only.
   out.set('x-frame-options','SAMEORIGIN');
