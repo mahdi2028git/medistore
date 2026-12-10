@@ -1,0 +1,7 @@
+plugins { id 'com.android.application' }
+android {
+ namespace 'ir.meditoos.store'
+ compileSdk 35
+ defaultConfig { applicationId 'ir.meditoos.store'; minSdk 24; targetSdk 35; versionCode 1; versionName '1.0.0-beta.1' }
+ compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
