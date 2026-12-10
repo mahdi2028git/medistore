@@ -1,7 +1,10 @@
 import { pbkdf2 } from 'node:crypto'
 export function getDB(event) {
   const db = event.context.cloudflare?.env?.DB
-  if (!db) throw createError({statusCode:503,statusMessage:'D1 database binding is unavailable'})
+  if (!db) {
+    console.error('Database connection unavailable')
+    throw createError({statusCode:503,statusMessage:'Service unavailable',message:'سرویس موقتاً در دسترس نیست. لطفاً دوباره تلاش کنید.'})
+  }
   return db
 }
 export function publicUser(user){return {id:user.id,name:user.name,email:user.email,role:user.role}}
