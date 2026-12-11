@@ -1,3 +1,4 @@
+import {readCatalogTables} from '../repositories/catalog-repository.js'
 import {sabaGoods} from './saba-goods.js'
 import {registeredCatalog} from './registered-catalog.js'
 import {registrationSeed} from './registration-seed.js'
@@ -39,8 +40,8 @@ export function attachProfiles(rows,profiles){
 }
 
 export async function readCatalog(db){
- const r=await db.batch([db.prepare('SELECT id,name,gtin,irc_code,ir_code,status FROM catalog_registration_updates'),db.prepare('SELECT product_id,visible,featured FROM catalog_visibility'),db.prepare('SELECT id,price_rial FROM products'),db.prepare('SELECT product_id,payload FROM catalog_product_profiles')])
- return attachProfiles(mergeCatalog(r[0].results,r[1].results,r[2].results),r[3].results)
+ const {updates,visibility,prices,profiles}=await readCatalogTables(db)
+ return attachProfiles(mergeCatalog(updates,visibility,prices),profiles)
 }
 export function customerProduct(p){
  const clean=v=>String(v??'').replace(/[۰-۹]/g,x=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(x))).replace(/[٠-٩]/g,x=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(x))).replace(/ي/g,'ی').replace(/ك/g,'ک').replace(/\s+/g,' ').trim();
