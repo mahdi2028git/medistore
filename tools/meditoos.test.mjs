@@ -59,3 +59,17 @@ test('visibility and registration are independent; cancelled products never publ
  const fresh=mergeCatalog([{id:9999999,name:'Test',gtin:'4006381333931',status:'approved'}],[],[]).find(x=>x.id===9999999)
  assert.equal(fresh.visible,false)
 })
+
+
+test('IMED graph refresh and both XML downloads use the shared authenticated proxy',()=>{
+ const src=read('frontend/server/utils/imed-integration.js')
+ const a=src.indexOf('export function imedPath'),b=src.indexOf('function redirectTo')
+ const rewrite=new Function("const IMED_PREFIX='/dashboard/imed-manager';"+src.slice(a,b).replaceAll('export function','function')+";return rewriteImedText")()
+ const input="fetch('/api/mihan-graph?ts='+Date.now());call('/api/mihan-xml-review');call('/api/mihan-cycle-reference',{names,codes})"
+ const expected="fetch('/dashboard/imed-manager/api/mihan-graph?ts='+Date.now());call('/dashboard/imed-manager/api/mihan-xml-review');call('/dashboard/imed-manager/api/mihan-cycle-reference',{names,codes})"
+ assert.equal(rewrite(input),expected)
+ assert.equal(rewrite(expected),expected)
+ assert.match(src,/currentImedAdmin\(event\)/)
+ assert.match(src,/origin.*نامعتبر/)
+ assert.match(src,/\/assets\/mihan-graph\.js/)
+})
