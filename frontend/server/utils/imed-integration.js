@@ -65,10 +65,10 @@ export async function handleImedRequest(event){
  }
  if(type.includes('text/html')){
   let html=await upstream.text();
-  if(suffix==='/login'&&incoming.searchParams.get('next')==='dashboard')html=html.replaceAll("location.href='/matching'","location.href='/dashboard'");
+  if(suffix==='/login'&&incoming.searchParams.get('next')==='dashboard')html=html.replaceAll("location.href='/matching'","location.href='/dashboard?mode=owner'");
   html=rewriteImedText(html);
   if(suffix==='/login')html=html.replace('ورود به IMED Manager','ورود به مدیریت آیمد');
-  if(suffix==='/matching')html=html.replace('<div class="shared-header-actions">','<div class="shared-header-actions"><a href="/dashboard">پنل مدیریت مدیتوس</a>');
+  if(suffix==='/matching')html=html.replace('<div class="shared-header-actions">','<div class="shared-header-actions"><a href="/dashboard?mode=owner">پنل مدیریت مدیتوس</a>');
   // All private embedded documents are same-origin only.
   out.set('x-frame-options','SAMEORIGIN');
   return new Response(html,{status:upstream.status,headers:out})

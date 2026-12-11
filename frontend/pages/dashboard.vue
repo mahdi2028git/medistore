@@ -1,8 +1,7 @@
 <script setup>
 import {parseRegistrationSheets} from '../utils/registration-import'
-// Temporary dashboard preview until the authentication service recovers.
-// Owner mode explicitly uses the existing verified admin session; never bypass server API authorization.
-const demoMode=useRoute().query.mode!=='owner'
+// Operational dashboard by default. Demo mode is explicit and never authorizes private APIs.
+const demoMode=useRoute().query.mode==='demo'
 const {data:account,error:authError}=demoMode?{data:ref({role:'admin',name:'مدیر آزمایشی'}),error:ref(null)}:await useFetch('/api/admin/session',{key:'meditoos-dashboard-account'})
 const demoCatalog=[{id:900001,name:'گان پزشکی (نمونه)',kind:'goods',group:'گان',visible:true,featured:false,price_rial:null,customer:{name:'گان پزشکی (نمونه)',group:'گان',specs:[]}}]
 const demoReport={orders:[],counts:[],customers:0}
