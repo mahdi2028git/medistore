@@ -24,6 +24,26 @@ E('work').addEventListener('change',()=>{selectPattern();plan()});E('product').a
       localStorage.setItem(key, JSON.stringify([...this.read(), order]));
     }
   };
+  // Specification + Factory: keep historical offline order JSON identical.
+  const ProductionOrderSpecification=Object.freeze({
+    valid(product,quantity){
+      return !!product.value&&quantity.checkValidity()&&
+        Number.isInteger(+quantity.value)&&+quantity.value>=1;
+    }
+  });
+  const ProductionOrderFactory=Object.freeze({
+    create(product,quantity,workshop,materials){
+      return {
+        id:'PR-'+Date.now(),
+        product:product.selectedOptions[0].text,
+        code:product.value,
+        qty:+quantity.value,
+        work:workshop.selectedOptions[0].text,
+        date:new Date().toISOString(),
+        materials
+      };
+    }
+  });
   function render() {
     const root = element('productionOrders');
     const fragment = document.createDocumentFragment();
@@ -41,20 +61,11 @@ E('work').addEventListener('change',()=>{selectPattern();plan()});E('product').a
   }
   element('productionSubmit').onclick = () => {
     const product = element('product'), quantity = element('qty'), workshop = element('work');
-    if (!product.value || !quantity.checkValidity() ||
-        !Number.isInteger(+quantity.value) || +quantity.value < 1) {
+    if (!ProductionOrderSpecification.valid(product,quantity)) {
       element('productionStatus').textContent = 'محصول و تعداد معتبر وارد کنید.';
       return;
     }
-    const order = {
-      id: 'PR-' + Date.now(),
-      product: product.selectedOptions[0].text,
-      code: product.value,
-      qty: +quantity.value,
-      work: workshop.selectedOptions[0].text,
-      date: new Date().toISOString(),
-      materials: element('rows').innerText
-    };
+    const order=ProductionOrderFactory.create(product,quantity,workshop,element('rows').innerText);
     try {
       orderRepository.add(order);
       element('productionStatus').textContent = 'سفارش ' + order.id +
