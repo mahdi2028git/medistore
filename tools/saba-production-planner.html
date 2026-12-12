@@ -87,10 +87,26 @@ E('work').addEventListener('change',()=>{for(const id of ['timezig','timetape','
 ;(()=>{
 const $=id=>document.getElementById(id),k='saba-capacity-1',names=["ست گان، کلاه و شلوار بیمار", "ست گان بیمار اسلیو", "ست گان اطفال", "ست گان نوجوان", "ست گان شیردهی", "گان جراح", "شلوار بیمار اسلیو", "کلاه بیمار", "شان دولایه ۸۰ × ۸۰", "شان دولایه ۱۰۰ × ۱۰۰", "شان دولایه ۱۵۰ × ۱۶۰", "شان دولایه ۶۰ × ۶۰", "شان دولایه ۱۲۰ × ۱۲۰", "شان پرفوره تک‌لایه ۶۰ × ۶۰", "روبالشتی ۵۰ × ۷۰", "ملحفه کش‌دار ۱۲۰ × ۲۲۰", "ملحفه بدون کش ۱۲۰ × ۲۲۰", "ست ملحفه کش‌دار و روبالشتی", "ست ملحفه ساده و روبالشتی", "دستپوش بیمار", "ست گان نوزاد", "گان بیمار اسلیو", "گان بیمار", "ست گان و کلاه بیمار", "کلاه جراح", "ست گان، کلاه و شلوار MRI", "ملحفه کشدار ۸۰×۲۲۰"],ops=['زیگزاگ','نواردوزی','کش‌دوزی','بسته‌بندی'],now=new Intl.DateTimeFormat('en-US-u-ca-persian',{timeZone:'Asia/Tehran',year:'numeric',month:'numeric'}).formatToParts(new Date()),part=t=>Number(now.find(p=>p.type===t).value)
 let db={};try{db=JSON.parse(localStorage.getItem(k))||{}}catch{}
-const box=document.createElement('details'),btn=document.createElement('button')
-btn.textContent='ظرفیت ماهانه';btn.id='capacityNav';$('settingsnav').append(btn);box.id='monthlyCapacity';$('machines').before(box)
-btn.onclick=()=>{box.open=true;show();box.scrollIntoView()}
-box.innerHTML=`<summary>ظرفیت ماهانه • کارگاه ۱</summary>
+const url=new URL(location.href)
+const planning=url.searchParams.get('view')==='monthly'
+url.searchParams.set('view','monthly');url.hash=''
+if(!planning){
+ const jump=()=>location.assign(url.href)
+ if(location.hash==='#capacity'){location.replace(url.href);return}
+ window.addEventListener('hashchange',()=>{if(location.hash==='#capacity')jump()})
+ for(const id of ['settingsnav','managementMenu']){
+ const b=document.createElement('button');b.type='button';b.textContent='برنامه‌ریزی تولید';b.onclick=jump;$(id)?.append(b)
+ }
+ return
+}
+url.searchParams.delete('view');url.hash='settings'
+document.title='برنامه‌ریزی تولید | صبا'
+const host=document.createElement('div'),box=document.createElement('div')
+host.id='sabaPlanningPage'
+host.innerHTML=`<style>body> :not(#sabaPlanningPage){display:none!important}#sabaPlanningPage{max-width:1080px;margin:auto;padding:14px;line-height:1.9}#sabaPlanningPage h1{color:#153a49;font-size:23px;margin:12px 0}#sabaPlanningPage a{color:#006961}#sabaPlanningPage summary{padding:10px 0}#sabaPlanningPage details{background:white;border:1px solid #d5e5e9;padding:8px 14px;border-radius:12px;margin:10px 0}</style><a id="mcBack">بازگشت به مدیریت صبا</a><h1>برنامه‌ریزی تولید • کارگاه ۱</h1>`
+document.body.append(host);$('mcBack').href=url.href
+box.id='monthlyCapacity';host.append(box)
+box.innerHTML=`
 <style>#monthlyCapacity{padding:14px;background:#f6fafb;border-radius:16px;color:#153a49}#monthlyCapacity summary{font-weight:bold;cursor:pointer}#monthlyCapacity .mc{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:9px;margin:12px 0}#monthlyCapacity label{display:block;min-width:0}#monthlyCapacity :is(input,select){width:100%;box-sizing:border-box;min-width:0}#monthlyCapacity fieldset{min-width:0;border:1px solid #c9dade;border-radius:10px;margin:9px 0}#mcReport{padding:12px;border-radius:12px;background:#e1f3ef;line-height:2}#mcReport table{min-width:420px;width:100%}#mcReport td,#mcReport th{text-align:center;padding:6px}</style>
 <p>شنبه تا چهارشنبه • تعطیلات رسمی جداگانه کسر نمی‌شوند. اطلاعات فقط در همین مرورگر ذخیره می‌شود. از کد پرسنلی استفاده کنید.</p>
 <div class="mc"><label>سال شمسی<input id="mcY" type="number" min="1300" max="1500"></label><label>ماه<select id="mcM">${'فروردین اردیبهشت خرداد تیر مرداد شهریور مهر آبان آذر دی بهمن اسفند'.split(' ').map((n,i)=>'<option value="'+(i+1)+'">'+n+'</option>').join('')}</select></label><label>محصول<select id="mcP">${names.map((n,i)=>'<option value="'+i+'">'+n+'</option>').join('')}</select></label></div>
@@ -328,7 +344,7 @@ function show(){psCalc();edit.querySelectorAll("fieldset").forEach(x=>x.refresh?
 }
 $('mcAdd').onclick=()=>{a.rows.push({op:0,share:100});render()};$('mcRun').onclick=show
 Y.onchange=M.onchange=P.onchange=load;box.ontoggle=show;load()
-if(location.hash==='#capacity'){document.body.classList.add('settings-mode');btn.click()}
+window.scrollTo(0,0)
 })()
 </script>
 </html>
