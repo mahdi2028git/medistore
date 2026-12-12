@@ -15,7 +15,7 @@ function form(saba,error='',message='',area=''){
  return page('پیشنهاد به تیم توسعه',`<article><h1>پیشنهاد به تیم توسعه</h1><p>کدام بخش را تغییر دهیم؟ پیشنهاد شما بدون نیاز به ورود برای بررسی ثبت می‌شود.</p>${error?'<aside role="alert">'+error+'</aside>':''}
 <form method="post" action="/contact"><label for="area">بخش موردنظر</label><select name="area" id="area" required><option value="">انتخاب بخش</option>${sections.map((s,i)=>'<option '+((area?area===s:saba&&i===0)?'selected':'')+'>'+s+'</option>').join('')}</select>
 <label for="message">شرح تغییر پیشنهادی</label><textarea name="message" id="message" minlength="5" maxlength="2000" required placeholder="مثلاً در تنظیمات کارگاه، تعداد چرخ‌های فعال کنار نام هر دستگاه نمایش داده شود.">${esc(message)}</textarea>
-<small>تا ۲۰۰۰ نویسه. پیشنهادهای عمومی در فهرست عمومی کارهای توسعه منتشر می‌شوند. رمز عبور، اطلاعات شخصی، اطلاعات بیمار یا اطلاعات محرمانه وارد نکنید.</small><input type="hidden" name="key" value="${crypto.randomUUID()}"><label><input type="checkbox" name="public_todo" value="1"> انتشار متن پیشنهاد در فهرست عمومی توسعه</label><button>ثبت پیشنهاد</button></form></article>`,error?400:200)
+<input type="hidden" name="key" value="${crypto.randomUUID()}"><label><input type="checkbox" name="public_todo" value="1"> انتشار متن پیشنهاد در فهرست عمومی توسعه</label><button>ثبت پیشنهاد</button></form></article>`,error?400:200)
 }
 async function admin(req,env){
  const token=req.headers.get('Cookie')?.match(/(?:^|;\s*)imed_session=([-_a-zA-Z0-9]{20,256})(?:;|$)/)?.[1]
