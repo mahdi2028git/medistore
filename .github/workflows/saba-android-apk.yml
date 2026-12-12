@@ -52,3 +52,52 @@ jobs:
           path: android/saba-calculator/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
+
+      - name: Compile non-debug release APK
+        run: gradle -p android/saba-calculator --no-daemon assembleRelease
+      - name: Sign release with persistent private key
+        id: release_sign
+        if: github.ref == 'refs/heads/main'
+        env:
+          SABA_ANDROID_SIGNING: ${{ secrets.SABA_ANDROID_SIGNING }}
+        run: |
+          python3 - <<'PY'
+          import base64, json, os, pathlib, subprocess, tempfile
+          secret = os.environ.pop('SABA_ANDROID_SIGNING', '')
+          if not secret:
+              print('::notice::Release signing secret not configured. No signed release will be uploaded.')
+              with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
+                  out.write('signed=false\n')
+              raise SystemExit(0)
+          cfg = json.loads(secret)
+          password = cfg['password']
+          env = dict(os.environ, SABA_SIGN_PASSWORD=password)
+          tools = pathlib.Path(os.environ['ANDROID_HOME']) / 'build-tools/35.0.0'
+          source = pathlib.Path('android/saba-calculator/app/build/outputs/apk/release/app-release-unsigned.apk')
+          target = pathlib.Path('dist/saba-production-release.apk')
+          target.parent.mkdir(exist_ok=True)
+          expected = '070c51f94c7cb89d281843b125507cd1107430a97353d1fdfe8507aa3c734f3f'
+          with tempfile.TemporaryDirectory(dir=os.environ['RUNNER_TEMP']) as tmp:
+              store = pathlib.Path(tmp) / 'saba-release.p12'
+              store.write_bytes(base64.b64decode(cfg['keystore'], validate=True))
+              store.chmod(0o600)
+              aligned = pathlib.Path(tmp) / 'aligned.apk'
+              subprocess.run([str(tools/'zipalign'), '-P','16','-f','4',str(source),str(aligned)], check=True)
+              subprocess.run([str(tools/'apksigner'),'sign','--ks',str(store),'--ks-type','PKCS12','--ks-key-alias','saba','--ks-pass','env:SABA_SIGN_PASSWORD','--key-pass','env:SABA_SIGN_PASSWORD','--out',str(target),str(aligned)], env=env, check=True)
+              result = subprocess.run([str(tools/'apksigner'),'verify','--verbose','--print-certs',str(target)],capture_output=True,text=True,check=True)
+              if expected not in result.stdout.lower().replace(':',''):
+                  target.unlink(missing_ok=True)
+                  raise RuntimeError('Signing certificate fingerprint does not match the pinned release certificate')
+              print(result.stdout)
+              subprocess.run([str(tools/'zipalign'),'-c','-P','16','4',str(target)],check=True)
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
+              out.write('signed=true\n')
+          PY
+      - name: Upload verified release APK
+        if: steps.release_sign.outputs.signed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: saba-production-release
+          path: dist/saba-production-release.apk
+          if-no-files-found: error
+          retention-days: 30
