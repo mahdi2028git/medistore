@@ -45,6 +45,9 @@ async function handle(req,env){
   const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(new Date().toISOString().slice(0,10)+'/'+req.headers.get('CF-Connecting-IP'))))).map(x=>x.toString(16).padStart(2,'0')).join('')
   const result=await env.DB.prepare("INSERT OR IGNORE INTO saba_developer_todo(id,area,message,source_hash) SELECT ?,?,?,? WHERE (SELECT COUNT(*) FROM saba_developer_todo WHERE created_at>=datetime('now','-10 minutes') AND source_hash=?)<8").bind(id,area,message,hash,hash).run()
   if(!result.meta.changes&&!await env.DB.prepare('SELECT 1 FROM saba_developer_todo WHERE id=? AND source_hash=? AND message=? AND area=?').bind(id,hash,message,area).first())return fail(429,'تعداد درخواست‌ها زیاد است. چند دقیقه دیگر دوباره تلاش کنید.')
+  if(result.meta.changes && env.EMAIL && env.SUPPORT_NOTIFY_TO){
+   try{await env.EMAIL.send({from:'support@notify.meditoos.ir',to:env.SUPPORT_NOTIFY_TO,subject:'مدیتوس | پیشنهاد جدید '+id.slice(0,8).toUpperCase(),text:'پیشنهاد جدید در بخش '+area+' ثبت شد. شماره پیگیری: '+id+'\\nبرای مشاهده متن و پیگیری: https://meditoos.ir/contact/todo'})}catch(e){console.error('support notification failed',id,e.code||'unknown')}
+  }
   return page('ثبت پیشنهاد','<article><h1>پیشنهاد شما ثبت شد</h1><p>شماره پیگیری <bdi>'+id.slice(0,8).toUpperCase()+'</bdi></p><a href="/contact">ثبت پیشنهاد دیگر</a></article>')
  }
  if(!privatePage)return form(u.searchParams.get('from')==='saba')
