@@ -11,7 +11,7 @@ function form(saba,error='',message='',area=''){
  return page('پیشنهاد به تیم توسعه',`<article><h1>پیشنهاد به تیم توسعه</h1><p>کدام بخش را تغییر دهیم؟ پیشنهاد شما بدون نیاز به ورود برای بررسی ثبت می‌شود.</p>${error?'<aside role="alert">'+error+'</aside>':''}
 <form method="post" action="/contact"><label for="area">بخش موردنظر</label><select name="area" id="area" required><option value="">انتخاب بخش</option>${sections.map((s,i)=>'<option '+((area?area===s:saba&&i===0)?'selected':'')+'>'+s+'</option>').join('')}</select>
 <label for="message">شرح تغییر پیشنهادی</label><textarea name="message" id="message" minlength="5" maxlength="2000" required placeholder="مثلاً در تنظیمات کارگاه، تعداد چرخ‌های فعال کنار نام هر دستگاه نمایش داده شود.">${esc(message)}</textarea>
-<small>تا ۲۰۰۰ نویسه. رمز عبور، اطلاعات بیمار یا اطلاعات محرمانه وارد نکنید.</small><input type="hidden" name="key" value="${crypto.randomUUID()}"><button>ثبت پیشنهاد</button></form></article>`,error?400:200)
+<small>تا ۲۰۰۰ نویسه. پیشنهادهای عمومی در فهرست عمومی کارهای توسعه منتشر می‌شوند. رمز عبور، اطلاعات شخصی، اطلاعات بیمار یا اطلاعات محرمانه وارد نکنید.</small><input type="hidden" name="key" value="${crypto.randomUUID()}"><label><input type="checkbox" name="public_todo" value="1"> انتشار متن پیشنهاد در فهرست عمومی توسعه</label><button>ثبت پیشنهاد</button></form></article>`,error?400:200)
 }
 async function admin(req,env){
  const token=req.headers.get('Cookie')?.match(/(?:^|;\s*)imed_session=([-_a-zA-Z0-9]{20,256})(?:;|$)/)?.[1]
@@ -22,6 +22,11 @@ async function admin(req,env){
 const valid=id=>/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(id)
 async function handle(req,env){
  const u=new URL(req.url),path=u.pathname.replace(/\/$/,''),post=req.method==='POST',summary=path==='/contact/notifications',markdown=path==='/contact/todo.md',privatePage=path==='/contact/todo'||summary||markdown
+ if(path==='/contact/public-todo.json'){
+  if(req.method!=='GET')return new Response(null,{status:405})
+  const {results}=await env.DB.prepare("SELECT id,area,message FROM saba_developer_todo WHERE public_todo=1 ORDER BY created_at,id LIMIT 1000").all()
+  return Response.json(results,{headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}})
+ }
  if(path!=='/contact'&&!privatePage)return fetch(req)
  const fail=(status,msg)=>page('پشتیبانی','<article>'+msg+'</article>',status)
  if(!post&&!['GET','HEAD'].includes(req.method))return fail(405,'درخواست نامعتبر است.')
@@ -53,8 +58,11 @@ async function handle(req,env){
   }
   const area=data.get('area'),message=(data.get('message')||'').trim()
   if(!sections.includes(area)||message.length<5||message.length>2000)return form(false,'بخش را انتخاب کنید و بین ۵ تا ۲۰۰۰ نویسه بنویسید.',message.slice(0,2000),area)
+  const normalized=message.replace(/[۰-۹]/g,x=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(x))).replace(/[٠-٩]/g,x=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(x)))
+  const sensitive=/[\w.+-]+@[\w.-]+\.[a-z]{2,}|(?:\d[\s-]?){10,}|رمز\s*عبور|کد\s*ملی|شماره\s*تماس|password|api[_ -]?key|token|PRIVATE KEY/i.test(normalized)
+  const publish=data.get('public_todo')==='1'&&!sensitive?1:0
   const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(new Date().toISOString().slice(0,10)+'/'+req.headers.get('CF-Connecting-IP'))))).map(x=>x.toString(16).padStart(2,'0')).join('')
-  const result=await env.DB.prepare("INSERT OR IGNORE INTO saba_developer_todo(id,area,message,source_hash) SELECT ?,?,?,? WHERE (SELECT COUNT(*) FROM saba_developer_todo WHERE created_at>=datetime('now','-10 minutes') AND source_hash=?)<8").bind(id,area,message,hash,hash).run()
+  const result=await env.DB.prepare("INSERT OR IGNORE INTO saba_developer_todo(id,area,message,source_hash,public_todo) SELECT ?,?,?,?,? WHERE (SELECT COUNT(*) FROM saba_developer_todo WHERE created_at>=datetime('now','-10 minutes') AND source_hash=?)<8").bind(id,area,message,hash,publish,hash).run()
   if(!result.meta.changes&&!await env.DB.prepare('SELECT 1 FROM saba_developer_todo WHERE id=? AND source_hash=? AND message=? AND area=?').bind(id,hash,message,area).first())return fail(429,'تعداد درخواست‌ها زیاد است. چند دقیقه دیگر دوباره تلاش کنید.')
   if(result.meta.changes && env.EMAIL && env.SUPPORT_NOTIFY_TO){
    try{await env.EMAIL.send({from:'support@notify.meditoos.ir',to:env.SUPPORT_NOTIFY_TO,subject:'مدیتوس | پیشنهاد جدید '+id.slice(0,8).toUpperCase(),text:['پیشنهاد جدید در بخش '+area,'شماره پیگیری: '+id,'متن کامل پیام:',message,'https://meditoos.ir/contact/todo'].join('\n')})}catch(e){console.error('support notification failed',id,e.code||'unknown')}
