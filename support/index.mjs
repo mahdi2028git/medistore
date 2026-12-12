@@ -20,8 +20,75 @@ async function admin(req,env){
  return r.ok&&(await r.json()).role==='admin'
 }
 const valid=id=>/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(id)
-async function handle(req,env){
+
+const PUSH_SW="self.addEventListener('install',e=>e.waitUntil(self.skipWaiting()));\nself.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));\nself.addEventListener('push',e=>e.waitUntil(self.registration.showNotification('مدیتوس | پیام جدید پشتیبانی',{body:'برای مشاهده پیام‌ها وارد پنل مدیریت شوید.',tag:'meditoos-support',renotify:true,data:{url:'/contact/todo'}})));\nself.addEventListener('notificationclick',e=>{e.notification.close();e.waitUntil((async()=>{const url=new URL('/contact/todo',self.location.origin).href;const clients=await self.clients.matchAll({type:'window',includeUncontrolled:true});const c=clients.find(x=>x.url===url);if(c)return c.focus();return self.clients.openWindow(url)})())});\n"
+const PUSH_CLIENT="(async()=>{\nconst status=document.querySelector('#push-status'), enable=document.querySelector('#push-enable'),disable=document.querySelector('#push-disable'),test=document.querySelector('#push-test');\nconst tell=x=>status.textContent=x;\nconst request=async(action,endpoint)=>{const r=await fetch('/contact/push-api',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,endpoint})});if(!r.ok)throw new Error('request');return r.json()};\nif(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window)){tell('این مرورگر اعلان را پشتیبانی نمی‌کند.');return}\ntry{\nconst reg=await navigator.serviceWorker.register('/contact/push-sw.js',{scope:'/contact/'});\nawait navigator.serviceWorker.ready;\nconst refresh=async()=>{const sub=await reg.pushManager.getSubscription();enable.disabled=false;disable.disabled=!sub;test.disabled=!sub;tell(sub?'اشتراک اعلان این دستگاه برقرار است.':'اعلان این دستگاه هنوز فعال نشده است.')};\nenable.onclick=async()=>{try{if(await Notification.requestPermission()!=='granted'){tell('مجوز اعلان مرورگر داده نشد.');return}const r=await fetch('/contact/push-api',{cache:'no-store'});if(!r.ok)throw new Error('config');const {key}=await r.json();const bytes=Uint8Array.from(atob(key.replace(/-/g,'+').replace(/_/g,'/').padEnd(Math.ceil(key.length/4)*4,'=')),x=>x.charCodeAt(0));let sub=await reg.pushManager.getSubscription();if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:bytes});await request('subscribe',sub.endpoint);await refresh();tell('اعلان روی این دستگاه فعال شد.')}catch{tell('فعال‌سازی انجام نشد؛ اتصال اینترنت و مجوز اعلان را بررسی کنید.')}};\ndisable.onclick=async()=>{try{const sub=await reg.pushManager.getSubscription();if(sub){await request('unsubscribe',sub.endpoint);await sub.unsubscribe()}await refresh()}catch{tell('غیرفعال‌سازی کامل نشد. دوباره تلاش کنید.')}};\ntest.onclick=async()=>{try{const sub=await reg.pushManager.getSubscription();if(!sub)return;const r=await request('test',sub.endpoint);tell(r.accepted?'درخواست اعلان آزمایشی ارسال شد. اعلان دستگاه را بررسی کنید.':'سرویس اعلان درخواست را نپذیرفت. دوباره تلاش کنید.')}catch{tell('ارسال آزمایشی انجام نشد. یک دقیقه دیگر دوباره تلاش کنید.')}};\nawait refresh();\n}catch{tell('راه‌اندازی اعلان ممکن نشد.')}\n})();"
+const bytes64=a=>btoa(String.fromCharCode(...new Uint8Array(a))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')
+const read64=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/').padEnd(Math.ceil(s.length/4)*4,'=')),c=>c.charCodeAt(0))
+const pushPublic=j=>bytes64(Uint8Array.from([4,...read64(j.x),...read64(j.y)]))
+function pushEndpoint(v){
+ if(typeof v!=='string'||v.length>2048)return null
+ try{const u=new URL(v);if(u.protocol!=='https:'||u.port||u.username||u.password||u.hash||u.search)return null
+ const h=u.hostname
+ if(h==='fcm.googleapis.com'&&/^\/(fcm\/send|wp)\/[^/]+$/.test(u.pathname))return u
+ if(h==='updates.push.services.mozilla.com'&&/^\/wpush\/v[12]\/[^/]+$/.test(u.pathname))return u
+ if((h==='web.push.apple.com'||h.endsWith('.push.apple.com'))&&u.pathname.length>10)return u
+ return null}catch{return null}
+}
+async function sendPush(env,endpoint){
+ const u=pushEndpoint(endpoint);if(!u)return 400
+ const jwk=JSON.parse(env.PUSH_VAPID_JWK)
+ const key=await crypto.subtle.importKey('jwk',jwk,{name:'ECDSA',namedCurve:'P-256'},false,['sign'])
+ const enc=new TextEncoder()
+ const jwt=bytes64(enc.encode(JSON.stringify({typ:'JWT',alg:'ES256'})))+'.'+bytes64(enc.encode(JSON.stringify({aud:u.origin,exp:Math.floor(Date.now()/1000)+3600,sub:'mailto:support@notify.meditoos.ir'})))
+ const sig=bytes64(await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},key,enc.encode(jwt)))
+ let status=0
+ try{const r=await fetch(u.href,{method:'POST',redirect:'error',headers:{Authorization:'vapid t='+jwt+'.'+sig+', k='+pushPublic(jwk),TTL:'3600',Urgency:'normal'},signal:AbortSignal.timeout(8000)});status=r.status;await r.body?.cancel()}catch{}
+ if(status===404||status===410)await env.DB.prepare('DELETE FROM meditoos_push_subscriptions WHERE endpoint=?').bind(endpoint).run()
+ else await env.DB.prepare("UPDATE meditoos_push_subscriptions SET last_status=?,last_attempt=CURRENT_TIMESTAMP WHERE endpoint=?").bind(status,endpoint).run()
+ return status
+}
+async function broadcastPush(env){
+ if(!env.PUSH_VAPID_JWK)return
+ const {results}=await env.DB.prepare('SELECT endpoint FROM meditoos_push_subscriptions LIMIT 20').all()
+ await Promise.allSettled(results.map(r=>sendPush(env,r.endpoint)))
+}
+const pushJson=(obj,status=200)=>Response.json(obj,{status,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}})
+async function pushRoute(req,env,path){
+ if(path==='/contact/push-sw.js'||path==='/contact/push-client.js'){
+  if(req.method!=='GET')return new Response(null,{status:405})
+  return new Response(path.endsWith('sw.js')?PUSH_SW:PUSH_CLIENT,{headers:{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-cache','X-Content-Type-Options':'nosniff'}})
+ }
+ if(!await admin(req,env))return pushJson({error:'ورود مدیر لازم است.'},403)
+ if(path==='/contact/push'){
+  if(req.method!=='GET')return new Response(null,{status:405})
+  const r=page('اعلان دستگاه','<article><h1>اعلان پیام‌های پشتیبانی</h1><p>برای دریافت اعلان حتی هنگام بسته بودن صفحه، مجوز اعلان را روی همین دستگاه فعال کنید. متن خصوصی پیام در اعلان نمایش داده نمی‌شود.</p><p id="push-status" role="status">در حال بررسی…</p><button id="push-enable" disabled>فعال‌سازی اعلان</button><button id="push-test" disabled>ارسال اعلان آزمایشی</button><button id="push-disable" disabled>غیرفعال‌سازی اعلان</button><p><a href="/contact/todo">بازگشت به پیام‌ها</a></p></article><script src="/contact/push-client.js" defer></script>')
+  const h=new Headers(r.headers);h.set('Content-Security-Policy',"default-src 'none'; script-src 'self'; worker-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
+  return new Response(r.body,{status:r.status,headers:h})
+ }
+ if(!env.PUSH_VAPID_JWK)return pushJson({error:'سرویس آماده نیست.'},503)
+ if(req.method==='GET')return pushJson({key:pushPublic(JSON.parse(env.PUSH_VAPID_JWK))})
+ if(req.method!=='POST'||req.headers.get('Origin')!==new URL(req.url).origin||!req.headers.get('Content-Type')?.startsWith('application/json'))return pushJson({error:'درخواست نامعتبر.'},403)
+ if(Number(req.headers.get('Content-Length'))>4096)return pushJson({error:'حجم نامعتبر.'},413)
+ const data=await req.json();const u=pushEndpoint(data.endpoint);if(!u)return pushJson({error:'اشتراک نامعتبر.'},400)
+ const endpoint=u.href
+ if(data.action==='subscribe'){
+  const r=await env.DB.prepare('INSERT OR IGNORE INTO meditoos_push_subscriptions(endpoint) SELECT ? WHERE (SELECT COUNT(*) FROM meditoos_push_subscriptions)<20').bind(endpoint).run()
+  if(!r.meta.changes&&!await env.DB.prepare('SELECT 1 FROM meditoos_push_subscriptions WHERE endpoint=?').bind(endpoint).first())return pushJson({error:'سقف دستگاه‌ها تکمیل است.'},409)
+  return pushJson({ok:true})
+ }
+ if(data.action==='unsubscribe'){await env.DB.prepare('DELETE FROM meditoos_push_subscriptions WHERE endpoint=?').bind(endpoint).run();return pushJson({ok:true})}
+ if(data.action==='test'){
+  const r=await env.DB.prepare("UPDATE meditoos_push_subscriptions SET last_attempt=CURRENT_TIMESTAMP WHERE endpoint=? AND (last_attempt IS NULL OR last_attempt<datetime('now','-1 minute'))").bind(endpoint).run()
+  if(!r.meta.changes)return pushJson({error:'اشتراک موجود نیست یا ارسال اخیر انجام شده.'},429)
+  const status=await sendPush(env,endpoint);return pushJson({accepted:status>=200&&status<300,status})
+ }
+ return pushJson({error:'عملیات نامعتبر.'},400)
+}
+
+async function handle(req,env,ctx){
  const u=new URL(req.url),path=u.pathname.replace(/\/$/,''),post=req.method==='POST',summary=path==='/contact/notifications',markdown=path==='/contact/todo.md',privatePage=path==='/contact/todo'||summary||markdown
+ if(['/contact/push','/contact/push-api','/contact/push-sw.js','/contact/push-client.js'].includes(path))return pushRoute(req,env,path)
  if(path==='/contact/public-todo.json'){
   if(req.method!=='GET')return new Response(null,{status:405})
   const {results}=await env.DB.prepare("SELECT id,area,message FROM saba_developer_todo WHERE public_todo=1 ORDER BY created_at,id LIMIT 1000").all()
@@ -65,6 +132,7 @@ async function handle(req,env){
   const result=await env.DB.prepare("INSERT OR IGNORE INTO saba_developer_todo(id,area,message,source_hash,public_todo) SELECT ?,?,?,?,? WHERE (SELECT COUNT(*) FROM saba_developer_todo WHERE created_at>=datetime('now','-10 minutes') AND source_hash=?)<8").bind(id,area,message,hash,publish,hash).run()
   if(!result.meta.changes&&!await env.DB.prepare('SELECT 1 FROM saba_developer_todo WHERE id=? AND source_hash=? AND message=? AND area=?').bind(id,hash,message,area).first())return fail(429,'تعداد درخواست‌ها زیاد است. چند دقیقه دیگر دوباره تلاش کنید.')
   if(result.meta.changes){
+   ctx.waitUntil(broadcastPush(env).catch(()=>{}))
    try{
     if(!env.EMAIL||!env.SUPPORT_NOTIFY_TO)throw Object.assign(new Error('Missing notification binding'),{code:'NOT_CONFIGURED'})
     const sent=await env.EMAIL.send({from:'support@notify.meditoos.ir',to:env.SUPPORT_NOTIFY_TO,subject:'مدیتوس | پیشنهاد جدید '+id.slice(0,8).toUpperCase(),text:['پیشنهاد جدید در بخش '+area,'شماره پیگیری: '+id,'متن کامل پیام:',message,'https://meditoos.ir/contact/todo'].join('\n')})
@@ -79,6 +147,6 @@ async function handle(req,env){
  const filter=u.searchParams.get('state'),offset=Math.max(0,Math.min(1000000,parseInt(u.searchParams.get('start'))||0)),state=Object.hasOwn(states,filter)?filter:''
  const {results}=await env.DB.prepare("SELECT id,area,message,state,created_at FROM saba_developer_todo WHERE (?='' OR state=?) ORDER BY created_at DESC,id DESC LIMIT 26 OFFSET ?").bind(state,state,offset).all()
  const links=Object.entries(states).map(([v,t])=>'<a href="?state='+v+'">'+t+'</a>').join('')
- return page('کارهای توسعه',`<h1>کارهای توسعه</h1><nav><a href="/contact/todo.md">دریافت فایل TODO</a><a href="/contact/todo">همه</a>${links}</nav>${results.slice(0,25).map(r=>`<article><strong>${esc(r.area)}</strong> · ${states[r.state]}<br><small><bdi>${r.id.slice(0,8).toUpperCase()}</bdi> · ${new Date(r.created_at.replace(' ','T')+'Z').toLocaleString('fa-IR',{timeZone:'Asia/Tehran'})}</small><p dir="auto">${esc(r.message)}</p><form method="post" action="/contact/todo"><input type="hidden" name="key" value="${r.id}"><select aria-label="وضعیت پیشنهاد" name="state">${Object.entries(states).map(([v,t])=>'<option value="'+v+'" '+(r.state===v?'selected':'')+'>'+t+'</option>').join('')}</select><button>ذخیره وضعیت</button></form></article>`).join('')||'<article>هنوز پیشنهادی در این بخش ثبت نشده است.</article>'}${results.length>25?'<a href="?state='+state+'&start='+(offset+25)+'">صفحه بعد</a>':''} <a href="/dashboard">بازگشت به مدیریت</a>`)
+ return page('کارهای توسعه',`<h1>کارهای توسعه</h1><nav><a href="/contact/push">فعال‌سازی اعلان دستگاه</a><a href="/contact/todo.md">دریافت فایل TODO</a><a href="/contact/todo">همه</a>${links}</nav>${results.slice(0,25).map(r=>`<article><strong>${esc(r.area)}</strong> · ${states[r.state]}<br><small><bdi>${r.id.slice(0,8).toUpperCase()}</bdi> · ${new Date(r.created_at.replace(' ','T')+'Z').toLocaleString('fa-IR',{timeZone:'Asia/Tehran'})}</small><p dir="auto">${esc(r.message)}</p><form method="post" action="/contact/todo"><input type="hidden" name="key" value="${r.id}"><select aria-label="وضعیت پیشنهاد" name="state">${Object.entries(states).map(([v,t])=>'<option value="'+v+'" '+(r.state===v?'selected':'')+'>'+t+'</option>').join('')}</select><button>ذخیره وضعیت</button></form></article>`).join('')||'<article>هنوز پیشنهادی در این بخش ثبت نشده است.</article>'}${results.length>25?'<a href="?state='+state+'&start='+(offset+25)+'">صفحه بعد</a>':''} <a href="/dashboard">بازگشت به مدیریت</a>`)
 }
-export default {async fetch(req,env){try{return await handle(req,env)}catch{return page('پشتیبانی','<article>درخواست کامل نشد. کمی بعد دوباره تلاش کنید.</article>',503)}}}
+export default {async fetch(req,env,ctx){try{return await handle(req,env,ctx)}catch{return page('پشتیبانی','<article>درخواست کامل نشد. کمی بعد دوباره تلاش کنید.</article>',503)}}}
