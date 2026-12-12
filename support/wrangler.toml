@@ -1,0 +1,11 @@
+name = "meditoos-contact"
+main = "index.mjs"
+compatibility_date = "2026-12-01"
+workers_dev = false
+routes = [{ pattern = "meditoos.ir/contact*", zone_name = "meditoos.ir" }]
+[[d1_databases]]
+binding = "DB"
+database_id = "489a419b-1377-4664-9ef8-892052621d8f"
+[[services]]
+binding = "IMED_MANAGER"
+service = "imed-manager-site"
