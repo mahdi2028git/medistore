@@ -3,7 +3,10 @@ export const IMED_PREFIX='/dashboard/imed-manager'
 const ORIGINAL='https://imed-manager-site.mahdigithub28.workers.dev'
 const PAGES=new Set(['/matching','/workspace','/login','/users.html','/forgot-password.html','/mihan-v10.html','/mihan-xml-review.html','/import-data','/index.html'])
 const ASSETS=new Set(['/assets/mihan-graph.js','/assets/cytoscape.min.js'])
-const PUBLIC_POST=new Set(['/api/login/challenge','/api/login','/api/logout','/api/password-reset/request','/api/password-reset/verify','/api/password-reset/confirm'])
+const PUBLIC_POST=new Set(['/api/login/challenge','/api/login','/api/logout','/api/password-reset/request','/api/password-reset/verify','/api/password-reset/confirm','/api/invitations/verify','/api/invitations/accept'])
+export function isPublicImedRoute(suffix,method,params){
+ return (['GET','HEAD'].includes(method)&&((suffix==='/login'||suffix==='/forgot-password.html')||(suffix==='/users.html'&&/^[a-f0-9]{64}$/.test(params.get('invite')||''))))||(suffix==='/api/session'&&method==='GET')||(method==='POST'&&PUBLIC_POST.has(suffix))
+}
 const noStore={'cache-control':'private, no-store','x-content-type-options':'nosniff'}
 function binding(event){const b=event.context.cloudflare?.env?.IMED_MANAGER;if(!b)throw createError({statusCode:503,statusMessage:'سامانه مدیریت موقتاً در دسترس نیست'});return b}
 function sessionCookie(event){const token=getCookie(event,'imed_session');return token&&/^[-_a-zA-Z0-9]{20,256}$/.test(token)?'imed_session='+token:''}
@@ -28,7 +31,7 @@ export async function handleImedRequest(event){
  // Mutating requests must originate from the same HTTPS site.
  const origin='https://'+incoming.host;
  if(!['GET','HEAD'].includes(method)&&getRequestHeader(event,'origin')!==origin)return errorResponse('مبدأ نامعتبر',403);
- const publicRequest=(suffix==='/login'&&['GET','HEAD'].includes(method))||(suffix==='/api/session'&&method==='GET')||(method==='POST'&&PUBLIC_POST.has(suffix));
+ const publicRequest=isPublicImedRoute(suffix,method,incoming.searchParams);
  if(!publicRequest&&!(await currentImedAdmin(event))){
   if(suffix.startsWith('/api/')||ASSETS.has(suffix))return errorResponse('ورود مدیر لازم است',403);
   return redirectTo(IMED_PREFIX+'/login');
