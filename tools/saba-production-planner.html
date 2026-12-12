@@ -121,7 +121,7 @@ function skills(){
  const rows=db.skills?.[P.value]||[]
  if(!rows.length)return
  const sel=document.createElement('select'),add=document.createElement('button')
- rows.forEach((r,i)=>sel.add(new Option(r.id+' • '+ops[r.op]+' • '+Number((r.rate||a.hours*3600/r.sec).toFixed(2))+' در روز • '+Number((r.sec||a.hours*3600/r.rate).toFixed(2))+' ثانیه',i)))
+ rows.forEach((r,i)=>sel.add(new Option(personLabel(r.id)+' • '+ops[r.op]+' • '+Number((r.rate||a.hours*3600/r.sec).toFixed(2))+' در روز • '+Number((r.sec||a.hours*3600/r.rate).toFixed(2))+' ثانیه',i)))
  add.textContent='افزودن یا به‌روزرسانی نفر در برنامه';add.type='button'
  add.onclick=()=>{const r=rows[sel.value],found=a.rows.find(t=>norm(t.id)===norm(r.id)&&t.op===r.op);if(found)Object.assign(found,{rate:r.rate,sec:r.sec});else a.rows.push({...r});render()}
  skillBox.append(sel,add)
@@ -219,6 +219,68 @@ apply.onclick=()=>{
  db=next;P.value=first;load();info.textContent=total+($('mcMode').value==='skills'?' ردیف توان ذخیره شد. افراد هر کالا را برای ماه انتخاب کنید.':' ردیف در ماه انتخابی ثبت شد. ضرایب مراحل و برش هر کالا را بررسی کنید.')
 }
 
+const staff=document.createElement('details')
+imp.before(staff)
+staff.innerHTML=`<summary>مدیریت پرسنل و مهارت‌ها</summary>
+<p>کد پرسنلی را در پنل و اکسل یکسان وارد کنید. نام اختیاری است. می‌توانید چند مهارت برای هر نفر ذخیره کنید.</p>
+<button type="button" id="psNew">+ افزودن پرسنل</button> <button type="button" id="psFile">ورود گروهی از اکسل</button>
+<div class="mc"><label>انتخاب پرسنل<select id="psPick"></select></label><label>کد پرسنلی<input id="psId" maxlength="60"></label><label>نام و نام خانوادگی<input id="psName" maxlength="100"></label></div>
+<button type="button" id="psSave">ذخیره مشخصات</button>
+<h4>توان فرد برای هر کالا</h4>
+<div class="mc"><label>کالا<select id="psProduct"></select></label><label>بخش<select id="psOp"></select></label><label>تعداد روز کامل<input type="number" step="any" min="0" id="psQty"></label><label>ثانیه هر واحد<input type="number" min="0" step="any" id="psSec"></label><label>سهم پیشنهادی روز (%)<input type="number" min="0" max="100" step="any" id="psShare" value="100"></label></div>
+<p id="psCalc"></p><button type="button" id="psSkill">ذخیره نفر و مهارت</button>
+<p role="status" id="psMsg"></p><div id="psRows"></div><p>ویرایش توان، برنامه‌های قبلی را تغییر نمی‌دهد. برای اعمال در ماه انتخابی، مهارت را به برنامه اضافه کنید.</p>`
+const pick=$('psPick'),pid=$('psId'),pn=$('psName'),prod=$('psProduct'),operation=$('psOp'),qty=$('psQty'),sec=$('psSec'),share=$('psShare'),msg=$('psMsg')
+names.forEach((v,i)=>prod.add(new Option(v,i)));ops.forEach((v,i)=>operation.add(new Option(v,i)))
+function people(data){
+ const m=new Map()
+ for(const p of data.staff||[])m.set(norm(p.id),p)
+ for(const group of Object.values(data.skills||{}))for(const r of group)if(!m.has(norm(r.id)))m.set(norm(r.id),{id:r.id,name:''})
+ return [...m.values()]
+}
+function personLabel(id){const p=db.staff?.find(t=>norm(t.id)===norm(id));return p?.name?p.name+' • '+id:id}
+function psCalc(){
+ const q=+qty.value,t=+sec.value,h=a.hours*3600
+ $('psCalc').textContent=q>0||t>0?'روز کامل '+a.hours+' ساعته • '+Number((q||h/t).toFixed(2))+' عدد • '+Number((t||h/q).toFixed(2))+' ثانیه برای هر واحد'+(q&&t&&Math.abs(q*t-h)>h*.1?' • اختلاف بیش از ۱۰٪، تعداد روزانه ملاک است.':''):'تعداد روزانه یا زمان هر واحد را وارد کنید.'
+}
+function skillLoad(){
+ const r=db.skills?.[prod.value]?.find(x=>norm(x.id)===norm(pid.value)&&x.op===+operation.value)
+ qty.value=r?.rate||'';sec.value=r?.sec||'';share.value=r?.share??100
+ $('psSkill').textContent=r?'به‌روزرسانی مهارت':'ذخیره نفر و مهارت';psCalc()
+}
+function psList(key=pick.value){
+ const users=people(db);pick.replaceChildren(new Option('نفر جدید',''))
+ users.forEach(p=>pick.add(new Option(personLabel(p.id),norm(p.id))))
+ const p=users.find(x=>norm(x.id)===key);pick.value=p?key:'';pid.disabled=!!p;pid.value=p?.id||'';pn.value=p?.name||''
+ const rows=$('psRows');rows.replaceChildren();msg.textContent=''
+ if(p)for(const [i,group] of Object.entries(db.skills||{}))for(const r of group)if(norm(r.id)===key){
+ const el=document.createElement('fieldset'),b=document.createElement('button'),use=document.createElement('button')
+ el.textContent=names[i]+' • '+ops[r.op]+' • '+Number((r.rate||a.hours*3600/r.sec).toFixed(2))+' عدد در روز • '+Number((r.sec||a.hours*3600/r.rate).toFixed(2))+' ثانیه • '+r.share+'٪ '
+ b.type=use.type='button';b.textContent='ویرایش';use.textContent='اعمال در ماه انتخابی'
+ b.onclick=()=>{prod.value=i;operation.value=r.op;skillLoad();qty.focus()}
+ use.onclick=()=>{P.value=i;load();const found=a.rows.find(t=>norm(t.id)===key&&t.op===r.op);if(found)Object.assign(found,{rate:r.rate,sec:r.sec});else a.rows.push({...r});render();msg.textContent='به برنامه '+names[i]+' اضافه شد. سهم زمان و ضرایب مراحل را بررسی کنید.'}
+ el.append(b,use);rows.append(el)
+ }
+ skillLoad()
+}
+function persistPerson(withSkill){
+ const id=pid.value.trim(),key=norm(id),name=pn.value.trim()
+ if(!key)return msg.textContent='کد پرسنلی را وارد کنید.'
+ if(!pick.value&&people(db).some(t=>norm(t.id)===key))return msg.textContent='این کد قبلاً ثبت شده. فرد را از فهرست انتخاب کنید.'
+ if(withSkill&&(!(qty.value>0||sec.value>0)||!(share.value>0)||staff.querySelector(':invalid')))return msg.textContent='نرخ مثبت و سهم بیشتر از صفر تا ۱۰۰ وارد کنید.'
+ const next=JSON.parse(JSON.stringify(db));next.staff=people(next).filter(p=>norm(p.id)!==key);next.staff.push({id,name})
+ if(withSkill){
+ next.skills??={};const group=next.skills[prod.value]??=[],op=+operation.value,i=group.findIndex(r=>norm(r.id)===key&&r.op===op)
+ group[i<0?group.length:i]={id,op,rate:+qty.value||'',sec:+sec.value||'',share:+share.value}
+ }
+ try{localStorage.setItem(k,JSON.stringify(next))}catch{return msg.textContent='ذخیره انجام نشد. فضای مرورگر را بررسی کنید.'}
+ db=next;a=db[Y.value+'/'+M.value+'/'+P.value];render();psList(key);msg.textContent=withSkill?'مشخصات و توان ذخیره شد.':'مشخصات ذخیره شد.'
+}
+$('psNew').onclick=()=>{prod.value=P.value;psList('');pid.focus()}
+$('psFile').onclick=()=>{imp.open=true;imp.scrollIntoView()}
+$('psSave').onclick=()=>persistPerson(false);$('psSkill').onclick=()=>persistPerson(true)
+pick.onchange=()=>psList();prod.onchange=operation.onchange=skillLoad;qty.oninput=sec.oninput=psCalc
+
 function field(el,obj,key,title,mode='number'){
  const l=document.createElement('label'),x=document.createElement(mode==='select'?'select':'input');l.textContent=title
  if(mode==='select')ops.forEach((v,i)=>x.add(new Option(v,i)))
@@ -238,8 +300,8 @@ function render(){skills();
  const b=document.createElement('button');b.textContent='حذف ردیف';b.onclick=()=>{a.rows.splice(i,1);render()};el.append(b);edit.append(el)})
  show()
 }
-function load(){clearImport();db.y=+Y.value;db.m=+M.value;db.p=+P.value;a=db[Y.value+'/'+M.value+'/'+P.value]??={hours:8,stock:0,ops:['','','',1],rows:[]};render()}
-function show(){edit.querySelectorAll("fieldset").forEach(x=>x.refresh?.());if(pending)preview();
+function load(){clearImport();db.y=+Y.value;db.m=+M.value;db.p=+P.value;a=db[Y.value+'/'+M.value+'/'+P.value]??={hours:8,stock:0,ops:['','','',1],rows:[]};render();prod.value=P.value;psList()}
+function show(){psCalc();edit.querySelectorAll("fieldset").forEach(x=>x.refresh?.());if(pending)preview();
  try{localStorage.setItem(k,JSON.stringify(db));$('mcSave').textContent='ذخیره شد • این ماه و کالا'}catch{$('mcSave').textContent='ذخیره در مرورگر ممکن نشد'}
  const n=count(+Y.value,+M.value),fmt=x=>x.toLocaleString('fa-IR'),stop=t=>report.textContent=fmt(n)+' روز کاری • '+t
  if(!n||edit.querySelector(':invalid')||!(a.hours>0&&a.hours<=24)||a.cut==null||a.cut===''||a.stock===''||a.ops.includes('')||!a.ops[3])return stop('برش، ساعات و ضرایب مراحل را تکمیل کنید. بسته‌بندی باید مثبت باشد.')
