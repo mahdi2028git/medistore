@@ -9,7 +9,7 @@ test('goods catalog unique, valid and independent of GTIN',()=>{
  assert.ok(sabaGoods.every(p=>Number.isInteger(p.id)&&p.id>0&&p.name&&p.group))
  assert.ok(sabaGoods.every(p=>p.id<1000000))
 })
-test('public catalog and order validation share visibility model',()=>{for(const path of ['frontend/server/api/products.get.js','frontend/server/api/orders.post.js']) assert.match(read(path),/readCatalog/);assert.match(read('frontend/server/api/orders.post.js'),/p\.orderable&&p\.visible/);assert.match(read('frontend/server/api/orders.post.js'),/if\(!user\)/)})
+test('public catalog and order validation share visibility model',()=>{for(const path of ['frontend/server/api/products.get.js','frontend/server/api/orders.post.js']) assert.match(read(path),/readCatalog/);assert.match(read('frontend/server/api/orders.post.js'),/publicCatalog\(await readCatalog\(getDB\(event\)\)\)\.filter\(p=>p\.orderable\)/);assert.match(read('frontend/server/api/orders.post.js'),/!catalog\.has\(x\.product_id\)/);assert.match(read('frontend/server/api/orders.post.js'),/if\(!user\)/)})
 test('schema does not replace existing databases or tables',()=>{
  const sql=read('backend/schema.sql')
  assert.doesNotMatch(sql,/\b(DROP|TRUNCATE|DELETE)\b/i)
