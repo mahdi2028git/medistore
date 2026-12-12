@@ -21,11 +21,17 @@ async function admin(req,env){
 }
 const valid=id=>/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(id)
 async function handle(req,env){
- const u=new URL(req.url),path=u.pathname.replace(/\/$/,''),post=req.method==='POST',summary=path==='/contact/notifications',privatePage=path==='/contact/todo'||summary
+ const u=new URL(req.url),path=u.pathname.replace(/\/$/,''),post=req.method==='POST',summary=path==='/contact/notifications',markdown=path==='/contact/todo.md',privatePage=path==='/contact/todo'||summary||markdown
  if(path!=='/contact'&&!privatePage)return fetch(req)
  const fail=(status,msg)=>page('پشتیبانی','<article>'+msg+'</article>',status)
  if(!post&&!['GET','HEAD'].includes(req.method))return fail(405,'درخواست نامعتبر است.')
  if(privatePage&&!await admin(req,env))return fail(403,'برای مشاهده پیشنهادها <a href="/dashboard">وارد پنل مدیریت شوید</a>.')
+ if(markdown){
+  if(post)return fail(405,'درخواست نامعتبر است.')
+  const {results}=await env.DB.prepare("SELECT id,area,message,state,created_at FROM saba_developer_todo ORDER BY created_at DESC,id DESC LIMIT 1000").all()
+  const lines=['# TODO — پیام‌های پشتیبانی مدیتوس','',...results.flatMap(r=>['## '+r.id+' | '+r.area+' | '+states[r.state]+' | '+r.created_at,'',...String(r.message).split(/\r?\n/).map(line=>'> '+line),''])]
+  return new Response(lines.join('\n'),{headers:{'Content-Type':'text/plain; charset=utf-8','Content-Disposition':'attachment; filename="TODO.md"','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}})
+ }
  if(summary){
   if(post)return fail(405,'درخواست نامعتبر است.')
   const row=await env.DB.prepare("SELECT COUNT(*) AS n FROM saba_developer_todo WHERE state='new'").bind().first()
@@ -51,7 +57,7 @@ async function handle(req,env){
   const result=await env.DB.prepare("INSERT OR IGNORE INTO saba_developer_todo(id,area,message,source_hash) SELECT ?,?,?,? WHERE (SELECT COUNT(*) FROM saba_developer_todo WHERE created_at>=datetime('now','-10 minutes') AND source_hash=?)<8").bind(id,area,message,hash,hash).run()
   if(!result.meta.changes&&!await env.DB.prepare('SELECT 1 FROM saba_developer_todo WHERE id=? AND source_hash=? AND message=? AND area=?').bind(id,hash,message,area).first())return fail(429,'تعداد درخواست‌ها زیاد است. چند دقیقه دیگر دوباره تلاش کنید.')
   if(result.meta.changes && env.EMAIL && env.SUPPORT_NOTIFY_TO){
-   try{await env.EMAIL.send({from:'support@notify.meditoos.ir',to:env.SUPPORT_NOTIFY_TO,subject:'مدیتوس | پیشنهاد جدید '+id.slice(0,8).toUpperCase(),text:'پیشنهاد جدید در بخش '+area+' ثبت شد. شماره پیگیری: '+id+'\\nبرای مشاهده متن و پیگیری: https://meditoos.ir/contact/todo'})}catch(e){console.error('support notification failed',id,e.code||'unknown')}
+   try{await env.EMAIL.send({from:'support@notify.meditoos.ir',to:env.SUPPORT_NOTIFY_TO,subject:'مدیتوس | پیشنهاد جدید '+id.slice(0,8).toUpperCase(),text:['پیشنهاد جدید در بخش '+area,'شماره پیگیری: '+id,'متن کامل پیام:',message,'https://meditoos.ir/contact/todo'].join('\n')})}catch(e){console.error('support notification failed',id,e.code||'unknown')}
   }
   return page('ثبت پیشنهاد','<article><h1>پیشنهاد شما ثبت شد</h1><p>شماره پیگیری <bdi>'+id.slice(0,8).toUpperCase()+'</bdi></p><a href="/contact">ثبت پیشنهاد دیگر</a></article>')
  }
@@ -59,6 +65,6 @@ async function handle(req,env){
  const filter=u.searchParams.get('state'),offset=Math.max(0,Math.min(1000000,parseInt(u.searchParams.get('start'))||0)),state=Object.hasOwn(states,filter)?filter:''
  const {results}=await env.DB.prepare("SELECT id,area,message,state,created_at FROM saba_developer_todo WHERE (?='' OR state=?) ORDER BY created_at DESC,id DESC LIMIT 26 OFFSET ?").bind(state,state,offset).all()
  const links=Object.entries(states).map(([v,t])=>'<a href="?state='+v+'">'+t+'</a>').join('')
- return page('کارهای توسعه',`<h1>کارهای توسعه</h1><nav><a href="/contact/todo">همه</a>${links}</nav>${results.slice(0,25).map(r=>`<article><strong>${esc(r.area)}</strong> · ${states[r.state]}<br><small><bdi>${r.id.slice(0,8).toUpperCase()}</bdi> · ${new Date(r.created_at.replace(' ','T')+'Z').toLocaleString('fa-IR',{timeZone:'Asia/Tehran'})}</small><p dir="auto">${esc(r.message)}</p><form method="post" action="/contact/todo"><input type="hidden" name="key" value="${r.id}"><select aria-label="وضعیت پیشنهاد" name="state">${Object.entries(states).map(([v,t])=>'<option value="'+v+'" '+(r.state===v?'selected':'')+'>'+t+'</option>').join('')}</select><button>ذخیره وضعیت</button></form></article>`).join('')||'<article>هنوز پیشنهادی در این بخش ثبت نشده است.</article>'}${results.length>25?'<a href="?state='+state+'&start='+(offset+25)+'">صفحه بعد</a>':''} <a href="/dashboard">بازگشت به مدیریت</a>`)
+ return page('کارهای توسعه',`<h1>کارهای توسعه</h1><nav><a href="/contact/todo.md">دریافت فایل TODO</a><a href="/contact/todo">همه</a>${links}</nav>${results.slice(0,25).map(r=>`<article><strong>${esc(r.area)}</strong> · ${states[r.state]}<br><small><bdi>${r.id.slice(0,8).toUpperCase()}</bdi> · ${new Date(r.created_at.replace(' ','T')+'Z').toLocaleString('fa-IR',{timeZone:'Asia/Tehran'})}</small><p dir="auto">${esc(r.message)}</p><form method="post" action="/contact/todo"><input type="hidden" name="key" value="${r.id}"><select aria-label="وضعیت پیشنهاد" name="state">${Object.entries(states).map(([v,t])=>'<option value="'+v+'" '+(r.state===v?'selected':'')+'>'+t+'</option>').join('')}</select><button>ذخیره وضعیت</button></form></article>`).join('')||'<article>هنوز پیشنهادی در این بخش ثبت نشده است.</article>'}${results.length>25?'<a href="?state='+state+'&start='+(offset+25)+'">صفحه بعد</a>':''} <a href="/dashboard">بازگشت به مدیریت</a>`)
 }
 export default {async fetch(req,env){try{return await handle(req,env)}catch{return page('پشتیبانی','<article>درخواست کامل نشد. کمی بعد دوباره تلاش کنید.</article>',503)}}}
