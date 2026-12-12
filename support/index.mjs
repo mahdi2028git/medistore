@@ -21,11 +21,16 @@ async function admin(req,env){
 }
 const valid=id=>/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(id)
 async function handle(req,env){
- const u=new URL(req.url),path=u.pathname.replace(/\/$/,''),post=req.method==='POST',privatePage=path==='/contact/todo'
+ const u=new URL(req.url),path=u.pathname.replace(/\/$/,''),post=req.method==='POST',summary=path==='/contact/notifications',privatePage=path==='/contact/todo'||summary
  if(path!=='/contact'&&!privatePage)return fetch(req)
  const fail=(status,msg)=>page('پشتیبانی','<article>'+msg+'</article>',status)
  if(!post&&!['GET','HEAD'].includes(req.method))return fail(405,'درخواست نامعتبر است.')
  if(privatePage&&!await admin(req,env))return fail(403,'برای مشاهده پیشنهادها <a href="/dashboard">وارد پنل مدیریت شوید</a>.')
+ if(summary){
+  if(post)return fail(405,'درخواست نامعتبر است.')
+  const row=await env.DB.prepare("SELECT COUNT(*) AS n FROM saba_developer_todo WHERE state='new'").bind().first()
+  return Response.json({unread:Number(row?.n||0)},{headers:{'Cache-Control':'private, no-store'}})
+ }
  if(post){
   if(req.headers.get('Origin')!==u.origin||!req.headers.get('Content-Type')?.startsWith('application/x-www-form-urlencoded'))return fail(403,'فرم را از همین صفحه ارسال کنید.')
   if(!req.body||Number(req.headers.get('Content-Length'))>32000)return fail(413,'حجم پیام زیاد است.')
