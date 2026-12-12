@@ -17,12 +17,17 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Fetch public development feed
+        run: |
+          curl --fail --silent --show-error --max-time 30 --user-agent 'MeditoosSupportSync/1.0' --header 'Accept: application/json' https://meditoos.ir/contact/public-todo.json -o "$RUNNER_TEMP/support-feed.json"
       - name: Append new public suggestions
         run: |
           python3 - <<'PY'
-          import json, urllib.request, pathlib, html, re
-          url = 'https://meditoos.ir/contact/public-todo.json'
-          with urllib.request.urlopen(url, timeout=30) as response:
+          import json, pathlib, html, re, os
+          with (pathlib.Path(os.environ['RUNNER_TEMP']) / 'support-feed.json').open(encoding='utf-8') as response:
               rows = json.load(response)
           if not isinstance(rows, list):
               raise ValueError('Invalid public feed')
