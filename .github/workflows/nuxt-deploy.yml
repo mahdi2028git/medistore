@@ -21,7 +21,7 @@ jobs:
         with:
           node-version: '22'
       - run: npm install
-      - run: node --test tests/storefront-catalog.test.js tests/saba-integration.test.js
+      - run: node --test tests/storefront-catalog.test.js tests/saba-integration.test.js tests/product-diagrams.test.js
       - run: npm run build
       - name: Apply database schema
         env:
