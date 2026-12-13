@@ -3,6 +3,9 @@ on:
   push:
     branches: [main]
     paths: ['frontend/**', 'backend/**', '.github/workflows/nuxtjs.yml']
+  pull_request:
+    branches: [main]
+    paths: ['frontend/**', 'backend/**', '.github/workflows/nuxtjs.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -18,4 +21,5 @@ jobs:
         with:
           node-version: '22'
       - run: npm install
+      - run: node --test tests/*.test.js
       - run: npm run build
