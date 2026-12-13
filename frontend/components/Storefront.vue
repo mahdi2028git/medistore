@@ -64,7 +64,7 @@ const headerQuery=ref('')
 function searchSite(){closeSearch();const q=headerQuery.value.trim();if(view==='home'){clearFilters();query.value=q;go('catalog')}else window.location.assign('/?q='+encodeURIComponent(q)+'#catalog')}
 onMounted(()=>{if(view==='home'&&typeof route.query.q==='string'){query.value=route.query.q;headerQuery.value=route.query.q}})
 function addDetail(){const p=detailProduct.value;if(!p||p.orderable===false)return;const n=Number(detailQty.value);if(!Number.isSafeInteger(n)||n<1||n>1000){message.value='تعداد را بین ۱ تا ۱۰۰۰ وارد کنید.';return}const item=cart.value.find(x=>x.id===p.id);if(!item&&cart.value.length>=50){message.value='حداکثر ۵۰ قلم در هر درخواست.';return}if(item)item.quantity=Math.min(1000,item.quantity+n);else cart.value.push({...p,quantity:n});message.value='به سبد خرید اضافه شد.';notifyCart(p)}
-useHead(()=>({title:detailProduct.value&&view==='product'?detailProduct.value.name+' | مدیتوس':view==='home'?'44057924':'مدیتوس'}))
+useHead(()=>({title:detailProduct.value&&view==='product'?detailProduct.value.name+' | مدیتوس':view==='home'?'۴۴۰۵۷۹۲۴':'مدیتوس'}))
 const filters=ref({}),pricedOnly=ref(false)
 const availableFilters=computed(()=>filterLabels.map(label=>({label,options:filterOptions(activeCatalog.value,label)})).filter(f=>f.options.length))
 function clearFilters(){filters.value={};pricedOnly.value=false;group.value='همه محصولات';query.value='';onlyFavorites.value=false;limit.value=24}
