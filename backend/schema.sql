@@ -10,3 +10,6 @@ CREATE TABLE IF NOT EXISTS catalog_visibility(product_id INTEGER PRIMARY KEY,vis
 
 -- Display details; original registrations and Sepidar IDs are not modified.
 CREATE TABLE IF NOT EXISTS catalog_product_profiles(product_id INTEGER PRIMARY KEY,payload TEXT NOT NULL CHECK(json_valid(payload)),updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+
+-- Marketplace onboarding metadata only; no secrets or fake integration status.
+CREATE TABLE IF NOT EXISTS marketplace_channels(id TEXT PRIMARY KEY CHECK(id IN ('torob','digikala','basalam','emalls')),stage TEXT NOT NULL CHECK(stage IN ('not_registered','pending','approved')),profile_url TEXT NOT NULL DEFAULT '',updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
