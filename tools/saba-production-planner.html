@@ -184,6 +184,7 @@ const url=new URL(location.href),monthly=url.searchParams.get('view')==='monthly
 url.searchParams.set('view','monthly');url.hash='';
 if(!monthly){
  const jump=()=>location.assign(url.href);
+ if(location.protocol==='https:'){const root=document.getElementById('managementMenu');if(root){const b=document.createElement('button');b.type='button';b.textContent='مدیریت کارگاه و ثبت عملکرد گروهی';b.onclick=()=>location.assign('https://meditoos.ir/dashboard/saba-team');root.append(b)}}
  if(location.hash==='#capacity'){location.replace(url.href);return}
  window.addEventListener('hashchange',()=>{if(location.hash==='#capacity')jump()});
  for(const id of ['settingsnav','managementMenu','processplan']){const el=$(id);if(!el)continue;const b=document.createElement('button');b.type='button';b.textContent=id==='processplan'?'محاسبه ظرفیت ماهانه از عملکرد واقعی':'برنامه‌ریزی تولید';b.onclick=jump;el.append(b)}
