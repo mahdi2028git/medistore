@@ -1,0 +1,3 @@
+import {requireCatalogAdmin} from '../../utils/catalog-admin'
+import {validateChannel} from '../../../utils/marketplace-channels.js'
+export default defineEventHandler(async event=>{await requireCatalogAdmin(event,true);let row;try{row=validateChannel(await readBody(event))}catch(e){throw createError({statusCode:400,statusMessage:'اطلاعات کانال فروش نامعتبر است'})}await getDB(event).prepare('INSERT INTO marketplace_channels(id,stage,profile_url) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET stage=excluded.stage,profile_url=excluded.profile_url,updated_at=CURRENT_TIMESTAMP').bind(row.id,row.stage,row.profile_url).run();return {...row,connection:'not_connected'}})
