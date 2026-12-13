@@ -126,4 +126,5 @@ footer{padding-bottom:calc(92px + env(safe-area-inset-bottom,0px))}
 }
 .footer-marketplaces{margin-top:14px;min-width:0}.footer-marketplaces h4{font-size:13px;margin:0 0 8px}.footer-market-grid{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.footer-market-grid a{display:flex!important;align-items:center;justify-content:center;text-align:center;border:1px solid currentColor;border-radius:8px;padding:7px 3px;font-size:12px;min-width:0;overflow-wrap:anywhere;line-height:1.5}.footer-market-grid a:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 .footer-market-grid a{flex-direction:column;background:#fff;color:#17364a}.footer-market-grid img{width:100%;max-width:64px;height:32px;object-fit:contain;display:block}
+.footer-market-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}.footer-market-grid a{padding:5px 1px;font-size:10px;white-space:nowrap}.footer-market-grid img{max-width:48px;height:26px}.footer-market-grid span{font-size:clamp(8px,1vw,10px)}
 </style>
