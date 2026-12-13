@@ -3,6 +3,6 @@ export default defineNuxtConfig({
   devtools: { enabled: false },
   ssr: true,
   nitro: { preset: 'cloudflare_module' },
-  app: { head: { htmlAttrs: { lang: 'fa', dir: 'rtl' }, title: '44057924', link: [{rel:'manifest',href:'/manifest.webmanifest'},{rel:'icon',type:'image/png',href:'/meditoos-icon-192.png'},{rel:'apple-touch-icon',href:'/meditoos-icon-192.png'}], meta: [{ name: 'viewport', content: 'width=device-width, initial-scale=1' },{ name: 'enamad', content: '44057924' },{name:'theme-color',content:'#087d79'},{name:'apple-mobile-web-app-capable',content:'yes'}] } },
+  app: { head: { htmlAttrs: { lang: 'fa', dir: 'rtl' }, title: '۴۴۰۵۷۹۲۴', link: [{rel:'manifest',href:'/manifest.webmanifest'},{rel:'icon',type:'image/png',href:'/meditoos-icon-192.png'},{rel:'apple-touch-icon',href:'/meditoos-icon-192.png'}], meta: [{ name: 'viewport', content: 'width=device-width, initial-scale=1' },{ name: 'enamad', content: '۴۴۰۵۷۹۲۴' },{name:'theme-color',content:'#087d79'},{name:'apple-mobile-web-app-capable',content:'yes'}] } },
   css: ['~/assets/main.css']
 })
