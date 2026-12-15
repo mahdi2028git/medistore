@@ -72,27 +72,3 @@ jobs:
           stock="$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' --data '{}' "$base/stock")"
           test "$orders" = 401
           test "$stock" = 401
-      - name: Refresh Meditoos public cache
-        if: ${{ success() && github.ref == 'refs/heads/main' }}
-        continue-on-error: true
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-        run: |
-          node --input-type=module <<'JS'
-          const files = ['https://meditoos.ir/', 'https://meditoos.ir/meditoos-sw.js']
-          const endpoint = 'https://api.cloudflare.com/client/v4/zones/feaea95d3b5e7c100e97630f64b0ffb4/purge_cache'
-          const token = process.env.CLOUDFLARE_API_TOKEN
-          if (!token) throw new Error('Production cache refresh needs a Cloudflare token.')
-          const response = await fetch(endpoint, {
-            method: 'POST', signal: AbortSignal.timeout(15000),
-            headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-            body: JSON.stringify({ files }), redirect: 'error'
-          })
-          const result = await response.json().catch(() => null)
-          if (!response.ok || result?.success !== true) {
-            console.error('::warning title=Meditoos cache refresh failed::Cloudflare HTTP ' + response.status + '. Check the zone Cache Purge permission.')
-            process.exitCode = 1
-          } else {
-            console.log('Purged the Meditoos homepage and service-worker script.')
-          }
-          JS
