@@ -64,3 +64,11 @@ jobs:
           assert.equal(new Set(all.items.map(item => item.id)).size, all.items.length)
           console.log('Verified Livo listing, pagination and product detail; first page at limit 100 contains ' + all.items.length + ' products.')
           JS
+      - name: Verify restricted Livo routes
+        run: |
+          set -eu
+          base=https://medistore-nuxt.mahdigithub28.workers.dev/api/livo
+          orders="$(curl -sS -o /dev/null -w '%{http_code}' "$base/orders")"
+          stock="$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' --data '{}' "$base/stock")"
+          test "$orders" = 401
+          test "$stock" = 401

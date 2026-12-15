@@ -10,3 +10,8 @@ CREATE TABLE IF NOT EXISTS catalog_visibility(product_id INTEGER PRIMARY KEY,vis
 
 -- Display details; original registrations and Sepidar IDs are not modified.
 CREATE TABLE IF NOT EXISTS catalog_product_profiles(product_id INTEGER PRIMARY KEY,payload TEXT NOT NULL CHECK(json_valid(payload)),updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+
+-- Inventory and credential dedicated to the Livo integration.
+CREATE TABLE IF NOT EXISTS livo_api_credentials(id INTEGER PRIMARY KEY CHECK(id=1),token_sha256 TEXT NOT NULL CHECK(length(token_sha256)=64));
+CREATE TABLE IF NOT EXISTS livo_stock(product_id INTEGER PRIMARY KEY,quantity INTEGER NOT NULL CHECK(quantity BETWEEN 0 AND 1000000000),updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS livo_stock_requests(request_id TEXT PRIMARY KEY,payload TEXT NOT NULL,nonce TEXT NOT NULL);
