@@ -35,3 +35,32 @@ jobs:
         run: npx wrangler deploy
       - name: Verify public API
         run: curl --fail --retry 8 --retry-all-errors --retry-delay 5 https://medistore-nuxt.mahdigithub28.workers.dev/api/products
+      - name: Verify live Livo catalog
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict'
+          const base = 'https://medistore-nuxt.mahdigithub28.workers.dev/api/livo/products'
+          async function get(url) {
+            for (let attempt = 0; attempt < 8; attempt++) {
+              try {
+                const response = await fetch(url, { signal: AbortSignal.timeout(10000) })
+                if (response.ok) return await response.json()
+              } catch {}
+              await new Promise(resolve => setTimeout(resolve, 3000))
+            }
+            throw new Error('Livo catalog did not respond with JSON: ' + url)
+          }
+          const page = await get(base + '?page=1&per_page=2')
+          assert.ok(Array.isArray(page.items) && page.items.length && page.items.length <= 2)
+          const first = page.items[0]
+          assert.ok(first.id && first.name)
+          assert.deepEqual(await get(base + '/' + first.id), first)
+          if (page.next_cursor) {
+            const next = await get(base + '?page=' + page.next_cursor + '&per_page=2')
+            assert.ok(next.items.length && next.items.every(item => !page.items.some(prior => prior.id === item.id)))
+          }
+          const all = await get(base + '?page=1&per_page=100')
+          assert.ok(all.items.every(item => item.status === 'publish' && item.source_url.startsWith('https://meditoos.ir/products/')))
+          assert.equal(new Set(all.items.map(item => item.id)).size, all.items.length)
+          console.log('Verified Livo listing, pagination and product detail; first page at limit 100 contains ' + all.items.length + ' products.')
+          JS
