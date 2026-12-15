@@ -39,7 +39,7 @@ jobs:
         run: |
           node --input-type=module <<'JS'
           import assert from 'node:assert/strict'
-          const base = 'https://medistore-nuxt.mahdigithub28.workers.dev/api/livo/products'
+          const base = 'https://meditoos.ir/api/livo/products'
           async function get(url) {
             for (let attempt = 0; attempt < 8; attempt++) {
               try {
@@ -67,7 +67,7 @@ jobs:
       - name: Verify restricted Livo routes
         run: |
           set -eu
-          base=https://medistore-nuxt.mahdigithub28.workers.dev/api/livo
+          base=https://meditoos.ir/api/livo
           orders="$(curl -sS -o /dev/null -w '%{http_code}' "$base/orders")"
           stock="$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' --data '{}' "$base/stock")"
           test "$orders" = 401
