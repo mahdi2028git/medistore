@@ -1,0 +1,59 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {DatabaseSync} from 'node:sqlite'
+import {createHash,randomBytes} from 'node:crypto'
+const source=readFileSync(new URL('../server/utils/customer-email-pilot.js',import.meta.url),'utf8').replace(/^import .*$/gm,'').replace(/^export /gm,'')
+const schema=readFileSync(new URL('../../backend/migrations/customer-email-pilot.sql',import.meta.url),'utf8')
+function setup(){
+ const sqlite=new DatabaseSync(':memory:')
+ sqlite.exec("CREATE TABLE users(id INTEGER PRIMARY KEY,email TEXT,role TEXT,password_hash TEXT,salt TEXT); CREATE TABLE sessions(user_id INTEGER); INSERT INTO users VALUES (1,'pilot@example.com','customer','old','salt'),(2,'other@example.com','customer','old','salt'); INSERT INTO sessions VALUES (1),(2);"+schema)
+ const wrap=(sql,vals=[])=>({bind:(...v)=>wrap(sql,v),first:async()=>sqlite.prepare(sql).get(...vals),run:async()=>({meta:{changes:Number(sqlite.prepare(sql).run(...vals).changes)}})})
+ const db={prepare:sql=>wrap(sql),batch:async list=>{
+  const results=[]
+  sqlite.exec('BEGIN')
+  try{for(const p of list)results.push(await p.run());sqlite.exec('COMMIT');return results}
+  catch(e){sqlite.exec('ROLLBACK');throw e}
+ }}
+ const exports=Function('createHash','randomBytes','getDB','currentUser','passwordHash','createError','setHeader','getHeader',source+';return {beginEmail,finishEmail,emailPilotEnabled}')(createHash,randomBytes,()=>db,e=>e.user,async p=>'hashed:'+p,e=>Object.assign(new Error(e.statusMessage),e),()=>{},()=> '203.0.113.1')
+ const sent=[], event={user:{id:1,email:'pilot@example.com',role:'customer'},context:{cloudflare:{env:{MEDITOOS_CUSTOMER_EMAIL_PILOT:'pilot@example.com',MEDITOOS_CUSTOMER_EMAIL_ENABLED:'1',CUSTOMER_EMAIL:{send:async m=>sent.push(m)}}}}}
+ const last=()=>new URLSearchParams(new URL(sent.at(-1).text.split('\n')[1]).hash.slice(1)).get('token')
+ return {...exports,sqlite,event,sent,last}
+}
+test('default off and non-pilot reset respond without delivery',async()=>{
+ const x=setup()
+ delete x.event.context.cloudflare.env.MEDITOOS_CUSTOMER_EMAIL_ENABLED
+ assert.equal(x.emailPilotEnabled(x.event),false)
+ await assert.rejects(x.beginEmail(x.event,{purpose:'reset',email:'pilot@example.com'}),{statusCode:503})
+ x.event.context.cloudflare.env.MEDITOOS_CUSTOMER_EMAIL_ENABLED='1'
+ assert.deepEqual(await x.beginEmail(x.event,{purpose:'reset',email:'other@example.com'}),{ok:true})
+ assert.deepEqual(await x.beginEmail(x.event,{purpose:'reset',email:'pilot@example.com'}),{ok:true})
+ assert.equal(x.sent.length,0)
+})
+test('verification stays account-bound; reset invalidates sessions once',async()=>{
+ const x=setup()
+ await x.beginEmail(x.event,{purpose:'verify'})
+ const verify=x.last()
+ const wrong={...x.event,user:{id:2,email:'other@example.com',role:'customer'}}
+ await assert.rejects(x.finishEmail(wrong,{purpose:'verify',token:verify}),{statusCode:400})
+ await x.finishEmail(x.event,{purpose:'verify',token:verify})
+ await assert.rejects(x.finishEmail(x.event,{purpose:'verify',token:verify}),{statusCode:400})
+ await x.beginEmail({...x.event,user:null},{purpose:'reset',email:'pilot@example.com'})
+ const token=x.last()
+ await x.finishEmail({...x.event,user:null},{purpose:'reset',token,password:'safe-test-1234'})
+ assert.equal(x.sqlite.prepare('SELECT password_hash FROM users WHERE id=1').get().password_hash,'hashed:safe-test-1234')
+ assert.deepEqual(x.sqlite.prepare('SELECT user_id FROM sessions').all().map(row=>row.user_id),[2])
+ await assert.rejects(x.finishEmail(x.event,{purpose:'reset',token,password:'safe-test-4567'}),{statusCode:400})
+})
+test('failed delivery leaves no redeemable challenge and cap stops new sends',async()=>{
+ const x=setup()
+ const env=x.event.context.cloudflare.env
+ env.CUSTOMER_EMAIL.send=async()=>{throw Error('offline')}
+ await x.beginEmail(x.event,{purpose:'verify'})
+ assert.equal(x.sqlite.prepare('SELECT count(*) n FROM customer_email_challenges').get().n,0)
+ env.CUSTOMER_EMAIL.send=async m=>x.sent.push(m)
+ for(let i=0;i<5;i++)await x.beginEmail(x.event,{purpose:'verify'})
+ assert.equal(x.sent.length,3)
+ x.sqlite.prepare('UPDATE customer_email_challenges SET expires_at=0').run()
+ await assert.rejects(x.finishEmail(x.event,{purpose:'verify',token:x.last()}),{statusCode:400})
+})
