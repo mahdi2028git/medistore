@@ -70,7 +70,11 @@ export async function beginEmail(event,body){
    const url=site+'/email-access#'+new URLSearchParams({purpose,token})
    const instructions=transport.provider!=='cloudflare'?'به '+site+'/email-access بروید و این کد را در قسمت «کد ایمیل» وارد کنید:\n'+token+'\nاین کد تا ۱۵ دقیقه معتبر است.':url+'\nاین لینک تا ۱۵ دقیقه معتبر است.'
    await transport.binding.send({from:sender,to:user.email,subject:title,text:title+'\n'+instructions+' اگر این درخواست را ثبت نکرده‌اید، پیام را نادیده بگیرید.'})
-  }catch{
+  }catch(e){
+   if(!transport.publicAccess&&transport.provider==='resend'&&event.context.cloudflare?.env?.MEDITOOS_CUSTOMER_EMAIL_DIAGNOSTICS==='1'){
+    const allowed=['provider_authorization','provider_throttled','provider_unavailable','provider_request_rejected','provider_unexpected_status','network_timeout','network_failure','provider_invalid_json','provider_missing_receipt']
+    console.warn('customer_email_delivery_failed',allowed.includes(e?.deliveryCategory)?e.deliveryCategory:'unknown')
+   }
    await db.prepare('DELETE FROM customer_email_challenges WHERE user_id=? AND purpose=? AND digest=?').bind(user.id,purpose,h).run()
   }
  }
