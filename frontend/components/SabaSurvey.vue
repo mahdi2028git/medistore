@@ -20,6 +20,7 @@ const result=computed(()=>surveyPlan(form.value))
 const fa=n=>n==null?'نیازمند داده':n.toLocaleString('fa-IR')
 const date=d=>d.replace(/\d/g,n=>'۰۱۲۳۴۵۶۷۸۹'[n])
 function resetCalendar(){
+ if(!solar(form.value.start))return
  for(const j of form.value.jobs){j.days=j.days.filter(d=>calendar.value.includes(d));j.calendarOK=false}
 }
 function del(list,i){if(confirm('این ردیف از فرم محلی حذف شود؟'))list.splice(i,1)}
@@ -67,6 +68,7 @@ async function restore(event){
     <label>شروع هفته به شمسی · ماه همین تاریخ مبنای گزارش است
      <input v-model="form.start" placeholder="۱۴۰۵/۰۱/۰۱" @change="resetCalendar">
     </label>
+    <div v-if="week.length" class="dates"><span v-for="d in week">{{date(d)}}</span></div>
     <p v-if="!week.length">تاریخ معتبر شمسی وارد کنید.</p>
     <p>هر نفر یا ماشین را در مجموع دو کارگاه فقط یک بار ثبت کنید. روزهای حضور متفاوت را در سناریوهای جدا بسنجید. زمان خالی را حدس نمی‌زنیم. اگر توقف ندارید صفر بزنید.</p>
     <article v-for="(r,i) in form.resources" :key="i">
@@ -139,6 +141,7 @@ async function restore(event){
      <p>گلوگاه {{r.bottleneck}} · سقف فنی روز {{fa(r.physical)}}</p>
      <p v-if="r.count">{{fa(r.count)}} روز مشابه · دامنهٔ مشاهده‌شده {{fa(r.range[0])}} تا {{fa(r.range[1])}} · {{r.count<3?'نمونهٔ محدود':'دامنهٔ نمونه، بدون تضمین تکرار'}}</p>
      <p v-else>اطمینان پایین · فقط برآورد سرپرست</p>
+     <p v-if="r.count">برآورد سرپرست {{fa(Number.isInteger(form.jobs[i].estimate)?form.jobs[i].estimate:null)}} · میانگین نمونه {{fa(r.mean)}}</p>
      <p>منبع {{form.jobs[i].source||'نیازمند داده'}} · هفته {{fa(r.week)}} و ماه {{fa(r.days)}} روز کاری</p>
      <div v-for="[title,n] in [['بدون قطعی',r.normal],['با توقف مؤثر برق',r.withPower]]">
       <b>{{title}}</b>
@@ -146,6 +149,7 @@ async function restore(event){
       <p v-else>نیازمند داده · زمان توقف مؤثر هر مرحله را کامل کنید.</p>
      </div>
      <div class="dates"><span v-for="d in week">{{date(d)}} · {{form.jobs[i].days.includes(d)?'کاری · '+fa(r.normal.daily):'تعطیل / بدون تخصیص'}}</span></div>
+     <p v-for="x in r.factors">{{x}}</p>
      <p v-for="x in r.losses">{{x}}</p>
      <h4>پیشنهاد کارگاه</h4><ul><li v-for="tip in r.tips">{{tip}}</li></ul>
     </article>
@@ -175,7 +179,7 @@ async function restore(event){
     <p>روزهای کاری {{j.days.map(date).join('، ')}}</p>
     <p v-for="p in j.parts">{{p.name}} · نیاز {{p.perSet}} · سالم {{p.good}}</p>
     <p v-for="s in j.steps">{{s.name}} · نفر {{s.people}} · ماشین {{s.machines}} · مبنا {{s.rate}} در {{s.base}} دقیقه · رزرو {{s.time}} · توقف غیربرقی {{s.other}} · برق {{s.power}}</p>
-    <p v-for="a in j.actual">{{a.date}} · سالم {{a.good}} · ضایعات {{a.waste}} · دوباره‌کاری {{a.rework}}</p>
+    <p v-for="a in j.actual">{{a.date}} · {{a.source}} · {{a.comparable?'مبنا':'غیرمبنا'}} · سالم {{a.good}} · ضایعات {{a.waste}} · دوباره‌کاری {{a.rework}}</p>
     <p v-for="l in j.logs">{{l.date}} · {{l.shift}} · {{l.stage}} · {{l.cause}} {{l.kind}} {{l.impact}} · {{l.off}} تا {{l.on}} · توقف {{l.stop}} · {{l.note}} · نفر {{l.staff}} · زمان {{l.minutes}} · سالم {{l.good}} · ضایعات {{l.waste}} · دوباره‌کاری {{l.rework}}</p>
    </div>
   </div>

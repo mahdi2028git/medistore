@@ -60,7 +60,7 @@ export function surveyPlan(data){
   if(!calendar.length||!unique(calendar)||calendar.some(d=>!month.includes(d)&&!dates.includes(d))||!j.calendarOK)
    return bad('روزهای کاری ماه را بدون تکرار وارد و تعطیلی و غیبت را تأیید کنید.')
   if(!j.steps.length||!j.routeOK)return bad('مسیر کامل مراحل را تأیید کنید.')
-  const limits=[],power=[],tips=new Set(),losses=[]
+  const limits=[],power=[],tips=new Set(),losses=[],factors=[]
   for(const s of j.steps){
    const people=list(s.people),machines=key(s.machines)==='دستی'?[]:list(s.machines)
    if(!key(s.name)||!people.length||!key(s.machines)||!valid(s.time,1440)||!valid(s.other,s.time)||
@@ -79,6 +79,7 @@ export function surveyPlan(data){
    limits.push({name:s.name,value:s.rate*net/s.base})
    power.push(valid(s.power,net)?s.rate*(net-s.power)/s.base:null)
    if(s.other)losses.push(s.name+' · '+s.other+' دقیقه توقف غیربرقی')
+   if(s.power>0)losses.push(s.name+' · '+s.power+' دقیقه افت کار در سناریوی برق')
    if(s.power>0)tips.add('عملیات برقی '+s.name+' را به ساعت وصل منتقل و کار دستی را برای زمان قطعی آماده کنید.')
   }
   if(j.material==='محدود'&&valid(j.cap)){
@@ -117,11 +118,14 @@ export function surveyPlan(data){
    if(l.cause==='انتظار مواد')tips.add('مواد نوبت بعد را پیش از پایان شیفت آماده کنید.')
    if(l.cause==='تهویه و دما')tips.add('تهویه و دمای محل توقف را پیش از شروع شیفت بررسی کنید.')
   }
+  if(j.logs.some(l=>l.cause==='برق'&&(!duration(l.off,l.on)||!valid(l.stop,1440))))factors.push('مدت قطعی یا توقف واقعی ثبت‌شده نیازمند داده است.')
+  if(j.actual.some(a=>!valid(a.waste)||!valid(a.rework)))factors.push('برای تحلیل کیفیت، ضایعات و دوباره‌کاری روزانه نیازمند داده است.')
+  if(j.logs.some(l=>l.stop>0))factors.push('توقف ثبت‌شدهٔ شیفت‌ها در خروجی واقعی منعکس شده و دوباره کسر نمی‌شود.')
   if(empirical<physical)tips.add('خروجی روزانه زیر سقف مراحل است. زمان انتظار بین مراحل و کسری نیمه‌ساخته را اندازه بگیرید.')
   if(!tips.size)tips.add('یک نوبت آزمایشی در '+bottleneck.name+' ثبت و نرخ سالم آن را با برنامه مقایسه کنید.')
   rows.push({name,unit:j.unit,normal:pack(daily),withPower,physical,bottleneck:bottleneck.name,
    count:observed.length,range:observed.length?[Math.min(...observed),Math.max(...observed)]:null,
-   tips:[...tips],losses,week,days:workdays})
+   tips:[...tips],losses,factors,mean:empirical,week,days:workdays})
  }
  return rows.length?{rows}:fail('یک مدل اضافه کنید.')
 }
