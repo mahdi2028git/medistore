@@ -19,7 +19,7 @@ const browser=await chromium.launch({channel:'chrome'})
 
 import {readFileSync} from 'node:fs'
 import {unzipSync,strFromU8,strToU8,zipSync} from 'fflate'
-const rows=[1,2,1,0].map((shop,i)=>({shop,name:'مدل'+i,code:'00'+i,basis:'عدد'}))
+const rows=[1,2,1,0].map((shop,i)=>({shop,name:'مدل'+i,code:'00'+i,basis:i===2?'ست':'عدد'}))
 for(const width of [360,1280]){
  const p=await browser.newPage({viewport:{width,height:900}})
  p.setDefaultTimeout(5000)
@@ -57,6 +57,9 @@ for(const width of [360,1280]){
    for(const a of all[1])a.splice(7,1)
    all[1][0][7]='خیر'
    all[3][0].push('۳۰')
+   all[0].push(['1','002','','مدل2','ست'])
+   all[1].push(['1','002','','1404/12/29','۴۰۰','','','بله','۱۰۰','۴'])
+   all.push(['گان','شلوار','کلاه'].map((name,i)=>['1','002','','1404/12/29',name,'1',['1000','600','400'][i]]))
   }
   if(duplicate)all[2].push(all[2][0])
   all.forEach((data,i)=>{
@@ -88,9 +91,10 @@ for(const width of [360,1280]){
  await p.getByText('تأیید و ورود به دفتر').click()
  await p.getByText('ظرفیت و امکان تحویل').click()
  assert.equal(await p.locator('.model').count(),3)
- assert.deepEqual(await p.locator('.output td:nth-child(3)').allTextContents(),['۰','۴۲۰'])
+ assert.deepEqual(await p.locator('.output td:nth-child(3)').allTextContents(),['۰','۴۰۰','۴۲۰'])
  assert.equal(await p.locator('.output td:nth-child(4)').first().textContent(),'—')
  assert.match(await p.locator('.output').first().innerText(),/برق ۳۰/)
+ assert.match(await p.locator('.output').nth(1).innerText(),/۴۰۰ · ۱۰۰ \/ ۴ · ۴ · ۴۰۰/)
  const save=p.waitForEvent('download')
  p.once('dialog',d=>d.accept())
  await p.getByText('خروجی اکسل روزهای نهایی').click()

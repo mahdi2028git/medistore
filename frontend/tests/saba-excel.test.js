@@ -7,7 +7,7 @@ const goods=[1,2,1,0].map((shop,i)=>({shop,name:'مدل'+i,code:'00'+i,basis:'ع
 const form={jobs:[],daily:{},resources:[],start:'1405/01/01'}
 const sheet=(...rows)=>rows.map((values,i)=>({index:i+2,values}))
 const book={کالا:sheet(['۱','۰۰۰','','مدل0','عدد',''],['2','001','','مدل1','عدد','']),روز:sheet(
- ['1','000','','۱۴۰۵/۱/۱','۰','','','بله'],['2','001','','1405/01/01','420','0','','','بله'],
+ ['1','000','','۱۴۰۵/۱/۱','۰','','','بله'],['2','001','','1405/01/01','420','0','','بله'],
  ['1','000','','1405/1/2','500','','','بله']),شیفت:[],توقف:[]}
 test('preview only, independent final dates, zero and missing, verified catalog',()=>{
  const v=prepareImport(book,form,goods)
