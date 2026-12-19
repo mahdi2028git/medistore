@@ -1,0 +1,72 @@
+name: Public product image discovery
+on:
+  push:
+    branches: [store/check-public-product-images]
+permissions: {}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check public product images and crawler metadata
+        run: |
+          python3 - <<'PY'
+          import urllib.request as U, urllib.error as E, urllib.parse as P
+          import xml.etree.ElementTree as ET
+          from concurrent.futures import ThreadPoolExecutor
+          from html.parser import HTMLParser
+          from collections import Counter
+          import re, json
+          home='https://meditoos.ir/'
+          def get(url):
+              try:
+                  req=U.Request(url,headers={'User-Agent':'Mozilla/5.0 (compatible; Catalog-Site-Data-Check/1.0)'})
+                  with U.urlopen(req,timeout=8) as r:
+                      return r.status,r.headers.get('Content-Type',''),r.read(1500000)
+              except E.HTTPError as e: return e.code,'',b''
+              except Exception: return 0,'',b''
+          class Parse(HTMLParser):
+              def __init__(self):
+                  super().__init__();self.imgs=[];self.og=[];self.buf=[];self.ins=False
+              def handle_starttag(self,t,a):
+                  a=dict(a)
+                  if t=='img' and a.get('src'): self.imgs.append(a['src'])
+                  if t=='meta' and a.get('property')=='og:image' and a.get('content'): self.og.append(a['content'])
+                  if t=='script' and a.get('type')=='application/ld+json': self.ins=True
+              def handle_endtag(self,t):
+                  if t=='script': self.ins=False
+              def handle_data(self,d):
+                  if self.ins:
+                      try:self.buf.append(json.loads(d))
+                      except ValueError:pass
+          def collect(o):
+              if isinstance(o,list):
+                  for x in o: yield from collect(x)
+              if isinstance(o,dict):
+                  if o.get('@type')=='Product': yield o
+                  yield from collect(o.get('@graph',[]))
+          def test(url):
+              status,typ,b=get(url);h=Parse();h.feed(b.decode(errors='replace'))
+              ss=[z.get('image') for s in h.buf for z in collect(s) if z.get('image')]
+              flat=lambda vals:[x for v in vals for x in (v if isinstance(v,list) else [v]) if isinstance(x,str)]
+              def image(path):
+                  a=P.urljoin(url,path)
+                  if P.urlparse(a).hostname not in ('meditoos.ir','www.meditoos.ir'): return [a,'external']
+                  st,ct,data=get(a)
+                  return [P.urlparse(a).path,st,ct.split(';')[0],len(data)]
+              tree=flat(ss)
+              return {'id':url.rstrip('/').split('/')[-1],'status':status,'og':[image(x) for x in h.og[:2]],'product':[image(x) for x in tree[:3]],'img':[image(x) for x in h.imgs[:4]],'img_count':len(h.imgs)}
+          s,_,b=get(home+'sitemap.xml')
+          urls=[x.text for x in ET.fromstring(b).findall('.//{*}loc') if x.text and re.fullmatch(r'https://meditoos\.ir/products/[0-9]+/?',x.text)]
+          print('product_urls',len(urls))
+          with ThreadPoolExecutor(max_workers=8) as pool:
+              for row in pool.map(test,urls[:50]):print(json.dumps(row,ensure_ascii=False))
+          for path in ('robots.txt','api/livo/products'):
+              s,c,b=get(home+path);print(path,s,c)
+              if path=='robots.txt':print(b.decode(errors='replace')[:1000])
+              if path.startswith('api/') and s==200:
+                  j=json.loads(b);print('catalog_envelope',list(j) if isinstance(j,dict) else type(j).__name__)
+                  a=j if isinstance(j,list) else next((v for v in j.values() if isinstance(v,list)),[])
+                  print('catalog_length',len(a),'sample_keys',list(a[0]) if a and isinstance(a[0],dict) else None)
+                  print('image_fields',[(k,sum(bool(x.get(k)) for x in a if isinstance(x,dict))) for k in (list(a[0]) if a and isinstance(a[0],dict) else []) if any(s in k.lower() for s in ('image','photo','picture'))])
+          PY
