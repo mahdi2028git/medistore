@@ -1,0 +1,97 @@
+name: Controlled customer email diagnostic
+on:
+  push:
+    branches: [store/live-email-diagnostic-01]
+    paths: ['.github/workflows/controlled-email-diagnostic.yml']
+permissions:
+  contents: read
+concurrency:
+  group: meditoos-controlled-email-diagnostic-01
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate registration, inbox confirmation, and password recovery
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: 6b69469c755b76ca66f2e7bb9fec45dd
+        run: |
+          node --input-type=module <<'JS'
+          import {randomBytes,generateKeyPairSync,privateDecrypt,constants} from 'node:crypto'
+          const id='mte-20261219-01',base='https://meditoos.ir'
+          let stage='prepare'
+          const endpoint='https://api.cloudflare.com/client/v4/accounts/'+process.env.CLOUDFLARE_ACCOUNT_ID+'/d1/database/489a419b-1377-4664-9ef8-892052621d8f/query'
+          const cf=async(sql,params=[])=>{
+            const r=await fetch(endpoint,{method:'POST',redirect:'error',signal:AbortSignal.timeout(10000),headers:{authorization:'Bearer '+process.env.CLOUDFLARE_API_TOKEN,'content-type':'application/json'},body:JSON.stringify({sql,params:[...params.map(String)]})})
+            if(!r.ok)throw Error('diagnostic storage HTTP '+r.status)
+            const d=await r.json()
+            if(!d.success||!d.result[0]?.success)throw Error('diagnostic storage rejected the request')
+            return d.result[0]
+          }
+          const get=async()=> (await cf('SELECT recipient,stage,pub_jwk,envelope FROM meditoos_email_diagnostic WHERE id=?',[id])).results[0]
+          const phase=async(mark)=>cf('UPDATE meditoos_email_diagnostic SET stage=?,envelope=NULL,changed_at=? WHERE id=?',[mark,Math.floor(Date.now()/1000),id])
+          const http=(path,body,cookie)=>fetch(base+path,{method:body?'POST':'GET',signal:AbortSignal.timeout(15000),redirect:'manual',headers:{...(body?{origin:base,'content-type':'application/json'}:{}),...(cookie?{cookie}:{})},body:body?JSON.stringify(body):undefined})
+          async function check(path,status,body,cookie) {
+            const r=await http(path,body,cookie)
+            if(r.status!==status)throw Error(path+' returned HTTP '+r.status)
+            return r
+          }
+          const waitCode=async(expected,key)=>{
+            for(let i=0;i<53;i++){
+              const d=await get()
+              if(d?.stage!==expected)throw Error('diagnostic phase changed unexpectedly')
+              if(d.envelope){
+                const code=privateDecrypt({key,padding:constants.RSA_PKCS1_OAEP_PADDING,oaepHash:'sha256'},Buffer.from(d.envelope,'base64')).toString('utf8')
+                if(!/^[a-f0-9]{64}$/.test(code))throw Error('invalid diagnostic message format')
+                return code
+              }
+              await new Promise(r=>setTimeout(r,5000))
+            }
+            throw Error('test email code was not available in time')
+          }
+          try {
+            const config=await get()
+            if(config?.stage!=='ready'||!/^[-a-z0-9.]+\+meditoos-test@gmail\.com$/.test(config.recipient))throw Error('no authorized test ready')
+            const stat=await check('/api/customer-email/status',200)
+            if(!(await stat.json()).enabled)throw Error('email pilot is not enabled')
+            const {privateKey,publicKey}=generateKeyPairSync('rsa',{modulusLength:2048})
+            const claimed=await cf("UPDATE meditoos_email_diagnostic SET stage='claimed', pub_jwk=?, changed_at=? WHERE id=? AND stage='ready'",[JSON.stringify(publicKey.export({format:'jwk'})),Math.floor(Date.now()/1000),id])
+            if(claimed.meta.changes!==1)throw Error('this diagnostic is already claimed')
+            const email=config.recipient, password=randomBytes(24).toString('hex')
+            stage='registration'
+            const registered=await check('/api/register',201,{name:'Meditoos email diagnostic',email,password})
+            const cookie=(registered.headers.get('set-cookie')||'').match(/(?:^|,\s*)(medisession=[a-f0-9]{64})(?:;|$)/)?.[1]
+            if(!cookie)throw Error('registration did not establish a session')
+            stage='verification-send'
+            await phase('await_verify')
+            await check('/api/customer-email/start',200,{purpose:'verify'},cookie)
+            stage='verification-confirm'
+            const verifyCode=await waitCode('await_verify',privateKey)
+            await check('/api/customer-email/finish',200,{purpose:'verify',token:verifyCode},cookie)
+            stage='reset-send'
+            await phase('await_reset')
+            await check('/api/customer-email/start',200,{purpose:'reset',email})
+            stage='reset-confirm'
+            const resetCode=await waitCode('await_reset',privateKey)
+            const changed=randomBytes(24).toString('hex')
+            await check('/api/customer-email/finish',200,{purpose:'reset',token:resetCode,password:changed})
+            stage='check-session-and-login'
+            const prior=await http('/api/me',undefined,cookie)
+            if(prior.ok&&(await prior.json())?.id)throw Error('old session remained authorized')
+            if(!prior.ok&&![401,403].includes(prior.status))throw Error('session status was unexpected')
+            await check('/api/login',401,{email,password})
+            await check('/api/login',200,{email,password:changed})
+            await check('/api/customer-email/finish',400,{purpose:'reset',token:resetCode,password:changed})
+            await phase('passed')
+            console.log('Passed: email confirmations received, verified reset, old login and session revoked, reset code single-use.')
+          } catch(e) {
+            if(stage!=='prepare')await phase('failed:'+stage).catch(()=>{})
+            console.error('Diagnostic failed at '+stage+': '+e.message)
+            process.exitCode=1
+          }
+          JS
