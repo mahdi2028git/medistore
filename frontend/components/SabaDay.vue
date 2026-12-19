@@ -1,0 +1,97 @@
+<script setup>
+import {computed,ref} from 'vue'
+import {solar,tehranToday,duration} from '../shared/saba-survey.mjs'
+import {shops,dayState,openDay,addProduct,finalizeDay,sku} from '../shared/saba-day.mjs'
+import SabaFields from './SabaFields.vue'
+const props=defineProps(['form','logFields','actualFields','outage','locked'])
+const emit=defineEmits(['store','setup'])
+const day=ref(tehranToday()),shop=ref('1'),message=ref('')
+const date=computed(()=>solar(day.value))
+const current=computed(()=>dayState(props.form,shop.value,day.value))
+const products=computed(()=>props.form.jobs.filter(j=>j.shop===shop.value&&j.code?.trim()&&j.name?.trim()&&j.unit))
+const history=computed(()=>Object.values(props.form.daily??{}).filter(r=>r.shop===shop.value).sort((a,b)=>b.date.localeCompare(a.date)))
+const fa=x=>String(x??'نیازمند داده').replace(/\d/g,d=>'۰۱۲۳۴۵۶۷۸۹'[d])
+const totals=computed(()=>products.value.map(j=>{
+ const rows=history.value.filter(d=>d.final&&!d.holiday).flatMap(d=>d.rows.filter(r=>r.key===sku(j)&&r.unit===j.unit))
+ return {name:j.name,variant:j.variant,unit:j.unit,count:rows.length,total:rows.length?rows.reduce((sum,r)=>sum+r.good,0):null}
+}))
+function choose(s){
+ shop.value=s;message.value=''
+ if(date.value&&!props.locked)openDay(props.form,s,date.value)
+}
+function finish(){
+ message.value=finalizeDay(current.value)
+ if(!message.value)emit('store')
+}
+function remove(i){
+ const d=current.value
+ if(d.logs.some(l=>l.key===d.rows[i].key)){message.value='ابتدا ردیف‌های شیفت این کالا را حذف کنید.';return}
+ if(confirm('ردیف این روز حذف شود؟'))d.rows.splice(i,1)
+}
+</script>
+<template>
+ <div class="daily">
+  <h3>ثبت روزانهٔ کارگاه</h3>
+  <p>برای هر تاریخ دو فرم دارید. مشخصات پایه را یک‌بار برای مدل‌های هر کارگاه تعریف کنید. برای ادامهٔ روزهای بعد همان فایل رمزدار را باز کنید.</p>
+  <label>تاریخ شمسی روز کاری<input v-model="day" placeholder="۱۴۰۵/۰۱/۰۱" @input="message=''"></label>
+  <p v-if="!date">تاریخ معتبر شمسی لازم است.</p>
+  <div class="switch">
+   <button v-for="s in shops" :key="s" :disabled="!date" :aria-pressed="shop===s" @click="choose(s)">
+    کارگاه {{fa(s)}} · {{dayState(form,s,day)?.final?'نهایی':dayState(form,s,day)?'پیش‌نویس':'باز کردن'}}
+   </button>
+  </div>
+  <label v-if="history.length">روزهای این کارگاه
+   <select :value="date" @change="day=$event.target.value;message=''">
+    <option disabled value="">انتخاب روز</option>
+    <option v-for="r in history" :value="r.date">{{fa(r.date)}} · {{r.final?'نهایی':'پیش‌نویس'}}</option>
+   </select>
+  </label>
+  <article v-if="current">
+   <h3>کارگاه {{fa(shop)}} · {{fa(date)}} · {{current.final?'نهایی':'پیش‌نویس'}}</h3>
+   <fieldset :disabled="current.final||locked">
+    <label><input type="checkbox" v-model="current.holiday"> تعطیل / بدون تولید برنامه‌ریزی‌شده</label>
+    <template v-if="!current.holiday">
+     <p>برای هر کالا یک ردیف خروجی سالم بزنید. محصول اصلاح‌شده فقط یک بار شمرده شود. ردیف‌های شیفت برای تحلیل‌اند و به خروجی روز جمع نمی‌شوند.</p>
+     <button @click="emit('setup',shop)">اطلاعات پایهٔ کارگاه {{fa(shop)}}</button>
+     <p v-if="!products.length">ابتدا کد، نام و واحد مدل را در اطلاعات پایه وارد کنید.</p>
+     <button v-for="j in products" :disabled="current.rows.some(r=>r.key===sku(j))" @click="addProduct(current,j)">افزودن {{j.name}} {{j.variant}} · {{j.code}}</button>
+     <section v-for="(r,i) in current.rows" :key="r.key">
+      <b>{{fa(date)}} · {{r.name}} {{r.variant}} · {{r.unit}}</b>
+      <SabaFields :row="r" :fields="actualFields.slice(1)"/>
+      <button @click="remove(i)">حذف کالا</button>
+     </section>
+     <h4>شیفت‌ها و توقف‌های همین روز</h4>
+     <section v-for="(l,i) in current.logs" :key="i">
+      <b>تاریخ شیفت {{fa(date)}}</b>
+      <label>کالای شیفت<select v-model="l.key"><option v-for="r in current.rows" :value="r.key">{{r.name}} {{r.variant}} · {{r.code}}</option></select></label>
+      <SabaFields :row="l" :fields="logFields.slice(1)"/>
+      <template v-if="l.cause==='برق'">
+       <b>تاریخ قطعی {{fa(date)}}</b>
+       <SabaFields :row="l" :fields="outage"/>
+       <p>مدت قطع شبکه (دقیقه) {{fa(duration(l.off,l.on))}} · توقف کار {{fa(Number.isInteger(l.stop)?l.stop:null)}}</p>
+      </template>
+      <button @click="current.logs.splice(i,1)">حذف توقف</button>
+     </section>
+     <button :disabled="!current.rows.length" @click="current.logs.push({key:current.rows[0].key})">افزودن شیفت یا توقف</button>
+    </template>
+   </fieldset>
+   <p v-if="!current.final">پیش‌نویس این کارگاه در حافظه است. فقط روزهای نهایی علامت‌خورده به‌عنوان نمونه در برآورد وارد می‌شوند.</p>
+   <button v-if="!current.final" @click="emit('store')">ذخیرهٔ پیش‌نویس روز</button>
+   <button v-if="!current.final" @click="finish">ثبت نهایی همین کارگاه و روز</button>
+   <button v-else @click="current.final=false;message=''">بازگشایی برای اصلاح همین روز</button>
+   <p role="status">{{message}}</p>
+  </article>
+  <h4>عملکرد نهایی کارگاه {{fa(shop)}} در کل دفتر</h4>
+  <p v-for="t in totals">{{t.name}} {{t.variant}} · {{fa(t.count)}} روز ثبت‌شده · {{fa(t.total)}} {{t.unit}}</p>
+ </div>
+</template>
+<style scoped>
+.switch{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.daily button{white-space:normal;margin:5px 3px;max-width:100%}
+.daily button[aria-pressed=false]{background:#e3f2ee;color:#144e48}
+.daily input,.daily select{box-sizing:border-box;max-width:100%;min-width:0;font-size:16px}
+.daily fieldset{min-width:0;padding:0;border:0;margin:0}
+.daily section{padding:10px;border:1px solid #c9dcdb;border-radius:10px;margin-block:10px}
+.daily label{display:flex;gap:5px;flex-wrap:wrap}
+.daily article{overflow-wrap:anywhere}
+</style>
