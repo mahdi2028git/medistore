@@ -11,6 +11,11 @@ export function sabaPath(path) {
   return PATHS.has(suffix) ? suffix : null
 }
 export function rewriteSabaHtml(html) {
+  // Enhance only the real calculator shell. Keep the upstream program and
+  // existing local order keys intact. No private values are embedded in HTML.
+  if (html.includes('id="shop"') && html.includes('id="product"') && !html.includes('id="saba-goods"')) {
+    html=html.replace(/<main\b[^>]*>/i,tag=>tag+'<style>@media screen{#saba-goods.expanded~*{display:none!important}}</style><div id="saba-goods" class="noprint"></div><script type="module" src="/saba-planner-goods.mjs"></script>')
+  }
   return html
     .replace(/(["'])\/(settings|v2-preview|saba-offline\.js|saba-manifest\.webmanifest|saba-icon-(?:192|512)\.png)(?=[#?/"'])/g, (_, q, path) => q + ROOT + path)
     .replace(/((?:href|location\.href)\s*=\s*["'])\/(?=[#"'?])/g, '$1' + ROOT)
