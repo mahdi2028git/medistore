@@ -125,3 +125,15 @@ test('general recovery stays off without distinct switch and branded sender',asy
  await x.beginEmail({...signed,user:null},{purpose:'reset',email:'other@example.com'})
  assert.equal(delivered.length,1,'an unverified address cannot be used for recovery')
 })
+
+test('Resend errors report only whitelisted categories without raw provider data',async()=>{
+ const config={RESEND_FROM:'noreply@account.meditoos.ir',RESEND_API_KEY:'re_example_mock_only',RESEND_PILOT_REAL_DELIVERY:'1'}
+ const msg={to:'pilot@example.com',subject:'test',text:'Sensitive placeholder'}
+ const failWith=async(fn,category)=>assert.rejects(resendPilotSender(config,fn).send(msg),err=>err.deliveryCategory===category&&err.message==='Email delivery not accepted'&&err.cause===undefined)
+ await failWith(async()=>{throw Error('sensitive raw data')},'network_failure')
+ await failWith(async()=>{throw Object.assign(Error('sensitive raw data'),{name:'TimeoutError'})},'network_timeout')
+ await failWith(async()=>({ok:false,status:403,json:async()=>{throw Error('must not read error body')}}),'provider_authorization')
+ await failWith(async()=>({ok:false,status:429}),'provider_throttled')
+ await failWith(async()=>({ok:true,json:async()=>{throw Error('sensitive raw data')}}),'provider_invalid_json')
+ await failWith(async()=>({ok:true,json:async()=>({unrelated:'sensitive raw data'})}),'provider_missing_receipt')
+})
