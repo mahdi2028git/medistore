@@ -30,6 +30,7 @@ export function dayProblem(record){
  }
  const groups=new Map()
  for(const log of record.logs){
+  if([log.peopleCount,log.machineCount].some(n=>n!=null&&n!==''&&!count(n)))return 'تعداد نفر و چرخ باید عدد صحیح نامنفی باشد.'
   if(log.stage===combined&&!patientWear({...record.rows.find(r=>r.key===log.key),shop:record.shop}))return 'مرحلهٔ ترکیبی فقط برای لباس راحتی بیمار کارگاه ۲ است.'
   const group=log.key+'|'+({'۱':'صبح','۲':'عصر','۳':'شب'}[log.shift]||log.shift)
   if(!groups.has(group))groups.set(group,[])

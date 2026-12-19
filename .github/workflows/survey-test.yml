@@ -1,0 +1,26 @@
+name: Workshop questionnaire checks
+on:
+  push:
+    branches: [verify/saba-cut-profiles]
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          node --test tests/saba-cut.test.js tests/saba-customer.test.js tests/saba-line.test.js tests/saba-details.test.js
+          mkdir /tmp/ui
+          cp -r components pages shared assets public survey-check.mjs /tmp/ui/
+          cd /tmp/ui
+          npm install --no-audit --no-fund playwright@1.56.1 vue@3.5 vite@7 @vitejs/plugin-vue@6 fflate@0.8.2
+          node survey-check.mjs
