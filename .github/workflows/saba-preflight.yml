@@ -17,10 +17,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: npm install
+      - run: npm install --no-audit --no-fund
       - run: node --test tests/*.test.js ../tools/saba-capacity-report.test.mjs
       - run: npm install --no-save playwright@1.56.1
       - run: |
-          npm run dev -- --host localhost > /tmp/nuxt.log 2>&1 &
-          curl --retry 20 --retry-delay 2 --retry-connrefused -s -o /dev/null http://localhost:3000/dashboard/saba-capacity-report
+          npm run dev -- --host localhost &
+          curl --retry 20 --retry-delay 2 --retry-connrefused -sS -o /tmp/report.html http://localhost:3000/dashboard/saba-capacity-report
           node check-browser.mjs
