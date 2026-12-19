@@ -1,0 +1,76 @@
+name: Live storefront discovery checks
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'frontend/public/robots.txt'
+      - 'frontend/server/routes/sitemap.xml.get.js'
+      - 'frontend/components/Storefront.vue'
+      - '.github/workflows/storefront-discovery.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - name: Check production discovery and downloads
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import html.parser, re, time, urllib.error, urllib.request, xml.etree.ElementTree as ET
+          origin = 'https://meditoos.ir'
+          def get(path):
+              req = urllib.request.Request(origin + path, headers={'Cache-Control': 'no-cache'})
+              with urllib.request.urlopen(req, timeout=10) as r:
+                  return r.headers.get('Content-Type', ''), r.read().decode('utf-8')
+          class Meta(html.parser.HTMLParser):
+              def __init__(self, source):
+                  super().__init__()
+                  self.canonical = None
+                  self.meta = {}
+                  self.feed(source)
+              def handle_starttag(self, tag, attrs):
+                  a = dict(attrs)
+                  if tag == 'link' and a.get('rel') == 'canonical':
+                      self.canonical = a.get('href')
+                  if tag == 'meta' and a.get('name'):
+                      self.meta[a['name']] = a.get('content', '')
+          def verify():
+              _, page = get('/')
+              assert Meta(page).canonical == origin + '/', 'Homepage canonical missing'
+              assert '.apk' not in page, 'APK reference present in homepage HTML'
+              _, robots = get('/robots.txt')
+              assert 'Sitemap: ' + origin + '/sitemap.xml' in robots, 'Sitemap reference missing'
+              content_type, xml = get('/sitemap.xml')
+              assert 'application/xml' in content_type, 'Sitemap content type'
+              root = ET.fromstring(xml)
+              locs = [x.text for x in root.findall('.//{http://www.sitemaps.org/schemas/sitemap/0.9}loc')]
+              assert origin + '/' in locs and len(locs) == len(set(locs)), 'Missing homepage or duplicate sitemap URLs'
+              products = [url.removeprefix(origin) for url in locs if url != origin + '/']
+              assert products and all(re.fullmatch(r'/products/[0-9]+', p) for p in products), 'Missing public products or invalid URL'
+              for path in products[:2]:
+                  _, product = get(path)
+                  m = Meta(product)
+                  assert m.canonical == origin + path and m.meta.get('description'), 'Product canonical or description missing'
+              _, account = get('/account')
+              assert 'noindex' in Meta(account).meta.get('robots', ''), 'Account noindex missing'
+              for path in ['/downloads/meditoos-customer.apk', '/downloads/saba-0.2.0.apk']:
+                  try:
+                      get(path)
+                  except urllib.error.HTTPError as error:
+                      assert error.code in (404, 410), f'Unexpected HTTP {error.code} for {path}'
+                  else:
+                      raise AssertionError(f'Legacy download still reachable: {path}')
+              print(f'Production checks passed: {len(products)} indexable products, canonical links and no public Android downloads')
+          for attempt in range(24):
+              try:
+                  verify()
+                  break
+              except Exception as error:
+                  print(f'Attempt {attempt + 1}: {error}', flush=True)
+                  if attempt == 23:
+                      raise
+                  time.sleep(10)
+          PY
