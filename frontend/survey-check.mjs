@@ -4,17 +4,7 @@ import vue from '@vitejs/plugin-vue'
 import assert from 'node:assert/strict'
 import {writeFileSync} from 'node:fs'
 import {saveLocal} from './shared/saba-local.mjs'
-writeFileSync('index.html',`<html dir="rtl"><meta name="viewport" content="width=device-width, initial-scale=1"><div id="app"></div>
-<script type="module">
-import {createApp,computed,ref,onMounted} from 'vue'
-import './assets/main.css'
-Object.assign(window,{computed,ref,onMounted,definePageMeta:()=>{},useHead:()=>{},$fetch:async url=>fetch(url).then(r=>r.json())})
-const page=await import('/pages/saba-capacity-report.vue')
-createApp(page.default).mount('#app')
-</script></html>`)
-const server=await createServer({plugins:[vue()],server:{host:'127.0.0.1',port:5173}})
-await server.listen()
-const origin='http://127.0.0.1:5173'
+const origin='https://meditoos.ir'
 const browser=await chromium.launch({channel:'chrome'})
 const start='1404/12/29',pass='only for fixture 123'
 const make=(shop,name)=>({shop,name,code:name,unit:'عدد',estimate:600,steps:[{name:'دوخت',people:'P',machines:'M',time:120,other:0,base:120,rate:500,power:0}],actual:[],logs:[],days:[start,'1405/01/01'],calendarOK:true,routeOK:true,material:'کافی',parts:[]})
@@ -77,4 +67,4 @@ for(const width of [360,1280]){
  console.log('PASSED',width)
  await p.close()
 }
-}finally{await browser.close();await server.close()}
+}finally{await browser.close();}
