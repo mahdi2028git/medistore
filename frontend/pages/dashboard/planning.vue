@@ -1,8 +1,8 @@
 <script setup>
 import {ref,computed,onMounted,watch} from 'vue'
 const columns=[{id:'todo',title:'برای انجام'},{id:'doing',title:'در حال انجام'},{id:'review',title:'در انتظار تأیید'},{id:'done',title:'انجام‌شده'}]
-const tasks=ref([]),notice=ref(''),busy=ref(false),title=ref(''),description=ref(''),assignee=ref(''),unit=ref('فروش'),due=ref(''),priority=ref('normal'),filter=ref(''),selected=ref(null)
-const units=['فروش','تولید کارگاه ۱','تولید کارگاه ۲','انبار','حسابداری','مجوزها و آیمد','مدیریت']
+const tasks=ref([]),notice=ref(''),busy=ref(false),title=ref(''),description=ref(''),assignee=ref(''),unit=ref('فروش صبا'),due=ref(''),priority=ref('normal'),filter=ref(''),selected=ref(null)
+const units=['فروش صبا','برش کارگاه ۱','دوخت کارگاه ۱','بسته‌بندی کارگاه ۱','برش کارگاه ۲','دوخت کارگاه ۲','بسته‌بندی کارگاه ۲','انبار صبا','حسابداری صبا','کنترل کیفیت صبا','مدیریت صبا']
 onMounted(async()=>{try{busy.value=true;const data=await $fetch('/api/admin/planning');tasks.value=data.tasks||[]}catch(e){notice.value='برای استفاده از تابلوی مشترک ابتدا با حساب مدیر وارد شوید. '+(e?.data?.message||'دریافت اطلاعات ناموفق بود.')}finally{busy.value=false}})
 async function persist(t){try{await $fetch('/api/admin/planning',{method:'POST',body:{action:'upsert',id:t.id,task:t}});notice.value='ذخیره شد'}catch(e){notice.value='ذخیره در سرور ناموفق بود؛ صفحه را تازه‌سازی کنید.'}}
 const visible=computed(()=>tasks.value.filter(t=>[t.title,t.description,t.assignee,t.unit].join(' ').includes(filter.value)))
@@ -15,8 +15,8 @@ function exportCsv(){const q=v=>'"'+String(v??'').replaceAll('"','""')+'"';const
 </script>
 <template>
 <main class="planning" dir="rtl">
-<header><div><a href="/dashboard">داشبورد مدیتوس</a><h1>برنامه‌ریزی و پیگیری کارها</h1><p>تابلوی وظایف واحدهای شرکت</p></div><button @click="exportCsv">خروجی اکسل (CSV)</button></header>
-<p class="warning">نسخه مدیریتی: کارها در پایگاه داده مشترک ذخیره می‌شوند. دسترسی پرسنل هنوز فعال نشده و فعلاً فقط مدیر مجاز است.</p>
+<header><div><a href="/dashboard">داشبورد مدیتوس</a><h1>برنامه‌ریزی و پیگیری کارها</h1><p>تابلوی اختصاصی وظایف پرسنل توسعه تجهیز صبا</p></div><button @click="exportCsv">خروجی اکسل (CSV)</button></header>
+<p class="warning">این صفحه فقط متعلق به توسعه تجهیز صباست و هیچ ارتباطی با میهن و آیمد ندارد. کارها در پایگاه داده ذخیره می‌شوند؛ دسترسی پرسنل هنوز فعال نشده و فعلاً فقط مدیر مجاز است.</p>
 <p v-if="notice" role="status" class="warning">{{notice}}</p><section class="new"><h2>ثبت کار جدید</h2><form @submit.prevent="add"><label>عنوان کار<input v-model="title" required maxlength="160" placeholder="مثلاً ارسال پیش‌فاکتور گان جراحی"></label><label>مسئول<input v-model="assignee" maxlength="100" placeholder="نام پرسنل"></label><label>واحد<select v-model="unit"><option v-for="u in units" :key="u">{{u}}</option></select></label><label>مهلت<input v-model="due" type="date"></label><label>اولویت<select v-model="priority"><option value="normal">عادی</option><option value="high">مهم</option><option value="urgent">فوری</option></select></label><label class="wide">شرح و جزئیات<textarea v-model="description" rows="2" placeholder="مشتری، شماره فاکتور، جزئیات پیگیری..."></textarea></label><button class="primary">ثبت کار</button></form></section>
 <div class="toolbar"><input v-model="filter" placeholder="جست‌وجو در کارها، پرسنل و واحدها" aria-label="جست‌وجو"><strong>{{visible.length.toLocaleString('fa-IR')}} کار</strong></div>
 <div class="board"><section v-for="(col,i) in columns" :key="col.id" class="lane"><h2>{{col.title}} <small>{{visible.filter(t=>t.status===col.id).length.toLocaleString('fa-IR')}}</small></h2><p v-if="!visible.some(t=>t.status===col.id)" class="empty">کاری در این ستون نیست</p><article v-for="t in visible.filter(t=>t.status===col.id)" :key="t.id" class="task"><button class="task-title" @click="selected=t">{{t.title}}</button><p>{{t.unit}} · {{t.assignee||'بدون مسئول'}}</p><div class="meta"><span :class="t.priority">{{t.priority==='urgent'?'فوری':t.priority==='high'?'مهم':'عادی'}}</span><span v-if="t.due">{{t.due}}</span></div><div class="actions"><button :disabled="i===0" @click="move(t,-1)">مرحله قبل</button><button :disabled="i===3" @click="move(t,1)">مرحله بعد</button><button @click="selected=t">جزئیات</button></div></article></section></div>
