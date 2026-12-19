@@ -15,3 +15,11 @@ CREATE TABLE IF NOT EXISTS catalog_product_profiles(product_id INTEGER PRIMARY K
 CREATE TABLE IF NOT EXISTS livo_api_credentials(id INTEGER PRIMARY KEY CHECK(id=1),token_sha256 TEXT NOT NULL CHECK(length(token_sha256)=64));
 CREATE TABLE IF NOT EXISTS livo_stock(product_id INTEGER PRIMARY KEY,quantity INTEGER NOT NULL CHECK(quantity BETWEEN 0 AND 1000000000),updated_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS livo_stock_requests(request_id TEXT PRIMARY KEY,payload TEXT NOT NULL,nonce TEXT NOT NULL);
+
+-- Storefront customer SMS, isolated from staff/manager credentials.
+CREATE TABLE IF NOT EXISTS sms_rate(bucket TEXT PRIMARY KEY,expires_at INTEGER NOT NULL,hits INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS sms_rate_expiry ON sms_rate(expires_at);
+CREATE TABLE IF NOT EXISTS sms_challenges(mobile TEXT PRIMARY KEY,id TEXT NOT NULL UNIQUE,kind TEXT NOT NULL CHECK(kind IN ('auth','link')),user_id INTEGER,digest TEXT NOT NULL,requested_at INTEGER NOT NULL,expires_at INTEGER NOT NULL,attempts INTEGER NOT NULL,delivered INTEGER NOT NULL CHECK(delivered IN (0,1)));
+CREATE INDEX IF NOT EXISTS sms_challenges_expiry ON sms_challenges(expires_at);
+CREATE TABLE IF NOT EXISTS sms_customer_phones(mobile TEXT PRIMARY KEY,user_id INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE);
+
