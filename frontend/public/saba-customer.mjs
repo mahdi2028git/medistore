@@ -1,3 +1,4 @@
+import {cutResult} from './saba-cut.mjs'
 import {estimate,parseDate,digits,jalali} from './saba-make-estimate.mjs'
 const num=n=>Number.isFinite(n)&&n>=0&&n<=1e12
 const int=n=>num(n)&&Number.isSafeInteger(n)
@@ -14,6 +15,8 @@ export function material(m,qty,start){
  return {...m,gross,arrived,shortage,packs,buy:packs==null?shortage:round(packs*m.lot)}
 }
 export function cutting(c,qty){
+ if(!Object.hasOwn(c,'yield')||Object.hasOwn(c,'layout'))return cutResult(c,qty)
+ // Existing saved pass yields have already accounted for layers.
  const pieces=pos(qty)&&pos(c.each)&&clean(c.name)?qty*c.each:null
  const passes=pieces&&pos(c.yield)?Math.ceil(pieces/c.yield):null
  return {...c,pieces,passes,minutes:passes&&pos(c.minutes)?passes*c.minutes:null}
@@ -41,7 +44,7 @@ export function plan(x){
  if(!x.bomOK||!materials.length||!unique(materials.map(m=>clean(m.name)))||materials.some(m=>m.shortage==null))problems.push('مصرف و موجودی آزاد و ورودی قطعی هر ماده')
  else if(materials.some(m=>m.shortage>0))problems.push('تأمین کسری پیش از شروع')
  if(!t.valid)problems.push(t.conflict?'نفر یا چرخ مشترک تکراری است':'تیم، مهارت و چرخ فعال هر مرحله')
- if(!x.cutOK||!cuts.length||!unique(cuts.map(c=>clean(c.name)))||cuts.some(c=>c.minutes==null))problems.push('قطعات، خروجی و زمان برش')
+ if(!x.cutOK||(cuts.some(c=>Object.hasOwn(c,'layout'))&&!['کارگاه','فرمول پایه'].includes(x.cutSource))||!cuts.length||!unique(cuts.map(c=>clean(c.name)))||cuts.some(c=>c.minutes==null))problems.push('قطعات، خروجی و زمان برش')
  if(![x.qc,x.wrap,x.dispatch].every(int))problems.push('زمان اضافی کنترل کیفیت، بسته‌بندی و ارسال')
  const size=x.basis==='ست'?x.size:1
  if(!pos(size)||x.qty%size)problems.push('اندازه بسته و تعداد سازگار با بسته کامل')

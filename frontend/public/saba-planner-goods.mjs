@@ -1,3 +1,4 @@
+import {cutBook,describeCut,cutResult} from './saba-cut.mjs'
 import {scenarios} from './saba-scenarios.mjs'
 import {detailView} from './saba-details.mjs'
 import {film} from './saba-line.mjs'
@@ -79,11 +80,24 @@ function start(root){
  <p>برای هر ماده یک ردیف با واحد ثابت وارد کنید. مصرف باید برای یک محصول کامل یا ست باشد. اگر پرت در مصرف آمده، پرت اضافه را صفر بزنید. ورودی قطعی فقط تا شروع کار منظور می‌شود. برای نبود ورودی صفر بزنید.</p>
  <div id="materials"></div><button id="materialAdd">افزودن ماده</button>
  <label><input type="checkbox" id="bomOK">فهرست کامل مواد، واحدها و مقادیر آزاد این مدل را بررسی کردم.</label>
- <h4>برش قطعه‌ها</h4>
- <p>خروجی هر پاس را با لحاظ لایه‌های مجاز وارد کنید. زمان برش‌های متوالی قبل از تولید منظور می‌شود مگر در نرخ مراحل لحاظ شده باشد.</p>
+ </details>
+ <details id="cutProfile"><summary>ثبت اطلاعات برش</summary>
+ <p id="cutIdentity"></p>
+ <label>منبع اندازه‌ها<select id="cutSource"><option value="">انتخاب کنید</option><option>کارگاه</option><option>فرمول پایه</option></select></label>
+ <p>هر ردیف برای یک قطعه با چینش مستقل است. قطعه‌های یک چینش را در یک لایه بشمارید. با ضرب آن در تعداد لایه، ظرفیت یک نوبت به دست می‌آید. برای چینش مشترک چند قطعه، زمان را در چند ردیف تکرار نکنید.</p>
+ <p>ضایعات، تعداد قطعهٔ اضافه برای همین تیراژ است. یک بار به نیاز سالم اضافه می‌شود. در صورت نبود ضایعات، صفر بزنید. زمان برش‌های متوالی قبل از تولید منظور می‌شود مگر در نرخ مراحل لحاظ شده باشد.</p>
  <div id="cuts"></div><button id="cutAdd">افزودن قطعه</button>
+ <div class="info" id="cutPreview" role="status" style="white-space:pre-line"></div>
  <label><input type="checkbox" id="cutOK">تمام قطعه‌ها و زمان برش بررسی شده‌اند.</label>
  <label><input type="checkbox" id="cutIncluded">زمان برش در نرخ خط منظور شده است.</label>
+ <div id="cutFiles">
+ <p>فقط روی دستگاه · برای نگهداری یا اصلاح بعدی، فایل رمزدار این مدل را بگیرید. فایل برش از دفتر روزانه جداست.</p>
+ <label>رمز فایل برش (حداقل ۱۲ نویسه)<input id="cutPassword" type="password" maxlength="256" autocomplete="new-password"></label>
+ <button id="cutSave">دریافت فایل رمزدار برش</button>
+ <label>باز کردن فایل برش همین کارگاه و کالا<input id="cutLoad" type="file" accept=".saba"></label>
+ <p id="cutNotice" role="status"></p><div id="cutPending" style="white-space:pre-line"></div>
+ <button hidden id="cutApply">تأیید و اعمال ردیف‌های فایل</button>
+ </div>
  </details>
  <details id="crew"><summary>چیدمان شیفت و مقایسهٔ نیروی جایگزین</summary>
  <label>نام شیفت تکرارشونده<input id="shiftName"></label>
@@ -160,30 +174,38 @@ function start(root){
  $('next').onclick=()=>{page++;render()}
  const schemas={samples:{date:'تاریخ شمسی',good:'تعداد سالم واقعی'},steps:{name:'مرحله',rate:'نرخ سالم تیم در روز',people:'کد نفرات حاضر',tools:'کد چرخ فعال یا دستی'},
  materials:{name:'نام یا کد ماده',unit:'واحد',per:'مصرف هر واحد',extra:'پرت اضافی کل',free:'موجودی آزاد',incoming:'ورودی قطعی',arrival:'ورود شمسی',lot:'اندازه بستهٔ خرید'},
- cuts:{name:'نام قطعه',each:'تعداد در واحد یا ست',yield:'قطعه سالم در هر پاس',minutes:'دقیقه هر پاس',layers:'لایه (اختیاری)',width:'عرض الگو به سانتی‌متر (اختیاری)'},parts:{name:'نام جزء',need:'نیاز هر ست',good:'تأمین سالم در روز'}}
+ cuts:{name:'نام قطعه',each:'قطعه در هر محصول یا ست',layout:'قطعه در هر چینش تک‌لایه',layers:'تعداد لایه',waste:'ضایعات کل تیراژ (قطعه)',minutes:'دقیقه در هر نوبت',width:'عرض الگو (سانتی‌متر، اختیاری)',length:'طول الگو (سانتی‌متر، اختیاری)'},parts:{name:'نام جزء',need:'نیاز هر ست',good:'تأمین سالم در روز'}}
  const basket=[]
  let drawScenarios=()=>{}
  let refreshFilm=()=>{},refreshDetails=()=>{}
- function append(id){
+ let reviewCut=()=>{}
+ function append(id,values){
   const line=el('div','')
   line.className='grid'
   for(const [k,title] of Object.entries(schemas[id])){
    const label=el('label',title),input=el('input','')
    input.name=k
-   if(k==='date')input.placeholder='۱۴۰۵/۰۱/۰۱'
+   if(values)input.value=values[k]??''
+   if(id==='cuts'&&k==='name')input.maxLength=80
+   if(id==='cuts'&&['minutes','width','length'].includes(k))input.inputMode='decimal'
+   else if(k==='date')input.placeholder='۱۴۰۵/۰۱/۰۱'
    else if(!['name','people','tools','unit','arrival'].includes(k))input.inputMode='numeric'
    label.append(input);line.append(label)
   }
   const remove=el('button','حذف')
   remove.className='pale'
-  remove.onclick=()=>{line.remove();if(id==='steps')$('lineFilm').querySelector('details').open=false;if(id!=='samples')$('routeOK').checked=false;calculate()}
+  remove.onclick=()=>{
+   if(id==='cuts'&&!confirm('این قطعه از پیش‌نویس برش حذف شود؟'))return
+   if(id==='cuts')$('cutOK').checked=false
+   line.remove();if(id==='steps')$('lineFilm').querySelector('details').open=false;if(id!=='samples')$('routeOK').checked=false;calculate()}
   line.append(remove);$(id).append(line)
+  if(id==='cuts')$('cutOK').checked=false
   if(id!=='samples')$('routeOK').checked=false
-  calculate()
+  if(!values)calculate()
  }
  const numeric=v=>/^\d+(?:\.\d+)?$/.test(digits(v).replace('٫','.').trim())?Number(digits(v).replace('٫','.').trim()):null
  function read(id){
-  return [...$(id).children].map(line=>Object.fromEntries([...line.querySelectorAll('input')].map(i=>[i.name,i.inputMode==='numeric'?numeric(i.value):i.value])))
+  return [...$(id).children].map(line=>Object.fromEntries([...line.querySelectorAll('input')].map(i=>[i.name,['numeric','decimal'].includes(i.inputMode)?(numeric(i.value)??(id==='cuts'&&i.value.trim()?NaN:null)):i.value])))
  }
  function calculate(){
   const x={basis:selected.basis,mode:$('mode').value,currency:$('currency').value,start:$('start').value,due:$('due').value,
@@ -198,6 +220,14 @@ function start(root){
   x.size=numeric($('packSize').value)
   x.source=$('evidence').value
   $('offer').value='';$('offer').hidden=true;$('copyQuote').disabled=true
+  x.cutSource=$('cutSource').value
+  const preview=x.cuts.map(c=>cutResult(c,x.qty))
+  const duplicates=new Set(x.cuts.map(c=>norm(c.name))).size!==x.cuts.length
+  const complete=x.cutSource&&preview.length&&!duplicates&&preview.every(c=>!c.missing.length)
+  $('cutOK').disabled=!complete
+  if(!complete)x.cutOK=$('cutOK').checked=false
+  $('cutPreview').textContent=[x.cutSource?'منبع · '+x.cutSource:'منبع برش ثبت نشده',duplicates?'نام قطعه تکراری است.':'',...preview.map(describeCut)].filter(Boolean).join('\n')
+  reviewCut()
   const names=x.steps.map(s=>s.name.trim())
   const mixed=names.includes('دوخت و دکمه‌زنی')
   if(mixed&&(selected.shop!==2||!/^41[012]\d{4}$/.test(selected.code)||names.filter(n=>['دوخت','دوخت و دکمه‌زنی','دکمه‌زنی'].includes(n)).length!==1)){
@@ -221,14 +251,15 @@ function start(root){
   const line=msg=>out.append(el('p',msg))
   out.append(el('b',summary.state+' · '+(x.source==='confirmed'&&x.reference.trim()?'طبق ورودی تأییدشده':'سناریوی تأییدنشده')))
   if(summary.problems.length)line('نیازمند بررسی · '+summary.problems.join('، '))
-  if(summary.available!=null){
+  if(summary.available!=null&&x.cutOK){
    line('سقف مشروط تحویل تا موعد '+fa(summary.available)+' '+selected.basis+' · کسری '+fa(x.qty-summary.available)+(selected.basis==='ست'?' · '+fa(summary.available/x.size)+' بستهٔ کامل':''))
   }
-  if(r.time&&summary.timed&&!summary.t.conflict)line('زمان مشروط با فرض تأمین پیش از شروع · '+fa(r.time.days)+' روز کاری · '+date(r.time.finish))
+  if(r.time&&summary.timed&&x.cutOK&&!summary.t.conflict)line('زمان مشروط با فرض تأمین پیش از شروع · '+fa(r.time.days)+' روز کاری · '+date(r.time.finish))
   if(!x.due.trim())line('برای مقایسه با موعد، تاریخ موردنیاز را وارد کنید.')
   if(a)line('منبع عملکرد · ثبت دستی '+fa(a.count)+' روز همین مدل · '+x.reference)
   for(const m of summary.materials)line(m.name+' ('+m.unit+') · نیاز کل '+fa(m.gross)+' · آزاد '+fa(m.free)+' · ورودی قابل استفاده '+fa(m.arrived)+' · کسری '+fa(m.shortage)+' · خرید برآوردی '+fa(m.buy)+(m.packs==null?' بدون گرد کردن بسته':' در '+fa(m.packs)+' بسته'))
-  for(const c of summary.cuts)line(c.name+' · '+fa(c.pieces)+' قطعه · '+fa(c.passes)+' پاس · '+fa(c.minutes)+' دقیقه برش')
+  if(summary.cuts.length)line('برش · '+(x.cutSource||'منبع ثبت نشده')+' · '+(x.cutOK?'تأیید کارگاه':'پیش‌نمایش'))
+  for(const c of summary.cuts)line(describeCut(c))
   const t=summary.t
   if(t.valid){
    line('شیفت '+x.shiftName+' · '+fa(t.staff)+' نفر و '+fa(t.machines)+' دستگاه')
@@ -240,6 +271,7 @@ function start(root){
   if(proposed)line((proposed.manual?'قیمت دستی مدیر':'قیمت پیشنهادی')+' · پایه هر واحد '+fa(proposed.base)+' · کل نهایی '+fa(proposed.total)+' '+x.currency+(quote?'':' · تاریخ اعتبار را تکمیل کنید.'))
   else line('قیمت آماده نیست. روش، مبالغ و تأیید بهای ساخت یا قیمت دستی را بررسی کنید.')
   out.append(el('h4','زمان تولید با ورودی‌های موجود و هزینهٔ ساخت'))
+  if(!x.cutOK)line('برش هنوز تأیید نشده است. زمان و خروجی زیر فقط برای مراحل دارای داده است.')
   if(r.deadline&&!summary.t.conflict)out.append(el('p','تعداد قابل تولید تا موعد '+fa(r.deadline.available)+' '+selected.basis+' · کسری '+fa(r.deadline.shortfall)+' · تا پایان روز کاری به وقت تهران، بدون رزرو یا تعهد تحویل'))
   const size=numeric($('packSize').value)
   if(selected.basis==='ست'&&Number.isSafeInteger(size)&&size>0&&r.time)
@@ -252,7 +284,10 @@ function start(root){
    'هزینه نیازمند داده · '+[...(!x.currency?['واحد پول']:[]),...(r.missing||[]).map(k=>fields[k])].join('، ')))
  }
  function choose(x){
-  if(selected?.code!==x.code){
+  if(selected?.code!==x.code||selected?.shop!==x.shop){
+   if(selected&&$('cuts').children.length&&!confirm('با تغییر مدل، پیش‌نویس برش روی صفحه پاک می‌شود. اگر فایل رمزدار نگرفته‌اید ابتدا آن را ذخیره کنید. تغییر مدل انجام شود؟')){
+    $('pick').value=selected.code;form.hidden=false;return
+   }
    selected=x
    form.innerHTML=template
    refreshFilm=film($('lineFilm'),x,()=>$('routeOK').checked?read('steps').map(s=>s.name):[])
@@ -276,6 +311,14 @@ function start(root){
     box.type='checkbox';box.value=i;label.prepend(box);$('off').append(label)
    }
    $('materialAdd').onclick=()=>append('materials')
+   $('cutIdentity').textContent='کارگاه '+fa(x.shop)+' · '+x.code+' · '+x.name+' · '+x.basis
+   reviewCut=cutBook($('cutProfile'),x,()=>({rows:read('cuts'),qty:numeric($('qty').value),source:$('cutSource').value}),(rows,source)=>{
+    $('cuts').replaceChildren()
+    $('cutSource').value=source
+    for(const row of rows)append('cuts',row)
+    $('cutIncluded').checked=false
+    calculate()
+   })
    $('cutAdd').onclick=()=>append('cuts')
    $('copyQuote').onclick=async()=>{
     const value=$('offer').value
@@ -288,7 +331,11 @@ function start(root){
    $('part').onclick=()=>append('parts')
    form.oninput=e=>{
     if(e.target.closest('#materials'))$('bomOK').checked=false
-    if(e.target.closest('#cuts'))$('cutOK').checked=false
+    if(e.target.closest('#cuts')||['qty','cutSource'].includes(e.target.id))$('cutOK').checked=false
+    if(e.target.id==='qty'&&$('cuts').children.length){
+     for(const input of $('cuts').querySelectorAll('input[name=waste]'))input.value=''
+     $('cutNotice').textContent='تیراژ تغییر کرد. ضایعات این تعداد را دوباره وارد کنید.'
+    }
     if(e.target.id==='routeOK')refreshFilm()
     if(e.target.closest('#steps')){$('routeOK').checked=false;$('lineFilm').querySelector('details').open=false;$('teamOK').checked=false;$('moveOK').checked=false}
     if([...costs,'currency'].includes(e.target.id))$('costOK').checked=false
