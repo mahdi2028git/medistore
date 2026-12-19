@@ -17,5 +17,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: npm install --prefix /tmp/browser --no-audit --no-fund playwright@1.56.1
-      - run: cp check-browser.mjs /tmp/browser/ && node /tmp/browser/check-browser.mjs
+      - run: |
+          mkdir /tmp/ui
+          cp -r components pages check-inventory.mjs /tmp/ui/
+          cd /tmp/ui
+          npm install --no-audit --no-fund playwright@1.56.1 vue@3.5 vite@7 @vitejs/plugin-vue@6
+          node check-inventory.mjs
