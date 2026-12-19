@@ -53,7 +53,7 @@ function start(root){
  <article id="form" hidden>
  <h3 id="title"></h3>
  <p>فقط محاسبهٔ موقت. سفارشی ثبت نمی‌شود و مواد یا ظرفیت رزرو نمی‌شود. تغییر کالا ورودی‌های قبلی را پاک می‌کند.</p>
- <div class="grid">${number('qty','تعداد سالم مورد نیاز')}<label>شروع شمسی<input id="start"></label></div>
+ <div class="grid">${number('qty','تعداد سالم مورد نیاز')}<label>شروع شمسی<input id="start"></label><label>تاریخ شمسی موردنیاز<input id="due" placeholder="۱۴۰۵/۰۱/۱۲"></label></div>
  <h3>تعداد سالم واقعی در روز</h3>
  <p>تنها خروجی نهایی روزهای کامل همین کد و کارگاه را وارد کنید. هر تاریخ یک ردیف.</p>
  <div id="samples"></div><button id="sample" class="pale">افزودن روز واقعی</button>
@@ -141,7 +141,7 @@ function start(root){
   return [...$(id).children].map(line=>Object.fromEntries([...line.querySelectorAll('input')].map(i=>[i.name,i.inputMode==='numeric'?numeric(i.value):i.value])))
  }
  function calculate(){
-  const x={basis:selected.basis,mode:$('mode').value,currency:$('currency').value,start:$('start').value,
+  const x={basis:selected.basis,mode:$('mode').value,currency:$('currency').value,start:$('start').value,due:$('due').value,
    off:[...$('off').querySelectorAll(':checked')].map(i=>+i.value),
    holidays:$('holidays').value.split(/[,،\s]+/).filter(Boolean),calendarOK:$('calendarOK').checked,routeOK:$('routeOK').checked}
   for(const k of ['qty',...costs,...Object.keys(times)])x[k]=numeric($(k).value)
@@ -157,11 +157,12 @@ function start(root){
   $('actual').textContent=a?fa(a.rate)+' '+selected.basis+' سالم در روز · '+fa(a.count)+' روز نمونه از '+date(a.from)+' تا '+date(a.until):
    x.samples.length?'تاریخ یا تعداد سالم ناقص یا تکراری است.':'ثبت نشده'
   out.replaceChildren()
+  if(r.deadline)out.append(el('p','تعداد قابل تولید تا موعد '+fa(r.deadline.available)+' '+selected.basis+' · کسری '+fa(r.deadline.shortfall)+' · تا پایان روز کاری به وقت تهران، بدون رزرو یا تعهد تحویل'))
   const size=numeric($('packSize').value)
   if(selected.basis==='ست'&&Number.isSafeInteger(size)&&size>0&&r.time)
    out.append(el('p','سقف بسته از تعداد درخواستی · '+fa(Math.floor(x.qty/size))+' بستهٔ '+fa(size)+'تایی · برای عرضه، تکمیل واقعی بسته را در فرم روزانه ثبت کنید.'))
   if(r.bottleneck)out.append(el('p','گلوگاه · '+r.bottleneck+' · سقف برنامه‌ای '+fa(r.ceiling)+' '+selected.basis+' در روز'))
-  out.append(el('b',r.time?fa(r.time.days)+' روز کاری · اتمام تقریبی '+date(r.time.finish)+' · '+fa(r.rate)+' '+selected.basis+' در روز '+(x.mode==='actual'?'بر مبنای نمونه':'بر مبنای فرض'):
+  out.append(el('b',r.time?fa(r.time.days)+' روز کاری · اولین تاریخ برآوردی تکمیل کل '+date(r.time.finish)+' · '+fa(r.rate)+' '+selected.basis+' در روز '+(x.mode==='actual'?'بر مبنای نمونه':'بر مبنای فرض'):
    'زمان نیازمند داده · '+r.reason))
   out.append(el('p',r.cost?'هزینهٔ هر '+selected.basis+' '+fa(r.cost.unit)+' '+x.currency+' · هزینهٔ کل '+fa(r.cost.total)+' '+x.currency:
    'هزینه نیازمند داده · '+[...(!x.currency?['واحد پول']:[]),...(r.missing||[]).map(k=>fields[k])].join('، ')))

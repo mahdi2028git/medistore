@@ -30,7 +30,12 @@ test('preview only, independent final dates, zero and missing, verified catalog'
 test('delivery skips unallocated date, missing rate and partial costs',()=>{
  const row={p:{withPower:{daily:450}},j:{days:['1405/01/01','1405/01/03','1405/01/04']}}
  const run=r=>delivery(r,form.start,'1405/01/04','۱۰۰۰',['1','2','3','4',''],form.start)
- assert.deepEqual(run(row),{needed:3,finish:'1405/01/04',limit:1350,possible:true,total:null,unit:null})
+ assert.deepEqual(run(row),{needed:3,finish:'1405/01/04',limit:1350,possible:true,available:1000,shortfall:0,total:null,unit:null})
+ const late=delivery(row,form.start,'۱۴۰۵/۰۱/۰۳','۱۰۰۰',['1','2','3','4','0'],form.start)
+ assert.equal(late.shortfall,100)
+ assert.equal(late.available,900)
+ assert.equal(late.finish,'1405/01/04')
+ assert.equal(late.total,10000)
  assert.equal(run({}).limit,undefined)
 })
 import {production,lost,nonElectric} from '../shared/saba-pack.mjs'
@@ -68,4 +73,15 @@ test('combined operation limited to workshop two patient wear',()=>{
  for(const name of ['اسکراب','کیف بیمار','رول ملحفه','ساک عرفان','گان بیمار'])assert.equal(patientWear({...j,name}),false)
  assert.equal(patientWear({...j,shop:'1'}),false)
  assert.equal(patientWear({...j,code:'4209999'}),false)
+})
+
+import {estimate} from '../public/saba-make-estimate.mjs'
+test('planner deadline includes the last working day, accounts for extra losses once and respects missing dates',()=>{
+ const x={qty:1000,basis:'عدد',mode:'plan',start:'1405/01/01',due:'۱۴۰۵/۰۱/۰۳',off:[],holidays:['1405/01/02'],calendarOK:true,routeOK:true,steps:[{name:'دوخت',rate:450}],samples:[],shift:450,stop:0,power:0,setup:0,busy:0}
+ assert.deepEqual(estimate(x).deadline,{available:900,shortfall:100})
+ assert.equal(estimate(x).time.finish,'1405/01/04')
+ assert.equal(estimate({...x,setup:30,power:30,busy:10}).deadline.available,800)
+ assert.equal(estimate({...x,due:''}).deadline,undefined)
+ assert.equal(estimate({...x,due:x.start,holidays:[x.start]}).deadline.available,0)
+ assert.equal(estimate({...x,steps:[{name:'دوخت',rate:null}]}).deadline,undefined)
 })

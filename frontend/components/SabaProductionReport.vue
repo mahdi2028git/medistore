@@ -27,10 +27,10 @@ const title=r=>[r.g.code,r.g.name,r.j?.variant,r.g.basis].filter(Boolean).join('
   <template v-else-if="selected">
    <label>مدل<select v-model="index"><option v-for="(r,i) in options" :value="i">{{title(r)}}</option></select></label>
    <label>تعداد سالم<input inputmode="numeric" v-model="qty"></label>
-   <label>شروع شمسی<input v-model="start"></label><label>موعد شمسی<input v-model="end"></label>
-   <p>فقط روزهای تخصیص‌یافته در تقویم بررسی‌شده با توقف برق، با فرض لحاظ بار قبلی و آماده‌سازی در زمان تخصیص. هیچ سفارشی ثبت یا رزرو نمی‌شود.</p>
+   <label>شروع شمسی<input v-model="start"></label><label>تاریخ شمسی موردنیاز<input v-model="end"></label>
+   <p>تا پایان روز کاری موعد به وقت تهران، فقط روزهای تخصیص‌یافته در تقویم بررسی‌شده با توقف برق، با فرض لحاظ بار قبلی و آماده‌سازی در زمان تخصیص. هیچ سفارشی ثبت یا رزرو نمی‌شود.</p>
    <p>سالم واقعی در روز {{fmt(selected.mean)}} · {{fmt(selected.sample.length)}} روز نمونه <span v-if="selected.sample.length">از {{selected.sample[0].date}} تا {{selected.sample.at(-1).date}} · دامنه {{span(selected.range)}}</span> · برآورد روز {{fmt(selected.p?.withPower?.daily)}} · گلوگاه {{selected.p?.bottleneck||'نامشخص'}}</p>
-   <p v-if="quote.limit!=null">سقف تا موعد {{fmt(quote.limit)}} {{selected.g.basis}} · {{quote.possible?'قابل انجام در این سناریو':'ظرفیت کافی نیست'}} · روز کاری لازم {{fmt(quote.needed)}} · اتمام {{quote.finish||'خارج از بازه'}}</p>
+   <p v-if="quote.limit!=null">تعداد قابل تولید تا موعد {{fmt(quote.available)}} {{selected.g.basis}} · کسری {{fmt(quote.shortfall)}} · سقف کل {{fmt(quote.limit)}} · {{quote.possible?'قابل انجام در این سناریو':'ظرفیت کافی نیست'}} · روز کاری لازم {{fmt(quote.needed)}} · اولین تاریخ برآوردی تکمیل کل {{quote.finish||'نیازمند ظرفیت یا ادامهٔ تقویم'}}</p>
    <p v-else>نیازمند تعداد، تاریخ‌های داخل تقویم و ظرفیت معتبر با توقف برق</p>
    <p v-if="selected.g.basis==='ست'">سقف بسته تا موعد در صورت تکمیل بسته‌بندی · {{fmt(production({unit:'ست',packSize:selected.j.packSize,good:quote.limit}).limit)}} · اندازهٔ بسته را در مدل و ظرفیت تأیید کنید. این عدد ثبت واقعی نیست.</p>
    <p>فرض هزینهٔ ساخت هر واحد سالم به ریال · ضایعات منظورشده در مواد را دوباره وارد نکنید.</p>
