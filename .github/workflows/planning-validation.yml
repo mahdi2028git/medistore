@@ -1,0 +1,24 @@
+name: Planning workspace checks
+on:
+  pull_request:
+    paths: ['frontend/**', '.github/workflows/planning-validation.yml']
+permissions:
+  contents: read
+jobs:
+  planning:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install
+      - run: node --test tests/*.test.js
+      - run: npm run build
+      - name: Confirm both planning routes are registered
+        run: |
+          grep -R -F -q '/dashboard/planning-legacy' .output/server
+          grep -R -F -q '/dashboard/planning' .output/server

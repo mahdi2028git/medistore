@@ -1,4 +1,5 @@
 <script setup>
+definePageMeta({path:"/dashboard/planning-legacy"})
 import {ref,computed,onMounted} from 'vue'
 const columns=[{id:'todo',title:'برای انجام'},{id:'doing',title:'در حال انجام'},{id:'review',title:'در انتظار تأیید'},{id:'done',title:'انجام‌شده'}]
 const tasks=ref([]),notice=ref(''),busy=ref(false),title=ref(''),description=ref(''),assignee=ref(''),unit=ref('فروش صبا'),due=ref(''),priority=ref('normal'),filter=ref(''),selected=ref(null)
@@ -17,7 +18,7 @@ function exportCsv(){const q=v=>'"'+String(v??'').replaceAll('"','""')+'"';const
 </script>
 <template>
 <main class="planning" dir="rtl">
-<header><div><a href="/dashboard">داشبورد مدیتوس</a><h1>برنامه‌ریزی و پیگیری کارها</h1><p>تابلوی اختصاصی وظایف پرسنل توسعه تجهیز صبا</p></div><button @click="reload" :disabled="busy">به‌روزرسانی</button><button @click="exportCsv">خروجی اکسل (CSV)</button></header>
+<header><div><a href="/dashboard">داشبورد مدیتوس</a> · <a href="/dashboard/planning">میز کار تیمی</a><h1>برنامه‌ریزی و پیگیری کارها</h1><p>تابلوی اختصاصی وظایف پرسنل توسعه تجهیز صبا</p></div><button @click="reload" :disabled="busy">به‌روزرسانی</button><button @click="exportCsv">خروجی اکسل (CSV)</button></header>
 <p class="warning">این صفحه فقط متعلق به توسعه تجهیز صباست و هیچ ارتباطی با میهن و آیمد ندارد. کارها در پایگاه داده ذخیره می‌شوند؛ دسترسی پرسنل هنوز فعال نشده و فعلاً فقط مدیر مجاز است.</p>
 <p v-if="notice" role="status" class="warning">{{notice}}</p><section class="new"><h2>ثبت کار جدید</h2><form @submit.prevent="add"><label>عنوان کار<input v-model="title" required maxlength="160" placeholder="مثلاً ارسال پیش‌فاکتور گان جراحی"></label><label>مسئول<input v-model="assignee" maxlength="100" placeholder="نام پرسنل"></label><label>واحد<select v-model="unit"><option v-for="u in units" :key="u">{{u}}</option></select></label><label>مهلت<input v-model="due" type="date"></label><label>اولویت<select v-model="priority"><option value="normal">عادی</option><option value="high">مهم</option><option value="urgent">فوری</option></select></label><label class="wide">شرح و جزئیات<textarea v-model="description" rows="2" placeholder="مشتری، شماره فاکتور، جزئیات پیگیری..."></textarea></label><button class="primary" :disabled="busy">ثبت کار</button></form></section>
 <div class="toolbar"><input v-model="filter" placeholder="جست‌وجو در کارها، پرسنل و واحدها" aria-label="جست‌وجو"><strong>{{visible.length.toLocaleString('fa-IR')}} کار</strong></div>
