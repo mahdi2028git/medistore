@@ -1,3 +1,4 @@
+import {lost} from './saba-pack.mjs'
 import {monthDays} from './saba-period.mjs'
 import {completeSetCount} from './saba-capacity.mjs'
 
@@ -83,8 +84,8 @@ export function surveyPlan(data){
    if(s.power>0)tips.add('عملیات برقی '+s.name+' را به ساعت وصل منتقل و کار دستی را برای زمان قطعی آماده کنید.')
   }
   if(j.material==='محدود'&&valid(j.cap)){
-   limits.push({name:'مواد و نیمه‌ساخته',value:j.cap})
-   tips.add('پیش از شروع شیفت، کسری '+(j.materialName||'مواد')+' و نیمه‌ساختهٔ قابل مصرف را کنترل کنید.')
+   limits.push({name:'مواد',value:j.cap})
+   tips.add('پیش از شروع شیفت، کسری '+(j.materialName||'مواد')+' را کنترل کنید.')
   }else if(j.material!=='کافی')return bad('وضعیت مواد و سقف روزانه را روشن کنید.')
   if(j.unit==='ست'){
    const cap=completeSetCount(j.parts)
@@ -92,7 +93,7 @@ export function surveyPlan(data){
    const part=j.parts.find(p=>Math.floor(p.good/p.perSet)===cap)
    limits.push({name:'جزء ست · '+part.name,value:cap})
   }
-  const sample=j.actual.filter(a=>a.comparable&&!j.logs.some(l=>l.date===a.date&&l.cause==='برق'&&l.stop>0))
+  const sample=j.actual.filter(a=>a.comparable&&!j.logs.some(l=>l.date===a.date&&lost(l)>0))
   if(j.actual.some(a=>!solar(a.date)||!valid(a.good))||!unique(j.actual.map(a=>solar(a.date))))return bad('برای هر تاریخ فقط یک خروجی سالم نهایی ثبت کنید.')
   const observed=sample.map(a=>a.good)
   if(!observed.length&&!valid(j.estimate))return bad('خروجی روز مشابه یا برآورد سرپرست لازم است.')
@@ -108,6 +109,7 @@ export function surveyPlan(data){
    tips.add('ورودی پارچه و اولین قطعه را پیش از ادامهٔ سری کنترل کنید. علت ضایعات و دوباره‌کاری را جدا ثبت کنید.')
   for(const l of j.logs){
    if(!solar(l.date)||!key(l.shift)||!key(l.stage))return bad('تاریخ شمسی، شیفت و مرحلهٔ ردیف ثبت را تکمیل کنید.')
+   if(l.cause!=='برق'&&lost(l)>0)tips.add('هنگام اتلاف برق، کنترل دستی و بسته‌بندی را نوبت‌بندی کنید.')
    if(l.cause==='برق'){
     const span=duration(l.off,l.on)
     if(l.stop!=null&&l.stop!==''&&(!valid(l.stop,1440)||(span!==null&&l.stop>span)))return bad('توقف واقعی برق نباید بیشتر از مدت قطعی باشد.')
@@ -118,10 +120,10 @@ export function surveyPlan(data){
    if(l.cause==='انتظار مواد')tips.add('مواد نوبت بعد را پیش از پایان شیفت آماده کنید.')
    if(l.cause==='تهویه و دما')tips.add('تهویه و دمای محل توقف را پیش از شروع شیفت بررسی کنید.')
   }
-  if(j.logs.some(l=>l.cause==='برق'&&(!duration(l.off,l.on)||!valid(l.stop,1440))))factors.push('مدت قطعی یا توقف واقعی ثبت‌شده نیازمند داده است.')
+  if(j.logs.some(l=>!valid(lost(l),1440)))factors.push('دقایق اتلاف برق نیازمند داده است.')
   if(j.actual.some(a=>!valid(a.waste)||!valid(a.rework)))factors.push('برای تحلیل کیفیت، ضایعات و دوباره‌کاری روزانه نیازمند داده است.')
   if(j.logs.some(l=>l.stop>0))factors.push('توقف ثبت‌شدهٔ شیفت‌ها در خروجی واقعی منعکس شده و دوباره کسر نمی‌شود.')
-  if(empirical<physical)tips.add('خروجی روزانه زیر سقف مراحل است. زمان انتظار بین مراحل و کسری نیمه‌ساخته را اندازه بگیرید.')
+  if(empirical<physical)tips.add('خروجی روزانه زیر سقف مراحل است. زمان انتظار بین مراحل و کسری مواد را اندازه بگیرید.')
   if(!tips.size)tips.add('یک نوبت آزمایشی در '+bottleneck.name+' ثبت و نرخ سالم آن را با برنامه مقایسه کنید.')
   rows.push({name,unit:j.unit,normal:pack(daily),withPower,ceiling:withPower?Math.min(physical,Math.floor(Math.min(...power))):null,physical,bottleneck:bottleneck.name,
    count:observed.length,range:observed.length?[Math.min(...observed),Math.max(...observed)]:null,

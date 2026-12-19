@@ -1,3 +1,4 @@
+import {lost} from './saba-pack.mjs'
 import {digits,solar,surveyPlan,monthDates,weekDates} from './saba-survey.mjs'
 export function report(data,catalog){
  const jobs=data.jobs.filter(j=>j.steps.length||j.days.length||j.calendarOK)
@@ -7,7 +8,7 @@ export function report(data,catalog){
   return (matches.length?matches:[null]).map(j=>{
    const p=plan.rows[jobs.indexOf(j)]
    const actual=(j?.actual||[]).filter(a=>Number.isInteger(a.good)&&a.good>=0&&solar(a.date)).sort((a,b)=>a.date.localeCompare(b.date))
-   const sample=actual.filter(a=>a.comparable&&!j.logs.some(l=>l.date===a.date&&l.cause==='برق'&&l.stop>0))
+   const sample=actual.filter(a=>a.comparable&&!j.logs.some(l=>l.date===a.date&&lost(l)>0))
    const rates=sample.map(a=>a.good)
    const range=rates.length>=2?[Math.min(...rates),Math.max(...rates)]:null
    const monthly=range&&p?.withPower?range.map(n=>Math.min(n,p.ceiling)*p.days):null

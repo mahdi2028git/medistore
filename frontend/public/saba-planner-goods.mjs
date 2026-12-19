@@ -11,7 +11,7 @@ function start(root){
  const date=s=>s.replace(/\d/g,n=>'۰۱۲۳۴۵۶۷۸۹'[n])
  const sources={master:'فهرست اصلی D1',snapshot:'گزارش تکمیلی سپیدار در D1',mongo:'سابقهٔ MongoDB صبا'}
  const fields={material:'مواد مصرفی',labor:'دستمزد',overhead:'سربار',packing:'بسته‌بندی',waste:'هزینهٔ اضافی ضایعات'}
- const times={shift:'دقیقهٔ روز مبنا',stop:'توقف اضافه در روز',power:'توقف مؤثر اضافهٔ برق در روز',setup:'آماده‌سازی یک‌باره',busy:'بار قطعی قبلی روی همین خط'}
+ const times={shift:'دقیقهٔ روز مبنا',stop:'توقف اضافی غیربرقی در روز',power:'دقایق اتلاف برق خارج از نرخ مبنا',setup:'آماده‌سازی یک‌باره',busy:'بار قطعی قبلی روی همین خط'}
  const number=(key,label)=>'<label>'+label+'<input id="'+key+'" inputmode="decimal" autocomplete="off"></label>'
  root.innerHTML=`<style>
  :host{display:block;direction:rtl;color:#16354b;font:15px/1.8 Tahoma,Arial,sans-serif;margin-bottom:14px}
@@ -34,6 +34,7 @@ function start(root){
  @media(max-width:540px){details,article{padding:10px}.item{display:block}.item button{margin-top:6px}.grid{grid-template-columns:1fr}}
  </style>
  <details id="panel"><summary>برآورد زمان و هزینهٔ ساخت · همهٔ کالاها</summary>\n <small><a href="/dashboard/saba-capacity-survey">ثبت روزانه و برآورد تولید</a> · اکسل و چاپ گزارش</small>
+ <nav style="display:flex;gap:12px;flex-wrap:wrap"><a href="/dashboard/saba-capacity-survey?workshop=1">فرم روزانه کارگاه ۱</a><a href="/dashboard/saba-capacity-survey?workshop=2">فرم روزانه کارگاه ۲</a></nav>
  <p id="status" role="status"></p>
  <div id="inside" hidden>
  <div class="bar"><button id="all">همهٔ کالاها</button><button class="pale" id="made">محصولات تولیدی</button></div>
@@ -60,7 +61,7 @@ function start(root){
  <h3>فرض‌های برنامه و گلوگاه</h3>
  <p>برای هر مرحله، توان روزانهٔ تیم را به معادل محصول سالم نهایی وارد کنید. ظرفیت مرحله‌ها جمع نمی‌شود.</p>
  <div id="steps"></div><button id="stage" class="pale">افزودن مرحله</button>
- <div id="kit"><h3>اجزای هر ست</h3><div id="parts"></div><button id="part" class="pale">افزودن جزء</button></div>
+ <div id="kit"><h3>اجزای هر ست</h3>${number('packSize','اندازهٔ تأییدشدهٔ بسته (ست، اختیاری)')}<div id="parts"></div><button id="part" class="pale">افزودن جزء</button></div>
  <p><label><input type="checkbox" id="routeOK"> تمام مراحل، اجزا و سهم واقعی منابع مشترک لحاظ شده‌اند.</label></p>
  <label>مبنای زمان<select id="mode"><option value="">انتخاب کنید</option><option value="actual">میانگین واقعی با رعایت سقف مراحل</option><option value="plan">نرخ فرضی مراحل</option></select></label>
  <h3>تقویم و زمان به دقیقه</h3>
@@ -148,6 +149,9 @@ function start(root){
   $('actual').textContent=a?fa(a.rate)+' '+selected.basis+' سالم در روز · '+fa(a.count)+' روز نمونه از '+date(a.from)+' تا '+date(a.until):
    x.samples.length?'تاریخ یا تعداد سالم ناقص یا تکراری است.':'ثبت نشده'
   out.replaceChildren()
+  const size=numeric($('packSize').value)
+  if(selected.basis==='ست'&&Number.isSafeInteger(size)&&size>0&&r.time)
+   out.append(el('p','سقف بسته از تعداد درخواستی · '+fa(Math.floor(x.qty/size))+' بستهٔ '+fa(size)+'تایی · برای عرضه، تکمیل واقعی بسته را در فرم روزانه ثبت کنید.'))
   if(r.bottleneck)out.append(el('p','گلوگاه · '+r.bottleneck+' · سقف برنامه‌ای '+fa(r.ceiling)+' '+selected.basis+' در روز'))
   out.append(el('b',r.time?fa(r.time.days)+' روز کاری · اتمام تقریبی '+date(r.time.finish)+' · '+fa(r.rate)+' '+selected.basis+' در روز '+(x.mode==='actual'?'بر مبنای نمونه':'بر مبنای فرض'):
    'زمان نیازمند داده · '+r.reason))
@@ -160,6 +164,7 @@ function start(root){
    form.innerHTML=template
    $('title').textContent='کارگاه '+fa(x.shop)+' · '+x.code+' · '+x.name+' · '+x.basis
    $('start').value=jalali()
+   $('packSize').value=''
    $('kit').hidden=x.basis!=='ست'
    for(const [i,name] of ['یکشنبه','دوشنبه','سه‌شنبه','چهارشنبه','پنجشنبه','جمعه','شنبه'].entries()){
     const label=el('label',name),box=el('input','')
@@ -208,7 +213,12 @@ function start(root){
  if(old&&restore&&old.parentNode===restore.parentNode){
   const archive=el('details',''),survey=el('a','ثبت روزانه و برآورد تولید')
   survey.href='/dashboard/saba-capacity-survey'
-  old.before(survey,archive)
+  const links=['۱','۲'].map((label,i)=>{
+   const a=el('a','فرم روزانه کارگاه '+label)
+   a.href=survey.href+'?workshop='+(i+1)
+   return a
+  })
+  old.before(survey,...links,archive)
   old.textContent='دریافت نسخهٔ قدیمی'
   archive.append(el('summary','بازیابی و نگهداری سوابق قبلی'),old,restore)
  }

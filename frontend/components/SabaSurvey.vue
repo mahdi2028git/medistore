@@ -25,11 +25,10 @@ function apply(data,first){
 }
 const pages=['تقویم و منابع','مدل و ظرفیت','فرم روزانه و شیفت','برآورد و پیشنهاد']
 const resource=[['id','کد یکتای نفر یا ماشین'],['type','نوع',['نفر','ماشین']],['status','وضعیت',['فعال','رزرو','خارج از کار']],['skill','مهارت یا نوع ماشین'],['mobility','محل فعالیت',['کارگاه ۱','کارگاه ۲','مشترک / جابه‌جا']],['start','آغاز کار','time'],['end','پایان کار','time'],['rest','استراحت روزانه (دقیقه)','n'],['absence','غیبت یا سرویس (دقیقه)','n']]
-const model=[['shop','کارگاه',['1','2']],['code','کد کالا'],['name','نام مدل'],['variant','سایز / رنگ / تنوع'],['unit','واحد نهایی',['عدد','ست']],['estimate','هر روز چند واحد سالم؟ (برآورد سرپرست)','n'],['source','منبع برآورد',['سرپرست','ثبت روزهای مشابه','آزمون تولید','سایر']],['material','مواد و قطعات',['کافی','محدود']],['materialName','ماده یا قطعهٔ محدود'],['wip','تعداد نیمه‌ساخته','n'],['wipStage','مرحلهٔ نیمه‌ساخته (اختیاری)'],['cap','سقف سالم روزانه با مواد و نیمه‌ساختهٔ محدود','n']]
-const stepFields=[['name','مرحله'],['people','کد نفرات حاضر'],['machines','کد ماشین سالم یا دستی'],['time','دقیقه رزرو برای هر منبع','n'],['other','توقف غیربرقی پیش‌بینی‌شده','n'],['base','دقیقه مفید مبنا','n'],['rate','معادل واحد نهایی سالم در زمان مبنا','n'],['power','توقف مؤثر برق در سناریوی روزانه (دقیقه)','n']]
-const actualFields=[['date','تاریخ شمسی تولید','date'],['good','سالم نهایی روز','n'],['waste','ضایعات','n'],['rework','دوباره‌کاری','n'],['wip','نیمه‌ساخته','n'],['source','منبع ثبت',['شمارش نهایی','کنترل کیفیت','دفتر شیفت','سایر']],['comparable','روز کامل با همین ترکیب و بدون توقف برق','check']]
-const logFields=[['date','تاریخ شمسی شیفت / توقف','date'],['shift','نوبت',['صبح','عصر','شب','۱','۲','۳']],['stage','مرحله',['آماده‌سازی مواد','برش','دوخت','زیگزاگ','نواردوزی','اتو','رول‌کردن','کنترل کیفیت','بسته‌بندی','سایر']],['staff','کد نفرات حاضر و دستگاه'],['minutes','دقیقه کار','n'],['good','سالم مرحله','n'],['waste','ضایعات مرحله','n'],['rework','دوباره‌کاری','n'],['cause','عامل',['بدون توقف','برق','تعمیر و نگهداری','تعویض مدل','انتظار مواد','تهویه و دما','سایر']],['stop','توقف واقعی کار (دقیقه)','n'],['temperature','دما در صورت اثر (اختیاری)','n'],['note','توضیح اختیاری']]
-const outage=[['kind','نوع قطع',['برنامه‌ای','ناگهانی']],['impact','دامنه',['کامل','جزئی']],['off','ساعت قطع','time'],['on','ساعت وصل','time']]
+const model=[['shop','کارگاه',['1','2']],['code','کد کالا'],['name','نام مدل'],['variant','سایز / رنگ / تنوع'],['unit','واحد نهایی',['عدد','ست']],['estimate','هر روز چند واحد سالم؟ (برآورد سرپرست)','n'],['source','منبع برآورد',['سرپرست','ثبت روزهای مشابه','آزمون تولید','سایر']],['material','مواد و قطعات',['کافی','محدود']],['materialName','ماده یا قطعهٔ محدود'],['cap','سقف سالم روزانه با مواد محدود','n']]
+const stepFields=[['name','مرحله'],['people','کد نفرات حاضر'],['machines','کد ماشین سالم یا دستی'],['time','دقیقه رزرو برای هر منبع','n'],['other','توقف غیربرقی پیش‌بینی‌شده','n'],['base','دقیقه مفید مبنا','n'],['rate','معادل واحد نهایی سالم در زمان مبنا','n'],['power','دقایق اضافی اتلاف برق خارج از نرخ مبنا','n']]
+const actualFields=[['date','تاریخ شمسی تولید','date'],['good','سالم نهایی روز','n'],['waste','ضایعات','n'],['rework','دوباره‌کاری','n'],['source','منبع ثبت',['شمارش نهایی','کنترل کیفیت','دفتر شیفت','سایر']],['comparable','روز کامل با همین ترکیب و بدون توقف برق','check']]
+const logFields=[['date','تاریخ شمسی شیفت / توقف','date'],['shift','نوبت',['صبح','عصر','شب','۱','۲','۳']],['stage','مرحله',['آماده‌سازی مواد','برش','دوخت','زیگزاگ','نواردوزی','اتو','رول‌کردن','کنترل کیفیت','بسته‌بندی','سایر']],['staff','کد نفرات حاضر و دستگاه'],['minutes','دقیقه کار','n'],['good','سالم مرحله','n'],['waste','ضایعات مرحله','n'],['rework','دوباره‌کاری','n'],['cause','عامل',['بدون توقف','تعمیر و نگهداری','تعویض مدل','انتظار مواد','تهویه و دما','سایر']],['stop','توقف غیربرقی (دقیقه)','n'],['powerLost','دقایق واقعی کار ازدست‌رفته بر اثر برق','n'],['temperature','دما در صورت اثر (اختیاری)','n'],['note','توضیح اختیاری']]
 const blank=()=>({shop:'',name:'',unit:'',parts:[],days:[],steps:[],actual:[],logs:[]})
 const form=ref({version:1,start:tehranToday(),daily:{},jobs:[blank()],resources:[]})
 const page=ref(2),index=ref(0),secret=ref(''),notice=ref(''),locked=ref(false)
@@ -131,6 +130,8 @@ async function restore(event){
     <button @click="page=2">بازگشت به فرم روزانه</button>
     <SabaFields :row="job" :fields="model.slice(5)"/>
     <template v-if="job.unit==='ست'">
+     <SabaFields :row="job" :fields="[['packSize','اندازهٔ تأییدشدهٔ بسته برای این مدل (ست، اختیاری)','n']]"/>
+     <p>اندازه برای ردیف‌های روزانهٔ جدید استفاده می‌شود. برای بستهٔ صدتایی فقط در مدل مربوط ۱۰۰ بزنید.</p>
      <p>اجزای سالم قابل تأمین هر روز را وارد کنید. سقف ست از کمترین نسبت به دست می‌آید.</p>
      <article v-for="(p,i) in job.parts"><SabaFields :row="p" :fields="[['name','جزء ست'],['perSet','نیاز هر ست','n'],['good','جزء سالم روزانه','n']]"/><button @click="del(job.parts,i)">حذف جزء</button></article>
      <button @click="job.parts.push({})">افزودن جزء ست</button>
@@ -153,7 +154,7 @@ async function restore(event){
     <button @click="job.steps.push({});job.routeOK=false">افزودن مرحله</button>
     <label><input type="checkbox" v-model="job.routeOK"> ترتیب، پوشش مراحل و زمان‌های غیرهمپوشان درست است.</label>
    </div>
-   <SabaDay :key="revision" :initial="initial" :catalog="catalog" @select="shop=$event" @capacity="page=3" v-show="page===2" :form="form" :locked="locked" :log-fields="logFields" :actual-fields="actualFields" :outage="outage" @store="localFile" @setup="setupShop"/>
+   <SabaDay :key="revision" :initial="initial" :catalog="catalog" @select="shop=$event" @capacity="page=3" v-show="page===2" :form="form" :locked="locked" :log-fields="logFields" :actual-fields="actualFields" @store="localFile" @setup="setupShop"/>
   </fieldset>
   <SabaExcel :form="form" :catalog="catalog" :locked="locked" @apply="apply"/>
   <div v-show="page===3" class="sheet">

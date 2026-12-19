@@ -1,5 +1,5 @@
 import {unzipSync,strFromU8,zipSync,strToU8} from 'fflate'
-import {headers} from './saba-import.mjs'
+import {headers,legacyHeaders} from './saba-import.mjs'
 
 const nodes=(doc,tag)=>Array.from(doc.getElementsByTagNameNS('*',tag))
 const attr=(node,name)=>node.getAttribute(name)||''
@@ -63,7 +63,9 @@ export async function readBook(file){
  if(!workbook||!rels)invalid()
  const targets=new Map(nodes(rels,'Relationship').map(r=>[attr(r,'Id'),attr(r,'Target')]))
  const strings=docs.has('xl/sharedStrings.xml')?nodes(docs.get('xl/sharedStrings.xml'),'si').map(si=>nodes(si,'t').map(t=>t.textContent).join('')):[]
- const result={},seen=new Set()
+ const legacy=!nodes(workbook,'sheet').some(s=>attr(s,'name')==='اجزا')
+ const columns=legacy?legacyHeaders:headers
+ const result={اجزا:[]},seen=new Set()
  for(const sheet of nodes(workbook,'sheet')){
   const title=attr(sheet,'name')
   if(seen.has(title))invalid()
@@ -75,26 +77,37 @@ export async function readBook(file){
   if(!target||! /^(\/xl\/)?worksheets\/sheet\d+\.xml$/.test(target))invalid()
   const doc=docs.get(target.startsWith('/')?target.slice(1):'xl/'+target)
   if(!doc)invalid()
-  result[title]=rowsOf(doc,strings,title,headers[title])
+  result[title]=rowsOf(doc,strings,title,columns[title])
+  if(legacy)for(const row of result[title]){
+   const v=row.values
+   if(title==='روز')v.splice(7,1)
+   if(title==='توقف'){
+    if(v[5]==='برق')v.splice(5,7,'بدون توقف','0',v[6])
+    else v.splice(7,5,'')
+   }
+  }
  }
  if(Object.keys(headers).some(k=>!result[k]))invalid()
  return result
 }
 
-import {duration} from './saba-survey.mjs'
+
 import {withDays} from './saba-day.mjs'
 // Keep the template's RTL layout. Cell data is always text, never executable.
 export async function exportDays(form,catalog){
- const rows={کالا:[],روز:[],شیفت:[],توقف:[]}
+ const rows={کالا:[],روز:[],شیفت:[],توقف:[],اجزا:[]}
  for(const j of withDays(form).jobs){
   if(!j.actual.length)continue
   const key=[j.shop,j.code,j.variant]
   rows.کالا.push([...key,j.name,j.unit,j.estimate])
-  for(const a of j.actual)rows.روز.push([...key,a.date,a.good,a.waste,a.rework,a.wip,a.comparable?'بله':'خیر'])
+  for(const a of j.actual){
+   rows.روز.push([...key,a.date,a.good,a.waste,a.rework,a.comparable?'بله':'خیر',a.packSize,a.packed])
+   for(const c of a.components||[])rows.اجزا.push([...key,a.date,c.name,c.perSet,c.good])
+  }
   for(const l of j.logs){
    const shift=[...key,l.date,l.shift]
    rows.شیفت.push([...shift,l.stage,l.staff,l.minutes,l.good,l.waste,l.rework])
-   rows.توقف.push([...shift,l.cause,l.stop,...(l.cause==='برق'?[l.kind,l.impact,l.off,l.on,duration(l.off,l.on)]:[])])
+   rows.توقف.push([...shift,...(l.cause==='برق'?['بدون توقف',0,l.stop]:[l.cause,l.stop,l.powerLost])])
   }
  }
  if(!rows.روز.length)throw Error('روز نهایی برای خروجی وجود ندارد.')
