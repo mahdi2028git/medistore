@@ -15,7 +15,12 @@ for(const path of ['/','/login','/dashboard','/dashboard/saba-production-planner
  if(path.startsWith('/dashboard/')||path.startsWith('/api/')){
   assert([301,302,303,307,308,401,403].includes(res.status))
   if(res.status<400)assert.equal(new URL(res.headers.get('location'),site).pathname,'/dashboard')
- }else assert.equal(res.status,200)
+ }else {
+  assert.equal(res.status,200)
+  const html=await res.text()
+  if(path==='/')assert(html.includes('نام کالا، مدل یا اندازه را جستجو کنید'))
+  if(path==='/dashboard')assert(!html.includes('برآورد مشتری و مسیر ساخت'))
+ }
 }
 const catalog=await fetch(site+'/api/products')
 assert.equal(catalog.status,200)
