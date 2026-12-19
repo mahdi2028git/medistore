@@ -7,6 +7,9 @@ import SabaFields from './SabaFields.vue'
 const props=defineProps(['form','logFields','actualFields','locked','initial','catalog'])
 const emit=defineEmits(['store','setup','select','capacity'])
 const part=ref(1)
+const shiftFields=computed(()=>props.logFields.slice(1).map(([key,name,type])=>[
+ key,name,key==='stage'&&shop.value!=='2'?type.filter(t=>t!=='دوخت و دکمه‌زنی'):type
+]))
 const day=ref(props.initial?.date||tehranToday()),shop=ref(props.initial?.shop||''),message=ref('')
 const date=computed(()=>solar(day.value))
 const current=computed(()=>dayState(props.form,shop.value,day.value))
@@ -50,7 +53,8 @@ onMounted(()=>{
 <template>
  <div class="daily">
   <h3>ثبت روزانهٔ کارگاه</h3>
-  <p>برای هر تاریخ دو فرم دارید. مشخصات پایه را یک‌بار برای مدل‌های هر کارگاه تعریف کنید. برای ادامهٔ روزهای بعد همان فایل رمزدار را باز کنید.</p>
+  <p><b>خیاط</b> · پایان شیفت به سرپرست بگویید چه کاری انجام دادید، چند تکه سالم بود، چند تکه دوباره‌کاری یا ضایعات شد و چند دقیقه کار متوقف بود.</p>
+  <p><b>سرپرست</b> · در پایان روز فقط محصول سالمِ کامل و بسته‌هایی را که واقعاً آماده شده‌اند بشمارید. تعداد مرحله‌ها را به جمع روز اضافه نکنید. برای ادامهٔ دفتر، فایل رمزدار قبلی را باز کنید.</p>
   <div class="switch">
    <button v-for="s in shops" :key="s"  :aria-pressed="shop===s" @click="choose(s)">
     کارگاه {{fa(s)}} · {{dayState(form,s,day)?.final?'نهایی':dayState(form,s,day)?'پیش‌نویس':'باز کردن'}}
@@ -102,11 +106,13 @@ onMounted(()=>{
      </div>
      <div v-show="part===2">
      <h4>شیفت‌ها و توقف‌های همین روز</h4>
+     <p v-if="shop==='2'">فقط برای مدل دکمه‌دار «دوخت و دکمه‌زنی» را انتخاب کنید. زمان کل و تعداد سالم را یک بار بنویسید. برای بقیه «دوخت» کافی است.</p>
+     <p>اگر چند نفر یا چند مدل هم‌زمان منتظر بودند، دقیقه‌های مشترک را یک بار ثبت کنید. برای توقف هم‌زمان چند علت، علت اصلی را انتخاب کنید. چرخ معیوب را از کار خارج کنید و به مسئول تعمیر اطلاع دهید.</p>
      <p>زمان اثر برق را فقط یک بار در ستون برق وارد کنید. اگر فقط برق بوده، برای توقف غیربرقی «بدون توقف» و صفر بزنید. خالی یعنی ثبت نشده.</p>
      <section v-for="(l,i) in current.logs" :key="i">
       <b>تاریخ شیفت {{fa(date)}}</b>
       <label>کالای شیفت<select v-model="l.key"><option v-for="r in current.rows" :value="r.key">{{r.name}} {{r.variant}} · {{r.code}}</option></select></label>
-      <SabaFields v-if="l.cause!=='برق'" :row="l" :fields="logFields.slice(1)"/>
+      <SabaFields v-if="l.cause!=='برق'" :row="l" :fields="shiftFields"/>
       <SabaFields v-else :row="l" :fields="[...logFields.slice(1,8),['stop','دقایق واقعی کار ازدست‌رفته بر اثر برق','n']]"/>
       <button @click="current.logs.splice(i,1)">حذف توقف</button>
      </section>

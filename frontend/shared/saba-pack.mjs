@@ -17,3 +17,12 @@ export function production(row){
  else if(filled(packed)&&(!count(packed)||limit===null||packed>limit))issue='تعداد بسته را با اندازه بسته و تعداد ست کامل بررسی کنید.'
  return {ceiling,limit,issue,available:!issue&&limit!==null&&count(packed)?packed*packSize:null}
 }
+export const combined='دوخت و دکمه‌زنی'
+export function sewingIssue(shop,names){
+ const stages=names.map(n=>String(n||'').trim().replace(/ي/g,'ی').replace(/ك/g,'ک'))
+ if(!stages.includes(combined))return ''
+ if(shop!=='2')return 'دوخت و دکمه‌زنی فقط برای مدل دکمه‌دار کارگاه ۲ است.'
+ if(stages.filter(n=>n===combined||n==='دوخت'||/^دکمه/.test(n)).length!==1)
+  return 'دوخت و دکمه‌زنی را در یک ردیف ثبت کنید.'
+ return ''
+}

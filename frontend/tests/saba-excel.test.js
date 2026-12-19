@@ -51,3 +51,12 @@ test('complete sets, real packages and power loss remain distinct',()=>{
  assert.equal(lost(legacy),30)
  assert.equal(nonElectric(legacy),null)
 })
+
+import {sewingIssue} from '../shared/saba-pack.mjs'
+test('combined sewing is one operation in workshop two only',()=>{
+ assert.equal(sewingIssue('2',['برش','دوخت و دکمه‌زنی','اتو']),'')
+ assert.equal(sewingIssue('2',['برش','دوخت','اتو']),'')
+ assert.ok(sewingIssue('2',['دوخت','دوخت و دکمه‌زنی']))
+ assert.ok(sewingIssue('2',['دوخت و دکمه‌زنی','دکمه‌زنی']))
+ assert.ok(sewingIssue('1',['دوخت و دکمه‌زنی']))
+})
