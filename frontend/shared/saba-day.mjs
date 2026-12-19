@@ -23,7 +23,7 @@ export function dayProblem(record){
  if(!record.rows.length)return 'حداقل یک کالا انتخاب کنید.'
  if(new Set(record.rows.map(r=>r.key)).size!==record.rows.length)return 'کالا تکراری است.'
  for(const row of record.rows){
-  if(!count(row.good)||[row.waste,row.rework].some(n=>n!=null&&n!==''&&!count(n)))return 'سالم روز و تعدادهای ثبت‌شده باید عدد صحیح نامنفی باشند.'
+  if(!count(row.good)||[row.waste,row.rework,row.wip].some(n=>n!=null&&n!==''&&!count(n)))return 'سالم روز و تعدادهای ثبت‌شده باید عدد صحیح نامنفی باشند.'
  }
  for(const log of record.logs){
   if(!record.rows.some(r=>r.key===log.key)||!text(log.shift)||!text(log.stage)||!text(log.cause))return 'کالا، نوبت، مرحله و عامل توقف را تکمیل کنید.'
