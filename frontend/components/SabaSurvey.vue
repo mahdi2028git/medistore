@@ -6,15 +6,15 @@ import SabaFields from './SabaFields.vue'
 import {surveyPlan,weekDates,monthDates,duration,tehranToday,solar} from '../shared/saba-survey.mjs'
 import {saveLocal,openLocal} from '../shared/saba-local.mjs'
 const pages=['تقویم و منابع','مدل و ظرفیت','فرم روزانه و شیفت','برآورد و پیشنهاد']
-const resource=[['id','کد یکتای نفر یا ماشین'],['type','نوع',['نفر','ماشین']],['status','وضعیت',['فعال','رزرو','خارج از کار']],['skill','مهارت یا نوع ماشین'],['mobility','کارگاه و امکان جابه‌جایی'],['start','آغاز کار','time'],['end','پایان کار','time'],['rest','استراحت روزانه (دقیقه)','n'],['absence','غیبت یا سرویس (دقیقه)','n']]
-const model=[['shop','کارگاه',['1','2']],['code','کد کالا'],['name','نام مدل'],['variant','سایز / رنگ / تنوع'],['unit','واحد نهایی',['عدد','ست']],['estimate','هر روز چند واحد سالم؟ (برآورد سرپرست)','n'],['source','منبع برآورد و پوشش روزها'],['material','مواد و قطعات',['کافی','محدود']],['materialName','ماده یا قطعهٔ محدود'],['wip','نیمه‌ساخته و مرحلهٔ آن'],['cap','سقف سالم روزانه با مواد و نیمه‌ساختهٔ محدود','n']]
+const resource=[['id','کد یکتای نفر یا ماشین'],['type','نوع',['نفر','ماشین']],['status','وضعیت',['فعال','رزرو','خارج از کار']],['skill','مهارت یا نوع ماشین'],['mobility','محل فعالیت',['کارگاه ۱','کارگاه ۲','مشترک / جابه‌جا']],['start','آغاز کار','time'],['end','پایان کار','time'],['rest','استراحت روزانه (دقیقه)','n'],['absence','غیبت یا سرویس (دقیقه)','n']]
+const model=[['shop','کارگاه',['1','2']],['code','کد کالا'],['name','نام مدل'],['variant','سایز / رنگ / تنوع'],['unit','واحد نهایی',['عدد','ست']],['estimate','هر روز چند واحد سالم؟ (برآورد سرپرست)','n'],['source','منبع برآورد',['سرپرست','ثبت روزهای مشابه','آزمون تولید','سایر']],['material','مواد و قطعات',['کافی','محدود']],['materialName','ماده یا قطعهٔ محدود'],['wip','تعداد نیمه‌ساخته','n'],['wipStage','مرحلهٔ نیمه‌ساخته (اختیاری)'],['cap','سقف سالم روزانه با مواد و نیمه‌ساختهٔ محدود','n']]
 const stepFields=[['name','مرحله'],['people','کد نفرات حاضر'],['machines','کد ماشین سالم یا دستی'],['time','دقیقه رزرو برای هر منبع','n'],['other','توقف غیربرقی پیش‌بینی‌شده','n'],['base','دقیقه مفید مبنا','n'],['rate','معادل واحد نهایی سالم در زمان مبنا','n'],['power','توقف مؤثر برق در سناریوی روزانه (دقیقه)','n']]
-const actualFields=[['date','تاریخ شمسی تولید','date'],['good','سالم نهایی روز','n'],['waste','ضایعات','n'],['rework','دوباره‌کاری','n'],['source','منبع ثبت'],['comparable','روز کامل با همین ترکیب و بدون توقف برق','check']]
-const logFields=[['date','تاریخ شمسی شیفت / توقف','date'],['shift','نوبت'],['stage','مرحله'],['staff','کد نفرات حاضر و دستگاه'],['minutes','دقیقه کار','n'],['good','سالم مرحله','n'],['waste','ضایعات مرحله','n'],['rework','دوباره‌کاری','n'],['cause','عامل',['بدون توقف','برق','تعمیر و نگهداری','تعویض مدل','انتظار مواد','تهویه و دما','سایر']],['stop','توقف واقعی کار (دقیقه)','n'],['note','توضیح، دما یا اثر وقفه']]
+const actualFields=[['date','تاریخ شمسی تولید','date'],['good','سالم نهایی روز','n'],['waste','ضایعات','n'],['rework','دوباره‌کاری','n'],['source','منبع ثبت',['شمارش نهایی','کنترل کیفیت','دفتر شیفت','سایر']],['comparable','روز کامل با همین ترکیب و بدون توقف برق','check']]
+const logFields=[['date','تاریخ شمسی شیفت / توقف','date'],['shift','نوبت',['صبح','عصر','شب','۱','۲','۳']],['stage','مرحله',['آماده‌سازی مواد','برش','دوخت','زیگزاگ','نواردوزی','اتو','رول‌کردن','کنترل کیفیت','بسته‌بندی','سایر']],['staff','کد نفرات حاضر و دستگاه'],['minutes','دقیقه کار','n'],['good','سالم مرحله','n'],['waste','ضایعات مرحله','n'],['rework','دوباره‌کاری','n'],['cause','عامل',['بدون توقف','برق','تعمیر و نگهداری','تعویض مدل','انتظار مواد','تهویه و دما','سایر']],['stop','توقف واقعی کار (دقیقه)','n'],['temperature','دما در صورت اثر (اختیاری)','n'],['note','توضیح اختیاری']]
 const outage=[['kind','نوع قطع',['برنامه‌ای','ناگهانی']],['impact','دامنه',['کامل','جزئی']],['off','ساعت قطع','time'],['on','ساعت وصل','time']]
 const blank=()=>({shop:'',name:'',unit:'',parts:[],days:[],steps:[],actual:[],logs:[]})
 const form=ref({version:1,start:tehranToday(),daily:{},jobs:[blank()],resources:[]})
-const page=ref(0),index=ref(0),secret=ref(''),notice=ref(''),locked=ref(false)
+const page=ref(2),index=ref(0),secret=ref(''),notice=ref(''),locked=ref(false)
 const job=computed(()=>form.value.jobs[index.value])
 const week=computed(()=>weekDates(form.value.start))
 const calendar=computed(()=>[...new Set([...monthDates(form.value.start),...week.value])])
@@ -79,7 +79,7 @@ async function restore(event){
 <template>
  <details class="survey panel" dir="rtl" id="saba-survey" open>
   <summary>پرسشنامهٔ کارگاه خیاطی و برآورد تولید</summary>
-  <p>فقط روی این دستگاه · این فرم با گزارش ذخیره‌شدهٔ پایین صفحه تبادل داده ندارد. قبل از خروج فایل رمزدار بگیرید.</p>
+  <p>فقط روی این دستگاه · ذخیرهٔ سروری ندارد. قبل از خروج فایل رمزدار بگیرید.</p>
   <div class="tools">
    <button v-for="(name,i) in pages" :key="i" :aria-current="page===i?'step':undefined" @click="page=i">{{fa(i+1)}} · {{name}}</button>
   </div>
@@ -109,6 +109,7 @@ async function restore(event){
     <h3>۲. ظرفیت روزانهٔ مدل</h3>
     <p v-if="linked">این مدل سابقهٔ روزانه دارد. شناسه، کارگاه، نام و واحد ثابت‌اند. برای مدل متفاوت یک ردیف تازه بسازید.</p>
     <fieldset :disabled="linked"><SabaFields :row="job" :fields="model.slice(0,5)"/></fieldset>
+    <button @click="page=2">بازگشت به فرم روزانه</button>
     <SabaFields :row="job" :fields="model.slice(5)"/>
     <template v-if="job.unit==='ست'">
      <p>اجزای سالم قابل تأمین هر روز را وارد کنید. سقف ست از کمترین نسبت به دست می‌آید.</p>
@@ -160,8 +161,8 @@ async function restore(event){
    </template>
   </div>
   <div class="tools">
-   <button v-if="page" @click="page--">قبلی</button>
-   <button v-if="page<3" @click="page++">ادامه ← {{pages[page+1]}}</button>
+   <button v-if="page!==2&&page" @click="page--">قبلی</button>
+   <button v-if="page<3&&page!==2" @click="page++">ادامه ← {{pages[page+1]}}</button>
    <button @click="print">چاپ فرم و گزارش</button>
   </div>
   <details ref="storage" class="storage">

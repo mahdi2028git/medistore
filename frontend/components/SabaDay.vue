@@ -5,6 +5,7 @@ import {shops,dayState,openDay,addProduct,finalizeDay,sku} from '../shared/saba-
 import SabaFields from './SabaFields.vue'
 const props=defineProps(['form','logFields','actualFields','outage','locked'])
 const emit=defineEmits(['store','setup'])
+const part=ref(1)
 const day=ref(tehranToday()),shop=ref('1'),message=ref('')
 const date=computed(()=>solar(day.value))
 const current=computed(()=>dayState(props.form,shop.value,day.value))
@@ -16,7 +17,7 @@ const totals=computed(()=>products.value.map(j=>{
  return {name:j.name,variant:j.variant,unit:j.unit,count:rows.length,total:rows.length?rows.reduce((sum,r)=>sum+r.good,0):null}
 }))
 function choose(s){
- shop.value=s;message.value=''
+ part.value=1;shop.value=s;message.value=''
  if(date.value&&!props.locked)openDay(props.form,s,date.value)
 }
 function finish(){
@@ -33,7 +34,7 @@ function remove(i){
  <div class="daily">
   <h3>ثبت روزانهٔ کارگاه</h3>
   <p>برای هر تاریخ دو فرم دارید. مشخصات پایه را یک‌بار برای مدل‌های هر کارگاه تعریف کنید. برای ادامهٔ روزهای بعد همان فایل رمزدار را باز کنید.</p>
-  <label>تاریخ شمسی روز کاری<input v-model="day" placeholder="۱۴۰۵/۰۱/۰۱" @input="message=''"></label>
+  <label>تاریخ شمسی روز کاری<input v-model="day" placeholder="۱۴۰۵/۰۱/۰۱" @input="message='';part=1"></label>
   <p v-if="!date">تاریخ معتبر شمسی لازم است.</p>
   <div class="switch">
    <button v-for="s in shops" :key="s" :disabled="!date" :aria-pressed="shop===s" @click="choose(s)">
@@ -41,25 +42,31 @@ function remove(i){
    </button>
   </div>
   <label v-if="history.length">روزهای این کارگاه
-   <select :value="date" @change="day=$event.target.value;message=''">
+   <select :value="date" @change="day=$event.target.value;message='';part=1">
     <option disabled value="">انتخاب روز</option>
     <option v-for="r in history" :value="r.date">{{fa(r.date)}} · {{r.final?'نهایی':'پیش‌نویس'}}</option>
    </select>
   </label>
   <article v-if="current">
    <h3>کارگاه {{fa(shop)}} · {{fa(date)}} · {{current.final?'نهایی':'پیش‌نویس'}}</h3>
+   <div class="steps" v-if="!current.holiday">
+    <button v-for="(title,i) in ['۱. کالاها','۲. شیفت و توقف','۳. مرور']" :aria-pressed="part===i+1" @click="part=i+1">{{title}}</button>
+   </div>
    <fieldset :disabled="current.final||locked">
     <label><input type="checkbox" v-model="current.holiday"> تعطیل / بدون تولید برنامه‌ریزی‌شده</label>
     <template v-if="!current.holiday">
+     <div v-show="part===1">
      <p>برای هر کالا یک ردیف خروجی سالم بزنید. محصول اصلاح‌شده فقط یک بار شمرده شود. ردیف‌های شیفت برای تحلیل‌اند و به خروجی روز جمع نمی‌شوند.</p>
      <button @click="emit('setup',shop)">اطلاعات پایهٔ کارگاه {{fa(shop)}}</button>
      <p v-if="!products.length">ابتدا کد، نام و واحد مدل را در اطلاعات پایه وارد کنید.</p>
-     <button v-for="j in products" :disabled="current.rows.some(r=>r.key===sku(j))" @click="addProduct(current,j)">افزودن {{j.name}} {{j.variant}} · {{j.code}}</button>
+     <button v-for="j in products" :disabled="current.rows.some(r=>r.key===sku(j))" @click="addProduct(current,j)">افزودن {{j.name}} {{j.variant}} · {{j.code}} · {{j.unit}}</button>
      <section v-for="(r,i) in current.rows" :key="r.key">
       <b>{{fa(date)}} · {{r.name}} {{r.variant}} · {{r.unit}}</b>
       <SabaFields :row="r" :fields="actualFields.slice(1)"/>
       <button @click="remove(i)">حذف کالا</button>
      </section>
+     </div>
+     <div v-show="part===2">
      <h4>شیفت‌ها و توقف‌های همین روز</h4>
      <section v-for="(l,i) in current.logs" :key="i">
       <b>تاریخ شیفت {{fa(date)}}</b>
@@ -73,12 +80,19 @@ function remove(i){
       <button @click="current.logs.splice(i,1)">حذف توقف</button>
      </section>
      <button :disabled="!current.rows.length" @click="current.logs.push({key:current.rows[0].key})">افزودن شیفت یا توقف</button>
+     </div>
+     <div v-if="part===3">
+      <p v-for="r in current.rows">{{r.name}} {{r.variant}} · {{fa(r.good)}} {{r.unit}} سالم · ضایعات {{fa(r.waste)}} · دوباره‌کاری {{fa(r.rework)}}</p>
+      <p v-for="l in current.logs">{{l.shift}} · {{l.stage}} · {{l.cause}} · {{fa(l.stop)}} دقیقه توقف</p>
+      <p v-if="!current.logs.length">جزئیات شیفت ثبت نشده است.</p>
+     </div>
     </template>
    </fieldset>
+   <button v-if="!current.holiday&&part<3" @click="part++">مرحله بعد</button>
    <p v-if="!current.final">پیش‌نویس این کارگاه در حافظه است. فقط روزهای نهایی علامت‌خورده به‌عنوان نمونه در برآورد وارد می‌شوند.</p>
    <button v-if="!current.final" @click="emit('store')">ذخیرهٔ پیش‌نویس روز</button>
-   <button v-if="!current.final" @click="finish">ثبت نهایی همین کارگاه و روز</button>
-   <button v-else @click="current.final=false;message=''">بازگشایی برای اصلاح همین روز</button>
+   <button v-if="!current.final&&(part===3||current.holiday)" @click="finish">ثبت نهایی همین کارگاه و روز</button>
+   <button v-if="current.final" @click="current.final=false;message=''">بازگشایی برای اصلاح همین روز</button>
    <p role="status">{{message}}</p>
   </article>
   <h4>عملکرد نهایی کارگاه {{fa(shop)}} در کل دفتر</h4>

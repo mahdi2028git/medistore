@@ -9,7 +9,7 @@ writeFileSync('index.html',`<html dir="rtl"><meta name="viewport" content="width
 import {createApp,computed,ref,onMounted} from 'vue'
 import './assets/main.css'
 Object.assign(window,{computed,ref,onMounted,definePageMeta:()=>{},useHead:()=>{},$fetch:async url=>fetch(url).then(r=>r.json())})
-const page=await import('/pages/saba-capacity-report.vue')
+const page=location.pathname.endsWith('survey')?await import('/pages/saba-capacity-survey.vue'):await import('/pages/saba-capacity-report.vue')
 createApp(page.default).mount('#app')
 </script></html>`)
 const server=await createServer({plugins:[vue()],server:{host:'127.0.0.1',port:5173}})
@@ -23,7 +23,7 @@ const jobs=[make('1','گان بیمار تک'),make('2','رول ملحفه'),mak
 jobs[2].unit='ست'
 jobs[2].parts=[1000,600,400].map((good,i)=>({name:['گان','شلوار','کلاه'][i],good,perSet:1}))
 jobs[0].actual=[{date:start,good:450,comparable:true}]
-jobs[0].logs=[{date:start,shift:'صبح',stage:'دوخت',cause:'برق',off:'11:00',on:'12:00',stop:15}]
+jobs[0].logs=[{date:start,shift:'صبح',stage:'دوخت',cause:'برق',kind:'ناگهانی',impact:'جزئی',off:'11:00',on:'12:00',stop:15}]
 jobs[0].steps[0].power=15
 jobs[1].steps[0].power=null
 const file=await saveLocal({version:1,saved:start,start,resources,jobs},pass)
@@ -34,7 +34,9 @@ for(const width of [360,1280]){
  p.on('pageerror',e=>console.log('Error:',e.message))
  p.on('dialog',d=>d.accept())
  await p.route('**/api/admin/saba-capacity**',r=>r.fulfill({json:{products:[]}}))
+ await p.route('**/api/admin/session',r=>r.fulfill({json:{role:'admin'}}))
  await p.goto(origin+'/dashboard/saba-capacity-report')
+ await p.locator('a[href="/dashboard/saba-capacity-survey"]').click()
  const el=p.locator('#saba-survey')
  const click=t=>el.getByRole('button',{name:t}).first().click()
  const fit=async()=>assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),width)
@@ -52,11 +54,14 @@ for(const width of [360,1280]){
  const daily=el.locator('.daily')
  await daily.getByLabel('تاریخ شمسی روز کاری').fill('۱۴۰۴/۱۲/۲۹')
  await click(/کارگاه ۱ ·/)
+ await click(/۲. شیفت و توقف/)
  assert.match(await daily.innerText(),/مدت قطع شبکه.*۶۰.*۱۵/)
  await fit()
  await click(/بازگشایی برای اصلاح/)
+ await click(/۱. کالاها/)
  await daily.getByLabel('سالم نهایی روز').fill('۴۵۰')
  await daily.getByLabel(/روز کامل با/).check()
+ await click(/۳. مرور/)
  await click(/ثبت نهایی همین/)
  await click(/کارگاه ۲ ·/)
  await click(/افزودن رول ملحفه/)
@@ -69,6 +74,7 @@ for(const width of [360,1280]){
  assert.equal(await daily.getByLabel('سالم نهایی روز').inputValue(),'450')
  await click(/کارگاه ۲ ·/)
  assert.equal(await daily.getByLabel('سالم نهایی روز').count(),2)
+ await click(/۳. مرور/)
  await click(/ثبت نهایی همین/)
  await fit()
  await click(/۲ ·/)

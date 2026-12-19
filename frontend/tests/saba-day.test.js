@@ -35,3 +35,15 @@ test('older local days migrate once; no fabricated zero for missing output',()=>
  assert.ok(finalizeDay(incomplete))
  assert.equal(incomplete.final,false)
 })
+
+import {readFileSync} from 'node:fs'
+test('private survey middleware refuses anonymous traffic and leaves unrelated paths alone',async()=>{
+ const src=readFileSync(new URL('../server/middleware/saba-survey.js',import.meta.url),'utf8')
+ const run=new Function('defineEventHandler','getRequestURL','currentImedAdmin','setHeader','sendRedirect',
+  src.replace(/^import .*$/gm,'').replace('export default','return'))(f=>f,e=>e,e=>e.admin,(e,k,v)=>e.cache=v,(e,path,status)=>[path,status])
+ const event={pathname:'/dashboard/saba-capacity-survey/'}
+ assert.deepEqual(await run(event),['/dashboard',302])
+ assert.equal(event.cache,'private, no-store')
+ assert.equal(await run({...event,admin:true}),undefined)
+ assert.equal(await run({pathname:'/'}),undefined)
+})
