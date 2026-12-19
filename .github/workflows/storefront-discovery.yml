@@ -8,6 +8,10 @@ on:
       - 'frontend/components/Storefront.vue'
       - 'frontend/server/api/admin/android-test-apps.get.js'
       - 'frontend/pages/dashboard.vue'
+      - 'frontend/components/PublicStoreInfo.vue'
+      - 'frontend/pages/about.vue'
+      - 'frontend/pages/services.vue'
+      - 'frontend/pages/contact-us.vue'
       - '.github/workflows/storefront-discovery.yml'
   workflow_dispatch:
 permissions:
@@ -24,9 +28,13 @@ jobs:
           import html.parser, re, time, urllib.error, urllib.request, xml.etree.ElementTree as ET
           origin = 'https://meditoos.ir'
           def get(path):
-              req = urllib.request.Request(origin + path, headers={'Cache-Control': 'no-cache'})
-              with urllib.request.urlopen(req, timeout=10) as r:
-                  return r.headers.get('Content-Type', ''), r.read().decode('utf-8')
+              req = urllib.request.Request(origin + path, headers={'User-Agent': 'Meditoos-Storefront-Healthcheck/1.0', 'Accept': '*/*'})
+              try:
+                  with urllib.request.urlopen(req, timeout=10) as r:
+                      return r.headers.get('Content-Type', ''), r.read().decode('utf-8')
+              except urllib.error.HTTPError as error:
+                  print(f'{path} HTTP {error.code}', flush=True)
+                  raise
           class Meta(html.parser.HTMLParser):
               def __init__(self, source):
                   super().__init__()
@@ -50,7 +58,13 @@ jobs:
               root = ET.fromstring(xml)
               locs = [x.text for x in root.findall('.//{http://www.sitemaps.org/schemas/sitemap/0.9}loc')]
               assert origin + '/' in locs and len(locs) == len(set(locs)), 'Missing homepage or duplicate sitemap URLs'
-              products = [url.removeprefix(origin) for url in locs if url != origin + '/']
+              business = ['/about', '/services', '/contact-us']
+              for path in business:
+                  assert origin + path in locs and ('href="' + path + '"') in page, 'Business page not discoverable: ' + path
+                  _, info = get(path)
+                  info_meta = Meta(info)
+                  assert info_meta.canonical == origin + path and info_meta.meta.get('description'), 'Business page metadata missing: ' + path
+              products = [url.removeprefix(origin) for url in locs if url not in {origin + p for p in ['/', *business]}]
               assert products and all(re.fullmatch(r'/products/[0-9]+', p) for p in products), 'Missing public products or invalid URL'
               for path in products[:2]:
                   _, product = get(path)
