@@ -21,14 +21,14 @@ for(const width of [360,1280]){
  const p=await browser.newPage({viewport:{width,height:860}})
  p.setDefaultTimeout(6000)
  p.on('pageerror',e=>console.log('Error:',e.message.slice(0,300)))
- p.on('console',m=>{if(m.type()==='error')console.log('Error:',m.text().slice(0,200))})
+ p.on('console',m=>{if(m.type()==='error'&&!m.text().includes('net::ERR_FAILED'))console.log('Error:',m.text().slice(0,200))})
  await p.route('**/*',r=>r.request().url().startsWith('http://127.0.0.1:5173')?r.continue():r.abort())
  for(const path of ['/','/products/900001','/login','/dashboard','/dashboard?admin']){
   await p.goto('http://127.0.0.1:5173'+path)
   await p.locator(path==='/dashboard'?'.manager-login':path.endsWith('admin')?'.admin-shell':'header').first().waitFor()
   if(path==='/'){
    await p.locator('header input[type=search]').fill('گان')
-   await p.locator('header form button[type=submit]').click()
+   await p.getByRole('button',{name:'جستجو',exact:true}).click()
    await p.locator('#catalog').waitFor()
   }
   if(path==='/dashboard')assert.equal(await p.locator('.admin-shell').count(),0)
@@ -37,7 +37,7 @@ for(const width of [360,1280]){
   const size=await p.evaluate(()=>document.documentElement.scrollWidth)
   console.log('PROBE',path,width,size)
   assert(size<=width)
-  assert.doesNotMatch(await p.locator('body').innerText(),/Cloudflare|MongoDB|endpoint|\\bAPI\\b|JSON|SDK|debug|Nuxt/i)
+  assert.doesNotMatch(await p.locator('body').innerText(),/Cloudflare|MongoDB|endpoint|\bAPI\b|JSON|SDK|debug|Nuxt/i)
  }
  console.log('PASSED shop and admin',width)
  await p.close()
