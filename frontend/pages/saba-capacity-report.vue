@@ -1,4 +1,28 @@
 <script setup>
+import {periodPlan, monthDays} from '../shared/saba-period.mjs'
+const period=ref({month:'',start:1,weekly:false,slots:[],jobs:[],confirmed:false})
+const lastDay=computed(()=>period.value.weekly?period.value.start+6:monthDays(period.value.month))
+const schedule=computed(()=>periodPlan({...period.value,end:lastDay.value}))
+const allocation=()=>({day:period.value.start,shift:1,person:'',machine:'',time:null})
+function attachReport(){
+ const plan=period.value, data=normalizeCapacity(row.value)
+ if(!data?.confirmed||!data.unit||data.month!==plan.month||changed.value||!rev.value){
+  message.value='ابتدا گزارش تأییدشدهٔ همین ماه را با واحد مشخص ذخیره یا باز کنید.'
+  return
+ }
+ const index=plan.jobs.findIndex(j=>j.row.workshop===data.workshop&&j.row.product===data.product)
+ const job={row:data,target:null,demand:null,mix:data.steps.map(()=>[allocation()])}
+ if(index<0)plan.jobs.push(job)
+ else if(confirm('گزارش جایگزین و تخصیص این کالا پاک شود؟'))plan.jobs.splice(index,1,job)
+ plan.confirmed=false
+}
+function startPeriod(){
+ if(!monthOK(base().month)){message.value='ماه شمسی را بررسی کنید.';return}
+ if(period.value.month&&!confirm('برنامهٔ جاری پاک شود؟'))return
+ period.value={month:base().month,start:1,weekly:false,slots:[],jobs:[],confirmed:false}
+}
+const showPlan=n=>n==null?'نیازمند داده':num(n)
+function printPlan(){window.print()}
 import {stages, monthOK, capacityReport, normalizeCapacity, completeSetCount} from '../shared/saba-capacity.mjs'
 definePageMeta({path:'/dashboard/saba-capacity-report'})
 useHead({title:'ثبت عملکرد و ظرفیت تولید صبا', meta:[{name:'robots',content:'noindex, nofollow'}]})
@@ -7,7 +31,7 @@ const dateParts=new Intl.DateTimeFormat('en-US-u-ca-persian',{timeZone:'Asia/Teh
 const month=ref(dateParts.find(p=>p.type==='year').value+'-'+dateParts.find(p=>p.type==='month').value)
 const workshop=ref('1'), product=ref(''), products=ref([]), row=ref(null), rev=ref(0), allowed=ref(false)
 const message=ref(''), busy=ref(false), changed=ref(false), selected=ref('')
-const num=n=>n==null?'—':new Intl.NumberFormat('fa-IR',{maximumFractionDigits:1}).format(n)
+const num=n=>n==null?'نیازمند داده':new Intl.NumberFormat('fa-IR',{maximumFractionDigits:1}).format(n)
 const latin=x=>String(x).replace(/[۰-۹٠-٩]/g,d=>String(d.charCodeAt(0)&15))
 const base=()=>({workshop:workshop.value,month:latin(month.value).replace('/','-'),product:product.value.trim(),confirmed:false,unit:null,steps:[]})
 const report=computed(()=>row.value?capacityReport(row.value):null)
@@ -51,7 +75,7 @@ function add(){if(!options.value.includes(selected.value))return;row.value.steps
 function move(i,d){const a=row.value.steps;if(i+d<0||i+d>=a.length)return;[a[i],a[i+d]]=[a[i+d],a[i]];row.value.confirmed=false;changed.value=true}
 function removeStage(i){if(row.value.steps[i].logs.length&&!confirm('مرحله و ردیف‌های آن از نسخهٔ در حال ویرایش حذف شوند؟'))return;row.value.steps.splice(i,1);row.value.confirmed=false;changed.value=true}
 function setUnit(e){row.value.unit=e.target.value||null;row.value.confirmed=false;estimator.value=null;changed.value=true}
-function addLog(s){if(s.logs.length>=62)return;s.logs.push({day:null,shift:1,minutes:null,stop:0,good:null,waste:0,goodSets:null,wasteSets:null});changed.value=true}
+function addLog(s){if(s.logs.length>=62)return;s.logs.push({day:null,shift:1,minutes:null,stop:null,good:null,waste:null,goodSets:null,wasteSets:null});changed.value=true}
 function setNumber(obj,key,e){const value=e.target.value;obj[key]=value===''?null:Number(value);changed.value=true}
 function estimate(s,k){estimator.value={step:s.name,log:s.logs[k],parts:[{perSet:1,good:null},{perSet:1,good:null}]}}
 function applyEstimate(){if(calculated.value===null)return;estimator.value.log.goodSets=calculated.value;changed.value=true;estimator.value=null}
@@ -70,6 +94,63 @@ function applyEstimate(){if(calculated.value===null)return;estimator.value.log.g
     <button :disabled="busy" type="submit">باز کردن / ساخت گزارش</button>
     <label v-if="products.length">گزارش‌های ثبت‌شده<select v-model="product"><option disabled value="">انتخاب کالا</option><option v-for="name in products" :key="name">{{name}}</option></select></label>
    </form>
+   <details class="panel planning">
+    <summary>برنامهٔ هفتگی و ماهانهٔ دو کارگاه</summary>
+    <p>ماه را بالا انتخاب کنید. گزارش ذخیره‌شدهٔ هر کالا را باز و به برنامه اضافه کنید. نسخهٔ گزارش در این صفحه ثابت می‌ماند. برای به‌روزرسانی دوباره اضافه کنید. برنامه با بستن صفحه پاک می‌شود.</p>
+    <button @click="startPeriod">{{ period.month?'شروع مجدد':'شروع برنامه' }}</button>
+    <template v-if="period.month">
+     <div @input="period.confirmed=false" @click="e=>{if(e.target.closest('button'))period.confirmed=false}">
+      <h3>{{period.month}} · روز {{period.start}} تا {{lastDay}}</h3>
+      <label><input type="checkbox" v-model="period.weekly" @change="period.start=1"> هفتهٔ هفت‌روزه در همین ماه</label>
+      <label v-if="period.weekly">روز شروع<input type="number" v-model="period.start" min="1" :max="monthDays(period.month)-6"></label>
+      <h3>تقویم منابع مشترک</h3>
+      <p>برای هر نفر و ماشین یک کد یکتا در هر دو کارگاه استفاده کنید. فقط شیفت‌های کاری را وارد کنید. تعطیلی یعنی بدون شیفت. زمان‌ها به دقیقه‌اند. برای نبود غیبت یا توقف صفر بنویسید.</p>
+      <div class="line" v-for="(s,i) in period.slots" :key="i">
+       <label>روز<input type="number" v-model="s.day"></label>
+       <label>شیفت<select v-model="s.shift"><option v-for="n in 2" :value="n">{{n}}</option></select></label>
+       <label>نوع<select v-model="s.type"><option value="person">نفر</option><option value="machine">ماشین</option></select></label>
+       <label>کد منبع<input v-model.trim="s.id"></label>
+       <label>دقیقه شیفت<input type="number" v-model="s.minutes"></label>
+       <label>غیبت یا توقف<input type="number" v-model="s.loss"></label>
+       <span>مانده {{showPlan(schedule.remaining?.[i]?.left)}}</span>
+       <button @click="period.slots.splice(i,1)">حذف شیفت</button>
+      </div>
+      <button @click="period.slots.push({day:period.start,shift:1,type:'person',id:'',minutes:null,loss:null})">افزودن شیفت منبع</button>
+      <button v-if="row" @click="attachReport">افزودن گزارش {{row.product}} · {{row.workshop}}</button>
+      <p>نرخ و ضایعات مبنا از شیفت‌های ثبت‌شدهٔ کل ماه است. هر تخصیص برای یک نفر و یک ماشین همزمان است. برای کار بدون ماشین «دستی» بنویسید. هدف و تقاضای واقعی صبا را فقط برای این بازه و سهم این کارگاه وارد کنید.</p>
+      <article v-for="(j,i) in period.jobs" :key="i">
+       <h3>{{j.row.product}} · کارگاه {{j.row.workshop}} · {{j.row.unit==='set'?'ست':'عدد'}}</h3>
+       <button @click="period.jobs.splice(i,1)">حذف از برنامه</button>
+       <div class="line"><label>هدف برنامه<input type="number" v-model="j.target"></label><label>تقاضای واقعی صبا<input type="number" v-model="j.demand"></label></div>
+       <section v-for="(step,k) in j.row.steps" :key="k">
+        <strong>{{step.name}}</strong>
+        <div class="line" v-for="(a,h) in j.mix[k]" :key="h">
+         <label>روز<input type="number" v-model="a.day"></label>
+         <label>شیفت<select v-model="a.shift"><option v-for="n in 2" :value="n">{{n}}</option></select></label>
+         <label>کد نفر<input v-model.trim="a.person"></label>
+         <label>کد ماشین یا دستی<input v-model.trim="a.machine"></label>
+         <label>دقیقه مفید<input type="number" v-model="a.time"></label>
+         <button @click="j.mix[k].splice(h,1)">حذف تخصیص</button>
+        </div>
+        <button @click="j.mix[k].push(allocation())">افزودن تخصیص</button>
+       </section>
+      </article>
+     </div>
+     <label><input type="checkbox" v-model="period.confirmed"> تقویم، تعطیلی‌ها و تمام تخصیص‌های هر دو کارگاه کامل است.</label>
+     <p role="status" v-if="schedule.reason">نیازمند داده · {{schedule.reason}}</p>
+     <article v-for="(r,i) in schedule.results" :key="i">
+      <h3>{{period.jobs[i].row.product}} · کارگاه {{period.jobs[i].row.workshop}} · {{period.jobs[i].row.unit==='set'?'ست':'عدد'}}</h3>
+      <b>سقف سالم {{showPlan(r.ceiling)}} · گلوگاه {{r.bottleneck??'نیازمند داده'}}</b>
+      <p>پوشش تقاضا {{showPlan(r.covered)}} · سالم ثبت‌شده {{showPlan(r.actual)}} · عملکرد منهای هدف {{showPlan(r.variance)}}</p>
+      <div v-for="s in r.stages" :key="s.name">
+       {{s.name}} · تخصیص {{num(s.allocated)}} دقیقه · سقف نهایی مرحله {{showPlan(s.finalLimit)}}
+       <p v-if="!s.shifts.length">عملکرد بازه نیازمند داده</p>
+       <p v-for="l in s.shifts">روز {{l.day}} شیفت {{l.shift}} · زمان {{l.minutes}} · توقف {{l.stop}} · سالم {{period.jobs[i].row.unit==='set'?l.goodSets:l.good}} · ضایعات {{period.jobs[i].row.unit==='set'?l.wasteSets:l.waste}}</p>
+      </div>
+     </article>
+     <button v-if="schedule.results.length" @click="printPlan">چاپ یا ذخیرهٔ PDF</button>
+    </template>
+   </details>
    <template v-if="row">
     <section class="panel" @change="changed=true">
      <h2>{{row.product}} · کارگاه {{num(+row.workshop)}} · {{row.month}}</h2>
@@ -141,4 +222,10 @@ function applyEstimate(){if(calculated.value===null)return;estimator.value.log.g
 </template>
 <style scoped>
 .cap{max-width:1080px;margin:0 auto;padding:16px;line-height:1.75;color:#142f37}.cap header,.panel{background:#fff;border:1px solid #d5e0e1;border-radius:14px;padding:18px;margin-block:12px}.cap header{background:#e8f4f2}.cap h1,.cap h2{margin:4px 0}.cap p{margin:4px 0 12px}.notice{padding:8px 12px;background:#edf7f6;border-radius:8px}.controls,.actions,.log{display:flex;gap:10px;flex-wrap:wrap;align-items:end}.cap input,.cap select,.cap button{font:inherit;border:1px solid #aebfc2;border-radius:8px;padding:6px 10px;background:#fff;min-height:42px}.cap label{display:flex;flex-direction:column;gap:4px}.cap button{background:#145e57;color:white;cursor:pointer}.cap button.muted{background:#eef6f5;color:#16463f}.cap button:disabled{opacity:.55;cursor:default}.cap a{color:#145e57}.cap fieldset{margin-block:14px;border:1px solid #d5e0e1;border-radius:10px;min-width:0}.cap small{color:#425963}.plan{max-width:280px;margin-top:8px}.log{margin-block:10px;padding:8px;background:#f3f7f7;border-radius:8px}.log input{width:93px}.cap .check{flex-direction:row;align-items:center;margin-block:8px}.check input{min-height:0}.dirty{margin-inline-start:8px}.results{display:grid;grid-template-columns:repeat(auto-fit,minmax(225px,1fr));gap:8px;margin-block:10px}.result{display:grid;gap:4px;background:#f3f7f7;padding:10px;border-radius:8px}@media(max-width:540px){.cap{padding:8px}.cap header,.panel{padding:12px}.controls>label{flex:1 1 100%}.log>label{flex:1 1 40%}.log input{width:100%;min-width:0}}
+.planning summary{cursor:pointer;font-weight:bold}
+.planning article{border-top:2px solid #087d79;margin-top:1rem;overflow-wrap:anywhere}
+.planning .line{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(120px,100%),1fr));gap:8px;align-items:end;margin:12px 0}
+.planning .line input,.planning select{width:100%;min-width:0;box-sizing:border-box}
+.planning button{margin:4px;white-space:normal}
+@media print{.planning button{display:none}}
 </style>
