@@ -1,9 +1,10 @@
 <script setup>
-import {computed,ref} from 'vue'
+import {production,lost} from '../shared/saba-pack.mjs'
+import {computed,ref,onMounted} from 'vue'
 import {solar,tehranToday,duration} from '../shared/saba-survey.mjs'
 import {shops,dayState,openDay,addProduct,finalizeDay,sku} from '../shared/saba-day.mjs'
 import SabaFields from './SabaFields.vue'
-const props=defineProps(['form','logFields','actualFields','outage','locked','initial','catalog'])
+const props=defineProps(['form','logFields','actualFields','locked','initial','catalog'])
 const emit=defineEmits(['store','setup','select','capacity'])
 const part=ref(1)
 const day=ref(props.initial?.date||tehranToday()),shop=ref(props.initial?.shop||''),message=ref('')
@@ -41,6 +42,10 @@ function pick(code){
  }
  addProduct(current.value,j)
 }
+onMounted(()=>{
+ const s=new URLSearchParams(location.search).get('workshop')
+ if(!props.initial&&shops.includes(s))choose(s)
+})
 </script>
 <template>
  <div class="daily">
@@ -80,7 +85,18 @@ function pick(code){
      <button v-for="j in products" :disabled="current.rows.some(r=>r.key===sku(j))" @click="addProduct(current,j)">افزودن {{j.name}} {{j.variant}} · {{j.code}} · {{j.unit}}</button>
      <section v-for="(r,i) in current.rows" :key="r.key">
       <b>{{fa(date)}} · {{r.name}} {{r.variant}} · {{r.unit}}</b>
-      <SabaFields :row="r" :fields="actualFields.slice(1)"/>
+      <SabaFields :row="r" :fields="r.unit==='ست'?[['good','ست سالم واقعاً تکمیل‌شده','n'],...actualFields.slice(2)]:actualFields.slice(1)"/>
+      <template v-if="r.unit==='ست'">
+       <p>شمارش اجزا اختیاری است. همهٔ اجزای لازم را بنویسید و برای جزء موجودنبوده صفر بزنید. اجزا تولید مستقل نیستند.</p>
+       <div v-for="(c,k) in r.components">
+        <SabaFields :row="c" :fields="[['name','جزء'],['perSet','نیاز هر ست','n'],['good','تعداد سالم جزء','n']]"/>
+        <button @click="r.components.splice(k,1)">حذف جزء</button>
+       </div>
+       <button @click="(r.components??=[]).push({})">افزودن جزء روز</button>
+       <SabaFields :row="r" :fields="[['packSize','اندازهٔ تأییدشدهٔ بسته این مدل (ست)','n'],['packed','بستهٔ کامل واقعی','n']]"/>
+       <p v-if="production(r).issue" role="alert">{{production(r).issue}}</p>
+       <p v-else>سقف اجزا {{fa(production(r).ceiling)}} ست · سقف بسته {{fa(production(r).limit)}} · ست قابل عرضه {{fa(production(r).available)}}</p>
+      </template>
       <button @click="remove(i)">حذف کالا</button>
      </section>
      </div>
@@ -89,19 +105,15 @@ function pick(code){
      <section v-for="(l,i) in current.logs" :key="i">
       <b>تاریخ شیفت {{fa(date)}}</b>
       <label>کالای شیفت<select v-model="l.key"><option v-for="r in current.rows" :value="r.key">{{r.name}} {{r.variant}} · {{r.code}}</option></select></label>
-      <SabaFields :row="l" :fields="logFields.slice(1)"/>
-      <template v-if="l.cause==='برق'">
-       <b>تاریخ قطعی {{fa(date)}}</b>
-       <SabaFields :row="l" :fields="outage"/>
-       <p>مدت قطع شبکه (دقیقه) {{fa(duration(l.off,l.on))}} · توقف کار {{fa(Number.isInteger(l.stop)?l.stop:null)}}</p>
-      </template>
+      <SabaFields v-if="l.cause!=='برق'" :row="l" :fields="logFields.slice(1)"/>
+      <SabaFields v-else :row="l" :fields="[...logFields.slice(1,8),['stop','دقایق واقعی کار ازدست‌رفته بر اثر برق','n']]"/>
       <button @click="current.logs.splice(i,1)">حذف توقف</button>
      </section>
      <button :disabled="!current.rows.length" @click="current.logs.push({key:current.rows[0].key})">افزودن شیفت یا توقف</button>
      </div>
      <div v-if="part===3">
       <p v-for="r in current.rows">{{r.name}} {{r.variant}} · {{fa(r.good)}} {{r.unit}} سالم · ضایعات {{fa(r.waste)}} · دوباره‌کاری {{fa(r.rework)}}</p>
-      <p v-for="l in current.logs">{{l.shift}} · {{l.stage}} · {{l.cause}} · {{fa(l.stop)}} دقیقه توقف</p>
+      <p v-for="l in current.logs">{{l.shift}} · {{l.stage}} · {{l.cause==='برق'?'':l.cause+' · '+fa(l.stop)+' دقیقه غیربرقی'}} · اتلاف برق {{fa(lost(l))}} دقیقه</p>
       <p v-if="!current.logs.length">جزئیات شیفت ثبت نشده است.</p>
      </div>
     </template>

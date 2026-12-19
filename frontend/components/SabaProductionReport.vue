@@ -1,4 +1,5 @@
 <script setup>
+import {lost,nonElectric,production} from '../shared/saba-pack.mjs'
 import {computed,ref,watch} from 'vue'
 import {duration,tehranToday} from '../shared/saba-survey.mjs'
 import {report,delivery} from '../shared/saba-report.mjs'
@@ -51,10 +52,10 @@ const title=r=>[r.g.code,r.g.name,r.j?.variant,r.g.basis].filter(Boolean).join('
   </table></div>
   <h3>روزهای نهایی و جزئیات شیفت · زمان به دقیقه</h3>
   <div class="scroll"><table>
-   <thead><tr><th>تاریخ شمسی</th><th>کالا</th><th>سالم</th><th>ضایعات</th><th>دوباره‌کاری</th><th>نیمه‌ساخته</th><th>شیفت، مرحله، کار، علت، توقف واقعی و قطع شبکه</th></tr></thead>
+   <thead><tr><th>تاریخ شمسی</th><th>کالا</th><th>سالم</th><th>ضایعات</th><th>دوباره‌کاری</th><th>سقف ست از اجزا · اندازه / سقف بسته · بسته واقعی · ست قابل عرضه</th><th>شیفت، مرحله، کار، علت، توقف غیربرقی و اتلاف برق</th></tr></thead>
    <tbody v-for="r in list(s)"><tr v-for="a in r.actual" class="output">
-    <td>{{a.date}}</td><td>{{title(r)}}</td><td>{{fmt(a.good)}}</td><td>{{fmt(a.waste)}}</td><td>{{fmt(a.rework)}}</td><td>{{fmt(a.wip)}}</td>
-    <td><div v-for="l in r.j.logs.filter(l=>l.date===a.date)">{{l.shift}} · {{l.stage}} · کار {{fmt(l.minutes)}} · {{l.cause}} · توقف {{fmt(l.stop)}} <span v-if="l.cause==='برق'">قطع {{fmt(duration(l.off,l.on))}} · {{l.off}} تا {{l.on}}</span></div><span v-if="!r.j.logs.some(l=>l.date===a.date)">—</span></td>
+    <td>{{a.date}}</td><td>{{title(r)}}</td><td>{{fmt(a.good)}}</td><td>{{fmt(a.waste)}}</td><td>{{fmt(a.rework)}}</td><td><template v-if="a.unit==='ست'">{{fmt(production(a).ceiling)}} · {{fmt(a.packSize)}} / {{fmt(production(a).limit)}} · {{fmt(a.packed)}} · {{fmt(production(a).available)}}<div v-for="c in a.components">{{c.name}} {{fmt(c.good)}} ÷ {{fmt(c.perSet)}}</div></template></td>
+    <td><div v-for="l in r.j.logs.filter(l=>l.date===a.date)">{{l.shift}} · {{l.stage}} · کار {{fmt(l.minutes)}} · {{l.cause==='برق'?'':l.cause}} · غیربرقی {{fmt(nonElectric(l))}} · برق {{fmt(lost(l))}}</div><span v-if="!r.j.logs.some(l=>l.date===a.date)">—</span></td>
    </tr></tbody>
   </table></div>
  </section>

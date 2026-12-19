@@ -1,3 +1,4 @@
+import {production,lost} from './saba-pack.mjs'
 import {solar,digits,duration} from './saba-survey.mjs'
 
 export const shops=['1','2']
@@ -23,11 +24,14 @@ export function dayProblem(record){
  if(!record.rows.length)return 'حداقل یک کالا انتخاب کنید.'
  if(new Set(record.rows.map(r=>r.key)).size!==record.rows.length)return 'کالا تکراری است.'
  for(const row of record.rows){
-  if(!count(row.good)||[row.waste,row.rework,row.wip].some(n=>n!=null&&n!==''&&!count(n)))return 'سالم روز و تعدادهای ثبت‌شده باید عدد صحیح نامنفی باشند.'
+  if(production(row).issue)return production(row).issue
+  if(row.comparable&&record.logs.some(l=>l.key===row.key&&lost(l)>0))return 'روز دارای اتلاف برق را مشابه علامت نزنید.'
+  if(!count(row.good)||[row.waste,row.rework].some(n=>n!=null&&n!==''&&!count(n)))return 'سالم روز و تعدادهای ثبت‌شده باید عدد صحیح نامنفی باشند.'
  }
  for(const log of record.logs){
   if(!record.rows.some(r=>r.key===log.key)||!text(log.shift)||!text(log.stage)||!text(log.cause))return 'کالا، نوبت، مرحله و عامل توقف را تکمیل کنید.'
   if(!count(log.stop)||log.stop>1440||(log.cause==='بدون توقف'&&log.stop!==0))return 'توقف واقعی به دقیقه لازم است. برای نبود توقف صفر ثبت کنید.'
+  if(lost(log)!=null&&(!count(lost(log))||lost(log)>1440||(log.cause!=='برق'&&log.stop+lost(log)>1440)))return 'دقایق اتلاف برق یا مجموع توقف نامعتبر است.'
   if(log.cause==='برق'&&(!log.kind||!log.impact||!duration(log.off,log.on)||log.stop>duration(log.off,log.on)))return 'ساعت قطع و وصل، نوع قطعی و توقف مؤثر را بررسی کنید.'
  }
  return ''

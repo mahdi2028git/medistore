@@ -1,0 +1,125 @@
+import {chromium} from 'playwright'
+import {createServer} from 'vite'
+import vue from '@vitejs/plugin-vue'
+import assert from 'node:assert/strict'
+import {writeFileSync} from 'node:fs'
+import {saveLocal} from './shared/saba-local.mjs'
+writeFileSync('index.html',`<html dir="rtl"><meta name="viewport" content="width=device-width, initial-scale=1"><div id="app"></div>
+<script type="module">
+import {createApp,computed,ref,onMounted} from 'vue'
+import './assets/main.css'
+Object.assign(window,{computed,ref,onMounted,definePageMeta:()=>{},useHead:()=>{},$fetch:async url=>fetch(url).then(r=>r.json())})
+const page=location.pathname.endsWith('survey')?await import('/pages/saba-capacity-survey.vue'):await import('/pages/saba-capacity-report.vue')
+createApp(page.default).mount('#app')
+</script></html>`)
+const server=await createServer({plugins:[vue()],server:{host:'127.0.0.1',port:5173}})
+await server.listen()
+const origin='http://127.0.0.1:5173'
+const browser=await chromium.launch({channel:'chrome'})
+
+import {readFileSync} from 'node:fs'
+import {unzipSync,strFromU8,strToU8,zipSync} from 'fflate'
+const rows=[1,2,1,0].map((shop,i)=>({shop,name:'مدل'+i,code:'00'+i,basis:'عدد'}))
+for(const width of [360,1280]){
+ const p=await browser.newPage({viewport:{width,height:900}})
+ p.setDefaultTimeout(5000)
+ p.on('pageerror',e=>console.log('Error:',e.message))
+ p.on('console',m=>{if(m.type()==='error')console.log('Error:',m.text().slice(0,250))})
+ const posts=[]
+ p.on('request',r=>{if(r.method()!=='GET')posts.push(r.method())})
+ await p.route('**/api/admin/session',r=>r.fulfill({json:{role:'admin'}}))
+ await p.route('**/api/admin/saba-planner-goods',r=>r.fulfill({json:{rows}}))
+ await p.route('**/dashboard/saba-production-planner/',r=>r.fulfill({contentType:'text/html',body:'<html dir="rtl"><div id="saba-goods"></div><script type="module" src="/saba-planner-goods.mjs"></script></html>'}))
+ for(const [i,n] of ['۱','۲'].entries()){
+  await p.goto(origin+'/dashboard/saba-production-planner/')
+  await p.locator('#saba-goods summary').first().click()
+  await p.getByText('فرم روزانه کارگاه '+n).click()
+  await p.waitForURL('**/dashboard/saba-capacity-survey?workshop='+(i+1))
+  await p.locator('.daily article').waitFor()
+  assert.match(await p.locator('.daily article h3').first().innerText(),new RegExp('کارگاه '+n))
+  assert.match(await p.locator('.daily input').first().inputValue(),/^14\d\d\//)
+  console.log('PASSED direct workshop',i+1,width)
+ }
+ await p.goto(origin+'/dashboard/saba-production-planner/')
+ await p.locator('#saba-goods summary').first().click()
+ await p.getByText('ثبت روزانه و برآورد تولید').click()
+ await p.waitForURL('**/dashboard/saba-capacity-survey')
+ await p.locator('.switch button').first().click()
+ await p.locator('.daily article select').first().selectOption('000')
+ const download=p.waitForEvent('download')
+ await p.getByText('دانلود اکسل نمونه').click()
+ const buf=readFileSync(await (await download).path())
+ function fill(duplicate=false,formula=false,old=false){
+  const book=unzipSync(old?readFileSync('public/old.xlsx'):buf)
+  const all=[[['۱','۰۰۰','','مدل0','عدد'],['2','001','','مدل1','عدد']],[['1','000','','۱۴۰۴/۱۲/۲۹','۰','','','','بله'],['2','001','','1404/12/29','420','2','','','بله']],[['1','000','','1404/12/29','1','دوخت','P','120']],[['1','000','','1404/12/29','1','بدون توقف','0']]]
+  if(old)all[1][0][7]='777'
+  else{
+   for(const a of all[1])a.splice(7,1)
+   all[1][0][7]='خیر'
+   all[3][0].push('۳۰')
+  }
+  if(duplicate)all[2].push(all[2][0])
+  all.forEach((data,i)=>{
+   const path='xl/worksheets/sheet'+(i+2)+'.xml'
+   let xml=strFromU8(book[path])
+   const x=xml.includes('<x:row')?'x:':''
+   const content=data.map((row,j)=>'<'+x+'row r="'+(j+2)+'">'+row.map((v,k)=>'<'+x+'c r="'+String.fromCharCode(65+k)+(j+2)+'" t="inlineStr">'+(formula?'<'+x+'f>1</'+x+'f>':'')+'<'+x+'is><'+x+'t>'+v+'</'+x+'t></'+x+'is></'+x+'c>').join('')+'</'+x+'row>').join('')
+   const out=xml.replace(/(<(?:x:)?sheetData[^>]*>[\s\S]*?<\/(?:x:)?row>)[\s\S]*?(<\/(?:x:)?sheetData>)/,'$1'+content+'$2')
+   assert.notEqual(xml===out,true,xml.slice(0,450))
+   book[path]=strToU8(out)
+  })
+  return Buffer.from(zipSync(book))
+ }
+ const upload=async buffer=>{
+  await p.locator('.excel input[type=file]').setInputFiles({name:'data.xlsx',mimeType:'application/octet-stream',buffer})
+  await p.locator('.excel .review,.excel [role=status]:not(:empty)').first().waitFor()
+  console.log('PROBE', (await p.locator('.excel').innerText()).slice(-480))
+ }
+ await upload(Buffer.from('invalid'))
+ await upload(fill(false,true))
+ assert.match(await p.locator('.excel').innerText(),/ماکرو/)
+ await upload(fill(true))
+ assert.match(await p.locator('.excel').innerText(),/تکراری/)
+ await upload(fill(false,false,true))
+ assert(!((await p.locator('.review').innerText()).includes('777')))
+ assert(await p.getByText('تأیید و ورود به دفتر').isEnabled())
+ await upload(fill())
+ await p.locator('.excel input[type=checkbox]').check()
+ await p.getByText('تأیید و ورود به دفتر').click()
+ await p.getByText('ظرفیت و امکان تحویل').click()
+ assert.equal(await p.locator('.model').count(),3)
+ assert.deepEqual(await p.locator('.output td:nth-child(3)').allTextContents(),['۰','۴۲۰'])
+ assert.equal(await p.locator('.output td:nth-child(4)').first().textContent(),'—')
+ assert.match(await p.locator('.output').first().innerText(),/برق ۳۰/)
+ const save=p.waitForEvent('download')
+ p.once('dialog',d=>d.accept())
+ await p.getByText('خروجی اکسل روزهای نهایی').click()
+ await upload(readFileSync(await (await save).path()))
+ assert.match(await p.locator('.excel').innerText(),/از قبل/)
+ assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true)
+ await p.evaluate(()=>window.print=()=>window.printed=true)
+ await p.getByText('چاپ گزارش تولید').click()
+ assert(await p.evaluate(()=>window.printed))
+ await p.emulateMedia({media:'print'})
+ assert(await p.locator('.survey').isHidden())
+ assert(await p.locator('.reports').isVisible())
+ assert((await p.pdf({preferCSSPageSize:true})).length>5000)
+ assert.deepEqual(posts,[])
+ console.log('PASSED',width)
+ await p.close()
+}
+await browser.close();await server.close()
+import {report,delivery} from './shared/saba-report.mjs'
+const model={shop:'1',code:'000',name:'مدل0',unit:'عدد',days:['1405/01/01','1405/01/03','1405/01/04'],calendarOK:true,routeOK:true,material:'کافی',parts:[],logs:[],steps:[{name:'دوخت',people:'P',machines:'دستی',time:450,other:0,base:450,rate:450,power:0}],actual:[{date:'1404/12/28',good:400,comparable:true},{date:'1404/12/29',good:500,comparable:true}]}
+const fixture={start:'1405/01/01',jobs:[model],resources:[{id:'P',type:'نفر',skill:'دوخت',status:'فعال',start:'08:00',end:'16:00',rest:30,absence:0}]}
+const runReport=()=>report(fixture,rows)[0]
+assert.deepEqual(runReport().monthly,[1200,1350])
+assert.equal(delivery(runReport(),fixture.start,'1405/01/04','1000',['2','3','4','5','0'],fixture.start).finish,'1405/01/04')
+model.steps[0].power=90
+assert.deepEqual(runReport().monthly,[1080,1080])
+model.steps[0].power=null
+assert.equal(runReport().monthly,null)
+model.steps[0].power=0
+fixture.jobs.push({...model,shop:'2',code:'001'})
+assert.equal(runReport().monthly,null)
+console.log('PASSED production range, power, shared resources')

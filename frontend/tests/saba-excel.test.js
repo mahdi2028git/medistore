@@ -7,8 +7,8 @@ const goods=[1,2,1,0].map((shop,i)=>({shop,name:'مدل'+i,code:'00'+i,basis:'ع
 const form={jobs:[],daily:{},resources:[],start:'1405/01/01'}
 const sheet=(...rows)=>rows.map((values,i)=>({index:i+2,values}))
 const book={کالا:sheet(['۱','۰۰۰','','مدل0','عدد',''],['2','001','','مدل1','عدد','']),روز:sheet(
- ['1','000','','۱۴۰۵/۱/۱','۰','','','','بله'],['2','001','','1405/01/01','420','0','','','بله'],
- ['1','000','','1405/1/2','500','','','','بله']),شیفت:[],توقف:[]}
+ ['1','000','','۱۴۰۵/۱/۱','۰','','','بله'],['2','001','','1405/01/01','420','0','','','بله'],
+ ['1','000','','1405/1/2','500','','','بله']),شیفت:[],توقف:[]}
 test('preview only, independent final dates, zero and missing, verified catalog',()=>{
  const v=prepareImport(book,form,goods)
  assert.deepEqual(v.errors,[])
@@ -32,4 +32,22 @@ test('delivery skips unallocated date, missing rate and partial costs',()=>{
  const run=r=>delivery(r,form.start,'1405/01/04','۱۰۰۰',['1','2','3','4',''],form.start)
  assert.deepEqual(run(row),{needed:3,finish:'1405/01/04',limit:1350,possible:true,total:null,unit:null})
  assert.equal(run({}).limit,undefined)
+})
+import {production,lost,nonElectric} from '../shared/saba-pack.mjs'
+test('complete sets, real packages and power loss remain distinct',()=>{
+ const r={unit:'ست',components:['گان','شلوار','کلاه'].map((name,i)=>({name,perSet:1,good:[1000,600,400][i]})),good:400,packSize:100}
+ assert.deepEqual(production(r),{ceiling:400,limit:4,issue:'',available:null})
+ assert.equal(production({...r,packed:4}).available,400)
+ assert.equal(production({...r,good:99,packed:0}).limit,0)
+ assert.ok(production({...r,good:99,packed:1}).issue)
+ assert.equal(production({...r,good:undefined}).limit,null)
+ r.components[0].perSet=3
+ assert.equal(production(r).ceiling,333)
+ r.components[0].good=r.components[2].good=r.good=0
+ assert.equal(production(r).ceiling,0)
+ assert.equal(lost({}),null)
+ assert.equal(lost({powerLost:0}),0)
+ const legacy={cause:'برق',stop:30}
+ assert.equal(lost(legacy),30)
+ assert.equal(nonElectric(legacy),null)
 })
