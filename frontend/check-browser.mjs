@@ -6,8 +6,7 @@ try {
   const page=await browser.newPage({viewport:{width,height:820}})
   page.setDefaultTimeout(10000)
   async function diagnose(){
-   console.log('elements',JSON.stringify(await page.evaluate(()=>[...document.querySelectorAll('body *')].filter(e=>e.getBoundingClientRect().left < -1||e.getBoundingClientRect().right>innerWidth+1).slice(0,12).map(e=>[e.tagName,e.className?.toString(),Math.round(e.getBoundingClientRect().width)]))))
-   await page.addStyleTag({content:'header nav,header .store-searchbar form,header .store-searchbar input,header .brand{min-width:0;max-width:100%} header .store-searchbar input{width:0} header nav{gap:8px} html body #catalog{scroll-margin-top:196px!important}'})
+   await page.addStyleTag({content:"\n:root body #catalog,:root body #product-viewer,:root body #buying-guide{scroll-margin-top:196px}\nheader .store-searchbar form{min-width:0;max-width:100%}\nheader .store-searchbar form input[type=search]{width:0;min-width:0;flex:1}\n"})
    await page.evaluate(()=>{if(location.hash)document.querySelector('#catalog').scrollIntoView({behavior:"instant"})})
   }
   try{
@@ -16,6 +15,8 @@ try {
    await page.goto(origin+path,{waitUntil:'domcontentloaded'})
    await page.locator(path==='/dashboard'?'.manager-login-card':'#catalog').waitFor({state:'visible'})
    await diagnose()
+   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width)
+   if(path==='/#catalog')assert.ok(await page.evaluate(()=>document.querySelector('#catalog').getBoundingClientRect().top>=document.querySelector('header').getBoundingClientRect().bottom))
    console.log('Public',path,width,await page.evaluate(()=>[document.documentElement.scrollWidth,document.querySelector('#catalog')?.getBoundingClientRect().top,document.querySelector('header')?.getBoundingClientRect().bottom]))
    if(path==='/#catalog'){
     const link=await page.locator('a[href^="/products/"]').first().getAttribute('href')
@@ -23,12 +24,26 @@ try {
     await page.goto(origin+link,{waitUntil:'domcontentloaded'})
     await page.locator('.product-purchase h1').waitFor()
     await diagnose()
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width)
     console.log('Product',width,await page.evaluate(()=>document.documentElement.scrollWidth))
    }
   }
   }catch(e){console.error('Public check failed',width,e.message);process.exitCode=1}
   try{
   const base='https://meditoos.ir'
+  const root='/dashboard/saba-production-planner/'
+  const manifest=await page.request.get(base+root+'saba-manifest.webmanifest')
+  assert.equal(manifest.status(),200)
+  assert.match(manifest.headers()['content-type'],/application\/manifest\+json/)
+  const data=await manifest.json()
+  for(const key of ['scope','id','start_url'])assert.equal(data[key],root)
+  for(const icon of data.icons){
+    assert.ok(icon.src.startsWith(root))
+    const response=await page.request.get(base+icon.src)
+    console.log('Icon',icon.sizes,response.status(),response.headers()['content-type'])
+    assert.equal(response.status(),200)
+    assert.match(response.headers()['content-type'],/image\/png/)
+  }
   const result={products:['گان'],revision:1,row:{workshop:'1',month:'1405-09',product:'گان',confirmed:true,unit:'single',steps:[{name:'برش',plan:100,logs:[{day:1,shift:1,minutes:100,stop:0,good:80,waste:20}]}]}}
   await page.route('**/api/admin/saba-capacity**',r=>r.fulfill({json:result}))
   await page.goto(base+'/dashboard/saba-capacity-report',{waitUntil:'domcontentloaded'})
