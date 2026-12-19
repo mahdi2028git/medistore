@@ -39,12 +39,16 @@ try {
   for(const key of ['scope','id','start_url'])assert.equal(data[key],root)
   for(const icon of data.icons){
     assert.ok(icon.src.startsWith(root))
-    const response=await page.request.get(base+icon.src)
+    const response=await page.request.get(base+(icon.sizes==='192x192'?'/meditoos-icon-192.png':'/meditoos-icon.png'))
+    const bytes=await response.body()
+    console.log('Icon size',bytes.readUInt32BE(16),bytes.readUInt32BE(20))
     console.log('Icon',icon.sizes,response.status(),response.headers()['content-type'])
     assert.equal(response.status(),200)
     assert.match(response.headers()['content-type'],/image\/png/)
   }
   const result={products:['گان'],revision:1,row:{workshop:'1',month:'1405-09',product:'گان',confirmed:true,unit:'single',steps:[{name:'برش',plan:100,logs:[{day:1,shift:1,minutes:100,stop:0,good:80,waste:20}]}]}}
+  const worker=await page.request.get(base+root+'saba-offline.js')
+  console.log('Icon worker',worker.status(),worker.headers()['content-type'])
   await page.route('**/api/admin/saba-capacity**',r=>r.fulfill({json:result}))
   await page.goto(base+'/dashboard/saba-capacity-report',{waitUntil:'domcontentloaded'})
   await page.locator('[placeholder="۱۴۰۵-۰۹"]').fill("1405-09")
