@@ -16,7 +16,7 @@ export async function smsRequest(event){
  if(!raw?.byteLength||raw.byteLength>4096)throw createError({statusCode:400,message:'درخواست معتبر نیست.'})
  let body
  try{body=JSON.parse(new TextDecoder().decode(raw))}catch{throw createError({statusCode:400,message:'درخواست معتبر نیست.'})}
- if(!body||typeof body!=='object'||Array.isArray(body)||!['auth','link'].includes(body.purpose))throw createError({statusCode:400,message:'درخواست معتبر نیست.'})
+ if(!body||typeof body!=='object'||Array.isArray(body)||!['auth','link','reset'].includes(body.purpose))throw createError({statusCode:400,message:'درخواست معتبر نیست.'})
  return {db:getDB(event),config,body}
 }
 export async function linkActor(event,db,password,requirePassword){

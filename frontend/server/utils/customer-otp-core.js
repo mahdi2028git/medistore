@@ -22,7 +22,10 @@ export function smsConfig(env){
  const name=String(env.SMSIR_CODE_PARAMETER||'')
  const key=env.SMSIR_API_KEY,pepper=env.SMSIR_OTP_PEPPER
  if(!/^[1-9]\d{0,14}$/.test(id)||!/^[a-zA-Z0-9_]{1,40}$/.test(name)||typeof key!=='string'||key.length<20||typeof pepper!=='string'||!/^[a-f0-9]{64}$/i.test(pepper))return null
- return {templateId:Number(id),name,key,pepper}
+ const rawPilot=env.MEDITOOS_SMS_PILOT_MOBILE
+ const pilotMobile=rawPilot===undefined?null:mobileNumber(rawPilot)
+ if(rawPilot!==undefined&&!pilotMobile)return null
+ return {templateId:Number(id),name,key,pepper,pilotMobile,resetEnabled:env.MEDITOOS_SMS_RESET_ENABLED==='1'}
 }
 function hmac(pepper,values){return createHmac('sha256',Buffer.from(pepper,'hex')).update(JSON.stringify(values)).digest('hex')}
 const otpDigest=(pepper,id,mobile,purpose,userId,code)=>hmac(pepper,['otp-v1',id,mobile,purpose,userId,code])
@@ -42,34 +45,65 @@ export async function smsIrSend(config,phone,code,request=fetch){
  if(!response?.ok||result?.status!==1)fail(503,'ارسال پیامک انجام نشد. کمی بعد دوباره تلاش کنید.')
 }
 
-export async function startChallenge({db,config,mobile,purpose='auth',userId=null,ip='',time,send=smsIrSend}){
+export async function startChallenge({db,config,mobile,purpose='auth',userId=null,ip='',time,send=smsIrSend,waitUntil}){
  const now=time??Math.floor(Date.now()/1000)
- if(!mobile||!['auth','link'].includes(purpose)||(purpose==='link'&&!Number.isSafeInteger(userId))||(purpose==='auth'&&userId!==null))fail(400,'شماره یا نوع درخواست معتبر نیست.')
+ if(config.pilotMobile&&mobile!==config.pilotMobile)fail(403,'ارسال پیامک برای این شماره فعال نیست.')
+ if(!mobile||!['auth','link','reset'].includes(purpose)||(purpose==='reset'&&!config.resetEnabled)||(purpose==='link'&&!Number.isSafeInteger(userId))||(purpose!=='link'&&userId!==null))fail(400,'شماره یا نوع درخواست معتبر نیست.')
+ const reset=purpose==='reset',table=reset?'sms_reset_challenges':'sms_challenges'
+ const target=reset?await db.prepare("SELECT u.id FROM sms_customer_phones p JOIN users u ON u.id=p.user_id WHERE p.mobile=? AND u.role='customer' AND u.email NOT LIKE '%@sms.meditoos.invalid'").bind(mobile).first():null
+ const boundUser=reset?(target?.id??null):userId
  const hour=Math.floor(now/3600),expires=(hour+1)*3600
  const startRate=(scope,value,max)=>db.prepare("INSERT INTO sms_rate (bucket,expires_at,hits) VALUES (?,?,1) ON CONFLICT(bucket) DO UPDATE SET hits=hits+1 WHERE hits<? RETURNING hits").bind(hmac(config.pepper,['rate-v1',scope,value,hour]),expires,max)
  const tooMany=()=>fail(429,'سقف درخواست پیامک رسیده است. بعداً دوباره تلاش کنید.')
- const recent=await db.prepare('SELECT id FROM sms_challenges WHERE mobile=? AND requested_at>?').bind(mobile,now-OTP_COOLDOWN).first()
+ const recent=await db.prepare(`SELECT id FROM ${table} WHERE mobile=? AND requested_at>?`).bind(mobile,now-OTP_COOLDOWN).first()
  if(recent)fail(429,'برای دریافت کد تازه کمی صبر کنید.')
  // A source that's already blocked cannot spend the shared quota or create challenges.
  if(!await startRate('ip',ip||'unknown',12).first())tooMany()
  if(!await startRate('phone',mobile,4).first())tooMany()
  if(!await startRate('global','store',80).first())tooMany()
- await db.batch([db.prepare('DELETE FROM sms_rate WHERE expires_at<=?').bind(now),db.prepare('DELETE FROM sms_challenges WHERE expires_at<=?').bind(now)])
+ await db.batch([db.prepare('DELETE FROM sms_rate WHERE expires_at<=?').bind(now),db.prepare(`DELETE FROM ${table} WHERE expires_at<=?`).bind(now)])
  const id=randomUUID(),code=String(randomInt(1000000)).padStart(6,'0')
  // One active challenge per number. A new accepted request invalidates an older code.
- const claim=await db.prepare("INSERT INTO sms_challenges (mobile,id,kind,user_id,digest,requested_at,expires_at,attempts,delivered) VALUES (?,?,?,?,?,?,?,0,0) ON CONFLICT(mobile) DO UPDATE SET id=excluded.id,kind=excluded.kind,user_id=excluded.user_id,digest=excluded.digest,requested_at=excluded.requested_at,expires_at=excluded.expires_at,attempts=0,delivered=0 WHERE sms_challenges.requested_at<=? RETURNING id").bind(mobile,id,purpose,userId,otpDigest(config.pepper,id,mobile,purpose,userId,code),now,now+OTP_TTL,now-OTP_COOLDOWN).first()
+ const claim=await db.prepare(`INSERT INTO ${table} (mobile,id,kind,user_id,digest,requested_at,expires_at,attempts,delivered) VALUES (?,?,?,?,?,?,?,0,0) ON CONFLICT(mobile) DO UPDATE SET id=excluded.id,kind=excluded.kind,user_id=excluded.user_id,digest=excluded.digest,requested_at=excluded.requested_at,expires_at=excluded.expires_at,attempts=0,delivered=0${reset?",claim=NULL":""} WHERE ${table}.requested_at<=? RETURNING id`).bind(mobile,id,purpose,boundUser,otpDigest(config.pepper,id,mobile,purpose,boundUser,code),now,now+OTP_TTL,now-OTP_COOLDOWN).first()
  if(!claim)fail(429,'برای دریافت کد تازه کمی صبر کنید.')
- await send(config,mobile,code)
- const delivered=await db.prepare('UPDATE sms_challenges SET delivered=1 WHERE mobile=? AND id=? RETURNING id').bind(mobile,id).first()
+ const deliver=async()=>{
+  if(reset&&!target)return
+  await send(config,mobile,code)
+  return db.prepare(`UPDATE ${table} SET delivered=1 WHERE mobile=? AND id=? RETURNING id`).bind(mobile,id).first()
+ }
+ if(reset){
+  const job=deliver().catch(()=>{})
+  if(typeof waitUntil==='function')waitUntil(job)
+  else await job
+  return {challengeId:id,expiresIn:OTP_TTL,retryAfter:OTP_COOLDOWN}
+ }
+ const delivered=await deliver()
  if(!delivered)fail(409,'درخواست تازه‌تری برای این شماره ثبت شده است.')
  return {challengeId:id,expiresIn:OTP_TTL,retryAfter:OTP_COOLDOWN}
 }
-
+ 
+export async function finishSmsReset({db,config,id,code,password,time,hashPassword}){
+ if(!config.resetEnabled)fail(503,'بازیابی پیامکی هنوز فعال نیست.')
+ if(typeof id!=='string'||!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(id)||!normalizedCode(code)||typeof password!=='string'||password.length<12||password.length>128)fail(400,'کد و رمز جدید را بررسی کنید.')
+ const now=time??Math.floor(Date.now()/1000),wrong=()=>fail(401,'کد اشتباه یا منقضی شده. در صورت نیاز کد تازه بگیرید.')
+ const r=await db.prepare("UPDATE sms_reset_challenges SET attempts=attempts+1 WHERE id=? AND delivered=1 AND expires_at>? AND attempts<? AND claim IS NULL RETURNING mobile,user_id,digest").bind(id,now,OTP_ATTEMPTS).first()
+ if(!r||!Number.isSafeInteger(r.user_id)||(config.pilotMobile&&r.mobile!==config.pilotMobile)||!sameDigest(r.digest,otpDigest(config.pepper,id,r.mobile,'reset',r.user_id,normalizedCode(code))))wrong()
+ const claim=randomUUID(),salt=randomUUID(),hash=await hashPassword(password,salt)
+ const eligible="EXISTS (SELECT 1 FROM sms_customer_phones p JOIN users u ON u.id=p.user_id WHERE p.mobile=sms_reset_challenges.mobile AND p.user_id=sms_reset_challenges.user_id AND u.role='customer' AND u.email NOT LIKE '%@sms.meditoos.invalid')"
+ const claimedUser='(SELECT user_id FROM sms_reset_challenges WHERE id=? AND claim=?)'
+ const [result]=await db.batch([
+  db.prepare("UPDATE sms_reset_challenges SET claim=? WHERE id=? AND digest=? AND claim IS NULL AND delivered=1 AND expires_at>? AND "+eligible).bind(claim,id,r.digest,time??Math.floor(Date.now()/1000)),
+  db.prepare("UPDATE users SET password_hash=?,salt=? WHERE id="+claimedUser).bind(hash,salt,id,claim),
+  db.prepare("DELETE FROM sessions WHERE user_id="+claimedUser).bind(id,claim)
+ ])
+ if(Number(result.meta.changes)!==1)wrong()
+ return {reset:true}
+}
 export async function consumeChallenge({db,config,id,code,purpose='auth',userId=null,time}){
  if(typeof id!=='string'||!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(id)||!normalizedCode(code))fail(400,'کد شش‌رقمی را وارد کنید.')
  const now=time??Math.floor(Date.now()/1000)
  const r=await db.prepare('UPDATE sms_challenges SET attempts=attempts+1 WHERE id=? AND kind=? AND user_id IS ? AND delivered=1 AND expires_at>? AND attempts<? RETURNING mobile,digest').bind(id,purpose,userId,now,OTP_ATTEMPTS).first()
- if(!r||!sameDigest(r.digest,otpDigest(config.pepper,id,r.mobile,purpose,userId,normalizedCode(code))))fail(401,'کد اشتباه یا منقضی شده. در صورت نیاز کد تازه بگیرید.')
+ if(!r||(config.pilotMobile&&r.mobile!==config.pilotMobile)||!sameDigest(r.digest,otpDigest(config.pepper,id,r.mobile,purpose,userId,normalizedCode(code))))fail(401,'کد اشتباه یا منقضی شده. در صورت نیاز کد تازه بگیرید.')
  const taken=await db.prepare('DELETE FROM sms_challenges WHERE id=? AND delivered=1 AND expires_at>? RETURNING mobile').bind(id,now).first()
  if(!taken)fail(401,'این کد دیگر قابل استفاده نیست. کد تازه بگیرید.')
  return taken.mobile

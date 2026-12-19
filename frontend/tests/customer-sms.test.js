@@ -2,10 +2,11 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
-import { mobileNumber,normalizedCode,smsConfig,smsIrSend,startChallenge,consumeChallenge,accountForMobile,linkMobile } from '../server/utils/customer-otp-core.js'
+import { mobileNumber,normalizedCode,smsConfig,smsIrSend,startChallenge,consumeChallenge,accountForMobile,linkMobile,finishSmsReset } from '../server/utils/customer-otp-core.js'
 function fixture(){
  const sql=new DatabaseSync(':memory:')
  sql.exec(readFileSync(new URL('../../backend/schema.sql',import.meta.url),'utf8'))
+ sql.exec(readFileSync(new URL('../../backend/migrations/customer-sms-reset.sql',import.meta.url),'utf8'))
  const db={prepare(q){
   const stmt=sql.prepare(q)
   const wrap=(v=[])=>({bind(...v){return wrap(v)},first:async()=>stmt.get(...v)||null,all:async()=>({results:stmt.all(...v)}),run:async()=>({meta:stmt.run(...v)}),exec:()=>stmt.columns().length?{results:stmt.all(...v)}:{meta:stmt.run(...v)}})
@@ -28,6 +29,8 @@ test('only enabled when all config is valid; normalizes Iranian numbers and six 
  for(const n of ['09121234567','+989121234567','00989121234567','۹۱۲۱۲۳۴۵۶۷','۰۹۱۲-۱۲۳-۴۵۶۷'])assert.equal(mobileNumber(n),'09121234567')
  for(const n of ['','0912','+15674567890','abc09121234567',12])assert.equal(mobileNumber(n),'')
  assert.equal(normalizedCode('۰١۲۳۴۵'),'012345')
+ assert.equal(normalizedCode('12345'),'') // Five digits are never an OTP.
+ assert.equal(normalizedCode('012345'),'012345') // Six-digit format, not a bypass.
 })
 test('provider call matches the verified contract and never follows a redirect',async()=>{
  const {config,mobile}=fixture()
@@ -88,4 +91,56 @@ test('a linked account keeps its existing customer ID; no cross-user link or man
  const newUser=await accountForMobile(db,'09320000199','کاربر آزمایشی',true)
  assert.equal(newUser.role,'customer');assert.match(newUser.email,/@sms\.meditoos\.invalid$/)
  assert.equal((await accountForMobile(db,'09320000199','',false)).id,newUser.id)
+})
+
+test('pilot is fail-closed when malformed and denies nonpilot across auth/link/reset',async()=>{
+ const x=fixture()
+ const c={...x.config,pilotMobile:'09120099999',resetEnabled:true}
+ for(const [purpose,userId] of [['auth',null],['link',3],['reset',null]])await assert.rejects(x.start({config:c,purpose,userId}),{statusCode:403})
+ const challenge=await x.start()
+ await assert.rejects(consumeChallenge({db:x.db,config:c,id:challenge.challengeId,code:x.messages[0].code,time:10811}),{statusCode:401})
+ assert.equal(smsConfig({MEDITOOS_SMS_ENABLED:'1',SMSIR_TEMPLATE_ID:'999999',SMSIR_CODE_PARAMETER:'Code',SMSIR_API_KEY:'synthetic-test-private-key',SMSIR_OTP_PEPPER:'de'.repeat(32),MEDITOOS_SMS_PILOT_MOBILE:''}),null)
+})
+test('SMS reset targets only prelinked email customers and revokes sessions once',async()=>{
+ const x=fixture()
+ await assert.rejects(x.start({purpose:'reset'}),{statusCode:400})
+ const c={...x.config,resetEnabled:true}
+ const unknown=await x.start({config:c,purpose:'reset',mobile:'09129999999'})
+ assert.match(unknown.challengeId,/^[a-f0-9-]+$/)
+ assert.equal(x.messages.length,0)
+ x.sql.exec("INSERT INTO users (id,name,email,password_hash,salt,role) VALUES (10,'Owner','a@example.test','old','salt','customer'),(11,'Another','b@example.test','old','salt','customer'); INSERT INTO sessions VALUES ('old-session',10,'9999-12-31'),('other-session',11,'9999-12-31');")
+ await linkMobile(x.db,x.mobile,10)
+ const challenge=await x.start({config:c,purpose:'reset'})
+ assert.equal(x.messages.length,1)
+ const code=x.messages[0].code
+ await assert.rejects(x.consume(challenge.challengeId,code),{statusCode:401})
+ const finish=finishSmsReset({db:x.db,config:c,id:challenge.challengeId,code,password:'synthetic-password',time:10811,hashPassword:async()=> 'new-hash'})
+ assert.deepEqual(await finish,{reset:true})
+ assert.deepEqual(x.sql.prepare("SELECT id,password_hash FROM users ORDER BY id").all().map(row=>[row.id,row.password_hash]),[[10,'new-hash'],[11,'old']])
+ assert.deepEqual(x.sql.prepare("SELECT token FROM sessions").all().map(row=>row.token),['other-session'])
+ await assert.rejects(finishSmsReset({db:x.db,config:c,id:challenge.challengeId,code,password:'another-password',time:10811,hashPassword:async()=> 'different'}),{statusCode:401})
+})
+test('SMS reset rejects a reassigned verified phone before changing credentials',async()=>{
+ const x=fixture(),config={...x.config,resetEnabled:true}
+ x.sql.exec("INSERT INTO users (id,name,email,password_hash,salt,role) VALUES (10,'Owner','a@example.test','old','salt','customer'),(11,'Another','b@example.test','old','salt','customer')")
+ await linkMobile(x.db,x.mobile,10)
+ const challenge=await x.start({config,purpose:'reset'})
+ const code=x.messages[0].code
+ x.sql.prepare("UPDATE sms_customer_phones SET user_id=11 WHERE mobile=?").run(x.mobile)
+ await assert.rejects(finishSmsReset({db:x.db,config,id:challenge.challengeId,code,password:'synthetic-password',time:10811,hashPassword:async()=> 'new-hash'}),{statusCode:401})
+ assert.equal(x.sql.prepare("SELECT count(*) n FROM users WHERE password_hash='old'").get().n,2)
+})
+
+test('release schema adds SMS reset table and preserves existing account/link/session rows on replay',async()=>{
+ const x=fixture()
+ x.sql.exec("INSERT INTO users (id,name,email,password_hash,salt,role) VALUES (10,'Owner','a@example.test','old','salt','customer'); INSERT INTO sessions VALUES ('prior',10,'9999-12-31');")
+ await linkMobile(x.db,x.mobile,10)
+ const issued=await x.start()
+ const schema=readFileSync(new URL('../../backend/schema.sql',import.meta.url),'utf8')
+ x.sql.exec(schema);x.sql.exec(schema)
+ assert.equal(x.sql.prepare("SELECT count(*) n FROM sms_reset_challenges").get().n,0)
+ assert.equal(x.sql.prepare("SELECT password_hash FROM users WHERE id=10").get().password_hash,'old')
+ assert.equal(x.sql.prepare("SELECT user_id FROM sms_customer_phones WHERE mobile=?").get(x.mobile).user_id,10)
+ assert.equal(x.sql.prepare("SELECT token FROM sessions WHERE user_id=10").get().token,'prior')
+ assert.equal(await x.consume(issued.challengeId,x.messages[0].code),x.mobile)
 })

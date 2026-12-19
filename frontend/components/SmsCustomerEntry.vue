@@ -2,19 +2,20 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 const props=defineProps({linkMode:Boolean,online:{type:Boolean,default:true}})
 const route=useRoute()
+const resetEnabled=ref(false),recovery=ref(false)
 const enabled=ref(false),expanded=ref(false),registration=ref(false),phone=ref(''),code=ref(''),name=ref(''),password=ref('')
 const challenge=ref(null),validUntil=ref(0),retryAt=ref(0),now=ref(Date.now()),busy=ref(false),notice=ref(''),error=ref(''),done=ref(false)
 const seconds=computed(()=>Math.max(0,Math.ceil((retryAt.value-now.value)/1000)))
 const expired=computed(()=>challenge.value&&validUntil.value<=now.value)
-const purpose=computed(()=>props.linkMode?'link':'auth')
+const purpose=computed(()=>props.linkMode?'link':recovery.value?'reset':'auth')
 let timer
 onMounted(async()=>{
  timer=setInterval(()=>{now.value=Date.now()},1000)
- try{enabled.value=(await $fetch('/api/customer-sms/status')).enabled===true}catch{}
+ try{const status=await $fetch('/api/customer-sms/status');enabled.value=status.enabled===true;resetEnabled.value=status.resetEnabled===true}catch{}
 })
 onUnmounted(()=>clearInterval(timer))
 function clear(){error.value='';notice.value=''}
-function changeMode(value){reset();registration.value=value}
+function changeMode(value){reset();done.value=false;recovery.value=value==='reset';registration.value=value===true}
 function reset(){clear();challenge.value=null;code.value='';password.value='';validUntil.value=0}
 function report(err,fallback){error.value=err.data?.message||fallback}
 async function send(){
@@ -23,7 +24,7 @@ async function send(){
  try{
   const x=await $fetch('/api/customer-sms/start',{method:'POST',body:{phone:phone.value,purpose:purpose.value,...(props.linkMode?{password:password.value}:{})}})
   challenge.value=x.challengeId;code.value='';now.value=Date.now();validUntil.value=now.value+x.expiresIn*1000;retryAt.value=now.value+x.retryAfter*1000
-  notice.value='کد تأیید برای این شماره ارسال شد.'
+  notice.value=recovery.value?'اگر این شماره قبلاً به حساب ایمیلی وصل و تأیید شده باشد، پیامک بازیابی می‌رسد.':'کد تأیید برای این شماره ارسال شد.'
  }catch(err){
   if(err.statusCode===429||err.response?.status===429){now.value=Date.now();retryAt.value=now.value+60000}
   report(err,'ارسال کد انجام نشد.')
@@ -33,8 +34,11 @@ async function verify(){
  if(busy.value||!challenge.value||expired.value||!props.online)return
  clear();busy.value=true
  try{
-  const r=await $fetch('/api/customer-sms/verify',{method:'POST',body:{purpose:purpose.value,challengeId:challenge.value,code:code.value,register:registration.value,name:name.value}})
-  if(props.linkMode){
+  const r=await $fetch('/api/customer-sms/verify',{method:'POST',body:{purpose:purpose.value,challengeId:challenge.value,code:code.value,register:registration.value,name:name.value,...(recovery.value?{password:password.value}:{})}})
+  if(recovery.value){
+   if(r.reset!==true)throw Error('reset not confirmed')
+   reset();phone.value='';done.value=true;notice.value='رمز تغییر کرد. حالا با رمز جدید وارد شوید.'
+  }else if(props.linkMode){
    if(r.linked!==true)throw Error('link not confirmed')
    reset();phone.value='';done.value=true;notice.value='شماره به همین حساب وصل شد. دفعهٔ بعد می‌توانید با پیامک وارد شوید.'
   }else{
@@ -46,7 +50,7 @@ async function verify(){
   }
  }catch(err){
   report(err,'تأیید کد انجام نشد.')
-  if(err.statusCode===404||err.response?.status===404){challenge.value=null;code.value='';registration.value=true}
+  if(!recovery.value&&(err.statusCode===404||err.response?.status===404)){challenge.value=null;code.value='';registration.value=true}
  }finally{busy.value=false}
 }
 </script>
@@ -56,8 +60,9 @@ async function verify(){
   <div v-if="expanded">
    <p v-if="linkMode&&!done">شمارهٔ همراه را به همین حساب وصل کنید تا سفارش‌های قبلی‌تان حفظ شود.</p>
    <div v-else-if="!linkMode" class="sms-tabs" aria-label="نوع حساب">
-    <button type="button" class="secondary" :aria-pressed="!registration" :disabled="busy" @click="changeMode(false)">ورود</button>
+    <button type="button" class="secondary" :aria-pressed="!registration&&!recovery" :disabled="busy" @click="changeMode(false)">ورود</button>
     <button type="button" class="secondary" :aria-pressed="registration" :disabled="busy" @click="changeMode(true)">ثبت‌نام پیامکی</button>
+    <button v-if="resetEnabled" type="button" class="secondary" :aria-pressed="recovery" :disabled="busy" @click="changeMode('reset')">فراموشی رمز با پیامک</button>
    </div>
    <p v-if="!linkMode&&registration" class="sms-hint">اگر حساب ایمیلی دارید، برای حفظ سفارش‌های قبلی اول با ایمیل وارد شوید و از «حساب من» شماره را اضافه کنید.</p>
    <p v-if="!online" class="sms-hint">برای دریافت یا تأیید کد به اینترنت وصل شوید.</p>
@@ -70,8 +75,9 @@ async function verify(){
     <p>شمارهٔ همراه: <bdi>{{phone}}</bdi></p>
     <label v-if="registration&&!linkMode">نام و نام خانوادگی<input v-model.trim="name" autocomplete="name" minlength="2" maxlength="100" required></label>
     <label>کد شش‌رقمی<input v-model.trim="code" inputmode="numeric" autocomplete="one-time-code" dir="ltr" maxlength="6" minlength="6" required></label>
+    <label v-if="recovery">رمز جدید<input v-model="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" dir="ltr" required></label>
     <p v-if="expired" class="sms-hint">مهلت کد تمام شد. یک کد تازه بگیرید.</p>
-    <button :disabled="busy||expired||!online">{{busy?'در حال بررسی…':linkMode?'تأیید شماره':registration?'تأیید و ساخت حساب':'تأیید و ورود'}}</button>
+    <button :disabled="busy||expired||!online">{{busy?'در حال بررسی…':linkMode?'تأیید شماره':recovery?'تغییر رمز':registration?'تأیید و ساخت حساب':'تأیید و ورود'}}</button>
     <button v-if="!linkMode" type="button" class="secondary" :disabled="busy||!!seconds||!online" @click="send">{{seconds?'ارسال مجدد تا '+seconds.toLocaleString('fa-IR')+' ثانیه':'ارسال دوباره'}}</button>
     <button type="button" class="secondary" :disabled="busy" @click="reset">{{linkMode?'بازگشت یا درخواست کد تازه':'تغییر شماره'}}</button>
    </form>
