@@ -7,7 +7,7 @@ export function getDB(event) {
   }
   return db
 }
-export function publicUser(user){return {id:user.id,name:user.name,email:user.email,role:user.role}}
+export function publicUser(user){return {id:user.id,name:user.name,email:user.email.endsWith('@sms.meditoos.invalid')?null:user.email,role:user.role}}
 export async function currentUser(event){
   const token=getCookie(event,'medisession')
   if(!token || !/^[a-f0-9]{64}$/.test(token))return null
@@ -25,3 +25,4 @@ export async function verifyPassword(password,salt,stored){
  return timingSafeEqual(expected,actual)
 }
 export async function createSession(event,user){const token=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('');await getDB(event).prepare("INSERT INTO sessions(token,user_id,expires_at) VALUES(?,?,datetime('now','+7 days'))").bind(token,user.id).run();setCookie(event,'medisession',token,{httpOnly:true,secure:true,sameSite:'lax',path:'/',maxAge:604800});return {user:publicUser(user)}}
+
