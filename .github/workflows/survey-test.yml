@@ -82,6 +82,7 @@ jobs:
                   get('/api/admin/android-test-apps')
               except urllib.error.HTTPError as error:
                   assert error.code == 403, f'Expected protected download endpoint, got {error.code}'
+                  print("CACHE", error.headers.get("cache-control"),error.headers.get("Cache-Control"))
                   assert 'no-store' in error.headers.get('Cache-Control', ''), 'Private download denial may be cached'
               else:
                   raise AssertionError('Anonymous archive download returned successfully')
