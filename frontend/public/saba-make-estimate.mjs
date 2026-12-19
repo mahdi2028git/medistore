@@ -36,6 +36,9 @@ export function estimate(x){
  }
  const start=parseDate(x.start)
  if(!start||!x.calendarOK||x.off.length>=7)return fail('تاریخ و روزهای تعطیل را بررسی و تقویم را تأیید کنید.')
+ const due=parseDate(x.due)
+ if(Object.hasOwn(x,'due')&&(!due||due<start||due-start>=3660*day))
+  return fail('تاریخ شمسی موردنیاز را از شروع تا ده سال بعد وارد کنید.')
  const holidays=new Set(x.holidays.map(parseDate))
  if(holidays.has(null))return fail('تاریخ تعطیل معتبر نیست.')
  if(!x.routeOK||!x.steps.length||x.steps.some(s=>!s.name.trim()||!integer(s.rate)))return fail('نام و نرخ سالم روزانهٔ همهٔ مراحل و تأیید مسیر لازم است.')
@@ -51,11 +54,21 @@ export function estimate(x){
  if(x.mode==='actual'&&!result.actual)return fail('نمونهٔ واقعی معتبر برای همین کالا و کارگاه ثبت نشده است.')
  const rate=x.mode==='actual'?Math.min(result.actual.rate,tight.rate):tight.rate
  result.rate=rate
- if(!rate)return fail('خروجی روزانه صفر است؛ تاریخ اتمام قابل برآورد نیست.')
+
  if(![x.shift,x.stop,x.power,x.setup,x.busy].every(integer)||!x.shift||x.shift>1440||x.stop+x.power>=x.shift)
   return fail('دقایق شیفت، توقف، برق، آماده‌سازی و بار قبلی را تکمیل کنید. زمان مفید باید مثبت باشد.')
  // Rate is already healthy output. Only additional nonoverlapping losses apply.
  const minutes=x.shift-x.stop-x.power
+ if(due){
+  let workdays=0
+  for(let d=start;d<=due;d+=day){
+   if(!x.off.includes(new Date(d).getUTCDay())&&!holidays.has(d))workdays++
+  }
+  const usable=Math.max(0,workdays*minutes-x.setup-x.busy)
+  const available=Math.min(x.qty,Math.floor(usable*rate/x.shift+1e-10))
+  result.deadline={available,shortfall:x.qty-available}
+ }
+ if(!rate)return fail('خروجی روزانه صفر است؛ تاریخ اتمام قابل برآورد نیست.')
  const required=Math.ceil((x.setup+x.busy+x.qty*x.shift/rate)/minutes-1e-10)
  if(required>3660)return fail('بازه از سقف محاسبهٔ ۱۰ سال بیشتر است.')
  let worked=0
