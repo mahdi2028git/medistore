@@ -3,7 +3,7 @@
 export const SABA_PREFIX = '/dashboard/saba-production-planner'
 const ROOT = SABA_PREFIX + '/'
 const PATHS = new Set(['/','/settings','/v2-preview','/saba-offline.js','/saba-manifest.webmanifest','/saba-icon-192.png','/saba-icon-512.png'])
-const ORIGINAL = 'https://saba-production-planner.mahdigithub28.workers.dev'
+const ORIGINAL = 'https://saba-capacity-planner.mahdigithub28.workers.dev'
 export function sabaPath(path) {
   if (path === SABA_PREFIX || path === ROOT) return '/'
   if (!path.startsWith(ROOT)) return null
