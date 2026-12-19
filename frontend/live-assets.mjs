@@ -12,6 +12,13 @@ assert((await link.text()).includes('ثبت روزانه و برآورد تول�
 assert([301,302,303,307,308,401,403].includes(live.status))
 console.log('PASSED live assets and anonymous gate')
 
+for(const filename of ['saba-make-estimate.mjs','saba-planner-goods.mjs']){
+ const asset=await fetch(site+'/'+filename)
+ assert.equal(asset.status,200)
+ assert.equal((await asset.text()).trim(),readBinary('public/'+filename,'utf8').trim())
+ console.log('PASSED deployed deadline asset',filename)
+}
+
 for(const w of [1,2]){
  const url='/dashboard/saba-capacity-survey?workshop='+w
  const r=await fetch(site+url,{redirect:'manual'})
