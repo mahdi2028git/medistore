@@ -44,6 +44,12 @@ export async function handleSabaRequest(event) {
       headers:{'content-type':'application/manifest+json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'}
     })
   }
+  // Upstream icon URLs return the HTML shell. Reuse the storefront's
+  // published PNGs while retaining the app-specific URLs in the manifest.
+  if (suffix === '/saba-icon-192.png' || suffix === '/saba-icon-512.png') {
+    const location = suffix === '/saba-icon-192.png' ? '/meditoos-icon-192.png' : '/meditoos-icon.png'
+    return new Response(null,{status:302,headers:{location,'cache-control':'no-store'}})
+  }
   const upstream = event.context.cloudflare?.env?.SABA_PLANNER
   if (!upstream) return new Response('تولیدیار موقتاً در دسترس نیست',{status:503})
   const response = await upstream.fetch(new Request(ORIGINAL + suffix + url.search,{method,redirect:'manual'}))
@@ -51,7 +57,15 @@ export async function handleSabaRequest(event) {
   const headers = new Headers({'cache-control':'no-store','x-content-type-options':'nosniff'})
   const contentType = response.headers.get('content-type') || 'application/octet-stream'
   headers.set('content-type',contentType)
-  if (suffix === '/saba-offline.js') headers.set('service-worker-allowed',ROOT)
+  if (suffix === '/saba-offline.js') {
+    headers.set('service-worker-allowed',ROOT)
+    if (contentType.includes('text/html')) {
+      // The upstream shell is not executable. Keep navigation network-only
+      // until the original JavaScript worker is available again.
+      headers.set('content-type','application/javascript; charset=utf-8')
+      return new Response(method==='HEAD'?null:'/* Saba: network only */',{headers})
+    }
+  }
   if (method === 'HEAD') return new Response(null,{headers})
   if (suffix === '/saba-offline.js') return new Response(rewriteSabaWorker(await response.text()),{headers})
   if (contentType.includes('text/html')) return new Response(rewriteSabaHtml(await response.text()),{headers})
