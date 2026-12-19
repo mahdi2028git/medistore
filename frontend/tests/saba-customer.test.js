@@ -42,3 +42,12 @@ test('pricing and allowlisted customer copy',()=>{
  assert.match(text,/تومان/)
  assert.doesNotMatch(text,/کارگاه|سود|پارچه|داخلی|دوخت|ساخت|M1/)
 })
+import {conservative,batch,backward} from '../public/saba-scenarios.mjs'
+test('conservative quantity, latest start, sequential shared team',()=>{
+ const v={...x,samples:[{good:420,date:'1404/12/28'},{good:400,date:'1404/12/29'}],sampleOK:true,loadOK:true}
+ assert.equal(backward(x,3),x.start)
+ assert.equal(conservative(v,plan(v)),1000)
+ assert.equal(conservative({...v,sampleOK:false},plan(v)),null)
+ assert.equal(conservative({...v,samples:[]},plan({...v,samples:[]})),null)
+ assert.equal(batch([{x,name:'a'},{x:{...x,due:'1405/01/10'},name:'b'}])[1].start,'1405/01/05')
+})
