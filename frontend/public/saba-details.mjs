@@ -56,11 +56,13 @@ export function detailView(host,p,showFilm){
    b.onclick=()=>{
     Array.from(tiles.children).forEach(n=>n.setAttribute('aria-pressed',String(n===b)))
     info.textContent=!plan.cuts.length?'جزئیات برش ثبت نشده است. در بخش مواد و برش قطعه اضافه کنید.':
-     [c.name,'در هر واحد '+fa(c.each),'کل قطعات '+fa(c.pieces),'لایه '+fa(c.layers),'عرض الگو (سانتی‌متر) '+fa(c.width),'قطعه در پاس '+fa(c.yield),'پاس دستگاه '+fa(c.passes),'دقیقه '+fa(c.minutes)].join(' · ')
+     [c.name,'در هر واحد '+fa(c.each),'کل قطعات سالم '+fa(c.pieces),'با ضایعات '+fa(c.required),'قطعه در هر چینش '+fa(c.layout),'لایه '+fa(c.layers),'عرض الگو (سانتی‌متر) '+fa(c.width),'طول الگو (سانتی‌متر) '+fa(c.length),'قطعه در پاس '+fa(c.yield),'پاس دستگاه '+fa(c.passes),'دقیقه '+fa(c.minutes)].join(' · ')
    }
    tiles.append(b)
    if(!i)b.click()
   })
+  add('منبع برش · '+(x.cutSource||'ثبت نشده')+' · '+(x.cutOK?'بررسی‌شده':'پیش‌نویس'))
+  for(const c of plan.cuts)if(c.missing?.length)add((c.name||'قطعه')+' · تکمیل کنید · '+c.missing.join('، '))
   add(x.source==='confirmed'&&x.cutOK&&x.reference.trim()?'طبق تأیید شما · '+x.reference:'نمایش آموزشی · داده‌ها تأیید نشده‌اند')
   if(p.basis==='ست'){
    for(const a of x.parts){
