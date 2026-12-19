@@ -12,7 +12,8 @@ test('goods catalog unique, valid and independent of GTIN',()=>{
 test('public catalog and order validation share visibility model',()=>{for(const path of ['frontend/server/api/products.get.js','frontend/server/api/orders.post.js']) assert.match(read(path),/readCatalog/);assert.match(read('frontend/server/api/orders.post.js'),/publicCatalog\(await readCatalog\(getDB\(event\)\)\)\.filter\(p=>p\.orderable\)/);assert.match(read('frontend/server/api/orders.post.js'),/!catalog\.has\(x\.product_id\)/);assert.match(read('frontend/server/api/orders.post.js'),/if\(!user\)/)})
 test('schema does not replace existing databases or tables',()=>{
  const sql=read('backend/schema.sql')
- assert.doesNotMatch(sql,/\b(DROP|TRUNCATE|DELETE)\b/i)
+ // A foreign-key cascade describes behavior; it is not a migration statement.
+ assert.doesNotMatch(sql.replace(/\bON\s+DELETE\s+CASCADE\b/gi,''),/\b(DROP|TRUNCATE|DELETE)\b/i)
  assert.match(sql,/CREATE TABLE IF NOT EXISTS/)
 })
 test('Android client same origin, no embedded credential or separate DB',()=>{
