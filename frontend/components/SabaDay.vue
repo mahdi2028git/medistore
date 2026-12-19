@@ -1,5 +1,5 @@
 <script setup>
-import {production,lost} from '../shared/saba-pack.mjs'
+import {production,lost,patientWear} from '../shared/saba-pack.mjs'
 import {computed,ref,onMounted} from 'vue'
 import {solar,tehranToday} from '../shared/saba-survey.mjs'
 import {shops,dayState,openDay,addProduct,finalizeDay,sku} from '../shared/saba-day.mjs'
@@ -7,9 +7,10 @@ import SabaFields from './SabaFields.vue'
 const props=defineProps(['form','logFields','actualFields','locked','initial','catalog'])
 const emit=defineEmits(['store','setup','select','capacity'])
 const part=ref(1)
-const shiftFields=computed(()=>props.logFields.slice(1).map(([key,name,type])=>[
- key,name,key==='stage'&&shop.value!=='2'?type.filter(t=>t!=='دوخت و دکمه‌زنی'):type
-]))
+const eligible=r=>r&&patientWear({...r,shop:shop.value})&&props.catalog.some(g=>patientWear(g)&&String(g.code)===r.code)
+const shiftFields=l=>props.logFields.slice(1).map(([key,name,type])=>[
+ key,name,key==='stage'&&!eligible(current.value.rows.find(r=>r.key===l.key))?type.filter(t=>t!=='دوخت و دکمه‌زنی'):type
+])
 const day=ref(props.initial?.date||tehranToday()),shop=ref(props.initial?.shop||''),message=ref('')
 const date=computed(()=>solar(day.value))
 const current=computed(()=>dayState(props.form,shop.value,day.value))
@@ -106,13 +107,13 @@ onMounted(()=>{
      </div>
      <div v-show="part===2">
      <h4>شیفت‌ها و توقف‌های همین روز</h4>
-     <p v-if="shop==='2'">فقط برای مدل دکمه‌دار «دوخت و دکمه‌زنی» را انتخاب کنید. زمان کل و تعداد سالم را یک بار بنویسید. برای بقیه «دوخت» کافی است.</p>
+     <p v-if="current.rows.some(eligible)">فقط برای لباس راحتی بیمار «دوخت و دکمه‌زنی» را انتخاب کنید. زمان کل و تعداد سالم را یک بار بنویسید. برای بقیه «دوخت» کافی است.</p>
      <p>اگر چند نفر یا چند مدل هم‌زمان منتظر بودند، دقیقه‌های مشترک را یک بار ثبت کنید. برای توقف هم‌زمان چند علت، علت اصلی را انتخاب کنید. چرخ معیوب را از کار خارج کنید و به مسئول تعمیر اطلاع دهید.</p>
      <p>زمان اثر برق را فقط یک بار در ستون برق وارد کنید. اگر فقط برق بوده، برای توقف غیربرقی «بدون توقف» و صفر بزنید. خالی یعنی ثبت نشده.</p>
      <section v-for="(l,i) in current.logs" :key="i">
       <b>تاریخ شیفت {{fa(date)}}</b>
-      <label>کالای شیفت<select v-model="l.key"><option v-for="r in current.rows" :value="r.key">{{r.name}} {{r.variant}} · {{r.code}}</option></select></label>
-      <SabaFields v-if="l.cause!=='برق'" :row="l" :fields="shiftFields"/>
+      <label>کالای شیفت<select v-model="l.key" @change="l.stage=undefined"><option v-for="r in current.rows" :value="r.key">{{r.name}} {{r.variant}} · {{r.code}}</option></select></label>
+      <SabaFields v-if="l.cause!=='برق'" :row="l" :fields="shiftFields(l)"/>
       <SabaFields v-else :row="l" :fields="[...logFields.slice(1,8),['stop','دقایق واقعی کار ازدست‌رفته بر اثر برق','n']]"/>
       <button @click="current.logs.splice(i,1)">حذف توقف</button>
      </section>

@@ -134,11 +134,11 @@ const fixture={start:'1405/01/01',jobs:[model],resources:[{id:'P',type:'نفر',
 const runReport=()=>report(fixture,rows)[0]
 assert.deepEqual(runReport().monthly,[1200,1350])
 assert.equal(delivery(runReport(),fixture.start,'1405/01/04','1000',['2','3','4','5','0'],fixture.start).finish,'1405/01/04')
-model.shop='2';model.code='001';model.steps[0].name='دوخت و دکمه‌زنی'
+model.shop='2';model.code='4129999';model.name='لباس بیمار زنانه نمونه';rows[1].code=model.code;rows[1].name=model.name;model.steps[0].name='دوخت و دکمه‌زنی'
 assert.equal(report(fixture,rows)[1].p.withPower.daily,450)
 model.steps.push({...model.steps[0],name:'دوخت'})
 assert.equal(report(fixture,rows)[1].monthly,null)
-model.steps.pop();model.shop='1';model.code='000';model.steps[0].name='دوخت'
+model.steps.pop();rows[1].code='001';model.name='مدل0';model.shop='1';model.code='000';model.steps[0].name='دوخت'
 model.steps[0].power=30
 model.logs=[{date:'1404/12/27',stage:'دوخت',shift:'صبح',cause:'بدون توقف',powerLost:30,stop:0}]
 assert.equal(runReport().p.withPower.daily,420)

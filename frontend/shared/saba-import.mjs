@@ -1,3 +1,4 @@
+import {patientWear} from './saba-pack.mjs'
 import {digits,solar} from './saba-survey.mjs'
 import {openDay,addProduct,sku,dayKey,dayProblem} from './saba-day.mjs'
 export const headers={"کالا":["کارگاه","کد کالا","تنوع","نام مدل","واحد","برآورد سرپرست روزانه"],"روز":["کارگاه","کد کالا","تنوع","تاریخ شمسی","سالم نهایی","ضایعات","دوباره‌کاری","روز مشابه","تعداد ست در بسته","بسته کامل واقعی"],"شیفت":["کارگاه","کد کالا","تنوع","تاریخ شمسی","شیفت","مرحله","کد افراد و ماشین","دقیقه کار","سالم مرحله","ضایعات مرحله","دوباره‌کاری مرحله"],"توقف":["کارگاه","کد کالا","تنوع","تاریخ شمسی","شیفت","عامل غیربرقی","توقف غیربرقی دقیقه","دقایق کار ازدست‌رفته برق"],"اجزا":["کارگاه","کد کالا","تنوع","تاریخ شمسی","نام جزء","نیاز هر ست","تعداد سالم جزء"]}
@@ -75,7 +76,7 @@ export function prepareImport(book,current,catalog){
      if(!Object.hasOwn(shifts,v[4]))reject('شیفت نامعتبر است.')
      const shift=shifts[v[4]],logId=dayId+'|'+shift
      if(title==='شیفت'){
-      if(v[5]==='دوخت و دکمه‌زنی'&&shop!=='2')reject('مرحلهٔ ترکیبی مختص کارگاه ۲ است.')
+      if(v[5]==='دوخت و دکمه‌زنی'&&!patientWear(product))reject('مرحلهٔ ترکیبی فقط برای لباس راحتی بیمار کارگاه ۲ است.')
       if(logs.has(logId))reject('کارگاه، تاریخ، مدل و شیفت تکراری است.')
       const l={key:sku(j),shift,stage:pick(v[5],stages,'مرحله'),staff:v[6],minutes:num(v[7],'زمان کار',false,1440),
        good:num(v[8],'سالم مرحله',true),waste:num(v[9],'ضایعات مرحله',true),rework:num(v[10],'دوباره‌کاری مرحله',true)}

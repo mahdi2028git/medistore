@@ -60,3 +60,12 @@ test('combined sewing is one operation in workshop two only',()=>{
  assert.ok(sewingIssue('2',['دوخت و دکمه‌زنی','دکمه‌زنی']))
  assert.ok(sewingIssue('1',['دوخت و دکمه‌زنی']))
 })
+
+import {patientWear} from '../shared/saba-pack.mjs'
+test('combined operation limited to workshop two patient wear',()=>{
+ const j={shop:'2',code:'4129999',name:'لباس بیمار زنانه نمونه'}
+ assert.ok(patientWear(j))
+ for(const name of ['اسکراب','کیف بیمار','رول ملحفه','ساک عرفان','گان بیمار'])assert.equal(patientWear({...j,name}),false)
+ assert.equal(patientWear({...j,shop:'1'}),false)
+ assert.equal(patientWear({...j,code:'4209999'}),false)
+})

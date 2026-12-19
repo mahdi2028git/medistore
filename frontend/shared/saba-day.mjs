@@ -1,4 +1,4 @@
-import {production,lost,sewingIssue} from './saba-pack.mjs'
+import {production,lost,sewingIssue,combined,patientWear} from './saba-pack.mjs'
 import {solar,digits,duration} from './saba-survey.mjs'
 
 export const shops=['1','2']
@@ -30,6 +30,7 @@ export function dayProblem(record){
  }
  const groups=new Map()
  for(const log of record.logs){
+  if(log.stage===combined&&!patientWear({...record.rows.find(r=>r.key===log.key),shop:record.shop}))return 'مرحلهٔ ترکیبی فقط برای لباس راحتی بیمار کارگاه ۲ است.'
   const group=log.key+'|'+({'۱':'صبح','۲':'عصر','۳':'شب'}[log.shift]||log.shift)
   if(!groups.has(group))groups.set(group,[])
   groups.get(group).push(log.stage)
