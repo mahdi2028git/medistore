@@ -1,3 +1,4 @@
+import {detailView} from './saba-details.mjs'
 import {film} from './saba-line.mjs'
 import {plan,price,customerText} from './saba-customer.mjs'
 import {digits,jalali,costs} from './saba-make-estimate.mjs'
@@ -53,7 +54,7 @@ function start(root){
  <div class="bar"><button id="prev" class="pale">قبلی</button><span id="page"></span><button id="next" class="pale">بعدی</button></div>
  <p>خانواده‌های تأییدشدهٔ نیازمند کد قطعی · کارگاه ۱: کاور کفش · کارگاه ۲: ساک اسپان عرفان، اسکراب و لباس خدماتی. تا تأیید کد، برآورد ندارند.</p>
  <article id="form" hidden>
- <h3 id="title"></h3><div id="lineFilm"></div>
+ <h3 id="title"></h3><div id="lineFilm"></div><div id="detailPanel"></div>
  <p>فقط محاسبهٔ موقت. سفارشی ثبت نمی‌شود و مواد یا ظرفیت رزرو نمی‌شود. تغییر کالا ورودی‌های قبلی را پاک می‌کند.</p>
  <div class="grid">${number('qty','تعداد سالم مورد نیاز')}<label>شروع شمسی<input id="start"></label><label>تاریخ شمسی موردنیاز (اختیاری)<input id="due" placeholder="۱۴۰۵/۰۱/۱۲"></label></div>
  <h3>تعداد سالم واقعی در روز</h3>
@@ -157,8 +158,8 @@ function start(root){
  $('next').onclick=()=>{page++;render()}
  const schemas={samples:{date:'تاریخ شمسی',good:'تعداد سالم واقعی'},steps:{name:'مرحله',rate:'نرخ سالم تیم در روز',people:'کد نفرات حاضر',tools:'کد چرخ فعال یا دستی'},
  materials:{name:'نام یا کد ماده',unit:'واحد',per:'مصرف هر واحد',extra:'پرت اضافی کل',free:'موجودی آزاد',incoming:'ورودی قطعی',arrival:'ورود شمسی',lot:'اندازه بستهٔ خرید'},
- cuts:{name:'نام قطعه',each:'تعداد در واحد یا ست',yield:'قطعه سالم در هر پاس',minutes:'دقیقه هر پاس'},parts:{name:'نام جزء',need:'نیاز هر ست',good:'تأمین سالم در روز'}}
- let refreshFilm=()=>{}
+ cuts:{name:'نام قطعه',each:'تعداد در واحد یا ست',yield:'قطعه سالم در هر پاس',minutes:'دقیقه هر پاس',layers:'لایه (اختیاری)',width:'عرض الگو به سانتی‌متر (اختیاری)'},parts:{name:'نام جزء',need:'نیاز هر ست',good:'تأمین سالم در روز'}}
+ let refreshFilm=()=>{},refreshDetails=()=>{}
  function append(id){
   const line=el('div','')
   line.className='grid'
@@ -203,6 +204,7 @@ function start(root){
   $('actual').textContent=a?fa(a.rate)+' '+selected.basis+' سالم در روز · '+fa(a.count)+' روز نمونه از '+date(a.from)+' تا '+date(a.until):
    x.samples.length?'تاریخ یا تعداد سالم ناقص یا تکراری است.':'ثبت نشده'
   out.replaceChildren()
+  refreshDetails(x,summary)
   const proposed=price(x,r)
   const quote=customerText(selected,x,proposed,summary)
   $('offer').value=quote
@@ -247,6 +249,12 @@ function start(root){
    selected=x
    form.innerHTML=template
    refreshFilm=film($('lineFilm'),x,()=>$('routeOK').checked?read('steps').map(s=>s.name):[])
+   refreshDetails=detailView($('detailPanel'),x,()=>{
+    const panel=$('lineFilm').querySelector('details')
+    if(panel.open)refreshFilm()
+    else panel.open=true
+    panel.scrollIntoView({block:'nearest'})
+   })
    $('title').textContent='کارگاه '+fa(x.shop)+' · '+x.code+' · '+x.name+' · '+x.basis
    $('start').value=jalali()
    $('setupIncluded').onchange=()=>{
