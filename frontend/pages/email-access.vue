@@ -21,9 +21,9 @@ async function run(action){
    token.value='';password.value=''
   }else{
    await $fetch('/api/customer-email/start',{method:'POST',body:{purpose:action,email:action==='reset'?email.value:undefined}})
-   message.value=action==='reset'?'اگر بازیابی برای این حساب فعال باشد، لینک برایتان فرستاده می‌شود.':'اگر این نشانی در آزمایش فعال باشد، لینک تأیید فرستاده می‌شود.'
+   message.value=action==='reset'?'اگر بازیابی برای این حساب فعال باشد، پیام بازیابی برایتان فرستاده می‌شود.':'در صورت فعال بودن این حساب، پیام تأیید به ایمیل‌تان فرستاده می‌شود.'
   }
- }catch(e){message.value=e.statusCode===401?'ابتدا با همان حساب وارد مدیتوس شوید.':action==='finish'?'لینک معتبر نیست، منقضی شده یا به حساب دیگری تعلق دارد.':'درخواست انجام نشد. کمی بعد دوباره امتحان کنید.'}
+ }catch(e){message.value=e.statusCode===401?'ابتدا با همان حساب وارد مدیتوس شوید.':action==='finish'?'کد یا لینک معتبر نیست، منقضی شده یا به حساب دیگری تعلق دارد.':'درخواست انجام نشد. کمی بعد دوباره امتحان کنید.'}
  finally{busy.value=false}
 }
 </script>
@@ -43,7 +43,7 @@ async function run(action){
    </form>
    <form @submit.prevent="run('reset')">
     <label>ایمیل حساب<input v-model="email" type="email" autocomplete="email" required maxlength="254"></label>
-    <button :disabled="busy">درخواست لینک بازیابی</button>
+    <button :disabled="busy">درخواست بازیابی رمز</button>
    </form>
    <button :disabled="busy" @click="run('verify')">ارسال تأیید به ایمیل حسابِ واردشده</button>
   </template>
