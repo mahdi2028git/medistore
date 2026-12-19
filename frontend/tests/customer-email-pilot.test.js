@@ -7,7 +7,7 @@ import {resendPilotSender} from '../server/utils/customer-email-resend.js'
 import {createHash,randomBytes} from 'node:crypto'
 const source=readFileSync(new URL('../server/utils/customer-email-pilot.js',import.meta.url),'utf8').replace(/^import .*$/gm,'').replace(/^export /gm,'')
 const schema=readFileSync(new URL('../../backend/migrations/customer-email-pilot.sql',import.meta.url),'utf8')
-function setup(){
+function setup(resendForTest=resendPilotSender){
  const sqlite=new DatabaseSync(':memory:')
  sqlite.exec("CREATE TABLE users(id INTEGER PRIMARY KEY,email TEXT,role TEXT,password_hash TEXT,salt TEXT); CREATE TABLE sessions(user_id INTEGER); INSERT INTO users VALUES (1,'pilot@example.com','customer','old','salt'),(2,'other@example.com','customer','old','salt'); INSERT INTO sessions VALUES (1),(2);"+schema)
  const wrap=(sql,vals=[])=>({bind:(...v)=>wrap(sql,v),first:async()=>sqlite.prepare(sql).get(...vals),run:async()=>({meta:{changes:Number(sqlite.prepare(sql).run(...vals).changes)}})})
@@ -17,7 +17,7 @@ function setup(){
   try{for(const p of list)results.push(await p.run());sqlite.exec('COMMIT');return results}
   catch(e){sqlite.exec('ROLLBACK');throw e}
  }}
- const exports=Function('createHash','randomBytes','getDB','currentUser','passwordHash','createError','setHeader','getHeader','mailjetPilotSender','resendPilotSender',source+';return {beginEmail,finishEmail,emailPilotEnabled}')(createHash,randomBytes,()=>db,e=>e.user,async p=>'hashed:'+p,e=>Object.assign(new Error(e.statusMessage),e),()=>{},(e,k)=>k==='origin'?(e.origin||'https://meditoos.ir'):k==='content-type'?(e.type||'application/json'):'203.0.113.1',mailjetPilotSender,resendPilotSender)
+ const exports=Function('createHash','randomBytes','getDB','currentUser','passwordHash','createError','setHeader','getHeader','mailjetPilotSender','resendPilotSender',source+';return {beginEmail,finishEmail,emailPilotEnabled,emailPublicEnabled}')(createHash,randomBytes,()=>db,e=>e.user,async p=>'hashed:'+p,e=>Object.assign(new Error(e.statusMessage),e),()=>{},(e,k)=>k==='origin'?(e.origin||'https://meditoos.ir'):k==='content-type'?(e.type||'application/json'):'203.0.113.1',mailjetPilotSender,resendForTest)
  const sent=[], event={user:{id:1,email:'pilot@example.com',role:'customer'},context:{cloudflare:{env:{MEDITOOS_CUSTOMER_EMAIL_PILOT:'pilot@example.com',MEDITOOS_CUSTOMER_EMAIL_ENABLED:'1',CUSTOMER_EMAIL:{send:async m=>sent.push(m)}}}}}
  const last=()=>new URLSearchParams(new URL(sent.at(-1).text.split('\n')[1]).hash.slice(1)).get('token')
  return {...exports,sqlite,event,sent,last}
@@ -103,4 +103,25 @@ test('Resend requires an explicit pilot flag and never follows redirects',async(
  await sender.send(msg)
  await assert.rejects(resendPilotSender(config,async()=>({ok:false})).send(msg))
  await assert.rejects(resendPilotSender(config,async()=>({ok:true,json:async()=>({})})).send(msg))
+})
+
+test('general recovery stays off without distinct switch and branded sender',async()=>{
+ const delivered=[]
+ const x=setup(()=>({send:async m=>delivered.push(m)}))
+ const env=x.event.context.cloudflare.env
+ env.MEDITOOS_CUSTOMER_EMAIL_PROVIDER='resend'
+ const signed={...x.event,user:{id:2,email:'other@example.com',role:'customer'}}
+ await x.beginEmail(signed,{purpose:'verify'})
+ assert.equal(delivered.length,0)
+ env.MEDITOOS_CUSTOMER_EMAIL_PUBLIC_ENABLED='1'
+ env.RESEND_FROM='onboarding@resend.dev'
+ assert.equal(x.emailPublicEnabled(x.event),false)
+ await x.beginEmail(signed,{purpose:'verify'})
+ assert.equal(delivered.length,0)
+ env.RESEND_FROM='noreply@meditoos.ir'
+ assert.equal(x.emailPublicEnabled(x.event),true)
+ await x.beginEmail(signed,{purpose:'verify'})
+ assert.equal(delivered[0].to,'other@example.com')
+ await x.beginEmail({...signed,user:null},{purpose:'reset',email:'other@example.com'})
+ assert.equal(delivered.length,1,'an unverified address cannot be used for recovery')
 })
