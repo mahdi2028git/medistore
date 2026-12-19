@@ -130,3 +130,17 @@ test('SMS reset rejects a reassigned verified phone before changing credentials'
  await assert.rejects(finishSmsReset({db:x.db,config,id:challenge.challengeId,code,password:'synthetic-password',time:10811,hashPassword:async()=> 'new-hash'}),{statusCode:401})
  assert.equal(x.sql.prepare("SELECT count(*) n FROM users WHERE password_hash='old'").get().n,2)
 })
+
+test('release schema adds SMS reset table and preserves existing account/link/session rows on replay',async()=>{
+ const x=fixture()
+ x.sql.exec("INSERT INTO users (id,name,email,password_hash,salt,role) VALUES (10,'Owner','a@example.test','old','salt','customer'); INSERT INTO sessions VALUES ('prior',10,'9999-12-31');")
+ await linkMobile(x.db,x.mobile,10)
+ const issued=await x.start()
+ const schema=readFileSync(new URL('../../backend/schema.sql',import.meta.url),'utf8')
+ x.sql.exec(schema);x.sql.exec(schema)
+ assert.equal(x.sql.prepare("SELECT count(*) n FROM sms_reset_challenges").get().n,0)
+ assert.equal(x.sql.prepare("SELECT password_hash FROM users WHERE id=10").get().password_hash,'old')
+ assert.equal(x.sql.prepare("SELECT user_id FROM sms_customer_phones WHERE mobile=?").get(x.mobile).user_id,10)
+ assert.equal(x.sql.prepare("SELECT token FROM sessions WHERE user_id=10").get().token,'prior')
+ assert.equal(await x.consume(issued.challengeId,x.messages[0].code),x.mobile)
+})
