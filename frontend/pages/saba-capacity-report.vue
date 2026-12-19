@@ -1,4 +1,5 @@
 <script setup>
+import SabaSurvey from '../components/SabaSurvey.vue'
 import {periodPlan, monthDays} from '../shared/saba-period.mjs'
 const period=ref({month:'',start:1,weekly:false,slots:[],jobs:[],confirmed:false})
 const lastDay=computed(()=>period.value.weekly?period.value.start+6:monthDays(period.value.month))
@@ -86,6 +87,7 @@ function applyEstimate(){if(calculated.value===null)return;estimator.value.log.g
   <p v-if="message" role="status" class="notice">{{message}}</p>
   <p v-if="!allowed && !busy" class="panel">برای باز کردن گزارش با حساب مدیر وارد شوید. <NuxtLink to="/dashboard">رفتن به مدیریت</NuxtLink></p>
   <template v-if="allowed">
+   <SabaSurvey />
    <form class="panel controls" @submit.prevent="open">
     <label>کارگاه<select v-model="workshop" @change="loadList"><option value="1">کارگاه ۱</option><option value="2">کارگاه ۲</option></select></label>
     <label>ماه شمسی<input v-model.trim="month" placeholder="۱۴۰۵-۰۹" @change="loadList" required /></label>
