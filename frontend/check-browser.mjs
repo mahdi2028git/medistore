@@ -4,17 +4,13 @@ const browser=await chromium.launch({channel:'chrome'})
 try {
  for(const width of [360,1280]){
   const page=await browser.newPage({viewport:{width,height:820}})
+  await page.route('**/api/admin/saba-capacity**',r=>r.abort())
   page.setDefaultTimeout(10000)
-  async function diagnose(){
-   await page.addStyleTag({content:"\n:root body #catalog,:root body #product-viewer,:root body #buying-guide{scroll-margin-top:196px}\nheader .store-searchbar form{min-width:0;max-width:100%}\nheader .store-searchbar form input[type=search]{width:0;min-width:0;flex:1}\n"})
-   await page.evaluate(()=>{if(location.hash)document.querySelector('#catalog').scrollIntoView({behavior:"instant"})})
-  }
   try{
   const origin='https://meditoos.ir'
   for(const path of ['/','/#catalog','/dashboard']){
    await page.goto(origin+path,{waitUntil:'domcontentloaded'})
    await page.locator(path==='/dashboard'?'.manager-login-card':'#catalog').waitFor({state:'visible'})
-   await diagnose()
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width)
    if(path==='/#catalog')assert.ok(await page.evaluate(()=>document.querySelector('#catalog').getBoundingClientRect().top>=document.querySelector('header').getBoundingClientRect().bottom))
    console.log('Public',path,width,await page.evaluate(()=>[document.documentElement.scrollWidth,document.querySelector('#catalog')?.getBoundingClientRect().top,document.querySelector('header')?.getBoundingClientRect().bottom]))
@@ -23,7 +19,6 @@ try {
     assert.match(link,/^\/products\/\d+$/)
     await page.goto(origin+link,{waitUntil:'domcontentloaded'})
     await page.locator('.product-purchase h1').waitFor()
-    await diagnose()
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width)
     console.log('Product',width,await page.evaluate(()=>document.documentElement.scrollWidth))
    }
@@ -39,7 +34,7 @@ try {
   for(const key of ['scope','id','start_url'])assert.equal(data[key],root)
   for(const icon of data.icons){
     assert.ok(icon.src.startsWith(root))
-    const response=await page.request.get(base+(icon.sizes==='192x192'?'/meditoos-icon-192.png':'/meditoos-icon.png'))
+    const response=await page.request.get(base+icon.src)
     const bytes=await response.body()
     console.log('Icon size',bytes.readUInt32BE(16),bytes.readUInt32BE(20))
     console.log('Icon',icon.sizes,response.status(),response.headers()['content-type'])
@@ -48,6 +43,8 @@ try {
   }
   const result={products:['گان'],revision:1,row:{workshop:'1',month:'1405-09',product:'گان',confirmed:true,unit:'single',steps:[{name:'برش',plan:100,logs:[{day:1,shift:1,minutes:100,stop:0,good:80,waste:20}]}]}}
   const worker=await page.request.get(base+root+'saba-offline.js')
+  assert.match(worker.headers()['content-type'],/javascript/)
+  assert.equal(worker.headers()['service-worker-allowed'],root)
   console.log('Icon worker',worker.status(),worker.headers()['content-type'])
   await page.route('**/api/admin/saba-capacity**',r=>r.fulfill({json:result}))
   await page.goto(base+'/dashboard/saba-capacity-report',{waitUntil:'domcontentloaded'})
