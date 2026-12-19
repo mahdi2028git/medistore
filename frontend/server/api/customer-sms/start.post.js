@@ -7,6 +7,7 @@ export default defineEventHandler(async event=>{
   const mobile=mobileNumber(phone)
   if(!mobile)throw createError({statusCode:400,message:'شمارهٔ همراه ایران را درست وارد کنید.'})
   const userId=purpose==='link'?await linkActor(event,args.db,password,true):null
-  return await startChallenge({...args,mobile,purpose,userId,ip:getRequestHeader(event,'cf-connecting-ip')||''})
+  const ctx=event.context.cloudflare?.context
+  return await startChallenge({...args,mobile,purpose,userId,ip:getRequestHeader(event,'cf-connecting-ip')||'',waitUntil:ctx?.waitUntil?.bind(ctx)})
  }catch(e){translateSms(e)}
 })
