@@ -1,5 +1,6 @@
 import {createHash, randomBytes} from 'node:crypto'
 import {getDB,currentUser,passwordHash} from './db'
+import {brevoPilotSender} from './customer-email-brevo'
 const sender='noreply@notify.meditoos.ir'
 const site='https://meditoos.ir'
 const digest=x=>createHash('sha256').update(x).digest('hex')
@@ -11,8 +12,10 @@ const recipient=x=>typeof x==='string'&&x.length<=254&&/^[^\s@]+@[^\s@]+\.[^\s@]
 const config=event=>{
  const e=event.context.cloudflare?.env||{}
  const pilot=String(e.MEDITOOS_CUSTOMER_EMAIL_PILOT||'').trim().toLowerCase()
- if(e.MEDITOOS_CUSTOMER_EMAIL_ENABLED!=='1'||!recipient(pilot)||typeof e.CUSTOMER_EMAIL?.send!=='function')return null
- return {pilot,binding:e.CUSTOMER_EMAIL}
+ if(e.MEDITOOS_CUSTOMER_EMAIL_ENABLED!=='1'||!recipient(pilot))return null
+ const provider=e.MEDITOOS_CUSTOMER_EMAIL_PROVIDER||'cloudflare'
+ const binding=provider==='brevo'?brevoPilotSender(e):provider==='cloudflare'?e.CUSTOMER_EMAIL:null
+ return typeof binding?.send==='function'?{pilot,binding,provider}:null
 }
 export const emailPilotEnabled=event=>Boolean(config(event))
 export function emailPrivate(event){
@@ -51,7 +54,8 @@ export async function beginEmail(event,body){
   try{
    const title=purpose==='verify'?'تأیید ایمیل مدیتوس':'بازیابی رمز مدیتوس'
    const url=site+'/email-access#'+new URLSearchParams({purpose,token})
-   await transport.binding.send({from:sender,to:user.email,subject:title,text:title+'\n'+url+'\nاین لینک تا ۱۵ دقیقه معتبر است. اگر این درخواست را ثبت نکرده‌اید، پیام را نادیده بگیرید.'})
+   const instructions=transport.provider==='brevo'?'به '+site+'/email-access بروید و این کد را در قسمت «کد ایمیل» وارد کنید:\n'+token+'\nاین کد تا ۱۵ دقیقه معتبر است.':url+'\nاین لینک تا ۱۵ دقیقه معتبر است.'
+   await transport.binding.send({from:sender,to:user.email,subject:title,text:title+'\n'+instructions+' اگر این درخواست را ثبت نکرده‌اید، پیام را نادیده بگیرید.'})
   }catch{
    await db.prepare('DELETE FROM customer_email_challenges WHERE user_id=? AND purpose=? AND digest=?').bind(user.id,purpose,h).run()
   }
