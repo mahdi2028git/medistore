@@ -1,0 +1,21 @@
+name: One Resend delivery check
+on:
+  push:
+    branches: [store/resend-one-delivery-check]
+permissions: {}
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Send the authorized single test
+        env:
+          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$CF_API_TOKEN"
+          q=$(jq -nc --arg id 'delivery-dec19-796bdf6cb712' '{sql:"SELECT envelope FROM meditoos_email_diagnostic WHERE id=? AND stage=?",params:[$id,"delivery-capability"]}')
+          cap=$(curl -fsS --max-time 12 'https://api.cloudflare.com/client/v4/accounts/6b69469c755b76ca66f2e7bb9fec45dd/d1/database/489a419b-1377-4664-9ef8-892052621d8f/query' -H "Authorization: Bearer $CF_API_TOKEN" -H 'Content-Type: application/json' --data "$q" | jq -er '.result[0].results[0].envelope')
+          [[ "$cap" =~ ^[0-9a-f]{64}$ ]]
+          echo "::add-mask::$cap"
+          curl -fsS --max-time 35 -X POST 'https://d1abd452-medistore-nuxt.mahdigithub28.workers.dev/delivery' -H "Authorization: Bearer $cap" | jq -e '{ok,upstream,reason}, select(.ok == true).ok'
