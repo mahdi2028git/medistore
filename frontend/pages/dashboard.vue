@@ -36,9 +36,52 @@ async function adminLogin(){
   window.location.replace('/dashboard?mode=owner')
  }catch(e){const status=e.statusCode||e.response?.status;adminLoginNotice.value=status===401?'ایمیل یا رمز عبور مدیر اشتباه است یا درخواست ورود منقضی شده.':status===403?'دسترسی مدیر لازم است.':status>=500?'سرویس ورود مدیریت در دسترس نیست؛ دوباره تلاش کنید.':'ورود انجام نشد. اتصال اینترنت و اطلاعات حساب مدیر را بررسی کنید.'}finally{adminLoginBusy.value=false}
 }
-const mobileNav=ref(false)
+const mobileNav=ref(false),navPanel=ref(null),navClose=ref(null),heading=ref(null)
+let openedBy=null, mobileViewport=null
+async function toggleMenu(event){
+ if(mobileNav.value){closeMenu();return}
+ openedBy=event.currentTarget
+ mobileNav.value=true
+ await nextTick()
+ navClose.value?.focus()
+}
+async function closeMenu(useHeading=false){
+ if(!mobileNav.value)return
+ mobileNav.value=false
+ const trigger=openedBy
+ openedBy=null
+ await nextTick()
+ if(useHeading)heading.value?.focus({preventScroll:true})
+ else if(trigger?.isConnected&&trigger.getClientRects().length)trigger.focus()
+}
+function navKeys(event){
+ if(!mobileNav.value)return
+ if(event.key==='Escape'){event.preventDefault();closeMenu();return}
+ if(event.key!=='Tab')return
+ const all=Array.from(navPanel.value?.querySelectorAll('a[href],button:not([disabled]),summary')||[])
+  .filter(node=>node.getClientRects().length>0)
+ const first=all.at(0),last=all.at(-1)
+ if(event.shiftKey&&document.activeElement===first){event.preventDefault();last?.focus()}
+ else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus()}
+}
+function onMenuResize(event){if(!event.matches)closeMenu()}
+
 const tab=ref('overview'),search=ref(''),statusFilter=ref('all'),loading=ref(false),message=ref(''),report=ref(null),products=ref([]),productError=ref(false)
 const menus=[{id:'overview',icon:'▦',name:'نمای کلی'},{id:'orders',icon:'▤',name:'سفارش‌های مشتریان'},{id:'products',icon:'◇',name:'محصولات صبا'},{id:'registrations',icon:'▣',name:'به‌روزرسانی GTIN و IRC'},{id:'customers',icon:'◎',name:'مشتریان'},{id:'features',icon:'＋',name:'قابلیت جدید'}]
+const salesMenu=menus.filter(m=>['overview','orders','products','customers'].includes(m.id))
+const sbLinkGroups=[
+ {title:'تولید و کارگاه',items:[
+  {text:'تولیدیار صبا',href:'/dashboard/saba-production-planner/',icon:'⌘'},
+  {text:'ثبت روزانهٔ تولید',href:'/dashboard/saba-capacity-survey',icon:'▤'},
+  {text:'برآورد مشتری و مسیر ساخت',href:'/dashboard/saba-production-planner/#estimate',icon:'↗'},
+  {text:'گزارش ظرفیت کارگاه‌ها',href:'/dashboard/saba-capacity-report',icon:'▥'},
+  {text:'میز کار تیمی صبا',href:'/dashboard/planning',icon:'▦'}
+ ]},
+ {title:'کارهای مدیریتی',items:[
+  {text:'پیام‌ها و درخواست‌ها',href:'/contact/todo',icon:'✉',messages:true},
+  {text:'مدیریت مدیران و دعوت کاربر',href:'/dashboard/imed-manager/users.html',icon:'◎'}
+ ]}
+]
 const statusName=s=>({pending:'در انتظار بررسی',approved:'تأیید شده',cancelled:'لغو شده'}[s]||s)
 const num=n=>Number(n||0).toLocaleString('fa-IR')
 const counts=computed(()=>Object.fromEntries((report.value?.counts||[]).map(x=>[x.status,x.n])))
@@ -47,7 +90,7 @@ const stats=computed(()=>[{label:'کل سفارش‌ها',value:report.value?num
 const filtered=computed(()=>(report.value?.orders||[]).filter(o=>(statusFilter.value==='all'||o.status===statusFilter.value)&&[o.id,o.name,o.email,...o.items.map(i=>i.name)].join(' ').toLowerCase().includes(search.value.trim().toLowerCase())))
 const catalogFilter=ref('all')
 const productList=computed(()=>products.value.filter(p=>(catalogFilter.value==='all'||p.kind===catalogFilter.value)&&[p.customer?.name||p.name,p.customer?.group||p.group,...(p.customer?.specs||[]).map(s=>s.value)].filter(Boolean).join(' ').replaceAll('ي','ی').replaceAll('ك','ک').toLowerCase().includes(search.value.trim().replaceAll('ي','ی').replaceAll('ك','ک').toLowerCase())))
-function choose(t){tab.value=t;search.value='';statusFilter.value='all';mobileNav.value=false}
+function choose(t){tab.value=t;search.value='';statusFilter.value='all';closeMenu(true)}
 async function load(){if(loading.value)return;loading.value=true;message.value='';const results=await Promise.allSettled([requestApi('/api/admin/orders'),requestApi('/api/admin/catalog')]);if(results[0].status==='fulfilled')report.value=results[0].value;else message.value='دریافت سفارش‌ها انجام نشد. نشست مدیر یا ارتباط را بررسی کنید.';productError.value=results[1].status==='rejected';if(!productError.value)products.value=results[1].value;loading.value=false}
 const featureAreas=['فروشگاه مدیتوس','تولیدیار صبا','پنل مدیریت','لیبل و ثبت کالا','سایر بخش‌ها']
 const featurePriorities=['عادی','مهم','فوری']
@@ -97,8 +140,12 @@ function downloadTemplate(){const a=document.createElement('a');const blob=new B
 const supportUnread=ref(null)
 let supportTimer=null
 async function refreshSupport(){if(demoMode||account.value?.role!=='admin')return;try{const r=await $fetch('/contact/notifications');supportUnread.value=Number.isSafeInteger(r?.unread)&&r.unread>=0?r.unread:null}catch{supportUnread.value=null}}
-onMounted(()=>{if(account.value?.role==='admin'){load();if(!demoMode){refreshSupport();supportTimer=setInterval(refreshSupport,15000)}}})
-onBeforeUnmount(()=>{if(supportTimer!==null)clearInterval(supportTimer)})
+onMounted(()=>{
+ mobileViewport=window.matchMedia('(max-width:700px)')
+ mobileViewport.addEventListener('change',onMenuResize)
+ if(account.value?.role==='admin'){load();if(!demoMode){refreshSupport();supportTimer=setInterval(refreshSupport,15000)}}
+})
+onBeforeUnmount(()=>{mobileViewport?.removeEventListener('change',onMenuResize);if(supportTimer!==null)clearInterval(supportTimer)})
 </script>
 <template>
 <div v-if="account?.role!=='admin'" class="manager-login" dir="rtl">
@@ -117,20 +164,34 @@ onBeforeUnmount(()=>{if(supportTimer!==null)clearInterval(supportTimer)})
  </section>
 </div>
 <div v-else class="admin-shell">
-<aside class="admin-sidebar">
- <div class="brand-row"><a class="admin-logo" href="/"><img src="/meditoos-icon.png" alt="" width="42" height="42"><span>مدیتوس<small>پنل مدیریت</small></span></a><button type="button" class="mobile-menu" :aria-expanded="mobileNav" aria-controls="admin-navigation" @click="mobileNav=!mobileNav">{{mobileNav?'بستن':'منو'}} <span aria-hidden="true">☰</span></button></div>
- <button v-if="mobileNav" class="mobile-nav-backdrop" type="button" aria-label="بستن منو" @click="mobileNav=false"></button>
- <nav id="admin-navigation" :class="['admin-navigation',{expanded:mobileNav}]" aria-label="منوی مدیریت">
- <span class="nav-label">فروشگاه</span>
- <button v-for="m in menus" :key="m.id" :class="['side-link',{active:tab===m.id}]" :aria-current="tab===m.id?'page':undefined" @click="choose(m.id)"><span aria-hidden="true">{{m.icon}}</span>{{m.name}}</button>
- <details class="nav-group"><summary>ابزارها و بخش‌های دیگر <span aria-hidden="true">⌄</span></summary>
- <a class="side-link" href="/contact">تماس با پشتیبانی</a><a v-if="!demoMode" class="side-link" href="/contact/todo">پیام‌ها و درخواست‌ها</a><a v-if="!demoMode && account?.role==='admin'" class="side-link" href="/api/admin/android-test-apps"><span aria-hidden="true">↓</span> دانلود اپ‌های آزمایشی</a><a v-if="!demoMode" class="side-link" href="/dashboard/planning"><span>▤</span> میز کار تیمی صبا</a><a v-if="!demoMode && account?.role==='admin'" class="side-link" href="/dashboard/saba-capacity-report">گزارش ظرفیت کارگاه‌ها</a>
- <a v-if="!demoMode && account?.role==='admin'" class="side-link" href="/dashboard/saba-capacity-survey">ثبت روزانهٔ تولید</a>
- <a v-if="!demoMode && account?.role==='admin'" class="side-link" href="/dashboard/saba-production-planner/#estimate">برآورد مشتری و مسیر ساخت</a><a class="side-link" href="/dashboard/saba-production-planner/"><span>⌘</span> برنامه‌ریزی تولید و ظرفیت‌سنجی صبا</a><a v-if="!demoMode" class="side-link" href="/downloads/saba.apk" download="Saba.apk" title="دانلود نسخه آزمایشی اندروید"><span>↓</span> اپ تولیدیار صبا</a><a class="side-link" :href="demoMode?undefined:'/dashboard/imed-manager'" :aria-disabled="demoMode"><span>▧</span> مدیریت آیمد میهن</a>
- <a v-if="!demoMode" class="side-link" href="/dashboard/imed-manager/users.html"><span>◎</span> مدیریت مدیران و دعوت کاربر</a></details>
- <div class="side-bottom"><a class="side-link" href="/">مشاهده فروشگاه</a><button class="side-link logout-link" @click="signOut">{{demoMode?'بازگشت به فروشگاه':'خروج از مدیریت'}}</button></div>
+<aside class="admin-sidebar" aria-label="نوار کناری مدیریت">
+ <div class="brand-row"><a class="admin-logo" href="/"><img src="/meditoos-icon.png" alt="" width="42" height="42"><span>مدیتوس<small>پنل مدیریت</small></span></a><button type="button" class="mobile-menu" :aria-expanded="mobileNav" aria-controls="admin-navigation" @click="toggleMenu"><span aria-hidden="true">☰</span> منو</button></div>
+ <button v-if="mobileNav" tabindex="-1" class="mobile-nav-backdrop" type="button" aria-label="بستن منو" @click="closeMenu()"></button>
+ <nav id="admin-navigation" ref="navPanel" :class="['admin-navigation',{expanded:mobileNav}]" aria-label="منوی مدیریت" @keydown="navKeys">
+  <div class="drawer-header"><strong>بخش‌های مدیریت</strong><button ref="navClose" type="button" @click="closeMenu()">بستن <span aria-hidden="true">×</span></button></div>
+  <div class="sidebar-group">
+   <h2 class="nav-label">فروشگاه</h2>
+   <button v-for="m in salesMenu" :key="m.id" type="button" :class="['side-link',{active:tab===m.id}]" :aria-current="tab===m.id?'page':undefined" @click="choose(m.id)"><span class="side-icon" aria-hidden="true">{{m.icon}}</span><span class="side-text">{{m.name}}</span><small v-if="m.id==='orders' && counts.pending>0" class="side-count" :aria-label="num(counts.pending)+' سفارش در انتظار بررسی'">{{num(counts.pending)}}</small></button>
+  </div>
+  <div v-for="(group,i) in (demoMode?[]:sbLinkGroups)" :key="group.title" class="sidebar-group">
+   <h2 class="nav-label">{{group.title}}</h2>
+   <a v-for="m in group.items" :key="m.href" class="side-link" :href="m.href"><span class="side-icon" aria-hidden="true">{{m.icon}}</span><span class="side-text">{{m.text}}</span><small v-if="m.messages && supportUnread>0" class="side-count" :aria-label="num(supportUnread)+' پیام خوانده‌نشده'">{{num(supportUnread)}}</small></a>
+   <button v-if="i===1" type="button" :class="['side-link',{active:tab==='registrations'}]" :aria-current="tab==='registrations'?'page':undefined" @click="choose('registrations')"><span class="side-icon" aria-hidden="true">▣</span><span class="side-text">شناسه و ثبت کالا</span></button>
+  </div>
+  <details v-if="!demoMode" class="nav-group" :open="tab==='features'||undefined">
+   <summary>پشتیبانی و ابزارها <span aria-hidden="true">⌄</span></summary>
+   <button type="button" :class="['side-link',{active:tab==='features'}]" :aria-current="tab==='features'?'page':undefined" @click="choose('features')"><span class="side-icon" aria-hidden="true">＋</span><span class="side-text">درخواست قابلیت جدید</span></button>
+   <a class="side-link" href="/contact"><span class="side-icon" aria-hidden="true">?</span><span class="side-text">تماس با پشتیبانی</span></a>
+   <a class="side-link" href="/dashboard/imed-manager"><span class="side-icon" aria-hidden="true">▧</span><span class="side-text">مدیریت آیمد میهن</span></a>
+   <a class="side-link" href="/api/admin/android-test-apps"><span class="side-icon" aria-hidden="true">↓</span><span class="side-text">اپ‌های آزمایشی اندروید</span></a>
+   <a class="side-link" href="/downloads/saba.apk" download="Saba.apk"><span class="side-icon" aria-hidden="true">↓</span><span class="side-text">اپ تولیدیار صبا</span></a>
+  </details>
+  <div v-if="demoMode" class="sidebar-group"><h2 class="nav-label">ابزار آزمایشی</h2>
+   <button v-for="m in menus.filter(item=>['registrations','features'].includes(item.id))" :key="m.id" type="button" :class="['side-link',{active:tab===m.id}]" :aria-current="tab===m.id?'page':undefined" @click="choose(m.id)"><span class="side-icon" aria-hidden="true">{{m.icon}}</span><span class="side-text">{{m.name}}</span></button>
+  </div>
+  <div class="side-bottom"><a class="side-link" href="/"><span class="side-icon" aria-hidden="true">↗</span><span class="side-text">مشاهدهٔ فروشگاه</span></a><button type="button" class="side-link logout-link" @click="signOut"><span class="side-icon" aria-hidden="true">⇥</span><span class="side-text">{{demoMode?'بازگشت به فروشگاه':'خروج از مدیریت'}}</span></button></div>
  </nav></aside>
-<div class="admin-main"><div class="admin-top"><div class="page-heading"><small>پنل مدیریت مدیتوس</small><h1>{{menus.find(m=>m.id===tab)?.name}}</h1></div><div class="top-actions"><a v-if="!demoMode" href="/contact/todo" class="secondary inbox-action" aria-label="پیام‌های پشتیبانی" title="پیام‌های پشتیبانی"><svg aria-hidden="true" width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg> پیام‌ها <span v-if="supportUnread!==null" class="message-count" aria-live="polite">{{num(supportUnread)}}</span><span v-else class="message-count">—</span></a><a v-if="!demoMode" href="/contact/push" class="secondary device-action" title="تنظیم اعلان دستگاه">اعلان دستگاه</a><button class="secondary refresh-action" :disabled="loading" @click="load">{{loading?'در حال دریافت…':'به‌روزرسانی'}}</button></div></div>
+<div class="admin-main" :inert="mobileNav"><div class="admin-top"><div class="page-heading"><small>پنل مدیریت مدیتوس</small><h1 ref="heading" tabindex="-1">{{menus.find(m=>m.id===tab)?.name}}</h1></div><div class="top-actions"><a v-if="!demoMode" href="/contact/todo" class="secondary inbox-action" aria-label="پیام‌های پشتیبانی" title="پیام‌های پشتیبانی"><svg aria-hidden="true" width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg> پیام‌ها <span v-if="supportUnread!==null" class="message-count" aria-live="polite">{{num(supportUnread)}}</span><span v-else class="message-count">—</span></a><a v-if="!demoMode" href="/contact/push" class="secondary device-action" title="تنظیم اعلان دستگاه">اعلان دستگاه</a><button class="secondary refresh-action" :disabled="loading" @click="load">{{loading?'در حال دریافت…':'به‌روزرسانی'}}</button></div></div>
 <p v-if="demoMode" role="status" class="notice">محیط آزمایشی بدون ورود؛ داده‌ها نمونه و تغییرات موقت هستند. اطلاعات واقعی و ثبت عملیاتی غیرفعال است. <a href="/dashboard?mode=owner">ورود مدیر کل</a></p><p v-if="message" role="alert" class="notice">{{message}}</p>
 <template v-if="tab==='overview'"><div class="overview-intro"><div><h2>وضعیت فروشگاه در یک نگاه</h2><p>سفارش‌ها، کالاها و پیام‌های جدید را از اینجا مدیریت کنید.</p></div><button @click="choose('orders')">مشاهده سفارش‌ها</button></div><div class="metrics"><button v-for="s in stats" :key="s.label" type="button" class="metric-card" @click="choose(s.target);if(s.filter)statusFilter=s.filter"><span class="metric-top"><small>{{s.label}}</small><span class="metric-icon" aria-hidden="true"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><template v-if="s.filter==='pending'"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></template><template v-else-if="s.target==='orders'"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/></template><template v-else-if="s.target==='products'"><path d="m12 3 9 5-9 5-9-5 9-5ZM3 8v8l9 5 9-5V8M12 13v8"/></template><template v-else><circle cx="12" cy="8" r="3.5"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/></template></svg></span></span><strong>{{s.value}}</strong><span class="metric-hint">{{s.hint}} <span aria-hidden="true">‹</span></span></button></div><div class="dashboard-grid"><section><div class="section-head"><h2>آخرین سفارش‌ها</h2><button class="secondary" @click="choose('orders')">همه سفارش‌ها</button></div><p v-if="loading&&!report">در حال دریافت اطلاعات…</p><p v-else-if="!report">اطلاعات در دسترس نیست.</p><div v-else-if="!report.orders.length" class="empty">هنوز سفارشی ثبت نشده است.<small>سفارش‌های ثبت‌شده مشتریان از فروشگاه در این قسمت ظاهر می‌شوند.</small></div><div v-for="o in report?.orders.slice(0,5)||[]" :key="o.id" class="order-summary"><span><strong>{{o.name}}</strong><small>{{num(o.items.length)}} قلم کالا</small></span><span class="status">{{statusName(o.status)}}</span></div></section><section><h2>میانبرهای مدیریت</h2><div class="quick-grid"><a v-if="!demoMode" href="/contact/todo">پیام‌ها و درخواست‌ها</a><button class="secondary" @click="choose('features')">＋ درخواست قابلیت جدید</button><button class="secondary" @click="choose('registrations')">به‌روزرسانی ثبت کالا</button><button class="secondary" @click="choose('products')">کاتالوگ محصولات صبا</button><button class="secondary" @click="choose('orders')">بررسی سفارش‌ها</button><a :href="demoMode?undefined:'/dashboard/imed-manager'" :aria-disabled="demoMode">مدیریت آیمد میهن ↗</a><a href="/dashboard/saba-production-planner/">برنامه تولید ماهانه و گزارش ظرفیت صبا ↗</a></div></section></div></template>
 <section v-if="tab==='orders'"><div class="section-head"><h2>سفارش‌های فروشگاه</h2><span class="muted">حداکثر ۱۰۰ سفارش اخیر</span></div><div class="filters"><input v-model="search" placeholder="جستجوی مشتری، شماره سفارش یا کالا" aria-label="جستجوی سفارش"><select v-model="statusFilter" aria-label="وضعیت"><option value="all">همه وضعیت‌ها</option><option value="pending">در انتظار بررسی</option><option value="approved">تأیید شده</option><option value="cancelled">لغو شده</option></select></div><p v-if="orderNotice" role="status">{{orderNotice}}</p><p v-if="!report">اطلاعات سفارش‌ها در دسترس نیست.</p><div v-else-if="!filtered.length" class="empty">سفارشی مطابق فیلتر وجود ندارد.</div><details v-for="o in filtered" :key="o.id" class="order-detail"><summary><span><strong>{{o.name}}</strong> <small>{{o.created_at}}</small></span><span class="status">{{statusName(o.status)}}</span></summary><p>{{o.email}}</p><small dir="ltr">{{o.id}}</small><div class="item-line" v-for="(i,k) in o.items" :key="k"><span>{{i.name}}</span><strong>{{num(i.quantity)}} عدد</strong></div><div v-if="o.status==='pending'" class="filters"><button :disabled="orderBusy!==null" @click="reviewOrder(o,'approved')">تأیید درخواست</button><button class="secondary" :disabled="orderBusy!==null" @click="reviewOrder(o,'cancelled')">لغو درخواست</button><small>تأیید درخواست به معنی پرداخت یا ارسال نیست.</small></div></details></section>
@@ -139,13 +200,13 @@ onBeforeUnmount(()=>{if(supportTimer!==null)clearInterval(supportTimer)})
 <section v-if="tab==='registrations'"><h2>به‌روزرسانی GTIN و IRC</h2><p class="muted">فایل خروجی سامانه تجهیزات پزشکی (xlsx) را انتخاب کنید. IR Code و IRC مجزا هستند. وضعیت ثبت مطابق فایل است، نه استعلام زنده. برای محصول جدید شناسه ثبت و نام لازم است.</p><p>ستون‌ها: شناسه درخواست، نام محصول، GTIN، IRC (به صورت Text)، IR Code، وضعیت.</p><div class="filters"><input type="file" accept=".xlsx" :disabled="registrationBusy" @change="selectExcel" aria-label="فایل اکسل GTIN و IRC"><button class="secondary" @click="downloadTemplate">دریافت الگوی ستون‌ها (CSV)</button></div><p role="status">{{registrationMessage}}</p><div v-if="registrationPreview.length"><p>{{registrationPreview.length}} ردیف | {{importErrors}} دارای خطا</p><div class="registry-scroll"><table><thead><tr><th>ردیف</th><th>کالا</th><th>GTIN</th><th>IRC</th><th>وضعیت قبلی / جدید</th><th>نتیجه</th></tr></thead><tbody><tr v-for="(r,i) in registrationPreview" :key="i"><td>{{r.row}}</td><td>{{r.name}}</td><td dir="ltr">{{r.gtin||'—'}}</td><td dir="ltr">{{r.irc_code||'—'}}</td><td>{{regStatus(r.previous_status)}} / {{regStatus(r.status)}}</td><td>{{r.errors.length?r.errors.join('؛ '):r.new_record?'جدید؛ عدم انتشار خودکار':'به‌روزرسانی'}}</td></tr></tbody></table></div><label class="confirm-import"><input v-model="registrationConfirmed" type="checkbox" :disabled="!!importErrors||registrationBusy"> فایل و تغییرات را بررسی و تأیید کردم.</label><button :disabled="!registrationConfirmed||!!importErrors||registrationBusy" @click="applyRegistration">اعمال تغییرات</button></div><h3>فهرست ثبت‌ها</h3><input v-model="search" placeholder="نام، GTIN یا IRC" aria-label="جستجوی ثبت"><div class="registry-scroll"><table><thead><tr><th>نام محصول</th><th>GTIN</th><th>IRC</th><th>IR Code</th><th>وضعیت ثبت</th><th>نمایش</th></tr></thead><tbody><tr v-for="p in registrationList" :key="p.id"><td>{{p.name}}</td><td dir="ltr">{{p.gtin||'—'}}</td><td dir="ltr">{{p.irc_code||'نامشخص'}}</td><td dir="ltr">{{p.ir_code||'—'}}</td><td>{{regStatus(p.registration_status)}}</td><td><label><input type="checkbox" :checked="p.visible" :disabled="catalogBusy!==null||p.registration_status!=='approved'" @change="setVisibility(p,$event.target.checked,$event.target.checked&&p.featured);$event.target.checked=p.visible"> سایت</label></td></tr></tbody></table></div><p role="status">{{catalogNotice}}</p></section>
 <section v-if="tab==='customers'"><h2>مشتریان فروشگاه</h2><p>تعداد حساب‌های ثبت‌شده: <strong>{{report?num(report.customers):'—'}}</strong></p><p class="muted">اطلاعات مشتریانی که سفارش ثبت کرده‌اند در جزئیات سفارش‌ها قابل مشاهده است.</p><button @click="choose('orders')">مشاهده سفارش‌ها</button></section>
 </div>
-<nav class="admin-bottom-nav" aria-label="ناوبری اصلی موبایل">
+<nav class="admin-bottom-nav" :inert="mobileNav" aria-label="ناوبری اصلی موبایل">
 <button type="button" :class="{active:tab==='overview'&&!mobileNav}" :aria-current="tab==='overview'&&!mobileNav?'page':undefined" @click="choose('overview')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10H3zM9 20v-6h6v6"/></svg><span>خانه</span></button>
 <button type="button" :class="{active:tab==='orders'&&!mobileNav}" :aria-current="tab==='orders'&&!mobileNav?'page':undefined" @click="choose('orders')"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/></svg><span>سفارش‌ها</span></button>
 <button type="button" :class="{active:tab==='products'&&!mobileNav}" :aria-current="tab==='products'&&!mobileNav?'page':undefined" @click="choose('products')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5ZM3 8v8l9 5 9-5V8M12 13v8"/></svg><span>محصولات</span></button>
 <a v-if="!demoMode" href="/contact/todo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg><span>پیام‌ها</span><span v-if="supportUnread>0" class="bottom-count">{{num(supportUnread)}}</span></a>
 <button v-else type="button" :class="{active:tab==='customers'&&!mobileNav}" @click="choose('customers')"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/></svg><span>مشتریان</span></button>
-<button type="button" :class="{active:mobileNav||['registrations','customers'].includes(tab)&&!demoMode}" :aria-expanded="mobileNav" aria-controls="admin-navigation" @click="mobileNav=!mobileNav"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg><span>بیشتر</span></button>
+<button type="button" :class="{active:mobileNav||['registrations','customers'].includes(tab)&&!demoMode}" :aria-expanded="mobileNav" aria-controls="admin-navigation" @click="toggleMenu"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg><span>بیشتر</span></button>
 </nav></div>
 </template>
 <style scoped>
@@ -254,5 +315,30 @@ onBeforeUnmount(()=>{if(supportTimer!==null)clearInterval(supportTimer)})
 .side-link span{display:inline-grid}
 }
 @media print{.admin-bottom-nav,.mobile-nav-backdrop{display:none!important}.admin-shell{padding-bottom:0}}
+
+/* Right rail · same destinations on desktop and compact mobile drawer. */
+.admin-shell{grid-template-columns:clamp(210px,19vw,268px) minmax(0,1fr)}
+.admin-sidebar{padding-inline:13px;scrollbar-width:thin;scrollbar-gutter:stable;overscroll-behavior:contain}
+.admin-navigation{gap:12px}
+.sidebar-group{display:grid;align-content:start;gap:3px}
+.sidebar-group+.sidebar-group,.nav-group{border-top:1px solid var(--panel-line);padding-block-start:9px;margin:0}
+.admin-navigation .nav-label{display:block;color:#435d69;font-size:12px;margin:0 10px 3px;padding:2px 0}
+.admin-navigation .side-link{justify-content:flex-start;gap:9px;min-height:42px;padding:8px 9px;border:1px solid transparent;text-align:start}
+.admin-navigation .side-link .side-icon{display:inline-grid;place-items:center;inline-size:26px;block-size:26px;border-radius:8px;background:#edf4f4;color:#315d61;font-size:16px;flex-shrink:0}
+.admin-navigation .side-link .side-text{display:block;text-align:start;inline-size:auto;min-width:0;font:inherit;white-space:normal;overflow-wrap:anywhere;flex:1}
+.admin-navigation .side-link.active{border-color:#b9ded5}
+.side-count{background:#e8f5f2;color:#176959;font-size:11px;min-width:1.55rem;padding:2px 4px;box-sizing:border-box;text-align:center;border-radius:20px;line-height:1.4;margin-inline-start:auto}
+.admin-navigation :where(a,button,summary):focus-visible,.mobile-menu:focus-visible,.admin-bottom-nav :where(a,button):focus-visible{outline:2px solid #087b75;outline-offset:1px}
+.drawer-header{display:none}
+@media(max-width:700px){
+ .admin-sidebar{scrollbar-gutter:auto}
+ .mobile-menu{display:inline-flex!important;align-items:center;gap:6px;min-height:44px;background:white;color:#193548;border:1px solid #cbd9dc;padding:6px 12px;border-radius:10px}
+ .mobile-menu span{font-size:19px}
+ .admin-navigation.expanded{position:fixed;inset:0 0 0 auto;inline-size:min(88vw,340px);max-height:100dvh;border-radius:16px 0 0 16px;z-index:94;padding:12px 12px calc(14px + env(safe-area-inset-bottom,0px));box-shadow:-12px 0 34px #19354833;overscroll-behavior:contain}
+ .mobile-nav-backdrop{z-index:93}
+ .drawer-header{position:sticky;top:-12px;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:48px;padding:7px 2px;background:#fff;border-bottom:1px solid var(--panel-line)}
+ .drawer-header button{min-height:44px;border:1px solid #cbd9dc;background:white;color:#234957;border-radius:8px;padding:5px 10px}
+ .admin-navigation .side-link{min-height:44px}
+}
 </style>
 
