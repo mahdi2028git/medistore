@@ -16,7 +16,7 @@ function setup(){
   try{for(const p of list)results.push(await p.run());sqlite.exec('COMMIT');return results}
   catch(e){sqlite.exec('ROLLBACK');throw e}
  }}
- const exports=Function('createHash','randomBytes','getDB','currentUser','passwordHash','createError','setHeader','getHeader','mailjetPilotSender',source+';return {beginEmail,finishEmail,emailPilotEnabled}')(createHash,randomBytes,()=>db,e=>e.user,async p=>'hashed:'+p,e=>Object.assign(new Error(e.statusMessage),e),()=>{},()=> '203.0.113.1',mailjetPilotSender)
+ const exports=Function('createHash','randomBytes','getDB','currentUser','passwordHash','createError','setHeader','getHeader','mailjetPilotSender',source+';return {beginEmail,finishEmail,emailPilotEnabled}')(createHash,randomBytes,()=>db,e=>e.user,async p=>'hashed:'+p,e=>Object.assign(new Error(e.statusMessage),e),()=>{},(e,k)=>k==='origin'?(e.origin||'https://meditoos.ir'):k==='content-type'?(e.type||'application/json'):'203.0.113.1',mailjetPilotSender)
  const sent=[], event={user:{id:1,email:'pilot@example.com',role:'customer'},context:{cloudflare:{env:{MEDITOOS_CUSTOMER_EMAIL_PILOT:'pilot@example.com',MEDITOOS_CUSTOMER_EMAIL_ENABLED:'1',CUSTOMER_EMAIL:{send:async m=>sent.push(m)}}}}}
  const last=()=>new URLSearchParams(new URL(sent.at(-1).text.split('\n')[1]).hash.slice(1)).get('token')
  return {...exports,sqlite,event,sent,last}
@@ -78,4 +78,11 @@ test('Mailjet adapter is opt-in, defaults to sandbox and disables tracking',asyn
  })
  await sender.send(msg)
  await assert.rejects(mailjetPilotSender(config,async()=>({status:200,json:async()=>({Messages:[{Status:'error'}]})})).send(msg))
+})
+
+test('foreign origin and non-JSON cannot start or consume email challenges',async()=>{
+ const x=setup()
+ await assert.rejects(x.beginEmail({...x.event,origin:'https://example.com'},{purpose:'verify'}),{statusCode:403})
+ await assert.rejects(x.finishEmail({...x.event,type:'text/plain'},{purpose:'verify',token:'a'.repeat(64)}),{statusCode:403})
+ assert.equal(x.sent.length,0)
 })
