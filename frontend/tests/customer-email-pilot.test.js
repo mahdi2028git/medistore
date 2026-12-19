@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {DatabaseSync} from 'node:sqlite'
-import {brevoPilotSender} from '../server/utils/customer-email-brevo.js'
+import {mailjetPilotSender} from '../server/utils/customer-email-mailjet.js'
 import {createHash,randomBytes} from 'node:crypto'
 const source=readFileSync(new URL('../server/utils/customer-email-pilot.js',import.meta.url),'utf8').replace(/^import .*$/gm,'').replace(/^export /gm,'')
 const schema=readFileSync(new URL('../../backend/migrations/customer-email-pilot.sql',import.meta.url),'utf8')
@@ -16,7 +16,7 @@ function setup(){
   try{for(const p of list)results.push(await p.run());sqlite.exec('COMMIT');return results}
   catch(e){sqlite.exec('ROLLBACK');throw e}
  }}
- const exports=Function('createHash','randomBytes','getDB','currentUser','passwordHash','createError','setHeader','getHeader','brevoPilotSender',source+';return {beginEmail,finishEmail,emailPilotEnabled}')(createHash,randomBytes,()=>db,e=>e.user,async p=>'hashed:'+p,e=>Object.assign(new Error(e.statusMessage),e),()=>{},()=> '203.0.113.1',brevoPilotSender)
+ const exports=Function('createHash','randomBytes','getDB','currentUser','passwordHash','createError','setHeader','getHeader','mailjetPilotSender',source+';return {beginEmail,finishEmail,emailPilotEnabled}')(createHash,randomBytes,()=>db,e=>e.user,async p=>'hashed:'+p,e=>Object.assign(new Error(e.statusMessage),e),()=>{},()=> '203.0.113.1',mailjetPilotSender)
  const sent=[], event={user:{id:1,email:'pilot@example.com',role:'customer'},context:{cloudflare:{env:{MEDITOOS_CUSTOMER_EMAIL_PILOT:'pilot@example.com',MEDITOOS_CUSTOMER_EMAIL_ENABLED:'1',CUSTOMER_EMAIL:{send:async m=>sent.push(m)}}}}}
  const last=()=>new URLSearchParams(new URL(sent.at(-1).text.split('\n')[1]).hash.slice(1)).get('token')
  return {...exports,sqlite,event,sent,last}
@@ -59,21 +59,23 @@ test('failed delivery leaves no redeemable challenge and cap stops new sends',as
  await assert.rejects(x.finishEmail(x.event,{purpose:'verify',token:x.last()}),{statusCode:400})
 })
 
-test('Brevo adapter is opt-in and sends plain text to pinned host without redirects',async()=>{
- const key='unit-test-key-not-a-real-credential'
- assert.equal(brevoPilotSender({MEDITOOS_CUSTOMER_EMAIL_PROVIDER:'brevo'}),null)
- const config={MEDITOOS_CUSTOMER_EMAIL_PROVIDER:'brevo',BREVO_API_KEY:key}
+
+test('Mailjet adapter is opt-in, defaults to sandbox and disables tracking',async()=>{
+ const config={MEDITOOS_CUSTOMER_EMAIL_PROVIDER:'mailjet',MAILJET_API_KEY:'fake_api_key_123456',MAILJET_SECRET_KEY:'fake_secret_key_123'}
+ assert.equal(mailjetPilotSender({...config,MAILJET_SECRET_KEY:''}),null)
  const msg={from:'noreply@notify.meditoos.ir',to:'pilot@example.com',subject:'test',text:'Enter code in form'}
- const sender=brevoPilotSender(config,async(url,r)=>{
-  assert.equal(url,'https://api.brevo.com/v3/smtp/email')
+ const sender=mailjetPilotSender(config,async(url,r)=>{
+  assert.equal(url,'https://api.mailjet.com/v3.1/send')
   assert.equal(r.redirect,'error')
-  assert.equal(r.headers['api-key'],key)
+  assert.equal(r.headers.authorization,'Basic '+Buffer.from(config.MAILJET_API_KEY+':'+config.MAILJET_SECRET_KEY).toString('base64'))
   const data=JSON.parse(r.body)
-  assert.deepEqual(data.to,[{email:msg.to}])
-  assert.equal(data.textContent,msg.text)
-  assert.equal(data.htmlContent,undefined)
-  return {status:201}
+  assert.equal(data.SandboxMode,true)
+  assert.deepEqual(data.Messages[0].To,[{Email:msg.to}])
+  assert.equal(data.Messages[0].TextPart,msg.text)
+  assert.equal(data.Messages[0].TrackClicks,'disabled')
+  assert.equal(data.Messages[0].TrackOpens,'disabled')
+  return {status:200,json:async()=>({Messages:[{Status:'success'}]})}
  })
  await sender.send(msg)
- await assert.rejects(brevoPilotSender(config,async()=>({status:403})).send(msg))
+ await assert.rejects(mailjetPilotSender(config,async()=>({status:200,json:async()=>({Messages:[{Status:'error'}]})})).send(msg))
 })
