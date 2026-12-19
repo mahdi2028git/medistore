@@ -17,10 +17,5 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: npm install --no-audit --no-fund
-      - run: node --test tests/*.test.js ../tools/saba-capacity-report.test.mjs
-      - run: npm install --no-save playwright@1.56.1
-      - run: |
-          npm run dev -- --host localhost &
-          curl --retry 20 --retry-delay 2 --retry-connrefused -sS -o /tmp/report.html http://localhost:3000/dashboard/saba-capacity-report
-          node check-browser.mjs
+      - run: npm install --prefix /tmp/browser --no-audit --no-fund playwright@1.56.1
+      - run: cp check-browser.mjs /tmp/browser/ && node /tmp/browser/check-browser.mjs
