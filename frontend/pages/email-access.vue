@@ -2,6 +2,8 @@
 useSeoMeta({title:'تأیید ایمیل و بازیابی رمز | مدیتوس',robots:'noindex, nofollow'})
 useHead({meta:[{name:'referrer',content:'no-referrer'}]})
 const {data:status}=await useFetch('/api/customer-email/status',{default:()=>({enabled:false})})
+const manualCode=ref(''), manualMode=ref('verify')
+function enterCode(){const value=manualCode.value.trim();if(/^[a-f0-9]{64}$/.test(value)){token.value=value;purpose.value=manualMode.value;manualCode.value=''}}
 const email=ref(''), password=ref(''), purpose=ref(''), token=ref(''), busy=ref(false), message=ref('')
 onMounted(()=>{
  const fragment=new URLSearchParams(location.hash.slice(1))
@@ -34,6 +36,11 @@ async function run(action){
    <button :disabled="busy">{{ purpose==='reset'?'ثبت رمز جدید':'تأیید ایمیل' }}</button>
   </form>
   <template v-else>
+   <form @submit.prevent="enterCode">
+    <label>نوع کد <select v-model="manualMode"><option value="verify">تأیید ایمیل</option><option value="reset">بازیابی رمز</option></select></label>
+    <label>کد ایمیل<input v-model="manualCode" dir="ltr" required maxlength="64" pattern="[a-f0-9]{64}" autocomplete="off"></label>
+    <button>ادامه با کد ایمیل</button>
+   </form>
    <form @submit.prevent="run('reset')">
     <label>ایمیل حساب<input v-model="email" type="email" autocomplete="email" required maxlength="254"></label>
     <button :disabled="busy">درخواست لینک بازیابی</button>
