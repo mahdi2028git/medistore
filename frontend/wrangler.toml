@@ -21,4 +21,4 @@ service = "imed-manager-site"
 
 [[services]]
 binding = "SABA_PLANNER"
-service = "saba-production-planner"
+service = "saba-capacity-planner"
