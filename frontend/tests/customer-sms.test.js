@@ -29,6 +29,8 @@ test('only enabled when all config is valid; normalizes Iranian numbers and six 
  for(const n of ['09121234567','+989121234567','00989121234567','۹۱۲۱۲۳۴۵۶۷','۰۹۱۲-۱۲۳-۴۵۶۷'])assert.equal(mobileNumber(n),'09121234567')
  for(const n of ['','0912','+15674567890','abc09121234567',12])assert.equal(mobileNumber(n),'')
  assert.equal(normalizedCode('۰١۲۳۴۵'),'012345')
+ assert.equal(normalizedCode('12345'),'') // Five digits are never an OTP.
+ assert.equal(normalizedCode('012345'),'012345') // Six-digit format, not a bypass.
 })
 test('provider call matches the verified contract and never follows a redirect',async()=>{
  const {config,mobile}=fixture()
