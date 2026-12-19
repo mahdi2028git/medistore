@@ -124,7 +124,7 @@ onMounted(()=>{
      </div>
      <div v-if="part===3">
       <p v-for="r in current.rows">{{r.name}} {{r.variant}} · {{fa(r.good)}} {{r.unit}} سالم · ضایعات {{fa(r.waste)}} · دوباره‌کاری {{fa(r.rework)}}</p>
-      <p v-for="l in current.logs">{{l.shift}} · {{l.stage}} · {{l.cause==='برق'?'':l.cause+' · '+fa(l.stop)+' دقیقه غیربرقی'}} · اتلاف برق {{fa(lost(l))}} دقیقه</p>
+      <p v-for="l in current.logs">{{l.shift}} · {{l.stage}} · نفر حاضر {{fa(l.peopleCount)}} · چرخ فعال {{fa(l.machineCount)}} · {{l.cause==='برق'?'':l.cause+' · '+fa(l.stop)+' دقیقه غیربرقی'}} · اتلاف برق {{fa(lost(l))}} دقیقه</p>
       <p v-if="!current.logs.length">جزئیات شیفت ثبت نشده است.</p>
      </div>
     </template>

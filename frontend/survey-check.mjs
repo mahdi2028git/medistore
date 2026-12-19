@@ -52,6 +52,13 @@ for(const width of [360,1280]){
    await item.getByLabel('بستهٔ کامل واقعی').fill('۴')
    assert.match(await item.innerText(),/ست قابل عرضه ۴۰۰/)
    assert(!((await item.innerText()).includes('نیمه‌ساخته')))
+   await p.getByText('۲. شیفت و توقف').click()
+   await p.getByText('افزودن شیفت یا توقف').click()
+   await p.getByLabel('نفر حاضر در این شیفت').fill('۴')
+   await p.getByLabel('چرخ فعال در این شیفت').fill('۲')
+   await p.getByLabel('دقایق واقعی کار ازدست‌رفته بر اثر برق').fill('۰')
+   await p.getByText('۳. مرور').click()
+   assert.match(await p.locator('.daily article').innerText(),/نفر حاضر ۴ · چرخ فعال ۲/)
   }
   console.log('PASSED direct workshop',i+1,width)
  }

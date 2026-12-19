@@ -26,3 +26,10 @@ test('local profile is bound to company file type, workshop, exact code, and uni
   assert.throws(()=>profile(model,[{...row,...bad}],100,'کارگاه'))
  assert.throws(()=>profile(model,[row,row],100,'کارگاه'))
 })
+import {dayProblem} from '../shared/saba-day.mjs'
+test('shift staff and machine counts may be blank or zero, never negative',()=>{
+ const d={shop:'1',date:'1405/01/01',rows:[{key:'a',good:0,unit:'عدد'}],logs:[{key:'a',shift:'صبح',stage:'برش',cause:'بدون توقف',stop:0,peopleCount:2,machineCount:0}]}
+ assert.equal(dayProblem(d),'')
+ d.logs[0].machineCount=-1
+ assert.ok(dayProblem(d))
+})

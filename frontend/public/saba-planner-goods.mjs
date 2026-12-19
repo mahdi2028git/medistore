@@ -251,10 +251,10 @@ function start(root){
   const line=msg=>out.append(el('p',msg))
   out.append(el('b',summary.state+' · '+(x.source==='confirmed'&&x.reference.trim()?'طبق ورودی تأییدشده':'سناریوی تأییدنشده')))
   if(summary.problems.length)line('نیازمند بررسی · '+summary.problems.join('، '))
-  if(summary.available!=null){
+  if(summary.available!=null&&x.cutOK){
    line('سقف مشروط تحویل تا موعد '+fa(summary.available)+' '+selected.basis+' · کسری '+fa(x.qty-summary.available)+(selected.basis==='ست'?' · '+fa(summary.available/x.size)+' بستهٔ کامل':''))
   }
-  if(r.time&&summary.timed&&!summary.t.conflict)line('زمان مشروط با فرض تأمین پیش از شروع · '+fa(r.time.days)+' روز کاری · '+date(r.time.finish))
+  if(r.time&&summary.timed&&x.cutOK&&!summary.t.conflict)line('زمان مشروط با فرض تأمین پیش از شروع · '+fa(r.time.days)+' روز کاری · '+date(r.time.finish))
   if(!x.due.trim())line('برای مقایسه با موعد، تاریخ موردنیاز را وارد کنید.')
   if(a)line('منبع عملکرد · ثبت دستی '+fa(a.count)+' روز همین مدل · '+x.reference)
   for(const m of summary.materials)line(m.name+' ('+m.unit+') · نیاز کل '+fa(m.gross)+' · آزاد '+fa(m.free)+' · ورودی قابل استفاده '+fa(m.arrived)+' · کسری '+fa(m.shortage)+' · خرید برآوردی '+fa(m.buy)+(m.packs==null?' بدون گرد کردن بسته':' در '+fa(m.packs)+' بسته'))
@@ -271,6 +271,7 @@ function start(root){
   if(proposed)line((proposed.manual?'قیمت دستی مدیر':'قیمت پیشنهادی')+' · پایه هر واحد '+fa(proposed.base)+' · کل نهایی '+fa(proposed.total)+' '+x.currency+(quote?'':' · تاریخ اعتبار را تکمیل کنید.'))
   else line('قیمت آماده نیست. روش، مبالغ و تأیید بهای ساخت یا قیمت دستی را بررسی کنید.')
   out.append(el('h4','زمان تولید با ورودی‌های موجود و هزینهٔ ساخت'))
+  if(!x.cutOK)line('برش هنوز تأیید نشده است. زمان و خروجی زیر فقط برای مراحل دارای داده است.')
   if(r.deadline&&!summary.t.conflict)out.append(el('p','تعداد قابل تولید تا موعد '+fa(r.deadline.available)+' '+selected.basis+' · کسری '+fa(r.deadline.shortfall)+' · تا پایان روز کاری به وقت تهران، بدون رزرو یا تعهد تحویل'))
   const size=numeric($('packSize').value)
   if(selected.basis==='ست'&&Number.isSafeInteger(size)&&size>0&&r.time)
