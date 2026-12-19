@@ -38,6 +38,21 @@ for(const width of [360,1280]){
   await p.locator('.daily article').waitFor()
   assert.match(await p.locator('.daily article h3').first().innerText(),new RegExp('کارگاه '+n))
   assert.match(await p.locator('.daily input').first().inputValue(),/^14\d\d\//)
+  if(i===0){
+   await p.locator('.daily article select').first().selectOption('002')
+   const item=p.locator('.daily article section').first()
+   await item.getByLabel('ست سالم واقعاً تکمیل‌شده').fill('۴۰۰')
+   for(const [k,n] of ['گان','شلوار','کلاه'].entries()){
+    await item.getByText('افزودن جزء روز').click()
+    await item.locator('label').filter({hasText:/^\s*جزء\s*$/}).last().locator('input').fill(n)
+    await item.getByLabel('نیاز هر ست').last().fill('1')
+    await item.getByLabel('تعداد سالم جزء').last().fill(['1000','600','400'][k])
+   }
+   await item.getByLabel('اندازهٔ تأییدشدهٔ بسته').fill('۱۰۰')
+   await item.getByLabel('بستهٔ کامل واقعی').fill('۴')
+   assert.match(await item.innerText(),/ست قابل عرضه ۴۰۰/)
+   assert(!((await item.innerText()).includes('نیمه‌ساخته')))
+  }
   console.log('PASSED direct workshop',i+1,width)
  }
  await p.goto(origin+'/dashboard/saba-production-planner/')
@@ -119,6 +134,9 @@ const fixture={start:'1405/01/01',jobs:[model],resources:[{id:'P',type:'نفر',
 const runReport=()=>report(fixture,rows)[0]
 assert.deepEqual(runReport().monthly,[1200,1350])
 assert.equal(delivery(runReport(),fixture.start,'1405/01/04','1000',['2','3','4','5','0'],fixture.start).finish,'1405/01/04')
+model.steps[0].power=30
+model.logs=[{date:'1404/12/27',stage:'دوخت',shift:'صبح',cause:'بدون توقف',powerLost:30,stop:0}]
+assert.equal(runReport().p.withPower.daily,420)
 model.steps[0].power=90
 assert.deepEqual(runReport().monthly,[1080,1080])
 model.steps[0].power=null

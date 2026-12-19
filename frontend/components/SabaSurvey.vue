@@ -130,6 +130,8 @@ async function restore(event){
     <button @click="page=2">بازگشت به فرم روزانه</button>
     <SabaFields :row="job" :fields="model.slice(5)"/>
     <template v-if="job.unit==='ست'">
+     <SabaFields :row="job" :fields="[['packSize','اندازهٔ تأییدشدهٔ بسته برای این مدل (ست، اختیاری)','n']]"/>
+     <p>اندازه برای ردیف‌های روزانهٔ جدید استفاده می‌شود. برای بستهٔ صدتایی فقط در مدل مربوط ۱۰۰ بزنید.</p>
      <p>اجزای سالم قابل تأمین هر روز را وارد کنید. سقف ست از کمترین نسبت به دست می‌آید.</p>
      <article v-for="(p,i) in job.parts"><SabaFields :row="p" :fields="[['name','جزء ست'],['perSet','نیاز هر ست','n'],['good','جزء سالم روزانه','n']]"/><button @click="del(job.parts,i)">حذف جزء</button></article>
      <button @click="job.parts.push({})">افزودن جزء ست</button>

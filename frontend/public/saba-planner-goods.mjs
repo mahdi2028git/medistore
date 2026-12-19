@@ -164,6 +164,7 @@ function start(root){
    form.innerHTML=template
    $('title').textContent='کارگاه '+fa(x.shop)+' · '+x.code+' · '+x.name+' · '+x.basis
    $('start').value=jalali()
+   $('packSize').value=''
    $('kit').hidden=x.basis!=='ست'
    for(const [i,name] of ['یکشنبه','دوشنبه','سه‌شنبه','چهارشنبه','پنجشنبه','جمعه','شنبه'].entries()){
     const label=el('label',name),box=el('input','')

@@ -16,7 +16,7 @@ export function openDay(form,shop,day){
 }
 export function addProduct(record,job){
  if(!record||record.final||record.shop!==job.shop||!text(job.code)||!text(job.name)||!['ست','عدد'].includes(job.unit))return
- if(!record.rows.some(r=>r.key===sku(job)))record.rows.push({key:sku(job),code:job.code,name:job.name,variant:job.variant,unit:job.unit})
+ if(!record.rows.some(r=>r.key===sku(job)))record.rows.push({key:sku(job),code:job.code,...(job.unit==='ست'&&job.packSize?{packSize:job.packSize}:{}),name:job.name,variant:job.variant,unit:job.unit})
 }
 export function dayProblem(record){
  if(!record||!dayKey(record.shop,record.date))return 'تاریخ معتبر شمسی وارد کنید.'

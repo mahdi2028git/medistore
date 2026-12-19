@@ -32,6 +32,7 @@ const title=r=>[r.g.code,r.g.name,r.j?.variant,r.g.basis].filter(Boolean).join('
    <p>واقعی روز مشابه {{fmt(selected.mean)}} · برآورد روز {{fmt(selected.p?.withPower?.daily)}} · گلوگاه {{selected.p?.bottleneck||'نامشخص'}}</p>
    <p v-if="quote.limit!=null">سقف تا موعد {{fmt(quote.limit)}} {{selected.g.basis}} · {{quote.possible?'قابل انجام در این سناریو':'ظرفیت کافی نیست'}} · روز کاری لازم {{fmt(quote.needed)}} · اتمام {{quote.finish||'خارج از بازه'}}</p>
    <p v-else>نیازمند تعداد، تاریخ‌های داخل تقویم و ظرفیت معتبر با توقف برق</p>
+   <p v-if="selected.g.basis==='ست'">سقف بسته تا موعد در صورت تکمیل بسته‌بندی · {{fmt(production({unit:'ست',packSize:selected.j.packSize,good:quote.limit}).limit)}} · اندازهٔ بسته را در مدل و ظرفیت تأیید کنید. این عدد ثبت واقعی نیست.</p>
    <p>فرض هزینهٔ ساخت هر واحد سالم به ریال · ضایعات منظورشده در مواد را دوباره وارد نکنید.</p>
    <label v-for="(name,i) in ['مواد','دستمزد','سربار','بسته‌بندی','ضایعات اضافی']">{{name}}<input v-model="costs[i]" inputmode="numeric"></label>
    <b>{{quote.total==null?'هزینه ناقص · تعداد و پنج مبلغ صحیح لازم است':'واحد '+fmt(quote.unit)+' · کل '+fmt(quote.total)+' ریال'}}</b>

@@ -1,7 +1,7 @@
 <script setup>
 import {production,lost} from '../shared/saba-pack.mjs'
 import {computed,ref,onMounted} from 'vue'
-import {solar,tehranToday,duration} from '../shared/saba-survey.mjs'
+import {solar,tehranToday} from '../shared/saba-survey.mjs'
 import {shops,dayState,openDay,addProduct,finalizeDay,sku} from '../shared/saba-day.mjs'
 import SabaFields from './SabaFields.vue'
 const props=defineProps(['form','logFields','actualFields','locked','initial','catalog'])
@@ -102,6 +102,7 @@ onMounted(()=>{
      </div>
      <div v-show="part===2">
      <h4>شیفت‌ها و توقف‌های همین روز</h4>
+     <p>زمان اثر برق را فقط یک بار در ستون برق وارد کنید. اگر فقط برق بوده، برای توقف غیربرقی «بدون توقف» و صفر بزنید. خالی یعنی ثبت نشده.</p>
      <section v-for="(l,i) in current.logs" :key="i">
       <b>تاریخ شیفت {{fa(date)}}</b>
       <label>کالای شیفت<select v-model="l.key"><option v-for="r in current.rows" :value="r.key">{{r.name}} {{r.variant}} · {{r.code}}</option></select></label>
