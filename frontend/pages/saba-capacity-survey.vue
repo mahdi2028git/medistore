@@ -2,7 +2,7 @@
 import {ref,onMounted} from 'vue'
 import SabaSurvey from '../components/SabaSurvey.vue'
 definePageMeta({path:'/dashboard/saba-capacity-survey'})
-useHead({title:'پرسشنامهٔ روزانهٔ کارگاه‌های صبا',meta:[{name:'robots',content:'noindex, nofollow'}]})
+useHead({title:'پرسشنامهٔ تدوین برنامه و ارزیابی ظرفیت تولید برای تضمین سفارش',meta:[{name:'robots',content:'noindex, nofollow'}]})
 const state=ref('checking')
 onMounted(async()=>{
  try{
@@ -14,7 +14,11 @@ onMounted(async()=>{
 <template>
  <main class="workshop" dir="rtl">
   <a href="/dashboard/saba-production-planner/">بازگشت به تولیدیار</a>
-  <SabaSurvey v-if="state==='ready'"/>
+  <template v-if="state==='ready'">
+   <h1>پرسشنامهٔ تدوین برنامه و ارزیابی ظرفیت تولید برای تضمین سفارش</h1>
+   <p>ویژهٔ کارگاه‌های صبا. این ارزیابی برای تصمیم‌گیری قبل از پذیرش سفارش است و به‌تنهایی قول تحویل یا ثبت سفارش نیست.</p>
+   <SabaSurvey/>
+  </template>
   <p v-else-if="state==='checking'" role="status">در حال بررسی دسترسی…</p>
   <a v-else href="/dashboard">ورود به مدیریت</a>
  </main>
@@ -28,5 +32,5 @@ onMounted(async()=>{
 .workshop button{min-height:44px;border-radius:10px;background:#145e57;color:white;border:0;padding:8px 12px;cursor:pointer}
 .workshop button:disabled{opacity:.55;cursor:default}
 .workshop input[type=checkbox]{min-height:20px}
-@page{size:A4 landscape;margin:10mm}@media print{.workshop{max-width:none;padding:0;margin:0;line-height:1.45}.workshop>a{display:none}}
+@page{size:A4 landscape;margin:10mm}@media print{.workshop{max-width:none;padding:0;margin:0;line-height:1.45}.workshop>a,.workshop>h1,.workshop>p{display:none}}
 </style>
