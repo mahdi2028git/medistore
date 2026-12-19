@@ -21,8 +21,15 @@ export const combined='دوخت و دکمه‌زنی'
 export function sewingIssue(shop,names){
  const stages=names.map(n=>String(n||'').trim().replace(/ي/g,'ی').replace(/ك/g,'ک'))
  if(!stages.includes(combined))return ''
- if(shop!=='2')return 'دوخت و دکمه‌زنی فقط برای مدل دکمه‌دار کارگاه ۲ است.'
+ if(shop!=='2')return 'دوخت و دکمه‌زنی فقط برای لباس راحتی بیمار کارگاه ۲ است.'
  if(stages.filter(n=>n===combined||n==='دوخت'||/^دکمه/.test(n)).length!==1)
   return 'دوخت و دکمه‌زنی را در یک ردیف ثبت کنید.'
  return ''
+}
+
+export function patientWear(j){
+ const code=String(j?.code??'').replace(/[۰-۹٠-٩]/g,d=>d.charCodeAt(0)&15).trim()
+ const name=String(j?.name??'').replace(/ي/g,'ی').replace(/ك/g,'ک').trim()
+ if(String(j?.shop)!=='2'||!/^41[012]\d{4}$/.test(code))return false
+ return code.startsWith('412')?/^لباس بیمار (زنانه|مردانه)/.test(name):/^(پیراهن شیردهی|لباس زنانه|لباس مردانه)/.test(name)
 }

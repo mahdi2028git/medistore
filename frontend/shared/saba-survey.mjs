@@ -1,4 +1,4 @@
-import {lost,sewingIssue} from './saba-pack.mjs'
+import {lost,sewingIssue,patientWear,combined} from './saba-pack.mjs'
 import {monthDays} from './saba-period.mjs'
 import {completeSetCount} from './saba-capacity.mjs'
 
@@ -61,6 +61,7 @@ export function surveyPlan(data){
   if(!calendar.length||!unique(calendar)||calendar.some(d=>!month.includes(d)&&!dates.includes(d))||!j.calendarOK)
    return bad('روزهای کاری ماه را بدون تکرار وارد و تعطیلی و غیبت را تأیید کنید.')
   if(!j.steps.length||!j.routeOK)return bad('مسیر کامل مراحل را تأیید کنید.')
+  if(j.steps.some(s=>s.name?.trim()===combined)&&!patientWear(j))return bad('مرحلهٔ ترکیبی فقط برای لباس راحتی بیمار کارگاه ۲ مجاز است.')
   const sewing=sewingIssue(j.shop,j.steps.map(s=>s.name))
   if(sewing)return bad(sewing)
   const limits=[],power=[],tips=new Set(),losses=[],factors=[]

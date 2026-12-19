@@ -145,6 +145,12 @@ function start(root){
    holidays:$('holidays').value.split(/[,،\s]+/).filter(Boolean),calendarOK:$('calendarOK').checked,routeOK:$('routeOK').checked}
   for(const k of ['qty',...costs,...Object.keys(times)])x[k]=numeric($(k).value)
   for(const id of Object.keys(schemas))x[id]=read(id)
+  const names=x.steps.map(s=>s.name.trim())
+  const mixed=names.includes('دوخت و دکمه‌زنی')
+  if(mixed&&(selected.shop!==2||!/^41[012]\d{4}$/.test(selected.code)||names.filter(n=>['دوخت','دوخت و دکمه‌زنی','دکمه‌زنی'].includes(n)).length!==1)){
+   $('result').textContent='دوخت و دکمه‌زنی فقط یک ردیف برای لباس راحتی بیمار کارگاه ۲ است.'
+   return
+  }
   const r=estimate(x),a=r.actual,out=$('result')
   $('actual').textContent=a?fa(a.rate)+' '+selected.basis+' سالم در روز · '+fa(a.count)+' روز نمونه از '+date(a.from)+' تا '+date(a.until):
    x.samples.length?'تاریخ یا تعداد سالم ناقص یا تکراری است.':'ثبت نشده'

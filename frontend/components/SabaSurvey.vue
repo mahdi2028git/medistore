@@ -1,4 +1,5 @@
 <script setup>
+import {patientWear} from '../shared/saba-pack.mjs'
 import SabaExcel from './SabaExcel.vue'
 import SabaProductionReport from './SabaProductionReport.vue'
 import {ref,computed,onMounted} from 'vue'
@@ -154,9 +155,9 @@ async function restore(event){
     <button v-if="!job.steps.length" @click="job.steps=['آماده‌سازی مواد','برش','دوخت','کنترل کیفیت','بسته‌بندی'].map(name=>({name}))">شروع با پنج مرحلهٔ خیاطی</button>
     <article v-for="(s,i) in job.steps" :key="i">
      <b>مرحله {{fa(i+1)}}</b><SabaFields :row="s" :fields="stepFields"/>
-     <label v-if="job.shop==='2'&&['دوخت','دوخت و دکمه‌زنی'].includes(s.name)">
+     <label v-if="patientWear(job)&&catalog.some(g=>patientWear(g)&&String(g.code)===job.code)&&['دوخت','دوخت و دکمه‌زنی'].includes(s.name)">
       <input type="checkbox" :checked="s.name==='دوخت و دکمه‌زنی'" @change="s.name=$event.target.checked?'دوخت و دکمه‌زنی':'دوخت';job.routeOK=false">
-      این مدل دکمه دارد · دوخت و دکمه‌زنی در یک ردیف با زمان کل و یک خروجی سالم
+      تأیید می‌کنم این مدل لباس راحتی بیمار است · دوخت و دکمه‌زنی در یک ردیف با زمان کل و یک خروجی سالم
      </label>
      <details>
       <summary>جزئیات خیاطی و تفاوت با نمونه · اختیاری</summary>
