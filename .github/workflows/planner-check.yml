@@ -17,6 +17,8 @@ jobs:
       - run: |
           mkdir /tmp/check
           cp planner-check.mjs /tmp/check/
+          cp frontend/public/saba-*.mjs frontend/server/utils/saba-integration.js /tmp/check/
+          echo '{"type":"module"}' >/tmp/check/package.json
           cd /tmp/check
           npm install --no-audit --no-fund playwright@1.56.1
           node planner-check.mjs
