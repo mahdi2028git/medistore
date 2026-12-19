@@ -1,4 +1,4 @@
-import {lost} from './saba-pack.mjs'
+import {lost,sewingIssue} from './saba-pack.mjs'
 import {monthDays} from './saba-period.mjs'
 import {completeSetCount} from './saba-capacity.mjs'
 
@@ -61,6 +61,8 @@ export function surveyPlan(data){
   if(!calendar.length||!unique(calendar)||calendar.some(d=>!month.includes(d)&&!dates.includes(d))||!j.calendarOK)
    return bad('روزهای کاری ماه را بدون تکرار وارد و تعطیلی و غیبت را تأیید کنید.')
   if(!j.steps.length||!j.routeOK)return bad('مسیر کامل مراحل را تأیید کنید.')
+  const sewing=sewingIssue(j.shop,j.steps.map(s=>s.name))
+  if(sewing)return bad(sewing)
   const limits=[],power=[],tips=new Set(),losses=[],factors=[]
   for(const s of j.steps){
    const people=list(s.people),machines=key(s.machines)==='دستی'?[]:list(s.machines)
@@ -115,6 +117,9 @@ export function surveyPlan(data){
     if(l.stop!=null&&l.stop!==''&&(!valid(l.stop,1440)||(span!==null&&l.stop>span)))return bad('توقف واقعی برق نباید بیشتر از مدت قطعی باشد.')
     if(l.stop>0)tips.add('برای زمان قطعی '+(l.stage||'مرحله')+'، بسته‌بندی یا کنترل دستی را از قبل نوبت‌بندی کنید.')
    }
+   if(l.cause==='خرابی چرخ')tips.add('چرخ معیوب را متوقف و از فهرست فعال خارج کنید. پس از تأیید مسئول تعمیر دوباره ارزیابی کنید.')
+   if(['تعویض نخ','تعویض ماسوره','تعویض سوزن','پارگی نخ','تنظیم چرخ'].includes(l.cause))tips.add('ملزومات مدل بعد را پیش از تعویض آماده کنید و تنظیم چرخ را به مسئول فنی بسپارید.')
+   if(['انتظار برش','انتظار کنترل کیفیت'].includes(l.cause))tips.add('ترتیب تحویل برش و نوبت کنترل کیفیت را با زمان دوخت هماهنگ کنید.')
    if(l.cause==='تعمیر و نگهداری')tips.add('سرویس پیشگیرانه را خارج از نوبت گلوگاه انجام دهید.')
    if(l.cause==='تعویض مدل')tips.add('مدل‌های با تنظیم مشابه را پشت سر هم بچینید.')
    if(l.cause==='انتظار مواد')tips.add('مواد نوبت بعد را پیش از پایان شیفت آماده کنید.')

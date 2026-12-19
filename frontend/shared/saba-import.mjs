@@ -15,8 +15,8 @@ function pick(v,options,label){
  return v
 }
 const shifts={'1':'صبح','2':'عصر','3':'شب','صبح':'صبح','عصر':'عصر','شب':'شب'}
-const stages=['آماده‌سازی مواد','برش','دوخت','زیگزاگ','نواردوزی','اتو','رول‌کردن','کنترل کیفیت','بسته‌بندی','سایر']
-const causes=['بدون توقف','تعمیر و نگهداری','تعویض مدل','انتظار مواد','تهویه و دما','سایر']
+const stages=['آماده‌سازی مواد','برش','دوخت','راسته','زیگزاگ','زیگزال / سردوز','نواردوزی','کش‌دوزی','دوخت و دکمه‌زنی','اتو','رول‌کردن','کنترل کیفیت','بسته‌بندی','سایر']
+const causes=['بدون توقف','تعمیر و نگهداری','تعویض مدل','تعویض نخ','تعویض ماسوره','تعویض سوزن','پارگی نخ','تنظیم چرخ','خرابی چرخ','انتظار برش','انتظار کنترل کیفیت','انتظار مواد','تهویه و دما','سایر']
 export function prepareImport(book,current,catalog){
  const next=JSON.parse(JSON.stringify(current))
  const errors=[],preview=[],models=new Set(),days=new Map(),logs=new Map(),stops=new Set()
@@ -75,6 +75,7 @@ export function prepareImport(book,current,catalog){
      if(!Object.hasOwn(shifts,v[4]))reject('شیفت نامعتبر است.')
      const shift=shifts[v[4]],logId=dayId+'|'+shift
      if(title==='شیفت'){
+      if(v[5]==='دوخت و دکمه‌زنی'&&shop!=='2')reject('مرحلهٔ ترکیبی مختص کارگاه ۲ است.')
       if(logs.has(logId))reject('کارگاه، تاریخ، مدل و شیفت تکراری است.')
       const l={key:sku(j),shift,stage:pick(v[5],stages,'مرحله'),staff:v[6],minutes:num(v[7],'زمان کار',false,1440),
        good:num(v[8],'سالم مرحله',true),waste:num(v[9],'ضایعات مرحله',true),rework:num(v[10],'دوباره‌کاری مرحله',true)}
