@@ -3,10 +3,10 @@ import {computed,ref} from 'vue'
 import {solar,tehranToday,duration} from '../shared/saba-survey.mjs'
 import {shops,dayState,openDay,addProduct,finalizeDay,sku} from '../shared/saba-day.mjs'
 import SabaFields from './SabaFields.vue'
-const props=defineProps(['form','logFields','actualFields','outage','locked'])
-const emit=defineEmits(['store','setup'])
+const props=defineProps(['form','logFields','actualFields','outage','locked','initial','catalog'])
+const emit=defineEmits(['store','setup','select','capacity'])
 const part=ref(1)
-const day=ref(tehranToday()),shop=ref('1'),message=ref('')
+const day=ref(props.initial?.date||tehranToday()),shop=ref(props.initial?.shop||''),message=ref('')
 const date=computed(()=>solar(day.value))
 const current=computed(()=>dayState(props.form,shop.value,day.value))
 const products=computed(()=>props.form.jobs.filter(j=>j.shop===shop.value&&j.code?.trim()&&j.name?.trim()&&j.unit))
@@ -17,7 +17,7 @@ const totals=computed(()=>products.value.map(j=>{
  return {name:j.name,variant:j.variant,unit:j.unit,count:rows.length,total:rows.length?rows.reduce((sum,r)=>sum+r.good,0):null}
 }))
 function choose(s){
- part.value=1;shop.value=s;message.value=''
+ emit('select',s);part.value=1;shop.value=s;message.value=''
  if(date.value&&!props.locked)openDay(props.form,s,date.value)
 }
 function finish(){
@@ -29,18 +29,30 @@ function remove(i){
  if(d.logs.some(l=>l.key===d.rows[i].key)){message.value='ابتدا ردیف‌های شیفت این کالا را حذف کنید.';return}
  if(confirm('ردیف این روز حذف شود؟'))d.rows.splice(i,1)
 }
+function pick(code){
+ const g=props.catalog.find(g=>String(g.shop)===shop.value&&String(g.code)===code)
+ if(!g)return
+ let j=products.value.find(j=>sku(j)===sku({code}))
+ if(!j){
+  j={shop:shop.value,code,name:g.name,unit:g.basis,variant:'',parts:[],days:[],steps:[],actual:[],logs:[]}
+  const i=props.form.jobs.findIndex(x=>!x.shop&&!x.code&&!x.name&&!x.steps.length&&!x.days.length&&!x.parts.length&&!x.unit&&x.estimate==null)
+  if(i>=0)props.form.jobs.splice(i,1,j)
+  else props.form.jobs.push(j)
+ }
+ addProduct(current.value,j)
+}
 </script>
 <template>
  <div class="daily">
   <h3>ثبت روزانهٔ کارگاه</h3>
   <p>برای هر تاریخ دو فرم دارید. مشخصات پایه را یک‌بار برای مدل‌های هر کارگاه تعریف کنید. برای ادامهٔ روزهای بعد همان فایل رمزدار را باز کنید.</p>
-  <label>تاریخ شمسی روز کاری<input v-model="day" placeholder="۱۴۰۵/۰۱/۰۱" @input="message='';part=1"></label>
-  <p v-if="!date">تاریخ معتبر شمسی لازم است.</p>
   <div class="switch">
-   <button v-for="s in shops" :key="s" :disabled="!date" :aria-pressed="shop===s" @click="choose(s)">
+   <button v-for="s in shops" :key="s"  :aria-pressed="shop===s" @click="choose(s)">
     کارگاه {{fa(s)}} · {{dayState(form,s,day)?.final?'نهایی':dayState(form,s,day)?'پیش‌نویس':'باز کردن'}}
    </button>
   </div>
+  <label v-if="shop">تاریخ شمسی روز کاری<input v-model="day" placeholder="۱۴۰۵/۰۱/۰۱" @input="message='';part=1" @change="choose(shop)"></label>
+  <p v-if="!date">تاریخ معتبر شمسی لازم است.</p>
   <label v-if="history.length">روزهای این کارگاه
    <select :value="date" @change="day=$event.target.value;message='';part=1">
     <option disabled value="">انتخاب روز</option>
@@ -57,6 +69,12 @@ function remove(i){
     <template v-if="!current.holiday">
      <div v-show="part===1">
      <p>برای هر کالا یک ردیف خروجی سالم بزنید. محصول اصلاح‌شده فقط یک بار شمرده شود. ردیف‌های شیفت برای تحلیل‌اند و به خروجی روز جمع نمی‌شوند.</p>
+     <label>انتخاب از محصولات تولیدی
+      <select @change="pick($event.target.value);$event.target.value=''">
+       <option value="">کد و مدل</option>
+       <option v-for="g in catalog.filter(g=>String(g.shop)===shop)" :value="g.code">{{g.code}} · {{g.name}} · {{g.basis}}</option>
+      </select>
+     </label>
      <button @click="emit('setup',shop)">اطلاعات پایهٔ کارگاه {{fa(shop)}}</button>
      <p v-if="!products.length">ابتدا کد، نام و واحد مدل را در اطلاعات پایه وارد کنید.</p>
      <button v-for="j in products" :disabled="current.rows.some(r=>r.key===sku(j))" @click="addProduct(current,j)">افزودن {{j.name}} {{j.variant}} · {{j.code}} · {{j.unit}}</button>
@@ -95,7 +113,8 @@ function remove(i){
    <button v-if="current.final" @click="current.final=false;message=''">بازگشایی برای اصلاح همین روز</button>
    <p role="status">{{message}}</p>
   </article>
-  <h4>عملکرد نهایی کارگاه {{fa(shop)}} در کل دفتر</h4>
+  <button v-if="shop" @click="emit('capacity')">ظرفیت و امکان تحویل</button>
+  <h4 v-if="shop">عملکرد نهایی کارگاه {{fa(shop)}} در کل دفتر</h4>
   <p v-for="t in totals">{{t.name}} {{t.variant}} · {{fa(t.count)}} روز ثبت‌شده · {{fa(t.total)}} {{t.unit}}</p>
  </div>
 </template>

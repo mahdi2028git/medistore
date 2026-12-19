@@ -1,0 +1,35 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {prepareImport} from '../shared/saba-import.mjs'
+import {report,delivery} from '../shared/saba-report.mjs'
+import {withDays} from '../shared/saba-day.mjs'
+const goods=[1,2,1,0].map((shop,i)=>({shop,name:'مدل'+i,code:'00'+i,basis:'عدد'}))
+const form={jobs:[],daily:{},resources:[],start:'1405/01/01'}
+const sheet=(...rows)=>rows.map((values,i)=>({index:i+2,values}))
+const book={کالا:sheet(['۱','۰۰۰','','مدل0','عدد',''],['2','001','','مدل1','عدد','']),روز:sheet(
+ ['1','000','','۱۴۰۵/۱/۱','۰','','','','بله'],['2','001','','1405/01/01','420','0','','','بله'],
+ ['1','000','','1405/1/2','500','','','','بله']),شیفت:[],توقف:[]}
+test('preview only, independent final dates, zero and missing, verified catalog',()=>{
+ const v=prepareImport(book,form,goods)
+ assert.deepEqual(v.errors,[])
+ assert.equal(form.jobs.length,0)
+ assert.equal(report(withDays(v.next),goods)[0].mean,null)
+ for(const d of v.days)d.final=true
+ const rows=report(withDays(v.next),goods)
+ assert.equal(rows.length,3)
+ assert.deepEqual(rows[0].range,[0,500])
+ assert.equal(rows[0].actual[0].waste,null)
+ assert.equal(rows[1].mean,420)
+ assert.equal(rows[1].range,null)
+ assert.equal(rows[2].mean,null)
+ assert.equal(prepareImport(book,v.next,goods).next,null)
+ const invalid=structuredClone(book)
+ invalid.روز[0].values[4]=''
+ assert.equal(prepareImport(invalid,form,goods).next,null)
+})
+test('delivery skips unallocated date, missing rate and partial costs',()=>{
+ const row={p:{withPower:{daily:450}},j:{days:['1405/01/01','1405/01/03','1405/01/04']}}
+ const run=r=>delivery(r,form.start,'1405/01/04','۱۰۰۰',['1','2','3','4',''],form.start)
+ assert.deepEqual(run(row),{needed:3,finish:'1405/01/04',limit:1350,possible:true,total:null,unit:null})
+ assert.equal(run({}).limit,undefined)
+})
