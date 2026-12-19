@@ -1,3 +1,4 @@
+import {film} from './saba-line.mjs'
 import {plan,price,customerText} from './saba-customer.mjs'
 import {digits,jalali,costs} from './saba-make-estimate.mjs'
 
@@ -52,7 +53,7 @@ function start(root){
  <div class="bar"><button id="prev" class="pale">قبلی</button><span id="page"></span><button id="next" class="pale">بعدی</button></div>
  <p>خانواده‌های تأییدشدهٔ نیازمند کد قطعی · کارگاه ۱: کاور کفش · کارگاه ۲: ساک اسپان عرفان، اسکراب و لباس خدماتی. تا تأیید کد، برآورد ندارند.</p>
  <article id="form" hidden>
- <h3 id="title"></h3>
+ <h3 id="title"></h3><div id="lineFilm"></div>
  <p>فقط محاسبهٔ موقت. سفارشی ثبت نمی‌شود و مواد یا ظرفیت رزرو نمی‌شود. تغییر کالا ورودی‌های قبلی را پاک می‌کند.</p>
  <div class="grid">${number('qty','تعداد سالم مورد نیاز')}<label>شروع شمسی<input id="start"></label><label>تاریخ شمسی موردنیاز (اختیاری)<input id="due" placeholder="۱۴۰۵/۰۱/۱۲"></label></div>
  <h3>تعداد سالم واقعی در روز</h3>
@@ -157,6 +158,7 @@ function start(root){
  const schemas={samples:{date:'تاریخ شمسی',good:'تعداد سالم واقعی'},steps:{name:'مرحله',rate:'نرخ سالم تیم در روز',people:'کد نفرات حاضر',tools:'کد چرخ فعال یا دستی'},
  materials:{name:'نام یا کد ماده',unit:'واحد',per:'مصرف هر واحد',extra:'پرت اضافی کل',free:'موجودی آزاد',incoming:'ورودی قطعی',arrival:'ورود شمسی',lot:'اندازه بستهٔ خرید'},
  cuts:{name:'نام قطعه',each:'تعداد در واحد یا ست',yield:'قطعه سالم در هر پاس',minutes:'دقیقه هر پاس'},parts:{name:'نام جزء',need:'نیاز هر ست',good:'تأمین سالم در روز'}}
+ let refreshFilm=()=>{}
  function append(id){
   const line=el('div','')
   line.className='grid'
@@ -169,7 +171,7 @@ function start(root){
   }
   const remove=el('button','حذف')
   remove.className='pale'
-  remove.onclick=()=>{line.remove();if(id!=='samples')$('routeOK').checked=false;calculate()}
+  remove.onclick=()=>{line.remove();if(id==='steps')$('lineFilm').querySelector('details').open=false;if(id!=='samples')$('routeOK').checked=false;calculate()}
   line.append(remove);$(id).append(line)
   if(id!=='samples')$('routeOK').checked=false
   calculate()
@@ -244,6 +246,7 @@ function start(root){
   if(selected?.code!==x.code){
    selected=x
    form.innerHTML=template
+   refreshFilm=film($('lineFilm'),x,()=>$('routeOK').checked?read('steps').map(s=>s.name):[])
    $('title').textContent='کارگاه '+fa(x.shop)+' · '+x.code+' · '+x.name+' · '+x.basis
    $('start').value=jalali()
    $('setupIncluded').onchange=()=>{
@@ -264,13 +267,14 @@ function start(root){
     try{await navigator.clipboard.writeText(value);$('copyStatus').textContent='نسخه مشتری کپی شد.'}
     catch{$('offer').select();$('copyStatus').textContent='متن انتخاب شد. آن را کپی کنید.'}
    }
-   $('stage').onclick=()=>append('steps')
+   $('stage').onclick=()=>{$('lineFilm').querySelector('details').open=false;append('steps')}
    $('sample').onclick=()=>append('samples')
    $('part').onclick=()=>append('parts')
    form.oninput=e=>{
     if(e.target.closest('#materials'))$('bomOK').checked=false
     if(e.target.closest('#cuts'))$('cutOK').checked=false
-    if(e.target.closest('#steps')){$('teamOK').checked=false;$('moveOK').checked=false}
+    if(e.target.id==='routeOK')refreshFilm()
+    if(e.target.closest('#steps')){$('routeOK').checked=false;$('lineFilm').querySelector('details').open=false;$('teamOK').checked=false;$('moveOK').checked=false}
     if([...costs,'currency'].includes(e.target.id))$('costOK').checked=false
     if(['start','holidays'].includes(e.target.id)||$('off').contains(e.target))$('calendarOK').checked=false
     calculate()
