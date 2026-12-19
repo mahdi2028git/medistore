@@ -51,7 +51,7 @@ function pick(code){
     کارگاه {{fa(s)}} · {{dayState(form,s,day)?.final?'نهایی':dayState(form,s,day)?'پیش‌نویس':'باز کردن'}}
    </button>
   </div>
-  <label v-if="shop">تاریخ شمسی روز کاری<input v-model="day" placeholder="۱۴۰۵/۰۱/۰۱" @input="message='';part=1"></label>
+  <label v-if="shop">تاریخ شمسی روز کاری<input v-model="day" placeholder="۱۴۰۵/۰۱/۰۱" @input="message='';part=1" @change="choose(shop)"></label>
   <p v-if="!date">تاریخ معتبر شمسی لازم است.</p>
   <label v-if="history.length">روزهای این کارگاه
    <select :value="date" @change="day=$event.target.value;message='';part=1">

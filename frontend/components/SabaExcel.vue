@@ -27,11 +27,24 @@ function apply(){
  notice.value=v.days.length+' روز کارگاه وارد شد · '+(final.value?'نهایی':'پیش‌نویس')+' · برای نگهداری، دفتر رمزدار را دانلود کنید.'
  preview.value=null
 }
+async function download(){
+ if(!confirm('خروجی بدون رمز شامل هر دو کارگاه و فقط ستون‌های نمونه است. فایل را در محل خصوصی نگه دارید. ادامه می‌دهید؟'))return
+ busy.value=true
+ try{
+  const {exportDays}=await import('../shared/saba-xlsx.mjs')
+  const file=await exportDays(props.form,props.catalog)
+  const a=document.createElement('a')
+  a.download=file.name;a.href=URL.createObjectURL(file);a.click()
+  setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+ }catch(e){notice.value='خروجی انجام نشد · '+e.message}
+ finally{busy.value=false}
+}
 </script>
 <template>
 <section class="excel">
  <a href="/saba-daily.xlsx" download>دانلود اکسل نمونه</a>
  <label>ورود اطلاعات از اکسل<input type="file" accept=".xlsx" :disabled="locked||busy||!catalog.length" @change="read"></label>
+ <button :disabled="busy||!catalog.length" @click="download">خروجی اکسل روزهای نهایی</button>
  <small>فقط فایل تکمیل‌شده با ستون‌های نمونه، تا ۲ مگابایت. پردازش روی دستگاه. هر شیفت یک ردیف توقف، حتی صفر. روز دارای سابقه جایگزین نمی‌شود.</small>
  <p role="status">{{notice}}</p>
  <div v-if="preview">

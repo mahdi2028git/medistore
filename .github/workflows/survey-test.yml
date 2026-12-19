@@ -18,6 +18,7 @@ jobs:
         with:
           node-version: '22'
       - run: |
+          node --test tests/saba-excel.test.js
           mkdir /tmp/ui
           cp -r components pages shared assets public survey-check.mjs /tmp/ui/
           cd /tmp/ui

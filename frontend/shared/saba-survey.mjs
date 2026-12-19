@@ -92,7 +92,7 @@ export function surveyPlan(data){
    const part=j.parts.find(p=>Math.floor(p.good/p.perSet)===cap)
    limits.push({name:'جزء ست · '+part.name,value:cap})
   }
-  const sample=j.actual.filter(a=>a.comparable)
+  const sample=j.actual.filter(a=>a.comparable&&!j.logs.some(l=>l.date===a.date&&l.cause==='برق'&&l.stop>0))
   if(j.actual.some(a=>!solar(a.date)||!valid(a.good))||!unique(j.actual.map(a=>solar(a.date))))return bad('برای هر تاریخ فقط یک خروجی سالم نهایی ثبت کنید.')
   const observed=sample.map(a=>a.good)
   if(!observed.length&&!valid(j.estimate))return bad('خروجی روز مشابه یا برآورد سرپرست لازم است.')

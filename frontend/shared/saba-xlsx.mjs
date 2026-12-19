@@ -1,4 +1,4 @@
-import {unzipSync,strFromU8} from 'fflate'
+import {unzipSync,strFromU8,zipSync,strToU8} from 'fflate'
 import {headers} from './saba-import.mjs'
 
 const nodes=(doc,tag)=>Array.from(doc.getElementsByTagNameNS('*',tag))
@@ -79,4 +79,52 @@ export async function readBook(file){
  }
  if(Object.keys(headers).some(k=>!result[k]))invalid()
  return result
+}
+
+import {duration} from './saba-survey.mjs'
+import {withDays} from './saba-day.mjs'
+// Keep the template's RTL layout. Cell data is always text, never executable.
+export async function exportDays(form,catalog){
+ const rows={کالا:[],روز:[],شیفت:[],توقف:[]}
+ for(const j of withDays(form).jobs){
+  if(!j.actual.length)continue
+  const key=[j.shop,j.code,j.variant]
+  rows.کالا.push([...key,j.name,j.unit,j.estimate])
+  for(const a of j.actual)rows.روز.push([...key,a.date,a.good,a.waste,a.rework,a.wip,a.comparable?'بله':'خیر'])
+  for(const l of j.logs){
+   const shift=[...key,l.date,l.shift]
+   rows.شیفت.push([...shift,l.stage,l.staff,l.minutes,l.good,l.waste,l.rework])
+   rows.توقف.push([...shift,l.cause,l.stop,...(l.cause==='برق'?[l.kind,l.impact,l.off,l.on,duration(l.off,l.on)]:[])])
+  }
+ }
+ if(!rows.روز.length)throw Error('روز نهایی برای خروجی وجود ندارد.')
+ const res=await fetch('/saba-daily.xlsx',{cache:'no-store'})
+ if(!res.ok)invalid()
+ const files=unzipSync(new Uint8Array(await res.arrayBuffer()))
+ Object.values(rows).forEach((data,i)=>{
+  const path='xl/worksheets/sheet'+(i+2)+'.xml',doc=xml(files[path])
+  const sheet=nodes(doc,'sheetData')[0],ns=sheet.namespaceURI
+  const element=tag=>doc.createElementNS(ns,tag)
+  nodes(doc,'dimension')[0]?.remove()
+  nodes(sheet,'row').slice(1).forEach(r=>r.remove())
+  data.forEach((values,n)=>{
+   const row=element('row')
+   row.setAttribute('r',String(n+2))
+   values.forEach((v,k)=>{
+    if(v==null||v==='')return
+    const c=element('c'),inline=element('is'),t=element('t')
+    c.setAttribute('r',String.fromCharCode(65+k)+(n+2))
+    c.setAttribute('t','inlineStr')
+    t.textContent=String(v)
+    inline.append(t);c.append(inline);row.append(c)
+   })
+   sheet.append(row)
+  })
+  files[path]=strToU8(new XMLSerializer().serializeToString(doc))
+ })
+ const file=new File([zipSync(files)],'saba-final-days.xlsx',{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})
+ const {prepareImport}=await import('./saba-import.mjs')
+ const result=prepareImport(await readBook(file),{jobs:[],daily:{}},catalog)
+ if(result.errors.length)throw Error(result.errors[0]+' · برای حفظ جزئیات دفتر رمزدار بگیرید.')
+ return file
 }
