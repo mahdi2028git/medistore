@@ -1,4 +1,10 @@
 <script setup>
+import {solar} from '../shared/saba-survey.mjs'
+function solarLabel(month,day){
+ const date=solar(month+'-'+day)
+ return date?date.replace(/\d/g,n=>'۰۱۲۳۴۵۶۷۸۹'[n]):'تاریخ شمسی نامعتبر'
+}
+import SabaSurvey from '../components/SabaSurvey.vue'
 import {periodPlan, monthDays} from '../shared/saba-period.mjs'
 const period=ref({month:'',start:1,weekly:false,slots:[],jobs:[],confirmed:false})
 const lastDay=computed(()=>period.value.weekly?period.value.start+6:monthDays(period.value.month))
@@ -66,6 +72,7 @@ const open=()=>run(async()=>{
 const save=()=>run(async()=>{
  if(!row.value.unit){message.value='اول مشخص کنید محصول تکی است یا ست.';return}
  const r=normalizeCapacity(row.value)
+ if(r?.steps.some(s=>s.logs.some(l=>!solar(r.month+'-'+l.day)))){message.value='تاریخ شمسی ردیف‌ها را بررسی کنید.';return}
  if(!r){message.value='تعداد سالم و ضایعات را در واحد انتخاب‌شده برای همهٔ شیفت‌ها وارد کنید. روز و شیفت تکراری در یک مرحله مجاز نیست.';return}
  const res=await $fetch(path,{method:'POST',body:{row:r,revision:rev.value}})
  row.value=res.row;rev.value=res.revision;changed.value=false
@@ -86,6 +93,7 @@ function applyEstimate(){if(calculated.value===null)return;estimator.value.log.g
   <p v-if="message" role="status" class="notice">{{message}}</p>
   <p v-if="!allowed && !busy" class="panel">برای باز کردن گزارش با حساب مدیر وارد شوید. <NuxtLink to="/dashboard">رفتن به مدیریت</NuxtLink></p>
   <template v-if="allowed">
+   <SabaSurvey />
    <form class="panel controls" @submit.prevent="open">
     <label>کارگاه<select v-model="workshop" @change="loadList"><option value="1">کارگاه ۱</option><option value="2">کارگاه ۲</option></select></label>
     <label>ماه شمسی<input v-model.trim="month" placeholder="۱۴۰۵-۰۹" @change="loadList" required /></label>
@@ -106,7 +114,7 @@ function applyEstimate(){if(calculated.value===null)return;estimator.value.log.g
       <h3>تقویم منابع مشترک</h3>
       <p>برای هر نفر و ماشین یک کد یکتا در هر دو کارگاه استفاده کنید. فقط شیفت‌های کاری را وارد کنید. تعطیلی یعنی بدون شیفت. زمان‌ها به دقیقه‌اند. برای نبود غیبت یا توقف صفر بنویسید.</p>
       <div class="line" v-for="(s,i) in period.slots" :key="i">
-       <label>روز<input type="number" v-model="s.day"></label>
+       <label>روز<input type="number" v-model="s.day"><small>{{solarLabel(period.month,s.day)}}</small></label>
        <label>شیفت<select v-model="s.shift"><option v-for="n in 2" :value="n">{{n}}</option></select></label>
        <label>نوع<select v-model="s.type"><option value="person">نفر</option><option value="machine">ماشین</option></select></label>
        <label>کد منبع<input v-model.trim="s.id"></label>
@@ -125,7 +133,7 @@ function applyEstimate(){if(calculated.value===null)return;estimator.value.log.g
        <section v-for="(step,k) in j.row.steps" :key="k">
         <strong>{{step.name}}</strong>
         <div class="line" v-for="(a,h) in j.mix[k]" :key="h">
-         <label>روز<input type="number" v-model="a.day"></label>
+         <label>روز<input type="number" v-model="a.day"><small>{{solarLabel(period.month,a.day)}}</small></label>
          <label>شیفت<select v-model="a.shift"><option v-for="n in 2" :value="n">{{n}}</option></select></label>
          <label>کد نفر<input v-model.trim="a.person"></label>
          <label>کد ماشین یا دستی<input v-model.trim="a.machine"></label>
@@ -145,7 +153,7 @@ function applyEstimate(){if(calculated.value===null)return;estimator.value.log.g
       <div v-for="s in r.stages" :key="s.name">
        {{s.name}} · تخصیص {{num(s.allocated)}} دقیقه · سقف نهایی مرحله {{showPlan(s.finalLimit)}}
        <p v-if="!s.shifts.length">عملکرد بازه نیازمند داده</p>
-       <p v-for="l in s.shifts">روز {{l.day}} شیفت {{l.shift}} · زمان {{l.minutes}} · توقف {{l.stop}} · سالم {{period.jobs[i].row.unit==='set'?l.goodSets:l.good}} · ضایعات {{period.jobs[i].row.unit==='set'?l.wasteSets:l.waste}}</p>
+       <p v-for="l in s.shifts">{{solarLabel(period.month,l.day)}} شیفت {{l.shift}} · زمان {{l.minutes}} · توقف {{l.stop}} · سالم {{period.jobs[i].row.unit==='set'?l.goodSets:l.good}} · ضایعات {{period.jobs[i].row.unit==='set'?l.wasteSets:l.waste}}</p>
       </div>
      </article>
      <button v-if="schedule.results.length" @click="printPlan">چاپ یا ذخیرهٔ PDF</button>
@@ -167,7 +175,7 @@ function applyEstimate(){if(calculated.value===null)return;estimator.value.log.g
       <label class="plan">دقایق مفید نفراتِ اختصاص‌یافته در ماه<input type="number" min="0" step="1" :value="s.plan" @input="setNumber(s,'plan',$event)" /></label>
       <small>بعد از کسر تعطیلی، غیبت، توقف معمول و وقتی که برای کالاهای دیگر کنار گذاشته‌اید. زمان یک نفر یا دستگاه مشترک را دوبار منظور نکنید.</small>
       <div v-for="(l,k) in s.logs" :key="k" class="log">
-       <label>روز ماه<input type="number" min="1" max="31" :value="l.day" @input="setNumber(l,'day',$event)" /></label>
+       <label>روز ماه<input type="text" inputmode="numeric" maxlength="2" :value="l.day" @input="setNumber(l,'day',{target:{value:latin($event.target.value)}})" /><small v-if="l.day!=null">{{solarLabel(row.month,l.day)}}</small></label>
        <label>شیفت<select v-model.number="l.shift"><option :value="1">۱</option><option :value="2">۲</option></select></label>
        <label>نفر-دقیقه اختصاص‌یافته<input type="number" min="1" :value="l.minutes" @input="setNumber(l,'minutes',$event)" /></label>
        <label>نفر-دقیقه توقف<input type="number" min="0" :value="l.stop" @input="setNumber(l,'stop',$event)" /></label>
