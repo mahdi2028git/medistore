@@ -74,6 +74,13 @@ jobs:
                   _, product = get(path)
                   m = Meta(product)
                   assert m.canonical == origin + path and m.meta.get('description'), 'Product canonical or description missing'
+                  pool = re.findall(r'<script\b[^>]*type="application/ld\+json"[^>]*>(.*?)</script>', product, re.DOTALL)
+                  entities = [json.loads(chunk) for chunk in pool]
+                  data = next((x for x in entities if isinstance(x, dict) and x.get('@type') == 'Product'), None)
+                  assert data and data.get('url') == origin + path and data.get('name'), 'Product structured data missing'
+                  for photo in data.get('image', []):
+                      assert photo.startswith(origin+'/media/products/'+path.rsplit('/',1)[1]+'-'), 'Unexpected product image source'
+                  assert 'offers' not in data, 'Quotation-only product cannot advertise an offer'
               _, account = get('/account')
               assert 'noindex' in Meta(account).meta.get('robots', ''), 'Account noindex missing'
               for path in ['/downloads/meditoos-customer.apk', '/downloads/saba-0.2.0.apk']:
