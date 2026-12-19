@@ -19,14 +19,16 @@ export function report(data,catalog){
 }
 export function delivery(row,start,end,requested,costs,anchor){
  const qty=Number(digits(requested)),from=solar(start),to=solar(end)
- if(!Number.isSafeInteger(qty)||qty<1||qty>1000000)return {}
+ if(!/^\d+$/.test(digits(requested).trim())||!Number.isSafeInteger(qty)||qty<1||qty>1000000)return {}
  const values=costs.map(c=>/^\d{1,12}$/.test(digits(c))?Number(digits(c)):null)
  const unit=values.includes(null)?null:values.reduce((a,b)=>a+b,0)
  const result={unit,total:unit!==null&&Number.isSafeInteger(unit*qty)?unit*qty:null}
  const rate=row?.p?.withPower?.daily
  const calendar=[...new Set([...monthDates(anchor),...weekDates(anchor)])].sort()
  if(rate==null||!from||!to||to<from||!calendar.includes(from)||!calendar.includes(to))return result
- const days=row.j.days.filter(d=>d>=from&&d<=to).sort()
+ const calendarDays=row.j.days.filter(d=>d>=from&&calendar.includes(d)).sort()
+ const days=calendarDays.filter(d=>d<=to)
+ const limit=days.length*rate
  const needed=rate?Math.ceil(qty/rate):null
- return {...result,needed,finish:needed?days[needed-1]:null,limit:days.length*rate,possible:days.length*rate>=qty}
+ return {...result,needed,finish:needed?calendarDays[needed-1]??null:null,limit,possible:limit>=qty,available:Math.min(qty,limit),shortfall:Math.max(0,qty-limit)}
 }
