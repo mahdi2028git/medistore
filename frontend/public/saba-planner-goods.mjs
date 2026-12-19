@@ -1,3 +1,4 @@
+import {scenarios} from './saba-scenarios.mjs'
 import {detailView} from './saba-details.mjs'
 import {film} from './saba-line.mjs'
 import {plan,price,customerText} from './saba-customer.mjs'
@@ -112,6 +113,7 @@ function start(root){
  </details>
  <h3>جمع‌بندی داخلی</h3>
  <div class="info" id="result" role="status"></div>
+ <div id="scenarios"></div>
  <textarea style="width:100%;font:inherit" readonly hidden id="offer" rows="7" aria-label="نسخه مشتری"></textarea>
  <button id="copyQuote" disabled>کپی پیشنهاد قیمت مشتری</button><span id="copyStatus"></span>
  </article>
@@ -159,6 +161,8 @@ function start(root){
  const schemas={samples:{date:'تاریخ شمسی',good:'تعداد سالم واقعی'},steps:{name:'مرحله',rate:'نرخ سالم تیم در روز',people:'کد نفرات حاضر',tools:'کد چرخ فعال یا دستی'},
  materials:{name:'نام یا کد ماده',unit:'واحد',per:'مصرف هر واحد',extra:'پرت اضافی کل',free:'موجودی آزاد',incoming:'ورودی قطعی',arrival:'ورود شمسی',lot:'اندازه بستهٔ خرید'},
  cuts:{name:'نام قطعه',each:'تعداد در واحد یا ست',yield:'قطعه سالم در هر پاس',minutes:'دقیقه هر پاس',layers:'لایه (اختیاری)',width:'عرض الگو به سانتی‌متر (اختیاری)'},parts:{name:'نام جزء',need:'نیاز هر ست',good:'تأمین سالم در روز'}}
+ const basket=[]
+ let drawScenarios=()=>{}
  let refreshFilm=()=>{},refreshDetails=()=>{}
  function append(id){
   const line=el('div','')
@@ -197,14 +201,17 @@ function start(root){
   const names=x.steps.map(s=>s.name.trim())
   const mixed=names.includes('دوخت و دکمه‌زنی')
   if(mixed&&(selected.shop!==2||!/^41[012]\d{4}$/.test(selected.code)||names.filter(n=>['دوخت','دوخت و دکمه‌زنی','دکمه‌زنی'].includes(n)).length!==1)){
+   $('scenarios').hidden=true
    $('result').textContent='دوخت و دکمه‌زنی فقط یک ردیف برای لباس راحتی بیمار کارگاه ۲ است.'
    return
   }
+  $('scenarios').hidden=false
   const summary=plan(x),r=summary.r,a=r.actual,out=$('result')
   $('actual').textContent=a?fa(a.rate)+' '+selected.basis+' سالم در روز · '+fa(a.count)+' روز نمونه از '+date(a.from)+' تا '+date(a.until):
    x.samples.length?'تاریخ یا تعداد سالم ناقص یا تکراری است.':'ثبت نشده'
   out.replaceChildren()
   refreshDetails(x,summary)
+  drawScenarios(x,summary,selected)
   const proposed=price(x,r)
   const quote=customerText(selected,x,proposed,summary)
   $('offer').value=quote
@@ -249,6 +256,7 @@ function start(root){
    selected=x
    form.innerHTML=template
    refreshFilm=film($('lineFilm'),x,()=>$('routeOK').checked?read('steps').map(s=>s.name):[])
+   drawScenarios=scenarios($('scenarios'),basket)
    refreshDetails=detailView($('detailPanel'),x,()=>{
     const panel=$('lineFilm').querySelector('details')
     if(panel.open)refreshFilm()
