@@ -20,3 +20,8 @@ jobs:
       - run: npm install
       - run: node --test tests/*.test.js ../tools/saba-capacity-report.test.mjs
       - run: npm run build
+      - run: npm install --no-save playwright@1.56.1 && npx playwright install chromium
+      - run: |
+          npm run dev -- --host localhost &
+          curl --retry 20 --retry-delay 2 --retry-connrefused -s -o /dev/null http://localhost:3000/dashboard/saba-capacity-report
+          node check-browser.mjs
