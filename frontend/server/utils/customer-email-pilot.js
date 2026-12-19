@@ -13,12 +13,17 @@ const recipient=x=>typeof x==='string'&&x.length<=254&&/^[^\s@]+@[^\s@]+\.[^\s@]
 const config=event=>{
  const e=event.context.cloudflare?.env||{}
  const pilot=String(e.MEDITOOS_CUSTOMER_EMAIL_PILOT||'').trim().toLowerCase()
- if(e.MEDITOOS_CUSTOMER_EMAIL_ENABLED!=='1'||!recipient(pilot))return null
+ if(e.MEDITOOS_CUSTOMER_EMAIL_ENABLED!=='1')return null
  const provider=e.MEDITOOS_CUSTOMER_EMAIL_PROVIDER||'cloudflare'
+ const publicAccess=e.MEDITOOS_CUSTOMER_EMAIL_PUBLIC_ENABLED==='1'&&provider==='resend'&&
+  typeof e.RESEND_FROM==='string'&&/^[a-z0-9._+-]+@(?:[a-z0-9-]+\.)*meditoos\.ir$/i.test(e.RESEND_FROM.trim())
+ if(!publicAccess&&!recipient(pilot))return null
  const binding=provider==='mailjet'?mailjetPilotSender(e):provider==='resend'?resendPilotSender(e):provider==='cloudflare'?e.CUSTOMER_EMAIL:null
- return typeof binding?.send==='function'?{pilot,binding,provider}:null
+ return typeof binding?.send==='function'?{pilot,binding,provider,publicAccess}:null
 }
 export const emailPilotEnabled=event=>Boolean(config(event))
+export const emailPublicEnabled=event=>Boolean(config(event)?.publicAccess)
+const reachable=(email,transport)=>recipient(email)&&(transport.publicAccess||email===transport.pilot)
 export function emailPrivate(event){
  setHeader(event,'Cache-Control','private, no-store')
  setHeader(event,'Referrer-Policy','no-referrer')
@@ -28,10 +33,10 @@ function requireSameOrigin(event){
   throw createError({statusCode:403,statusMessage:'Request origin or content type not allowed'})
  }
 }
-async function quota(db,key,limit){
- const t=now(), window=Math.floor(t/3600), bucket=digest(window+':'+key)
+async function quota(db,key,limit,seconds=3600){
+ const t=now(), window=Math.floor(t/seconds), bucket=digest(seconds+':'+window+':'+key)
  await db.prepare('DELETE FROM customer_email_rate WHERE expires_at<=?').bind(t).run()
- const r=await db.prepare('INSERT INTO customer_email_rate(bucket,expires_at,hits) VALUES(?,?,1) ON CONFLICT(bucket) DO UPDATE SET hits=hits+1 WHERE hits<? RETURNING hits').bind(bucket,(window+1)*3600,limit).first()
+ const r=await db.prepare('INSERT INTO customer_email_rate(bucket,expires_at,hits) VALUES(?,?,1) ON CONFLICT(bucket) DO UPDATE SET hits=hits+1 WHERE hits<? RETURNING hits').bind(bucket,(window+1)*seconds,limit).first()
  return Boolean(r)
 }
 export async function beginEmail(event,body){
@@ -50,10 +55,12 @@ export async function beginEmail(event,body){
    if(!user||user.role!=='customer')throw createError({statusCode:401,statusMessage:'Sign in required'})
  }else{
    const email=String(typeof body?.email==='string'?body.email:'').trim().toLowerCase()
-   if(email!==transport.pilot)return accepted
+   if(!reachable(email,transport))return accepted
    user=await db.prepare("SELECT u.id,u.email,u.role FROM users u JOIN customer_email_verified v ON v.user_id=u.id AND v.email=u.email WHERE u.email=? AND u.role='customer'").bind(email).first()
  }
- if(!user||user.email!==transport.pilot||!(await quota(db,'customer:'+user.id,4)))return accepted
+ if(!user||!reachable(user.email,transport)||!(await quota(db,'customer:'+user.id,4)))return accepted
+ // Leave space under the provider's 100/day free limit for owner and operational tests.
+ if(transport.publicAccess&&!(await quota(db,'public-resend',70,86400)))return accepted
  const issue=async()=>{
   const token=randomBytes(32).toString('hex')
   const h=digest(token)
@@ -63,7 +70,11 @@ export async function beginEmail(event,body){
    const url=site+'/email-access#'+new URLSearchParams({purpose,token})
    const instructions=transport.provider!=='cloudflare'?'به '+site+'/email-access بروید و این کد را در قسمت «کد ایمیل» وارد کنید:\n'+token+'\nاین کد تا ۱۵ دقیقه معتبر است.':url+'\nاین لینک تا ۱۵ دقیقه معتبر است.'
    await transport.binding.send({from:sender,to:user.email,subject:title,text:title+'\n'+instructions+' اگر این درخواست را ثبت نکرده‌اید، پیام را نادیده بگیرید.'})
-  }catch{
+  }catch(e){
+   if(!transport.publicAccess&&transport.provider==='resend'&&event.context.cloudflare?.env?.MEDITOOS_CUSTOMER_EMAIL_DIAGNOSTICS==='1'){
+    const allowed=['provider_authorization','provider_throttled','provider_unavailable','provider_request_rejected','provider_unexpected_status','network_timeout','network_failure','provider_invalid_json','provider_missing_receipt']
+    console.warn('customer_email_delivery_failed',allowed.includes(e?.deliveryCategory)?e.deliveryCategory:'unknown')
+   }
    await db.prepare('DELETE FROM customer_email_challenges WHERE user_id=? AND purpose=? AND digest=?').bind(user.id,purpose,h).run()
   }
  }
@@ -82,7 +93,7 @@ export async function finishEmail(event,body){
  if(!['verify','reset'].includes(purpose)||typeof token!=='string'||!/^[a-f0-9]{64}$/.test(token))throw invalid()
  const db=getDB(event),h=digest(token),claim=randomBytes(24).toString('hex')
  const record=await db.prepare("SELECT c.user_id,c.email FROM customer_email_challenges c JOIN users u ON u.id=c.user_id AND u.email=c.email AND u.role='customer' WHERE c.digest=? AND c.purpose=? AND c.claim IS NULL AND c.expires_at>?").bind(h,purpose,now()).first()
- if(!record||record.email!==transport.pilot)throw invalid()
+ if(!record||!reachable(record.email,transport))throw invalid()
  if(purpose==='verify'){
   const signed=await currentUser(event)
   if(!signed||signed.id!==record.user_id||signed.role!=='customer'||signed.email!==record.email)throw invalid()
