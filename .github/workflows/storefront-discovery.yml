@@ -6,6 +6,8 @@ on:
       - 'frontend/public/robots.txt'
       - 'frontend/server/routes/sitemap.xml.get.js'
       - 'frontend/components/Storefront.vue'
+      - 'frontend/server/api/admin/android-test-apps.get.js'
+      - 'frontend/pages/dashboard.vue'
       - '.github/workflows/storefront-discovery.yml'
   workflow_dispatch:
 permissions:
@@ -63,6 +65,13 @@ jobs:
                       assert error.code in (404, 410), f'Unexpected HTTP {error.code} for {path}'
                   else:
                       raise AssertionError(f'Legacy download still reachable: {path}')
+              try:
+                  get('/api/admin/android-test-apps')
+              except urllib.error.HTTPError as error:
+                  assert error.code == 403, f'Expected protected download endpoint, got {error.code}'
+                  assert 'no-store' in error.headers.get('Cache-Control', ''), 'Private download denial may be cached'
+              else:
+                  raise AssertionError('Anonymous archive download returned successfully')
               print(f'Production checks passed: {len(products)} indexable products, canonical links and no public Android downloads')
           for attempt in range(24):
               try:
