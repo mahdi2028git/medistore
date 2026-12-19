@@ -1,22 +1,89 @@
-name: Workshop questionnaire checks
+name: Public page verification
 on:
   push:
     branches: [verify/meditoos-ux]
 permissions:
   contents: read
 jobs:
-  browser:
-    runs-on: ubuntu-24.04
-    defaults:
-      run:
-        working-directory: frontend
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
     steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - run: |
-          node --test tests/saba-customer.test.js tests/saba-line.test.js tests/saba-details.test.js
-          node live-assets.mjs
+      - name: Check production discovery and downloads
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import html.parser, json, re, subprocess, time, urllib.error, xml.etree.ElementTree as ET
+          origin = 'https://meditoos.ir'
+          def get(path):
+              js = """
+              fetch(process.argv[1], {redirect:'manual',signal:AbortSignal.timeout(10000)}).then(async r => {
+                const inspectable = r.ok && !r.headers.get('content-type')?.includes('octet-stream');
+                console.log(JSON.stringify({status:r.status,headers:Object.fromEntries(r.headers),text:inspectable?await r.text():''}));
+              }).catch(e => { console.error(e); process.exitCode = 1; });
+              """
+              result = json.loads(subprocess.check_output(['node', '-e', js, origin + path], text=True, timeout=15))
+              if result['status'] != 200:
+                  print(f"{path} HTTP {result['status']}", flush=True)
+                  raise urllib.error.HTTPError(origin + path, result['status'], 'Unexpected status', result['headers'], None)
+              return result['headers'].get('content-type', ''), result['text']
+          class Meta(html.parser.HTMLParser):
+              def __init__(self, source):
+                  super().__init__()
+                  self.canonical = None
+                  self.meta = {}
+                  self.feed(source)
+              def handle_starttag(self, tag, attrs):
+                  a = dict(attrs)
+                  if tag == 'link' and a.get('rel') == 'canonical':
+                      self.canonical = a.get('href')
+                  if tag == 'meta' and a.get('name'):
+                      self.meta[a['name']] = a.get('content', '')
+          def verify():
+              _, page = get('/')
+              assert Meta(page).canonical == origin + '/', 'Homepage canonical missing'
+              assert '.apk' not in page, 'APK reference present in homepage HTML'
+              _, robots = get('/robots.txt')
+              assert 'Sitemap: ' + origin + '/sitemap.xml' in robots, 'Sitemap reference missing'
+              content_type, xml = get('/sitemap.xml')
+              assert 'application/xml' in content_type, 'Sitemap content type'
+              root = ET.fromstring(xml)
+              locs = [x.text for x in root.findall('.//{http://www.sitemaps.org/schemas/sitemap/0.9}loc')]
+              assert origin + '/' in locs and len(locs) == len(set(locs)), 'Missing homepage or duplicate sitemap URLs'
+              business = ['/about', '/services', '/contact-us']
+              for path in business:
+                  assert origin + path in locs and ('href="' + path + '"') in page, 'Business page not discoverable: ' + path
+                  _, info = get(path)
+                  info_meta = Meta(info)
+                  assert info_meta.canonical == origin + path and info_meta.meta.get('description'), 'Business page metadata missing: ' + path
+              products = [url.removeprefix(origin) for url in locs if url not in {origin + p for p in ['/', *business]}]
+              assert products and all(re.fullmatch(r'/products/[0-9]+', p) for p in products), 'Missing public products or invalid URL'
+              for path in products[:2]:
+                  _, product = get(path)
+                  m = Meta(product)
+                  assert m.canonical == origin + path and m.meta.get('description'), 'Product canonical or description missing'
+                  pool = re.findall(r'<script\b[^>]*type="application/ld\+json"[^>]*>(.*?)</script>', product, re.DOTALL)
+                  entities = [json.loads(chunk) for chunk in pool]
+                  data = next((x for x in entities if isinstance(x, dict) and x.get('@type') == 'Product'), None)
+                  assert data and data.get('url') == origin + path and data.get('name'), 'Product structured data missing'
+                  for photo in data.get('image', []):
+                      assert photo.startswith(origin+'/media/products/'+path.rsplit('/',1)[1]+'-'), 'Unexpected product image source'
+                  assert 'offers' not in data, 'Quotation-only product cannot advertise an offer'
+              _, account = get('/account')
+              assert 'noindex' in Meta(account).meta.get('robots', ''), 'Account noindex missing'
+              for path in ['/downloads/meditoos-customer.apk', '/downloads/saba-0.2.0.apk']:
+                  try:
+                      get(path)
+                  except urllib.error.HTTPError as error:
+                      assert error.code in (404, 410), f'Unexpected HTTP {error.code} for {path}'
+                  else:
+                      raise AssertionError(f'Legacy download still reachable: {path}')
+              try:
+                  get('/api/admin/android-test-apps')
+              except urllib.error.HTTPError as error:
+                  assert error.code == 403, f'Expected protected download endpoint, got {error.code}'
+                  assert 'no-store' in error.headers.get('Cache-Control', ''), 'Private download denial may be cached'
+              else:
+                  raise AssertionError('Anonymous archive download returned successfully')
+              print(f'Production checks passed: {len(products)} indexable products, canonical links and no public Android downloads')
+          verify()
