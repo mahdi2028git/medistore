@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {DatabaseSync} from 'node:sqlite'
 import {mailjetPilotSender} from '../server/utils/customer-email-mailjet.js'
+import {resendPilotSender} from '../server/utils/customer-email-resend.js'
 import {createHash,randomBytes} from 'node:crypto'
 const source=readFileSync(new URL('../server/utils/customer-email-pilot.js',import.meta.url),'utf8').replace(/^import .*$/gm,'').replace(/^export /gm,'')
 const schema=readFileSync(new URL('../../backend/migrations/customer-email-pilot.sql',import.meta.url),'utf8')
@@ -16,7 +17,7 @@ function setup(){
   try{for(const p of list)results.push(await p.run());sqlite.exec('COMMIT');return results}
   catch(e){sqlite.exec('ROLLBACK');throw e}
  }}
- const exports=Function('createHash','randomBytes','getDB','currentUser','passwordHash','createError','setHeader','getHeader','mailjetPilotSender',source+';return {beginEmail,finishEmail,emailPilotEnabled}')(createHash,randomBytes,()=>db,e=>e.user,async p=>'hashed:'+p,e=>Object.assign(new Error(e.statusMessage),e),()=>{},(e,k)=>k==='origin'?(e.origin||'https://meditoos.ir'):k==='content-type'?(e.type||'application/json'):'203.0.113.1',mailjetPilotSender)
+ const exports=Function('createHash','randomBytes','getDB','currentUser','passwordHash','createError','setHeader','getHeader','mailjetPilotSender','resendPilotSender',source+';return {beginEmail,finishEmail,emailPilotEnabled}')(createHash,randomBytes,()=>db,e=>e.user,async p=>'hashed:'+p,e=>Object.assign(new Error(e.statusMessage),e),()=>{},(e,k)=>k==='origin'?(e.origin||'https://meditoos.ir'):k==='content-type'?(e.type||'application/json'):'203.0.113.1',mailjetPilotSender,resendPilotSender)
  const sent=[], event={user:{id:1,email:'pilot@example.com',role:'customer'},context:{cloudflare:{env:{MEDITOOS_CUSTOMER_EMAIL_PILOT:'pilot@example.com',MEDITOOS_CUSTOMER_EMAIL_ENABLED:'1',CUSTOMER_EMAIL:{send:async m=>sent.push(m)}}}}}
  const last=()=>new URLSearchParams(new URL(sent.at(-1).text.split('\n')[1]).hash.slice(1)).get('token')
  return {...exports,sqlite,event,sent,last}
@@ -85,4 +86,21 @@ test('foreign origin and non-JSON cannot start or consume email challenges',asyn
  await assert.rejects(x.beginEmail({...x.event,origin:'https://example.com'},{purpose:'verify'}),{statusCode:403})
  await assert.rejects(x.finishEmail({...x.event,type:'text/plain'},{purpose:'verify',token:'a'.repeat(64)}),{statusCode:403})
  assert.equal(x.sent.length,0)
+})
+
+test('Resend requires an explicit pilot flag and never follows redirects',async()=>{
+ const config={RESEND_FROM:'noreply@account.meditoos.ir',RESEND_API_KEY:'re_example_mock_only',RESEND_PILOT_REAL_DELIVERY:'1'}
+ const msg={from:'ignored@example.com',to:'pilot@example.com',subject:'test',text:'Enter code in form'}
+ assert.equal(resendPilotSender({...config,RESEND_PILOT_REAL_DELIVERY:'0'}),null)
+ assert.equal(resendPilotSender({...config,RESEND_FROM:'noreply@example.com'}),null)
+ const sender=resendPilotSender(config,async(url,r)=>{
+  assert.equal(url,'https://api.resend.com/emails')
+  assert.equal(r.redirect,'error')
+  assert.equal(r.headers.authorization,'Bearer '+config.RESEND_API_KEY)
+  assert.deepEqual(JSON.parse(r.body),{from:config.RESEND_FROM,to:[msg.to],subject:msg.subject,text:msg.text})
+  return {ok:true,json:async()=>({id:'stub-id'})}
+ })
+ await sender.send(msg)
+ await assert.rejects(resendPilotSender(config,async()=>({ok:false})).send(msg))
+ await assert.rejects(resendPilotSender(config,async()=>({ok:true,json:async()=>({})})).send(msg))
 })
