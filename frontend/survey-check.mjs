@@ -29,7 +29,11 @@ for(const width of [360,1280]){
  p.on('request',r=>{if(r.method()!=='GET')posts.push(r.method())})
  await p.route('**/api/admin/session',r=>r.fulfill({json:{role:'admin'}}))
  await p.route('**/api/admin/saba-planner-goods',r=>r.fulfill({json:{rows}}))
- await p.goto(origin+'/dashboard/saba-capacity-survey')
+ await p.route('**/dashboard/saba-production-planner/',r=>r.fulfill({contentType:'text/html',body:'<html dir="rtl"><div id="saba-goods"></div><script type="module" src="/saba-planner-goods.mjs"></script></html>'}))
+ await p.goto(origin+'/dashboard/saba-production-planner/')
+ await p.locator('#saba-goods summary').first().click()
+ await p.getByText('ثبت روزانه و برآورد تولید').click()
+ await p.waitForURL('**/dashboard/saba-capacity-survey')
  await p.locator('.switch button').first().click()
  await p.locator('.daily article select').first().selectOption('000')
  const download=p.waitForEvent('download')
@@ -85,3 +89,29 @@ for(const width of [360,1280]){
  await p.close()
 }
 await browser.close();await server.close()
+import {report,delivery} from './shared/saba-report.mjs'
+const model={shop:'1',code:'000',name:'مدل0',unit:'عدد',days:['1405/01/01','1405/01/03','1405/01/04'],calendarOK:true,routeOK:true,material:'کافی',parts:[],logs:[],steps:[{name:'دوخت',people:'P',machines:'دستی',time:450,other:0,base:450,rate:450,power:0}],actual:[{date:'1404/12/28',good:400,comparable:true},{date:'1404/12/29',good:500,comparable:true}]}
+const fixture={start:'1405/01/01',jobs:[model],resources:[{id:'P',type:'نفر',skill:'دوخت',status:'فعال',start:'08:00',end:'16:00',rest:30,absence:0}]}
+const runReport=()=>report(fixture,rows)[0]
+assert.deepEqual(runReport().monthly,[1200,1350])
+assert.equal(delivery(runReport(),fixture.start,'1405/01/04','1000',['2','3','4','5','0'],fixture.start).finish,'1405/01/04')
+model.steps[0].power=90
+assert.deepEqual(runReport().monthly,[1080,1080])
+model.steps[0].power=null
+assert.equal(runReport().monthly,null)
+model.steps[0].power=0
+fixture.jobs.push({...model,shop:'2',code:'001'})
+assert.equal(runReport().monthly,null)
+console.log('PASSED production range, power, shared resources')
+import {readFileSync as readBinary} from 'node:fs'
+const site='https://meditoos.ir'
+const live=await fetch(site+'/dashboard/saba-capacity-survey',{redirect:'manual'})
+console.log('PROBE survey',live.status,live.headers.get('location'),live.headers.get('cache-control'))
+const xl=await fetch(site+'/saba-daily.xlsx')
+console.log('PROBE template',xl.status,xl.headers.get('content-type'))
+assert.equal(xl.status,200)
+assert(Buffer.from(await xl.arrayBuffer()).equals(readBinary('public/saba-daily.xlsx')))
+const link=await fetch(site+'/saba-planner-goods.mjs')
+assert((await link.text()).includes('ثبت روزانه و برآورد تولید'))
+assert([301,302,303,307,308,401,403].includes(live.status))
+console.log('PASSED live assets and anonymous gate')
