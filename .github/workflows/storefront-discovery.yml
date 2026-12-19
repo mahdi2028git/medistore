@@ -25,16 +25,20 @@ jobs:
         shell: bash
         run: |
           python3 - <<'PY'
-          import html.parser, re, time, urllib.error, urllib.request, xml.etree.ElementTree as ET
+          import html.parser, json, re, subprocess, time, urllib.error, xml.etree.ElementTree as ET
           origin = 'https://meditoos.ir'
           def get(path):
-              req = urllib.request.Request(origin + path, headers={'User-Agent': 'Meditoos-Storefront-Healthcheck/1.0', 'Accept': '*/*'})
-              try:
-                  with urllib.request.urlopen(req, timeout=10) as r:
-                      return r.headers.get('Content-Type', ''), r.read().decode('utf-8')
-              except urllib.error.HTTPError as error:
-                  print(f'{path} HTTP {error.code}', flush=True)
-                  raise
+              js = """
+              fetch(process.argv[1], {redirect:'manual',signal:AbortSignal.timeout(10000)}).then(async r => {
+                const inspectable = r.ok && !r.headers.get('content-type')?.includes('octet-stream');
+                console.log(JSON.stringify({status:r.status,headers:Object.fromEntries(r.headers),text:inspectable?await r.text():''}));
+              }).catch(e => { console.error(e); process.exitCode = 1; });
+              """
+              result = json.loads(subprocess.check_output(['node', '-e', js, origin + path], text=True, timeout=15))
+              if result['status'] != 200:
+                  print(f"{path} HTTP {result['status']}", flush=True)
+                  raise urllib.error.HTTPError(origin + path, result['status'], 'Unexpected status', result['headers'], None)
+              return result['headers'].get('content-type', ''), result['text']
           class Meta(html.parser.HTMLParser):
               def __init__(self, source):
                   super().__init__()
