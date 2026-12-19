@@ -29,7 +29,7 @@ const title=r=>[r.g.code,r.g.name,r.j?.variant,r.g.basis].filter(Boolean).join('
    <label>تعداد سالم<input inputmode="numeric" v-model="qty"></label>
    <label>شروع شمسی<input v-model="start"></label><label>موعد شمسی<input v-model="end"></label>
    <p>فقط روزهای تخصیص‌یافته در تقویم بررسی‌شده با توقف برق، با فرض لحاظ بار قبلی و آماده‌سازی در زمان تخصیص. هیچ سفارشی ثبت یا رزرو نمی‌شود.</p>
-   <p>واقعی روز مشابه {{fmt(selected.mean)}} · برآورد روز {{fmt(selected.p?.withPower?.daily)}} · گلوگاه {{selected.p?.bottleneck||'نامشخص'}}</p>
+   <p>سالم واقعی در روز {{fmt(selected.mean)}} · {{fmt(selected.sample.length)}} روز نمونه <span v-if="selected.sample.length">از {{selected.sample[0].date}} تا {{selected.sample.at(-1).date}} · دامنه {{span(selected.range)}}</span> · برآورد روز {{fmt(selected.p?.withPower?.daily)}} · گلوگاه {{selected.p?.bottleneck||'نامشخص'}}</p>
    <p v-if="quote.limit!=null">سقف تا موعد {{fmt(quote.limit)}} {{selected.g.basis}} · {{quote.possible?'قابل انجام در این سناریو':'ظرفیت کافی نیست'}} · روز کاری لازم {{fmt(quote.needed)}} · اتمام {{quote.finish||'خارج از بازه'}}</p>
    <p v-else>نیازمند تعداد، تاریخ‌های داخل تقویم و ظرفیت معتبر با توقف برق</p>
    <p v-if="selected.g.basis==='ست'">سقف بسته تا موعد در صورت تکمیل بسته‌بندی · {{fmt(production({unit:'ست',packSize:selected.j.packSize,good:quote.limit}).limit)}} · اندازهٔ بسته را در مدل و ظرفیت تأیید کنید. این عدد ثبت واقعی نیست.</p>
@@ -41,9 +41,9 @@ const title=r=>[r.g.code,r.g.name,r.j?.variant,r.g.basis].filter(Boolean).join('
  <section class="group" v-for="s in [1,2]" :key="s">
   <h2>گزارش تولید · کارگاه {{fmt(s)}}</h2>
   <p>چاپ {{tehranToday()}} · شروع هفته {{data.start}} و ماه همان تاریخ · عملکرد کل دفتر نهایی · — یعنی داده کافی نیست.</p>
-  <p>میانگین و دامنه فقط از روزهای مشابه بدون توقف برق است. دامنهٔ ماه، تکرار دو کران روزانه تا سقف فنی با برق در روزهای تخصیص‌یافته است. ظرفیت‌ها را جمع نزنید.</p>
+  <p>روز تعطیل یا بدون ثبت حذف می‌شود. صفر ثبت‌شده در نمونه می‌ماند. میانگین و دامنه فقط از روزهای مشابه بدون توقف برق است. دامنهٔ ماه، تکرار دو کران روزانه تا سقف فنی با برق در روزهای تخصیص‌یافته است. ظرفیت‌ها را جمع نزنید.</p>
   <div class="scroll"><table>
-   <thead><tr><th>کد، مدل و واحد</th><th>روز مشابه و بازه</th><th>سالم واقعی در روز · میانگین</th><th>کمینه تا بیشینه روز</th><th>برآورد روز / هفته / ماه با توقف برق</th><th>دامنه ماه برآوردی</th><th>گلوگاه و اقدام پیشنهادی</th></tr></thead>
+   <thead><tr><th>کد، مدل و واحد</th><th>تعداد روز نمونه و بازهٔ شمسی</th><th>سالم واقعی در روز · میانگین</th><th>کمینه تا بیشینه روز</th><th>برآورد روز / هفته / ماه با توقف برق</th><th>دامنه ماه برآوردی</th><th>گلوگاه و اقدام پیشنهادی</th></tr></thead>
    <tbody><tr v-for="r in list(s)" class="model">
     <td>{{title(r)}}</td><td>{{fmt(r.sample.length)}}<br>{{r.sample[0]?.date}} {{r.sample.length>1?' تا '+r.sample.at(-1).date:''}}</td>
     <td>{{fmt(r.mean)}}</td><td>{{r.sample.length===1?'یک نمونه':span(r.range)}}</td>
