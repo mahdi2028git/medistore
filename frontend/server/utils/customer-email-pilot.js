@@ -22,6 +22,11 @@ export function emailPrivate(event){
  setHeader(event,'Cache-Control','private, no-store')
  setHeader(event,'Referrer-Policy','no-referrer')
 }
+function requireSameOrigin(event){
+ if(getHeader(event,'origin')!==site||!/^application\/json(?:\s*;|$)/i.test(getHeader(event,'content-type')||'')){
+  throw createError({statusCode:403,statusMessage:'Request origin or content type not allowed'})
+ }
+}
 async function quota(db,key,limit){
  const t=now(), window=Math.floor(t/3600), bucket=digest(window+':'+key)
  await db.prepare('DELETE FROM customer_email_rate WHERE expires_at<=?').bind(t).run()
@@ -30,6 +35,7 @@ async function quota(db,key,limit){
 }
 export async function beginEmail(event,body){
  emailPrivate(event)
+ requireSameOrigin(event)
  const transport=config(event)
  if(!transport)throw unavailable()
  const purpose=body?.purpose
@@ -68,6 +74,7 @@ export async function beginEmail(event,body){
 }
 export async function finishEmail(event,body){
  emailPrivate(event)
+ requireSameOrigin(event)
  const transport=config(event)
  if(!transport)throw unavailable()
  const {purpose,token,password}=body||{}
