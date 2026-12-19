@@ -1,15 +1,33 @@
 <script setup>
-import {ref,computed} from 'vue'
+import SabaExcel from './SabaExcel.vue'
+import SabaProductionReport from './SabaProductionReport.vue'
+import {ref,computed,onMounted} from 'vue'
 import SabaDay from './SabaDay.vue'
 import {migrateDays,withDays,sku} from '../shared/saba-day.mjs'
 import SabaFields from './SabaFields.vue'
 import {surveyPlan,weekDates,monthDates,duration,tehranToday,solar} from '../shared/saba-survey.mjs'
 import {saveLocal,openLocal} from '../shared/saba-local.mjs'
+const catalog=ref([]),error=ref(''),initial=ref(null),shop=ref(''),revision=ref(0)
+onMounted(async()=>{
+ try{
+  const data=await $fetch('/api/admin/saba-planner-goods',{cache:'no-store',retry:0})
+  catalog.value=data.rows.filter(g=>[1,2].includes(g.shop))
+  if(!catalog.value.length)throw Error()
+ }catch{error.value='فهرست تولیدی دریافت نشد. چاپ و ورود اکسل در دسترس نیست.'}
+})
+function apply(data,first){
+ index.value=0
+ form.value=data
+ initial.value=first||null
+ shop.value=first?.shop||''
+ revision.value++
+ page.value=2
+}
 const pages=['تقویم و منابع','مدل و ظرفیت','فرم روزانه و شیفت','برآورد و پیشنهاد']
 const resource=[['id','کد یکتای نفر یا ماشین'],['type','نوع',['نفر','ماشین']],['status','وضعیت',['فعال','رزرو','خارج از کار']],['skill','مهارت یا نوع ماشین'],['mobility','محل فعالیت',['کارگاه ۱','کارگاه ۲','مشترک / جابه‌جا']],['start','آغاز کار','time'],['end','پایان کار','time'],['rest','استراحت روزانه (دقیقه)','n'],['absence','غیبت یا سرویس (دقیقه)','n']]
 const model=[['shop','کارگاه',['1','2']],['code','کد کالا'],['name','نام مدل'],['variant','سایز / رنگ / تنوع'],['unit','واحد نهایی',['عدد','ست']],['estimate','هر روز چند واحد سالم؟ (برآورد سرپرست)','n'],['source','منبع برآورد',['سرپرست','ثبت روزهای مشابه','آزمون تولید','سایر']],['material','مواد و قطعات',['کافی','محدود']],['materialName','ماده یا قطعهٔ محدود'],['wip','تعداد نیمه‌ساخته','n'],['wipStage','مرحلهٔ نیمه‌ساخته (اختیاری)'],['cap','سقف سالم روزانه با مواد و نیمه‌ساختهٔ محدود','n']]
 const stepFields=[['name','مرحله'],['people','کد نفرات حاضر'],['machines','کد ماشین سالم یا دستی'],['time','دقیقه رزرو برای هر منبع','n'],['other','توقف غیربرقی پیش‌بینی‌شده','n'],['base','دقیقه مفید مبنا','n'],['rate','معادل واحد نهایی سالم در زمان مبنا','n'],['power','توقف مؤثر برق در سناریوی روزانه (دقیقه)','n']]
-const actualFields=[['date','تاریخ شمسی تولید','date'],['good','سالم نهایی روز','n'],['waste','ضایعات','n'],['rework','دوباره‌کاری','n'],['source','منبع ثبت',['شمارش نهایی','کنترل کیفیت','دفتر شیفت','سایر']],['comparable','روز کامل با همین ترکیب و بدون توقف برق','check']]
+const actualFields=[['date','تاریخ شمسی تولید','date'],['good','سالم نهایی روز','n'],['waste','ضایعات','n'],['rework','دوباره‌کاری','n'],['wip','نیمه‌ساخته','n'],['source','منبع ثبت',['شمارش نهایی','کنترل کیفیت','دفتر شیفت','سایر']],['comparable','روز کامل با همین ترکیب و بدون توقف برق','check']]
 const logFields=[['date','تاریخ شمسی شیفت / توقف','date'],['shift','نوبت',['صبح','عصر','شب','۱','۲','۳']],['stage','مرحله',['آماده‌سازی مواد','برش','دوخت','زیگزاگ','نواردوزی','اتو','رول‌کردن','کنترل کیفیت','بسته‌بندی','سایر']],['staff','کد نفرات حاضر و دستگاه'],['minutes','دقیقه کار','n'],['good','سالم مرحله','n'],['waste','ضایعات مرحله','n'],['rework','دوباره‌کاری','n'],['cause','عامل',['بدون توقف','برق','تعمیر و نگهداری','تعویض مدل','انتظار مواد','تهویه و دما','سایر']],['stop','توقف واقعی کار (دقیقه)','n'],['temperature','دما در صورت اثر (اختیاری)','n'],['note','توضیح اختیاری']]
 const outage=[['kind','نوع قطع',['برنامه‌ای','ناگهانی']],['impact','دامنه',['کامل','جزئی']],['off','ساعت قطع','time'],['on','ساعت وصل','time']]
 const blank=()=>({shop:'',name:'',unit:'',parts:[],days:[],steps:[],actual:[],logs:[]})
@@ -68,7 +86,7 @@ async function restore(event){
   migrateDays(data)
   surveyPlan(withDays(data))
   index.value=0
-  form.value=data
+  apply(data)
   locked.value=!!data.final
   page.value=locked.value?3:2
   secret.value=''
@@ -78,8 +96,9 @@ async function restore(event){
 </script>
 <template>
  <details class="survey panel" dir="rtl" id="saba-survey" open>
-  <summary>پرسشنامهٔ کارگاه خیاطی و برآورد تولید</summary>
+  <summary>ثبت روزانه و برآورد تولید</summary>
   <p>فقط روی این دستگاه · ذخیرهٔ سروری ندارد. قبل از خروج فایل رمزدار بگیرید.</p>
+  <p v-if="error">{{error}}</p>
   <div class="tools">
    <button v-for="(name,i) in pages" :key="i" :aria-current="page===i?'step':undefined" @click="page=i">{{fa(i+1)}} · {{name}}</button>
   </div>
@@ -134,8 +153,9 @@ async function restore(event){
     <button @click="job.steps.push({});job.routeOK=false">افزودن مرحله</button>
     <label><input type="checkbox" v-model="job.routeOK"> ترتیب، پوشش مراحل و زمان‌های غیرهمپوشان درست است.</label>
    </div>
-   <SabaDay v-show="page===2" :form="form" :locked="locked" :log-fields="logFields" :actual-fields="actualFields" :outage="outage" @store="localFile" @setup="setupShop"/>
+   <SabaDay :key="revision" :initial="initial" :catalog="catalog" @select="shop=$event" @capacity="page=3" v-show="page===2" :form="form" :locked="locked" :log-fields="logFields" :actual-fields="actualFields" :outage="outage" @store="localFile" @setup="setupShop"/>
   </fieldset>
+  <SabaExcel :form="form" :catalog="catalog" :locked="locked" @apply="apply"/>
   <div v-show="page===3" class="sheet">
    <h3>۴. توان تقریبی در ترکیب فعلی</h3>
    <p v-if="result.reason" role="status">نیازمند داده · {{result.reason}}</p>
@@ -144,7 +164,7 @@ async function restore(event){
     <article v-for="(r,i) in result.rows" :key="i">
      <h3>{{r.name}} · {{form.jobs[i].code}} {{form.jobs[i].variant}} · {{r.unit}}</h3>
      <p>گلوگاه {{r.bottleneck}} · سقف فنی روز {{fa(r.physical)}}</p>
-     <p v-if="r.count">{{fa(r.count)}} روز مشابه · دامنهٔ مشاهده‌شده {{fa(r.range[0])}} تا {{fa(r.range[1])}} · {{r.count<3?'نمونهٔ محدود':'دامنهٔ نمونه، بدون تضمین تکرار'}}</p>
+     <p v-if="r.count===1">یک نمونه · {{fa(r.mean)}}</p><p v-else-if="r.count">{{fa(r.count)}} روز مشابه · دامنهٔ مشاهده‌شده {{fa(r.range[0])}} تا {{fa(r.range[1])}} · {{r.count<3?'نمونهٔ محدود':'دامنهٔ نمونه، بدون تضمین تکرار'}}</p>
      <p v-else>اطمینان پایین · فقط برآورد سرپرست</p>
      <p v-if="r.count">برآورد سرپرست {{fa(Number.isInteger(form.jobs[i].estimate)?form.jobs[i].estimate:null)}} · میانگین نمونه {{fa(r.mean)}}</p>
      <p>منبع {{form.jobs[i].source||'نیازمند داده'}} · هفته {{fa(r.week)}} و ماه {{fa(r.days)}} روز کاری</p>
@@ -163,7 +183,7 @@ async function restore(event){
   <div class="tools">
    <button v-if="page!==2&&page" @click="page--">قبلی</button>
    <button v-if="page<3&&page!==2" @click="page++">ادامه ← {{pages[page+1]}}</button>
-   <button @click="print">چاپ فرم و گزارش</button>
+   <button :disabled="!catalog.length" @click="print">چاپ گزارش تولید</button>
   </div>
   <details ref="storage" class="storage">
    <summary>فایل محلی رمزدار · ذخیره و بازگشایی</summary>
@@ -175,23 +195,8 @@ async function restore(event){
    <button v-if="locked" @click="locked=false">ویرایش در نسخهٔ جدید</button>
    <p role="status">{{notice}}</p>
   </details>
-  <div class="print-only">
-   <h3>منابع · شروع هفته {{form.start}}</h3>
-   <p v-for="r in form.resources">{{r.id}} · {{r.type}} · {{r.skill}} · {{r.status}} · {{r.mobility}} · {{r.start}} تا {{r.end}} · استراحت {{r.rest}} · غیبت {{r.absence}}</p>
-   <div v-for="d in form.daily">
-    <h4>کارگاه {{d.shop}} · {{d.date}} · {{d.final?'نهایی':'پیش‌نویس'}} {{d.holiday?'تعطیل':''}}</h4>
-    <p v-for="a in d.rows">{{d.date}} · {{a.name}} {{a.variant}} · سالم {{a.good}} {{a.unit}} · ضایعات {{a.waste}} · دوباره‌کاری {{a.rework}} · {{a.source}}</p>
-    <p v-for="l in d.logs">{{d.date}} · {{d.rows.find(a=>a.key===l.key)?.name}} · {{l.shift}} · {{l.stage}} · {{l.cause}} {{l.kind}} {{l.impact}} · {{l.off}} تا {{l.on}} · توقف {{l.stop}} · {{l.note}} · نفر {{l.staff}} · زمان {{l.minutes}} · سالم {{l.good}} · ضایعات {{l.waste}} · دوباره‌کاری {{l.rework}}</p>
-   </div>
-   <div v-for="j in form.jobs">
-    <h3>{{j.shop}} · {{j.name}} {{j.variant}} · {{j.unit}}</h3>
-    <p>کد {{j.code}} · برآورد سرپرست {{j.estimate}} · مواد {{j.material}} {{j.materialName}} · نیمه‌ساخته {{j.wip}} · سقف {{j.cap}}</p>
-    <p>روزهای کاری {{j.days.map(date).join('، ')}}</p>
-    <p v-for="p in j.parts">{{p.name}} · نیاز {{p.perSet}} · سالم {{p.good}}</p>
-    <p v-for="s in j.steps">{{s.name}} · نفر {{s.people}} · ماشین {{s.machines}} · مبنا {{s.rate}} در {{s.base}} دقیقه · رزرو {{s.time}} · توقف غیربرقی {{s.other}} · برق {{s.power}}</p>
-   </div>
-  </div>
  </details>
+ <SabaProductionReport v-if="catalog.length" :visible="page===3" :data="snapshot" :catalog="catalog" :shop="shop"/>
 </template>
 <style scoped>
 .survey{overflow-wrap:anywhere;min-width:0}
@@ -205,11 +210,5 @@ summary{font-weight:bold;cursor:pointer;padding:10px 0;color:#075a52}
 .survey input[type=checkbox]{min-height:20px;width:20px;accent-color:#087d79}
 .dates{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:6px;margin-block:12px}
 .dates label,.dates span{display:flex;align-items:center;flex-direction:row;padding:6px;background:#e7f3f0;font-size:13px;border-radius:6px}
-.print-only{display:none}
-@media print{
- :global(.cap:has(.survey[open]) > *:not(.survey)){display:none!important}
- .survey .tools,.survey button,.survey .storage,.survey fieldset{display:none!important}
- .survey .sheet,.print-only{display:block!important}
- .survey article{break-inside:avoid}
-}
+@media print{.survey{display:none!important}:global(.cap:has(.reports) > *:not(.reports)){display:none!important}}
 </style>

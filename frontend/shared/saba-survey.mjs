@@ -123,7 +123,7 @@ export function surveyPlan(data){
   if(j.logs.some(l=>l.stop>0))factors.push('توقف ثبت‌شدهٔ شیفت‌ها در خروجی واقعی منعکس شده و دوباره کسر نمی‌شود.')
   if(empirical<physical)tips.add('خروجی روزانه زیر سقف مراحل است. زمان انتظار بین مراحل و کسری نیمه‌ساخته را اندازه بگیرید.')
   if(!tips.size)tips.add('یک نوبت آزمایشی در '+bottleneck.name+' ثبت و نرخ سالم آن را با برنامه مقایسه کنید.')
-  rows.push({name,unit:j.unit,normal:pack(daily),withPower,physical,bottleneck:bottleneck.name,
+  rows.push({name,unit:j.unit,normal:pack(daily),withPower,ceiling:withPower?Math.min(physical,Math.floor(Math.min(...power))):null,physical,bottleneck:bottleneck.name,
    count:observed.length,range:observed.length?[Math.min(...observed),Math.max(...observed)]:null,
    tips:[...tips],losses,factors,mean:empirical,week,days:workdays})
  }

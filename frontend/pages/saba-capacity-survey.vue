@@ -13,7 +13,7 @@ onMounted(async()=>{
 </script>
 <template>
  <main class="workshop" dir="rtl">
-  <a href="/dashboard/saba-capacity-report">بازگشت به برنامهٔ تولید</a>
+  <a href="/dashboard/saba-production-planner/">بازگشت به تولیدیار</a>
   <SabaSurvey v-if="state==='ready'"/>
   <p v-else-if="state==='checking'" role="status">در حال بررسی دسترسی…</p>
   <a v-else href="/dashboard">ورود به مدیریت</a>
@@ -28,5 +28,5 @@ onMounted(async()=>{
 .workshop button{min-height:44px;border-radius:10px;background:#145e57;color:white;border:0;padding:8px 12px;cursor:pointer}
 .workshop button:disabled{opacity:.55;cursor:default}
 .workshop input[type=checkbox]{min-height:20px}
-@media print{.workshop>a{display:none}}
+@page{size:A4 landscape;margin:10mm}@media print{.workshop{max-width:none;padding:0;margin:0;line-height:1.45}.workshop>a{display:none}}
 </style>

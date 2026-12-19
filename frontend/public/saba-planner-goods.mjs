@@ -33,7 +33,7 @@ function start(root){
  .item button{flex-shrink:0}
  @media(max-width:540px){details,article{padding:10px}.item{display:block}.item button{margin-top:6px}.grid{grid-template-columns:1fr}}
  </style>
- <details id="panel"><summary>برآورد زمان و هزینهٔ ساخت · همهٔ کالاها</summary>\n <small>برای بازگشت به بخش قبلی، این پنل را ببندید.</small>
+ <details id="panel"><summary>برآورد زمان و هزینهٔ ساخت · همهٔ کالاها</summary>\n <small><a href="/dashboard/saba-capacity-survey">ثبت روزانه و برآورد تولید</a> · اکسل و چاپ گزارش</small>
  <p id="status" role="status"></p>
  <div id="inside" hidden>
  <div class="bar"><button id="all">همهٔ کالاها</button><button class="pale" id="made">محصولات تولیدی</button></div>
@@ -206,7 +206,7 @@ function start(root){
  // original handlers separate from the production survey and its workbook.
  const old=document.getElementById('export'),restore=document.getElementById('import')?.closest('label')
  if(old&&restore&&old.parentNode===restore.parentNode){
-  const archive=el('details',''),survey=el('a','اکسل و چاپ گزارش تولید')
+  const archive=el('details',''),survey=el('a','ثبت روزانه و برآورد تولید')
   survey.href='/dashboard/saba-capacity-survey'
   old.before(survey,archive)
   old.textContent='دریافت نسخهٔ قدیمی'
