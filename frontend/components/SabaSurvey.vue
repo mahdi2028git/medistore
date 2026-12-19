@@ -1,9 +1,11 @@
 <script setup>
 import {ref,computed} from 'vue'
+import SabaDay from './SabaDay.vue'
+import {migrateDays,withDays,sku} from '../shared/saba-day.mjs'
 import SabaFields from './SabaFields.vue'
 import {surveyPlan,weekDates,monthDates,duration,tehranToday,solar} from '../shared/saba-survey.mjs'
 import {saveLocal,openLocal} from '../shared/saba-local.mjs'
-const pages=['تقویم و منابع','مدل و ظرفیت','خروجی روزانه','شیفت و توقف','برآورد و پیشنهاد']
+const pages=['تقویم و منابع','مدل و ظرفیت','فرم روزانه و شیفت','برآورد و پیشنهاد']
 const resource=[['id','کد یکتای نفر یا ماشین'],['type','نوع',['نفر','ماشین']],['status','وضعیت',['فعال','رزرو','خارج از کار']],['skill','مهارت یا نوع ماشین'],['mobility','کارگاه و امکان جابه‌جایی'],['start','آغاز کار','time'],['end','پایان کار','time'],['rest','استراحت روزانه (دقیقه)','n'],['absence','غیبت یا سرویس (دقیقه)','n']]
 const model=[['shop','کارگاه',['1','2']],['code','کد کالا'],['name','نام مدل'],['variant','سایز / رنگ / تنوع'],['unit','واحد نهایی',['عدد','ست']],['estimate','هر روز چند واحد سالم؟ (برآورد سرپرست)','n'],['source','منبع برآورد و پوشش روزها'],['material','مواد و قطعات',['کافی','محدود']],['materialName','ماده یا قطعهٔ محدود'],['wip','نیمه‌ساخته و مرحلهٔ آن'],['cap','سقف سالم روزانه با مواد و نیمه‌ساختهٔ محدود','n']]
 const stepFields=[['name','مرحله'],['people','کد نفرات حاضر'],['machines','کد ماشین سالم یا دستی'],['time','دقیقه رزرو برای هر منبع','n'],['other','توقف غیربرقی پیش‌بینی‌شده','n'],['base','دقیقه مفید مبنا','n'],['rate','معادل واحد نهایی سالم در زمان مبنا','n'],['power','توقف مؤثر برق در سناریوی روزانه (دقیقه)','n']]
@@ -11,12 +13,30 @@ const actualFields=[['date','تاریخ شمسی تولید','date'],['good','س
 const logFields=[['date','تاریخ شمسی شیفت / توقف','date'],['shift','نوبت'],['stage','مرحله'],['staff','کد نفرات حاضر و دستگاه'],['minutes','دقیقه کار','n'],['good','سالم مرحله','n'],['waste','ضایعات مرحله','n'],['rework','دوباره‌کاری','n'],['cause','عامل',['بدون توقف','برق','تعمیر و نگهداری','تعویض مدل','انتظار مواد','تهویه و دما','سایر']],['stop','توقف واقعی کار (دقیقه)','n'],['note','توضیح، دما یا اثر وقفه']]
 const outage=[['kind','نوع قطع',['برنامه‌ای','ناگهانی']],['impact','دامنه',['کامل','جزئی']],['off','ساعت قطع','time'],['on','ساعت وصل','time']]
 const blank=()=>({shop:'',name:'',unit:'',parts:[],days:[],steps:[],actual:[],logs:[]})
-const form=ref({version:1,start:tehranToday(),jobs:[blank()],resources:[]})
+const form=ref({version:1,start:tehranToday(),daily:{},jobs:[blank()],resources:[]})
 const page=ref(0),index=ref(0),secret=ref(''),notice=ref(''),locked=ref(false)
 const job=computed(()=>form.value.jobs[index.value])
 const week=computed(()=>weekDates(form.value.start))
 const calendar=computed(()=>[...new Set([...monthDates(form.value.start),...week.value])])
-const result=computed(()=>surveyPlan(form.value))
+const snapshot=computed(()=>withDays(form.value))
+const result=computed(()=>surveyPlan(snapshot.value))
+const storage=ref(null)
+function localFile(){
+ storage.value.open=true
+ notice.value='وضعیت روز در همین دفتر به‌روز شد. برای نگهداری، رمز را وارد و فایل دفتر را دریافت کنید.'
+ storage.value.scrollIntoView({block:'center'})
+}
+function setupShop(shop){
+ let n=form.value.jobs.findIndex(j=>j.shop===shop)
+ if(n<0){
+  n=form.value.jobs.findIndex(j=>!j.shop&&!j.code&&!j.name)
+  if(n<0)n=form.value.jobs.push(blank())-1
+  form.value.jobs[n].shop=shop
+ }
+ index.value=n
+ page.value=1
+}
+const linked=computed(()=>Object.values(form.value.daily).some(d=>d.shop===job.value.shop&&d.rows.some(r=>r.key===sku(job.value))))
 const fa=n=>n==null?'نیازمند داده':n.toLocaleString('fa-IR')
 const date=d=>d.replace(/\d/g,n=>'۰۱۲۳۴۵۶۷۸۹'[n])
 function resetCalendar(){
@@ -45,11 +65,12 @@ async function restore(event){
  try{
   const data=await openLocal(file,secret.value)
   if(!data.jobs.length)throw Error()
-  surveyPlan(data)
+  migrateDays(data)
+  surveyPlan(withDays(data))
   index.value=0
   form.value=data
   locked.value=!!data.final
-  page.value=locked.value?4:0
+  page.value=locked.value?3:2
   secret.value=''
   notice.value='باز شد · '+date(data.saved)
  }catch{notice.value='فایل یا رمز معتبر نیست.'}
@@ -77,16 +98,18 @@ async function restore(event){
     </article>
     <button @click="form.resources.push({})">افزودن نفر یا ماشین</button>
    </div>
-   <div v-show="page>0&&page<4" class="sheet">
+   <div v-show="page===1" class="sheet">
     <label>مدل فعال
      <select v-model="index"><option v-for="(j,i) in form.jobs" :value="i">{{i+1}} · {{j.shop}} · {{j.name}} {{j.variant}}</option></select>
     </label>
-    <button @click="form.jobs.push(blank());index=form.jobs.length-1;page=1">افزودن مدل یا کارگاه</button>
-    <button v-if="form.jobs.length>1" @click="del(form.jobs,index);index=0">حذف مدل</button>
+    <button @click="form.jobs.push({...blank(),shop:job.shop});index=form.jobs.length-1;page=1">افزودن مدل یا کارگاه</button>
+    <button v-if="form.jobs.length>1&&!linked" @click="del(form.jobs,index);index=0">حذف مدل</button>
    </div>
    <div v-show="page===1" class="sheet">
     <h3>۲. ظرفیت روزانهٔ مدل</h3>
-    <SabaFields :row="job" :fields="model"/>
+    <p v-if="linked">این مدل سابقهٔ روزانه دارد. شناسه، کارگاه، نام و واحد ثابت‌اند. برای مدل متفاوت یک ردیف تازه بسازید.</p>
+    <fieldset :disabled="linked"><SabaFields :row="job" :fields="model.slice(0,5)"/></fieldset>
+    <SabaFields :row="job" :fields="model.slice(5)"/>
     <template v-if="job.unit==='ست'">
      <p>اجزای سالم قابل تأمین هر روز را وارد کنید. سقف ست از کمترین نسبت به دست می‌آید.</p>
      <article v-for="(p,i) in job.parts"><SabaFields :row="p" :fields="[['name','جزء ست'],['perSet','نیاز هر ست','n'],['good','جزء سالم روزانه','n']]"/><button @click="del(job.parts,i)">حذف جزء</button></article>
@@ -110,29 +133,10 @@ async function restore(event){
     <button @click="job.steps.push({});job.routeOK=false">افزودن مرحله</button>
     <label><input type="checkbox" v-model="job.routeOK"> ترتیب، پوشش مراحل و زمان‌های غیرهمپوشان درست است.</label>
    </div>
-   <div v-show="page===2" class="sheet">
-    <h3>۳. خروجی واقعی هر روز · {{job.name}}</h3>
-    <p>هر روز یک بار، با تاریخ شمسی حتی برای روزهای گذشته. دوباره‌کاری پس از تأیید فقط یک بار در سالم نهایی بیاید. فقط روزهای مشابه علامت‌خورده مبنای محاسبه‌اند.</p>
-    <article v-for="(a,i) in job.actual"><SabaFields :row="a" :fields="actualFields"/><button @click="del(job.actual,i)">حذف روز</button></article>
-    <button @click="job.actual.push({date:tehranToday()})">افزودن روز واقعی</button>
-   </div>
-   <div v-show="page===3" class="sheet">
-    <h3>۴. جزئیات شیفت و توقف</h3>
-    <p>برای هر رخداد یک ردیف ثبت کنید. مدت قطع شبکه ممکن است از توقف کار بیشتر باشد. مدت و افت ثبت‌شده دوباره از خروجی سالم کم نمی‌شوند.</p>
-    <article v-for="(l,i) in job.logs">
-     <SabaFields :row="l" :fields="logFields"/>
-     <template v-if="l.cause==='برق'">
-      <b>تاریخ قطعی {{solar(l.date)?date(solar(l.date)):'نیازمند داده'}}</b>
-      <SabaFields :row="l" :fields="outage"/>
-      <p>مدت قطع شبکه (دقیقه) {{fa(duration(l.off,l.on))}} · توقف کار {{fa(Number.isInteger(l.stop)?l.stop:null)}}</p>
-     </template>
-     <button @click="del(job.logs,i)">حذف ردیف</button>
-    </article>
-    <button @click="job.logs.push({date:tehranToday()})">افزودن شیفت یا توقف</button>
-   </div>
+   <SabaDay v-show="page===2" :form="form" :locked="locked" :log-fields="logFields" :actual-fields="actualFields" :outage="outage" @store="localFile" @setup="setupShop"/>
   </fieldset>
-  <div v-show="page===4" class="sheet">
-   <h3>۵. توان تقریبی در ترکیب فعلی</h3>
+  <div v-show="page===3" class="sheet">
+   <h3>۴. توان تقریبی در ترکیب فعلی</h3>
    <p v-if="result.reason" role="status">نیازمند داده · {{result.reason}}</p>
    <template v-else>
     <p>برای هر مدل، کمینهٔ سقف مراحل، مواد، اجزای ست و میانگین سالم روزهای مشابه محاسبه می‌شود. بدون نمونه، فرض سرپرست جای میانگین را می‌گیرد. ظرفیت مدل‌ها را با هم جمع نکنید. برنامه بر پایهٔ تکرار همین روز و بدون همپوشانی درون شیفت است.</p>
@@ -157,15 +161,15 @@ async function restore(event){
   </div>
   <div class="tools">
    <button v-if="page" @click="page--">قبلی</button>
-   <button v-if="page<4" @click="page++">ادامه ← {{pages[page+1]}}</button>
+   <button v-if="page<3" @click="page++">ادامه ← {{pages[page+1]}}</button>
    <button @click="print">چاپ فرم و گزارش</button>
   </div>
-  <details class="storage">
+  <details ref="storage" class="storage">
    <summary>فایل محلی رمزدار · ذخیره و بازگشایی</summary>
-   <p>تفکیک سازمانی حساب مدیر تضمین نشده است. ذخیرهٔ مشترک و خودکار غیرفعال است. رمز را نمی‌توان بازیابی کرد. نسخهٔ چاپی رمز ندارد. فایل نهایی فقط در فرم قفل می‌شود و امضای رسمی نیست.</p>
+   <p>تفکیک سازمانی حساب مدیر تضمین نشده است. ذخیرهٔ مشترک و خودکار غیرفعال است. رمز را نمی‌توان بازیابی کرد. نسخهٔ چاپی رمز ندارد. فایل شامل هر دو کارگاه است. وضعیت نهایی هر روز مستقل از قفل دفتر است. فایل نهایی فقط در فرم قفل می‌شود و امضای رسمی نیست.</p>
    <label>رمز فایل (حداقل ۱۲ نویسه)<input v-model="secret" type="password" autocomplete="new-password"></label>
-   <button v-if="!locked" @click="download(false)">دریافت پیش‌نویس</button>
-   <button :disabled="!!result.reason" @click="download(true)">دریافت نسخهٔ نهایی</button>
+   <button v-if="!locked" @click="download(false)">دریافت دفتر قابل ویرایش</button>
+   <button :disabled="!!result.reason" @click="download(true)">دریافت نسخهٔ نهایی دفتر</button>
    <label>باز کردن پس از وارد کردن رمز<input type="file" accept=".saba" @change="restore"></label>
    <button v-if="locked" @click="locked=false">ویرایش در نسخهٔ جدید</button>
    <p role="status">{{notice}}</p>
@@ -173,14 +177,17 @@ async function restore(event){
   <div class="print-only">
    <h3>منابع · شروع هفته {{form.start}}</h3>
    <p v-for="r in form.resources">{{r.id}} · {{r.type}} · {{r.skill}} · {{r.status}} · {{r.mobility}} · {{r.start}} تا {{r.end}} · استراحت {{r.rest}} · غیبت {{r.absence}}</p>
+   <div v-for="d in form.daily">
+    <h4>کارگاه {{d.shop}} · {{d.date}} · {{d.final?'نهایی':'پیش‌نویس'}} {{d.holiday?'تعطیل':''}}</h4>
+    <p v-for="a in d.rows">{{d.date}} · {{a.name}} {{a.variant}} · سالم {{a.good}} {{a.unit}} · ضایعات {{a.waste}} · دوباره‌کاری {{a.rework}} · {{a.source}}</p>
+    <p v-for="l in d.logs">{{d.date}} · {{d.rows.find(a=>a.key===l.key)?.name}} · {{l.shift}} · {{l.stage}} · {{l.cause}} {{l.kind}} {{l.impact}} · {{l.off}} تا {{l.on}} · توقف {{l.stop}} · {{l.note}} · نفر {{l.staff}} · زمان {{l.minutes}} · سالم {{l.good}} · ضایعات {{l.waste}} · دوباره‌کاری {{l.rework}}</p>
+   </div>
    <div v-for="j in form.jobs">
     <h3>{{j.shop}} · {{j.name}} {{j.variant}} · {{j.unit}}</h3>
     <p>کد {{j.code}} · برآورد سرپرست {{j.estimate}} · مواد {{j.material}} {{j.materialName}} · نیمه‌ساخته {{j.wip}} · سقف {{j.cap}}</p>
     <p>روزهای کاری {{j.days.map(date).join('، ')}}</p>
     <p v-for="p in j.parts">{{p.name}} · نیاز {{p.perSet}} · سالم {{p.good}}</p>
     <p v-for="s in j.steps">{{s.name}} · نفر {{s.people}} · ماشین {{s.machines}} · مبنا {{s.rate}} در {{s.base}} دقیقه · رزرو {{s.time}} · توقف غیربرقی {{s.other}} · برق {{s.power}}</p>
-    <p v-for="a in j.actual">{{a.date}} · {{a.source}} · {{a.comparable?'مبنا':'غیرمبنا'}} · سالم {{a.good}} · ضایعات {{a.waste}} · دوباره‌کاری {{a.rework}}</p>
-    <p v-for="l in j.logs">{{l.date}} · {{l.shift}} · {{l.stage}} · {{l.cause}} {{l.kind}} {{l.impact}} · {{l.off}} تا {{l.on}} · توقف {{l.stop}} · {{l.note}} · نفر {{l.staff}} · زمان {{l.minutes}} · سالم {{l.good}} · ضایعات {{l.waste}} · دوباره‌کاری {{l.rework}}</p>
    </div>
   </div>
  </details>
