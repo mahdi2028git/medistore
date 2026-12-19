@@ -15,7 +15,11 @@ export default defineEventHandler(async event => {
     throw createError({statusCode:404,statusMessage:'Archive unavailable'})
   }
   const bytes = Uint8Array.from(atob(archive.payload_b64), char => char.charCodeAt(0))
-  setHeader(event, 'Content-Type', 'application/zip')
-  setHeader(event, 'Content-Disposition', 'attachment; filename="Meditoos-Saba-Android-Test-Apps.zip"')
-  return bytes
+  return new Response(bytes, {headers:{
+    'Content-Type':'application/zip',
+    'Content-Disposition':'attachment; filename="Meditoos-Saba-Android-Test-Apps.zip"',
+    'Cache-Control':'private, no-store',
+    'X-Robots-Tag':'noindex, nofollow',
+    'X-Content-Type-Options':'nosniff'
+  }})
 })
