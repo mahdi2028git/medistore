@@ -1,11 +1,16 @@
 <script setup>
-import {computed,ref} from 'vue'
-import {solar,tehranToday,duration} from '../shared/saba-survey.mjs'
+import {production,lost,patientWear} from '../shared/saba-pack.mjs'
+import {computed,ref,onMounted} from 'vue'
+import {solar,tehranToday} from '../shared/saba-survey.mjs'
 import {shops,dayState,openDay,addProduct,finalizeDay,sku} from '../shared/saba-day.mjs'
 import SabaFields from './SabaFields.vue'
-const props=defineProps(['form','logFields','actualFields','outage','locked','initial','catalog'])
+const props=defineProps(['form','logFields','actualFields','locked','initial','catalog'])
 const emit=defineEmits(['store','setup','select','capacity'])
 const part=ref(1)
+const eligible=r=>r&&patientWear({...r,shop:shop.value})&&props.catalog.some(g=>patientWear(g)&&String(g.code)===r.code)
+const shiftFields=l=>props.logFields.slice(1).map(([key,name,type])=>[
+ key,name,key==='stage'&&!eligible(current.value.rows.find(r=>r.key===l.key))?type.filter(t=>t!=='دوخت و دکمه‌زنی'):type
+])
 const day=ref(props.initial?.date||tehranToday()),shop=ref(props.initial?.shop||''),message=ref('')
 const date=computed(()=>solar(day.value))
 const current=computed(()=>dayState(props.form,shop.value,day.value))
@@ -41,11 +46,16 @@ function pick(code){
  }
  addProduct(current.value,j)
 }
+onMounted(()=>{
+ const s=new URLSearchParams(location.search).get('workshop')
+ if(!props.initial&&shops.includes(s))choose(s)
+})
 </script>
 <template>
  <div class="daily">
   <h3>ثبت روزانهٔ کارگاه</h3>
-  <p>برای هر تاریخ دو فرم دارید. مشخصات پایه را یک‌بار برای مدل‌های هر کارگاه تعریف کنید. برای ادامهٔ روزهای بعد همان فایل رمزدار را باز کنید.</p>
+  <p><b>خیاط</b> · پایان شیفت به سرپرست بگویید چه کاری انجام دادید، چند تکه سالم بود، چند تکه دوباره‌کاری یا ضایعات شد و چند دقیقه کار متوقف بود.</p>
+  <p><b>سرپرست</b> · در پایان روز فقط محصول سالمِ کامل و بسته‌هایی را که واقعاً آماده شده‌اند بشمارید. تعداد مرحله‌ها را به جمع روز اضافه نکنید. برای ادامهٔ دفتر، فایل رمزدار قبلی را باز کنید.</p>
   <div class="switch">
    <button v-for="s in shops" :key="s"  :aria-pressed="shop===s" @click="choose(s)">
     کارگاه {{fa(s)}} · {{dayState(form,s,day)?.final?'نهایی':dayState(form,s,day)?'پیش‌نویس':'باز کردن'}}
@@ -80,28 +90,39 @@ function pick(code){
      <button v-for="j in products" :disabled="current.rows.some(r=>r.key===sku(j))" @click="addProduct(current,j)">افزودن {{j.name}} {{j.variant}} · {{j.code}} · {{j.unit}}</button>
      <section v-for="(r,i) in current.rows" :key="r.key">
       <b>{{fa(date)}} · {{r.name}} {{r.variant}} · {{r.unit}}</b>
-      <SabaFields :row="r" :fields="actualFields.slice(1)"/>
+      <SabaFields :row="r" :fields="r.unit==='ست'?[['good','ست سالم واقعاً تکمیل‌شده','n'],...actualFields.slice(2)]:actualFields.slice(1)"/>
+      <template v-if="r.unit==='ست'">
+       <p>شمارش اجزا اختیاری است. همهٔ اجزای لازم را بنویسید و برای جزء موجودنبوده صفر بزنید. اجزای آماده از قبل را فقط در شمارش اجزای در دسترس بیاورید. به تولید امروز اضافه نکنید. بستهٔ امروز را جدا بشمارید.</p>
+       <div v-for="(c,k) in r.components">
+        <SabaFields :row="c" :fields="[['name','جزء'],['perSet','نیاز هر ست','n'],['good','تعداد سالم جزء','n']]"/>
+        <button @click="r.components.splice(k,1)">حذف جزء</button>
+       </div>
+       <button @click="(r.components??=[]).push({})">افزودن جزء روز</button>
+       <SabaFields :row="r" :fields="[['packSize','اندازهٔ تأییدشدهٔ بسته این مدل (ست)','n'],['packed','بستهٔ کامل واقعی','n']]"/>
+       <p v-if="production(r).issue" role="alert">{{production(r).issue}}</p>
+       <p v-else>سقف اجزا {{fa(production(r).ceiling)}} ست · سقف بسته {{fa(production(r).limit)}} · ست قابل عرضه {{fa(production(r).available)}}</p>
+      </template>
       <button @click="remove(i)">حذف کالا</button>
      </section>
      </div>
      <div v-show="part===2">
      <h4>شیفت‌ها و توقف‌های همین روز</h4>
+     <p v-if="current.rows.some(eligible)">فقط برای لباس راحتی بیمار «دوخت و دکمه‌زنی» را انتخاب کنید. زمان کل و تعداد سالم را یک بار بنویسید. برای بقیه «دوخت» کافی است.</p>
+     <p>اگر چند نفر یا چند مدل هم‌زمان منتظر بودند، دقیقه‌های مشترک را یک بار ثبت کنید. برای توقف هم‌زمان چند علت، علت اصلی را انتخاب کنید. چرخ معیوب را از کار خارج کنید و به مسئول تعمیر اطلاع دهید.</p>
+     <p>برای ثبت اختیاری زمان آماده‌سازی، علت تعویض مدل، نخ، ماسوره یا تنظیم چرخ را بزنید و دقیقه را در توقف غیربرقی بنویسید. این زمان از سالم واقعی دوباره کم نمی‌شود.</p>
+     <p>زمان اثر برق را فقط یک بار در ستون برق وارد کنید. اگر فقط برق بوده، برای توقف غیربرقی «بدون توقف» و صفر بزنید. خالی یعنی ثبت نشده.</p>
      <section v-for="(l,i) in current.logs" :key="i">
       <b>تاریخ شیفت {{fa(date)}}</b>
-      <label>کالای شیفت<select v-model="l.key"><option v-for="r in current.rows" :value="r.key">{{r.name}} {{r.variant}} · {{r.code}}</option></select></label>
-      <SabaFields :row="l" :fields="logFields.slice(1)"/>
-      <template v-if="l.cause==='برق'">
-       <b>تاریخ قطعی {{fa(date)}}</b>
-       <SabaFields :row="l" :fields="outage"/>
-       <p>مدت قطع شبکه (دقیقه) {{fa(duration(l.off,l.on))}} · توقف کار {{fa(Number.isInteger(l.stop)?l.stop:null)}}</p>
-      </template>
+      <label>کالای شیفت<select v-model="l.key" @change="l.stage=undefined"><option v-for="r in current.rows" :value="r.key">{{r.name}} {{r.variant}} · {{r.code}}</option></select></label>
+      <SabaFields v-if="l.cause!=='برق'" :row="l" :fields="shiftFields(l)"/>
+      <SabaFields v-else :row="l" :fields="[...logFields.slice(1,8),['stop','دقایق واقعی کار ازدست‌رفته بر اثر برق','n']]"/>
       <button @click="current.logs.splice(i,1)">حذف توقف</button>
      </section>
      <button :disabled="!current.rows.length" @click="current.logs.push({key:current.rows[0].key})">افزودن شیفت یا توقف</button>
      </div>
      <div v-if="part===3">
       <p v-for="r in current.rows">{{r.name}} {{r.variant}} · {{fa(r.good)}} {{r.unit}} سالم · ضایعات {{fa(r.waste)}} · دوباره‌کاری {{fa(r.rework)}}</p>
-      <p v-for="l in current.logs">{{l.shift}} · {{l.stage}} · {{l.cause}} · {{fa(l.stop)}} دقیقه توقف</p>
+      <p v-for="l in current.logs">{{l.shift}} · {{l.stage}} · {{l.cause==='برق'?'':l.cause+' · '+fa(l.stop)+' دقیقه غیربرقی'}} · اتلاف برق {{fa(lost(l))}} دقیقه</p>
       <p v-if="!current.logs.length">جزئیات شیفت ثبت نشده است.</p>
      </div>
     </template>

@@ -1,6 +1,8 @@
-import {digits,solar,duration} from './saba-survey.mjs'
+import {patientWear} from './saba-pack.mjs'
+import {digits,solar} from './saba-survey.mjs'
 import {openDay,addProduct,sku,dayKey,dayProblem} from './saba-day.mjs'
-export const headers={"کالا":["کارگاه","کد کالا","تنوع","نام مدل","واحد","برآورد سرپرست روزانه"],"روز":["کارگاه","کد کالا","تنوع","تاریخ شمسی","سالم نهایی","ضایعات","دوباره‌کاری","نیمه‌ساخته","روز مشابه"],"شیفت":["کارگاه","کد کالا","تنوع","تاریخ شمسی","شیفت","مرحله","کد افراد و ماشین","دقیقه کار","سالم مرحله","ضایعات مرحله","دوباره‌کاری مرحله"],"توقف":["کارگاه","کد کالا","تنوع","تاریخ شمسی","شیفت","عامل","توقف واقعی دقیقه","نوع قطعی","دامنه","ساعت قطع","ساعت وصل","دقایق قطع شبکه"]}
+export const headers={"کالا":["کارگاه","کد کالا","تنوع","نام مدل","واحد","برآورد سرپرست روزانه"],"روز":["کارگاه","کد کالا","تنوع","تاریخ شمسی","سالم نهایی","ضایعات","دوباره‌کاری","روز مشابه","تعداد ست در بسته","بسته کامل واقعی"],"شیفت":["کارگاه","کد کالا","تنوع","تاریخ شمسی","شیفت","مرحله","کد افراد و ماشین","دقیقه کار","سالم مرحله","ضایعات مرحله","دوباره‌کاری مرحله"],"توقف":["کارگاه","کد کالا","تنوع","تاریخ شمسی","شیفت","عامل غیربرقی","توقف غیربرقی دقیقه","دقایق کار ازدست‌رفته برق"],"اجزا":["کارگاه","کد کالا","تنوع","تاریخ شمسی","نام جزء","نیاز هر ست","تعداد سالم جزء"]}
+export const legacyHeaders={"کالا":["کارگاه","کد کالا","تنوع","نام مدل","واحد","برآورد سرپرست روزانه"],"روز":["کارگاه","کد کالا","تنوع","تاریخ شمسی","سالم نهایی","ضایعات","دوباره‌کاری","نیمه‌ساخته","روز مشابه"],"شیفت":["کارگاه","کد کالا","تنوع","تاریخ شمسی","شیفت","مرحله","کد افراد و ماشین","دقیقه کار","سالم مرحله","ضایعات مرحله","دوباره‌کاری مرحله"],"توقف":["کارگاه","کد کالا","تنوع","تاریخ شمسی","شیفت","عامل","توقف واقعی دقیقه","نوع قطعی","دامنه","ساعت قطع","ساعت وصل","دقایق قطع شبکه"]}
 const clean=s=>digits(s).normalize('NFKC').trim().replace(/ي/g,'ی').replace(/ك/g,'ک').replace(/\s+/g,' ')
 const key=j=>j.shop+'|'+sku(j)
 const reject=message=>{throw Error(message)}
@@ -14,8 +16,8 @@ function pick(v,options,label){
  return v
 }
 const shifts={'1':'صبح','2':'عصر','3':'شب','صبح':'صبح','عصر':'عصر','شب':'شب'}
-const stages=['آماده‌سازی مواد','برش','دوخت','زیگزاگ','نواردوزی','اتو','رول‌کردن','کنترل کیفیت','بسته‌بندی','سایر']
-const causes=['بدون توقف','برق','تعمیر و نگهداری','تعویض مدل','انتظار مواد','تهویه و دما','سایر']
+const stages=['آماده‌سازی مواد','برش','دوخت','راسته','زیگزاگ','زیگزال / سردوز','نواردوزی','کش‌دوزی','دوخت و دکمه‌زنی','اتو','رول‌کردن','کنترل کیفیت','بسته‌بندی','سایر']
+const causes=['بدون توقف','تعمیر و نگهداری','تعویض مدل','تعویض نخ','تعویض ماسوره','تعویض سوزن','پارگی نخ','تنظیم چرخ','خرابی چرخ','انتظار برش','انتظار کنترل کیفیت','انتظار مواد','تهویه و دما','سایر']
 export function prepareImport(book,current,catalog){
  const next=JSON.parse(JSON.stringify(current))
  const errors=[],preview=[],models=new Set(),days=new Map(),logs=new Map(),stops=new Set()
@@ -25,7 +27,7 @@ export function prepareImport(book,current,catalog){
   const d=current.daily[k]
   return d.final||d.holiday||d.rows.length||d.logs.length
  }))
- for(const title of Object.keys(headers))for(const {index,values} of book[title]){
+ for(const title of Object.keys(headers))for(const {index,values} of book[title]||[]){
   const origin=title+' · ردیف '+index
   try{
    const v=values.map(clean),[shop,code,variant]=v
@@ -55,7 +57,7 @@ export function prepareImport(book,current,catalog){
     if(title==='روز'){
      if(days.has(dayId))reject('ردیف روزانهٔ این مدل تکراری است.')
      const data={good:num(v[4],'سالم نهایی'),waste:num(v[5],'ضایعات',true),rework:num(v[6],'دوباره‌کاری',true),
-      wip:num(v[7],'نیمه‌ساخته',true),comparable:pick(v[8],['','بله','خیر'],'روز مشابه')==='بله',source:'دفتر شیفت'}
+      packSize:num(v[8]??'','اندازه بسته',true),packed:num(v[9]??'','بسته واقعی',true),components:[],comparable:pick(v[7],['','بله','خیر'],'روز مشابه')==='بله',source:'دفتر شیفت'}
      const d=openDay(next,shop,date)
      addProduct(d,j)
      Object.assign(d.rows.at(-1),data)
@@ -63,9 +65,18 @@ export function prepareImport(book,current,catalog){
     }else{
      const d=days.get(dayId)
      if(!d)reject('ردیف متناظر در برگهٔ روز لازم است.')
+     if(title==='اجزا'){
+      if(j.unit!=='ست'||!v[4])reject('کالای ست و نام جزء لازم است.')
+      const row=d.rows.find(r=>r.key===sku(j))
+      if(row.components.some(c=>c.name===v[4]))reject('جزء تکراری است.')
+      row.components.push({name:v[4],perSet:num(v[5],'نیاز هر ست'),good:num(v[6],'سالم جزء')})
+      preview.push({title,index,values})
+      continue
+     }
      if(!Object.hasOwn(shifts,v[4]))reject('شیفت نامعتبر است.')
      const shift=shifts[v[4]],logId=dayId+'|'+shift
      if(title==='شیفت'){
+      if(v[5]==='دوخت و دکمه‌زنی'&&!patientWear(product))reject('مرحلهٔ ترکیبی فقط برای لباس راحتی بیمار کارگاه ۲ است.')
       if(logs.has(logId))reject('کارگاه، تاریخ، مدل و شیفت تکراری است.')
       const l={key:sku(j),shift,stage:pick(v[5],stages,'مرحله'),staff:v[6],minutes:num(v[7],'زمان کار',false,1440),
        good:num(v[8],'سالم مرحله',true),waste:num(v[9],'ضایعات مرحله',true),rework:num(v[10],'دوباره‌کاری مرحله',true)}
@@ -75,14 +86,10 @@ export function prepareImport(book,current,catalog){
       if(stops.has(logId))reject('توقف تکراری برای این شیفت')
       const {l}=logs.get(logId)
       const cause=pick(v[5],causes,'عامل'),stop=num(v[6],'توقف واقعی',false,1440)
-      if(stop+l.minutes>1440||cause==='بدون توقف'&&stop!==0)reject('زمان کار و توقف ناسازگار است.')
-      if(cause==='برق'){
-       const span=duration(v[9],v[10])
-       if(!span||span!==num(v[11],'مدت قطع شبکه')||stop>span)reject('مدت قطع و وصل یا توقف مؤثر ناسازگار است.')
-       if(stop>0&&d.rows.find(r=>r.key===l.key)?.comparable)reject('روز با توقف مؤثر برق نمی‌تواند روز مشابه بدون توقف باشد.')
-       Object.assign(l,{kind:pick(v[7],['ناگهانی','برنامه‌ای'],'نوع قطعی'),impact:pick(v[8],['کامل','جزئی'],'دامنه'),off:v[9],on:v[10]})
-      }else if(v.slice(7).some(Boolean))reject('ستون‌های برق را برای این عامل خالی بگذارید.')
-      Object.assign(l,{cause,stop});stops.add(logId)
+      const powerLost=num(v[7]??'','اتلاف برق',true,1440)
+      if(stop+l.minutes+(powerLost??0)>1440||cause==='بدون توقف'&&stop!==0)reject('زمان کار و توقف ناسازگار است.')
+      if(powerLost>0&&d.rows.find(r=>r.key===l.key)?.comparable)reject('روز با اتلاف برق مشابه نیست.')
+      Object.assign(l,{cause,stop,powerLost});stops.add(logId)
      }
     }
    }
