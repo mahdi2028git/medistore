@@ -11,7 +11,7 @@ function start(root){
  const date=s=>s.replace(/\d/g,n=>'۰۱۲۳۴۵۶۷۸۹'[n])
  const sources={master:'فهرست اصلی D1',snapshot:'گزارش تکمیلی سپیدار در D1',mongo:'سابقهٔ MongoDB صبا'}
  const fields={material:'مواد مصرفی',labor:'دستمزد',overhead:'سربار',packing:'بسته‌بندی',waste:'هزینهٔ اضافی ضایعات'}
- const times={shift:'دقیقهٔ روز مبنا',stop:'توقف اضافی غیربرقی در روز',power:'دقایق اتلاف برق خارج از نرخ مبنا',setup:'آماده‌سازی یک‌باره',busy:'بار قطعی قبلی روی همین خط'}
+ const times={shift:'دقیقهٔ روز مبنا',stop:'توقف اضافی غیربرقی در روز',power:'دقایق اتلاف برق خارج از نرخ مبنا',setup:'دقیقهٔ اضافه برای آماده‌سازی یا تعویض مدل',busy:'بار قطعی قبلی روی همین خط'}
  const number=(key,label)=>'<label>'+label+'<input id="'+key+'" inputmode="decimal" autocomplete="off"></label>'
  root.innerHTML=`<style>
  :host{display:block;direction:rtl;color:#16354b;font:15px/1.8 Tahoma,Arial,sans-serif;margin-bottom:14px}
@@ -65,6 +65,7 @@ function start(root){
  <p><label><input type="checkbox" id="routeOK"> تمام مراحل، اجزا و سهم واقعی منابع مشترک لحاظ شده‌اند.</label></p>
  <label>مبنای زمان<select id="mode"><option value="">انتخاب کنید</option><option value="actual">میانگین واقعی با رعایت سقف مراحل</option><option value="plan">نرخ فرضی مراحل</option></select></label>
  <h3>تقویم و زمان به دقیقه</h3>
+ <label><input type="checkbox" id="setupIncluded">آماده‌سازی، تعویض نخ یا ماسوره و تنظیم چرخ در نرخ مبنا حساب شده است.</label>
  <p>فقط زمان اضافی خارج از نرخ مبنا را وارد کنید. توقف و برق همپوشان را یک بار حساب کنید. برای نبود وقفه یا بار قطعی، صفر بزنید.</p>
  <div class="grid">${Object.entries(times).map(([k,v])=>number(k,v)).join('')}</div>
  <div id="off" class="bar">تعطیل هفتگی</div>
@@ -144,6 +145,7 @@ function start(root){
    off:[...$('off').querySelectorAll(':checked')].map(i=>+i.value),
    holidays:$('holidays').value.split(/[,،\s]+/).filter(Boolean),calendarOK:$('calendarOK').checked,routeOK:$('routeOK').checked}
   for(const k of ['qty',...costs,...Object.keys(times)])x[k]=numeric($(k).value)
+  if($('setupIncluded').checked)x.setup=0
   for(const id of Object.keys(schemas))x[id]=read(id)
   const names=x.steps.map(s=>s.name.trim())
   const mixed=names.includes('دوخت و دکمه‌زنی')
@@ -170,6 +172,10 @@ function start(root){
    form.innerHTML=template
    $('title').textContent='کارگاه '+fa(x.shop)+' · '+x.code+' · '+x.name+' · '+x.basis
    $('start').value=jalali()
+   $('setupIncluded').onchange=()=>{
+    $('setup').disabled=$('setupIncluded').checked
+    calculate()
+   }
    $('packSize').value=''
    $('kit').hidden=x.basis!=='ست'
    for(const [i,name] of ['یکشنبه','دوشنبه','سه‌شنبه','چهارشنبه','پنجشنبه','جمعه','شنبه'].entries()){
