@@ -33,6 +33,17 @@ export async function handleSabaRequest(event) {
   const suffix = sabaPath(url.pathname)
   if (suffix === null) return new Response('مسیر یافت نشد',{status:404})
   if (url.pathname === SABA_PREFIX) return new Response(null,{status:308,headers:{location:ROOT+url.search,'cache-control':'no-store'}})
+  // This mount owns its install metadata. A 200 HTML fallback from the
+  // upstream router must never be parsed as a manifest.
+  if (suffix === '/saba-manifest.webmanifest') {
+    const manifest = rewriteSabaManifest({
+      name:'تولیدیار صبا', short_name:'تولیدیار', lang:'fa', dir:'rtl', display:'standalone',
+      icons:[192,512].map(n=>({src:'/saba-icon-'+n+'.png', sizes:n+'x'+n, type:'image/png'}))
+    })
+    return new Response(method==='HEAD'?null:JSON.stringify(manifest),{
+      headers:{'content-type':'application/manifest+json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'}
+    })
+  }
   const upstream = event.context.cloudflare?.env?.SABA_PLANNER
   if (!upstream) return new Response('تولیدیار موقتاً در دسترس نیست',{status:503})
   const response = await upstream.fetch(new Request(ORIGINAL + suffix + url.search,{method,redirect:'manual'}))
@@ -42,7 +53,6 @@ export async function handleSabaRequest(event) {
   headers.set('content-type',contentType)
   if (suffix === '/saba-offline.js') headers.set('service-worker-allowed',ROOT)
   if (method === 'HEAD') return new Response(null,{headers})
-  if (suffix === '/saba-manifest.webmanifest') return new Response(JSON.stringify(rewriteSabaManifest(await response.json())),{headers})
   if (suffix === '/saba-offline.js') return new Response(rewriteSabaWorker(await response.text()),{headers})
   if (contentType.includes('text/html')) return new Response(rewriteSabaHtml(await response.text()),{headers})
   return new Response(response.body,{headers})
