@@ -58,7 +58,7 @@ for(const width of [360,1280]){
  await get('samples').locator('input[name=good]').fill('420')
  assert.match(await get('actual').innerText(),/۴۲۰ عدد سالم در روز/)
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width)
- assert.deepEqual(requests,[['GET','/api/admin/saba-planner-goods']])
+ assert.deepEqual(requests.filter(([method,path])=>!(method==='POST'&&path==='/cdn-cgi/rum')),[['GET','/api/admin/saba-planner-goods']])
  assert.equal(await page.evaluate(()=>localStorage.getItem('saba-v2')),null)
  await panel.locator('summary').click()
  await page.locator('main > .tabs').waitFor()

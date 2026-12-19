@@ -6,7 +6,7 @@ if(mount)start(mount.attachShadow({mode:'open'}))
 function start(root){
  const $=id=>root.getElementById(id)
  const el=(tag,label)=>{const x=document.createElement(tag);x.textContent=label;return x}
- const norm=s=>digits(s).toLowerCase().replace(/[ىي]/g,'ی').replace(/ك/g,'ک').replace(/[\s\u200c،,*×()x-]/g,'')
+ const norm=s=>digits(s).toLowerCase().replace(/[ىي]/g,'ی').replace(/ك/g,'ک').replace(/(\d)x(?=\d)/g,'$1').replace(/[\s\u200c،,*×()-]/g,'')
  const fa=n=>n==null?'ثبت نشده':n.toLocaleString('fa-IR',{maximumFractionDigits:2})
  const date=s=>s.replace(/\d/g,n=>'۰۱۲۳۴۵۶۷۸۹'[n])
  const sources={master:'فهرست اصلی D1',snapshot:'گزارش تکمیلی سپیدار در D1',mongo:'سابقهٔ MongoDB صبا'}
@@ -129,9 +129,9 @@ function start(root){
   }
   const remove=el('button','حذف')
   remove.className='pale'
-  remove.onclick=()=>{line.remove();calculate()}
+  remove.onclick=()=>{line.remove();if(id!=='samples')$('routeOK').checked=false;calculate()}
   line.append(remove);$(id).append(line)
-  $('routeOK').checked=false
+  if(id!=='samples')$('routeOK').checked=false
   calculate()
  }
  const numeric=v=>/^\d+(?:\.\d+)?$/.test(digits(v).trim())?Number(digits(v).trim()):null
@@ -201,6 +201,16 @@ function start(root){
    $('inside').hidden=false
    reset()
   }catch{$('status').textContent='دریافت فهرست ممکن نشد. پنل را ببندید و باز کنید.'}
+ }
+ // The previous backup contains the old planner's local orders. Keep its
+ // original handlers separate from the production survey and its workbook.
+ const old=document.getElementById('export'),restore=document.getElementById('import')?.closest('label')
+ if(old&&restore&&old.parentNode===restore.parentNode){
+  const archive=el('details',''),survey=el('a','اکسل و چاپ گزارش تولید')
+  survey.href='/dashboard/saba-capacity-survey'
+  old.before(survey,archive)
+  old.textContent='دریافت نسخهٔ قدیمی'
+  archive.append(el('summary','بازیابی و نگهداری سوابق قبلی'),old,restore)
  }
  const open=()=>{
   if(location.hash==='#estimate'||location.hash==='#goods'){
