@@ -22,28 +22,4 @@ jobs:
       - name: Initialize isolated local D1 schema
         run: npx wrangler d1 execute medistore-db --local --file=../backend/schema.sql
       - name: Verify real Nuxt dev server startup and guarded import path
-        run: |
-          $out = Join-Path $env:RUNNER_TEMP 'medistore-dev.stdout'
-          $err = Join-Path $env:RUNNER_TEMP 'medistore-dev.stderr'
-          $proc = Start-Process node -ArgumentList @('node_modules/nuxt/bin/nuxt.mjs','dev','--host','127.0.0.1','--port','3127') -RedirectStandardOutput $out -RedirectStandardError $err -PassThru
-          try {
-            $ready = $false
-            for ($n = 0; $n -lt 50; $n++) {
-              if ($proc.HasExited) { throw 'Nuxt exited before becoming ready.' }
-              try {
-                $home = Invoke-WebRequest -SkipHttpErrorCheck -TimeoutSec 3 -Uri 'http://127.0.0.1:3127/'
-                if ($home.StatusCode -eq 200 -and $home.Content -match '__nuxt|/_nuxt/') { $ready = $true; break }
-              } catch {}
-              Start-Sleep -Seconds 2
-            }
-            if (-not $ready) { throw "Nuxt index never returned successful SSR; last HTTP status: $($home.StatusCode)" }
-            foreach ($path in @('/surveys','/dashboard/planning')) {
-              $page = Invoke-WebRequest -SkipHttpErrorCheck -TimeoutSec 15 -Uri ("http://127.0.0.1:3127" + $path)
-              if ($page.StatusCode -ne 200) { throw "Expected HTTP 200 on $path; got $($page.StatusCode)." }
-            }
-            $guard = Invoke-WebRequest -SkipHttpErrorCheck -TimeoutSec 10 -Method Post -ContentType 'application/json' -Body '{}' -Uri 'http://127.0.0.1:3127/api/admin/catalog-import'
-            if ($guard.StatusCode -notin @(401,403)) { throw "Expected private import rejection, got $($guard.StatusCode)." }
-          } finally {
-            if (-not $proc.HasExited) { Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue }
-            Get-Content -Path $out,$err -ErrorAction SilentlyContinue
-          }
+        run: node ../tools/windows-nuxt-dev-smoke.mjs
