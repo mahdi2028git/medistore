@@ -126,7 +126,7 @@ function add(code,source=props.snapshot){
  const past=matches.length===1?clone(matches[0]):{}
  if(matches.length>1)note.value='چند تنوع برای این کد وجود دارد. سابقه‌ها با هم ترکیب نشدند.'
  const route=(past.steps||[]).map(s=>({name:s.name,people:s.skilled,machines:s.working,rate:s.base===data.value.minutes?s.rate:null}))
- data.value.jobs.push({shop:shop.value,code,name:g.name,unit:g.basis,steps:[],actual:past.actual||[],logs:past.logs||[],parts:past.parts||[],estimate:past.estimate,packSize:past.packSize,material:past.material,cap:past.cap,flow:route,cutRows:[],materials:[]})
+ data.value.jobs.push({shop:shop.value,code,name:g.name,unit:g.basis,days:[],steps:[],actual:past.actual||[],logs:past.logs||[],parts:past.parts||[],estimate:past.estimate,packSize:past.packSize,material:past.material,cap:past.cap,flow:route,cutRows:[],materials:[]})
  selected.value=data.value.jobs.length-1
 }
 async function importFile(e,type){
@@ -273,6 +273,7 @@ function printPlan(){window.print()}
    <p>ظرفیت روز {{fa(r.daily)}} · سقف ماه {{fa(r.month)}} · {{r.sample.count?'میانگین روز مشابه':'برآورد سرپرست'}} {{fa(r.sample.mean??r.j.estimate)}} · {{fa(r.sample.count)}} روز نمونه {{fa(r.sample.from)}} تا {{fa(r.sample.to)}}</p>
    <p>نفر حاضر {{fa(r.j.present)}} · چرخ فعال {{fa(r.j.active)}} · گلوگاه {{r.flow.bottleneck||'ثبت نشده'}} · اندازه دسته {{fa(r.j.batch)}}</p>
    <p>متوالی {{fa(r.flow.serial)}} دقیقه · {{r.flow.shared?'اجرای متوالی با منابع مشترک':'با هم‌پوشانی'}} {{fa(r.flow.total)}} دقیقه · نخستین دسته {{fa(r.flow.first)}} · فاصلهٔ دسته‌ها {{fa(r.flow.shared?r.flow.first:r.flow.cycle)}} دقیقه</p>
+   <p v-if="r.flow.ready">زمان آماده‌شدن دسته‌ها از شروع پیوسته، به دقیقه (تا ۱۲ دسته) · {{Array.from({length:Math.min(12,r.flow.batches)},(_,i)=>fa(r.flow.ready(i+1))).join('، ')}}</p>
    <p v-for="(a,i) in r.j.flow">{{fa(i+1)}} · {{a.name}} · پیش‌نیاز {{fa(a.before)}} · {{fa(r.flow.times?.[i])}} دقیقه برای هر دسته · {{fa(a.people)}} نفر {{a.team}} · {{fa(a.machines)}} چرخ {{a.machine}}</p>
    <p v-if="r.j.unit==='ست'">سقف ست روزانه از اجزا {{fa(r.kit)}} · بستهٔ فروش {{fa(r.j.packSize)}} ست · بستهٔ کامل تا موعد {{fa(r.delivered==null?null:Math.floor(r.delivered/r.j.packSize))}}</p>
    <p v-for="p in r.j.parts">{{p.name}} · نیاز هر ست {{fa(p.perSet)}} · قابل تأمین در روز {{fa(p.good)}}</p>
