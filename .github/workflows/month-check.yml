@@ -1,0 +1,31 @@
+name: survey direct links checks
+on:
+  push:
+    branches: [verify/catalog-photo-local-preview]
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          node --test tests/surveys.test.js tests/saba-public-daily.test.js
+          npm install --no-audit --no-fund
+          npm run build
+          npx wrangler dev --local --port 3000 --ip 127.0.0.1 > /tmp/worker-log 2>&1 &
+          for i in {1..35}; do curl -fsS http://127.0.0.1:3000/surveys >/dev/null && break; sleep 1; done
+          tail -15 /tmp/worker-log
+          mkdir /tmp/ui
+          cp check-hub.mjs /tmp/ui/
+          cd /tmp/ui
+          npm install --no-audit --no-fund playwright@1.56.1
+          node check-hub.mjs
