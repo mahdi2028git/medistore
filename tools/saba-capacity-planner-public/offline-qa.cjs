@@ -30,7 +30,7 @@ try{for(const viewport of [{width:390,height:844},{width:1440,height:1000}]){
  const png=out+'-render';execFileSync('pdftoppm',['-r','35','-png','-singlefile',out,png]);assert.ok((await fs.stat(png+'.png')).size>2000);
  await page.locator('#sdDays').fill('1');assert.equal(await page.locator('#sdPdf').isEnabled(),false);
  assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('saba-v2'))),original);
- const backup=page.locator('#export');if(!await backup.isVisible())await page.locator('[data-tab="overview"]').click();
+ const backup=page.locator('#export');if(!await backup.isVisible())await page.locator('[data-tab="report"]').click();
  const [b]=await Promise.all([page.waitForEvent('download'),backup.click()]);const file=out+'.json';await b.saveAs(file);assert.deepEqual(JSON.parse(await fs.readFile(file,'utf8')),original);
  assert.ok(network.every(u=>u.startsWith(root)||u.startsWith('blob:')),JSON.stringify(network));assert.deepEqual(errors,[]);
  await c.close();console.log('PASS '+viewport.width+': cached shell, real offline reload, log persistence, unchanged legacy records and backup, workshop segregation, capacity and rendered A4 PDF');
