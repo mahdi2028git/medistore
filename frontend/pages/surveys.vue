@@ -1,9 +1,9 @@
 <script setup>
 import {ref} from 'vue'
 import SabaDailySend from '../components/SabaDailySend.vue'
-const workshop=ref(null)
+const chosenShop=ref(null)
 function selectWorkshop(value){
- workshop.value=value
+ chosenShop.value=value
  window.scrollTo(0,0)
 }
 useHead({link:[{rel:'icon',type:'image/svg+xml',sizes:'any',href:'/saba-surveys.svg?brand=1',tagPriority:'low'}],title:'پرسشنامه‌ها | تولیدیار صبا',meta:[{name:'robots',content:'noindex, nofollow'}]})
@@ -14,7 +14,7 @@ const links=useState('survey-nav',()=>useRequestEvent()?.context.surveyLinks??nu
    <a v-if="links" class="back" :href="links.planner">بازگشت به تولیدیار صبا</a>
    <div class="brand"><img src="/saba-surveys-company-logo.svg" width="1689" height="385" alt="نشان شرکت صبا"></div>
    <h1>پرسشنامه‌ها</h1>
-   <SabaDailySend v-if="workshop" :shop="workshop" @back="selectWorkshop(null)"/>
+   <SabaDailySend v-if="chosenShop" :shop="chosenShop" @back="selectWorkshop(null)"/>
    <template v-else>
    <section>
     <h2>گزارش روزانه</h2>
