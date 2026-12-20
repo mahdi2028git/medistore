@@ -1,0 +1,31 @@
+name: survey direct links checks
+on:
+  push:
+    branches: [verify/saba-survey-direct-links]
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          node --test tests/surveys.test.js tests/saba-public-daily.test.js
+          sed -i "s/cloudflare_module/node-server/" nuxt.config.js
+          npm install --no-audit --no-fund
+          npm run build
+          HOST=127.0.0.1 PORT=3000 node .output/server/index.mjs &
+          sleep 3
+          mkdir /tmp/ui
+          cp check-hub.mjs /tmp/ui/
+          cd /tmp/ui
+          npm install --no-audit --no-fund playwright@1.56.1
+          node check-hub.mjs
