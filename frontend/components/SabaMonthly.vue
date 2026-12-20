@@ -126,7 +126,7 @@ function add(code,source=props.snapshot){
  const past=matches.length===1?clone(matches[0]):{}
  if(matches.length>1)note.value='چند تنوع برای این کد وجود دارد. سابقه‌ها با هم ترکیب نشدند.'
  const route=(past.steps||[]).map(s=>({name:s.name,people:s.skilled,machines:s.working,rate:s.base===data.value.minutes?s.rate:null}))
- data.value.jobs.push({shop:shop.value,code,name:g.name,unit:g.basis,steps:[],actual:past.actual||[],logs:past.logs||[],parts:past.parts||[],estimate:past.estimate,packSize:past.packSize,material:past.material,cap:past.cap,flow:route,cutRows:[],materials:[]})
+ data.value.jobs.push({shop:shop.value,code,name:g.name,unit:g.basis,days:[],steps:[],actual:past.actual||[],logs:past.logs||[],parts:past.parts||[],estimate:past.estimate,packSize:past.packSize,material:past.material,cap:past.cap,flow:route,cutRows:[],materials:[]})
  selected.value=data.value.jobs.length-1
 }
 async function importFile(e,type){
