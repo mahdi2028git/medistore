@@ -1,0 +1,59 @@
+<script setup>
+useSeoMeta({title:'تأیید ایمیل و بازیابی رمز | مدیتوس',robots:'noindex, nofollow'})
+useHead({meta:[{name:'referrer',content:'no-referrer'}]})
+const {data:status}=await useFetch('/api/customer-email/status',{default:()=>({enabled:false})})
+const manualCode=ref(''), manualMode=ref('verify')
+function enterCode(){const value=manualCode.value.trim();if(/^[a-f0-9]{64}$/.test(value)){token.value=value;purpose.value=manualMode.value;manualCode.value=''}}
+const email=ref(''), password=ref(''), purpose=ref(''), token=ref(''), busy=ref(false), message=ref('')
+onMounted(()=>{
+ const fragment=new URLSearchParams(location.hash.slice(1))
+ const mode=fragment.get('purpose'),value=fragment.get('token')||''
+ if(['reset','verify'].includes(mode)&&/^[a-f0-9]{64}$/.test(value)){ purpose.value=mode; token.value=value }
+ if(location.hash)history.replaceState(null,'',location.pathname)
+})
+async function run(action){
+ if(busy.value||!status.value?.enabled)return
+ busy.value=true;message.value=''
+ try{
+  if(action==='finish'){
+   await $fetch('/api/customer-email/finish',{method:'POST',body:{purpose:purpose.value,token:token.value,password:purpose.value==='reset'?password.value:undefined}})
+   message.value=purpose.value==='reset'?'رمز تغییر کرد. دوباره وارد حساب شوید.':'ایمیل حساب تأیید شد.'
+   token.value='';password.value=''
+  }else{
+   await $fetch('/api/customer-email/start',{method:'POST',body:{purpose:action,email:action==='reset'?email.value:undefined}})
+   message.value=action==='reset'?'اگر بازیابی برای این حساب فعال باشد، پیام بازیابی برایتان فرستاده می‌شود.':'در صورت فعال بودن این حساب، پیام تأیید به ایمیل‌تان فرستاده می‌شود.'
+  }
+ }catch(e){message.value=e.statusCode===401?'ابتدا با همان حساب وارد مدیتوس شوید.':action==='finish'?'کد یا لینک معتبر نیست، منقضی شده یا به حساب دیگری تعلق دارد.':'درخواست انجام نشد. کمی بعد دوباره امتحان کنید.'}
+ finally{busy.value=false}
+}
+</script>
+<template>
+ <main dir="rtl" class="email-access">
+  <h1>تأیید ایمیل و بازیابی رمز</h1>
+  <p v-if="!status?.enabled">این امکان هنوز فعال نیست.</p>
+  <form v-else-if="token" @submit.prevent="run('finish')">
+   <label v-if="purpose==='reset'">رمز جدید (حداقل ۱۲ کاراکتر)<input v-model="password" type="password" autocomplete="new-password" required minlength="12" maxlength="128"></label>
+   <button :disabled="busy">{{ purpose==='reset'?'ثبت رمز جدید':'تأیید ایمیل' }}</button>
+  </form>
+  <template v-else>
+   <form @submit.prevent="enterCode">
+    <label>نوع کد <select v-model="manualMode"><option value="verify">تأیید ایمیل</option><option value="reset">بازیابی رمز</option></select></label>
+    <label>کد ایمیل<input v-model="manualCode" dir="ltr" required maxlength="64" pattern="[a-f0-9]{64}" autocomplete="off"></label>
+    <button>ادامه با کد ایمیل</button>
+   </form>
+   <form @submit.prevent="run('reset')">
+    <label>ایمیل حساب<input v-model="email" type="email" autocomplete="email" required maxlength="254"></label>
+    <button :disabled="busy">درخواست بازیابی رمز</button>
+   </form>
+   <button :disabled="busy" @click="run('verify')">ارسال تأیید به ایمیل حسابِ واردشده</button>
+  </template>
+  <p v-if="message" role="status">{{message}}</p>
+  <a href="/login">بازگشت به ورود</a>
+ </main>
+</template>
+<style scoped>
+.email-access{max-width:38rem;margin:2rem auto;padding:1rem}
+.email-access form,.email-access label{display:grid;gap:.7rem;margin-block:1rem}
+.email-access button{width:fit-content}.email-access input{max-width:100%;padding:.55rem}
+.email-access a{display:block;margin-top:1rem}
+</style>

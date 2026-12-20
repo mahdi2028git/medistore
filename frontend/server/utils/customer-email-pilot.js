@@ -1,0 +1,114 @@
+import {createHash, randomBytes} from 'node:crypto'
+import {getDB,currentUser,passwordHash} from './db'
+import {mailjetPilotSender} from './customer-email-mailjet'
+import {resendPilotSender} from './customer-email-resend'
+const sender='noreply@notify.meditoos.ir'
+const site='https://meditoos.ir'
+const digest=x=>createHash('sha256').update(x).digest('hex')
+const now=()=>Math.floor(Date.now()/1000)
+const accepted={ok:true}
+const unavailable=()=>createError({statusCode:503,statusMessage:'Customer email unavailable'})
+const invalid=()=>createError({statusCode:400,statusMessage:'Invalid or expired link'})
+const recipient=x=>typeof x==='string'&&x.length<=254&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x)&&!x.endsWith('@sms.meditoos.invalid')
+const config=event=>{
+ const e=event.context.cloudflare?.env||{}
+ const pilot=String(e.MEDITOOS_CUSTOMER_EMAIL_PILOT||'').trim().toLowerCase()
+ if(e.MEDITOOS_CUSTOMER_EMAIL_ENABLED!=='1')return null
+ const provider=e.MEDITOOS_CUSTOMER_EMAIL_PROVIDER||'cloudflare'
+ const publicAccess=e.MEDITOOS_CUSTOMER_EMAIL_PUBLIC_ENABLED==='1'&&provider==='resend'&&
+  typeof e.RESEND_FROM==='string'&&/^[a-z0-9._+-]+@(?:[a-z0-9-]+\.)*meditoos\.ir$/i.test(e.RESEND_FROM.trim())
+ if(!publicAccess&&!recipient(pilot))return null
+ const binding=provider==='mailjet'?mailjetPilotSender(e):provider==='resend'?resendPilotSender(e):provider==='cloudflare'?e.CUSTOMER_EMAIL:null
+ return typeof binding?.send==='function'?{pilot,binding,provider,publicAccess}:null
+}
+export const emailPilotEnabled=event=>Boolean(config(event))
+export const emailPublicEnabled=event=>Boolean(config(event)?.publicAccess)
+const reachable=(email,transport)=>recipient(email)&&(transport.publicAccess||email===transport.pilot)
+export function emailPrivate(event){
+ setHeader(event,'Cache-Control','private, no-store')
+ setHeader(event,'Referrer-Policy','no-referrer')
+}
+function requireSameOrigin(event){
+ if(getHeader(event,'origin')!==site||!/^application\/json(?:\s*;|$)/i.test(getHeader(event,'content-type')||'')){
+  throw createError({statusCode:403,statusMessage:'Request origin or content type not allowed'})
+ }
+}
+async function quota(db,key,limit,seconds=3600){
+ const t=now(), window=Math.floor(t/seconds), bucket=digest(seconds+':'+window+':'+key)
+ await db.prepare('DELETE FROM customer_email_rate WHERE expires_at<=?').bind(t).run()
+ const r=await db.prepare('INSERT INTO customer_email_rate(bucket,expires_at,hits) VALUES(?,?,1) ON CONFLICT(bucket) DO UPDATE SET hits=hits+1 WHERE hits<? RETURNING hits').bind(bucket,(window+1)*seconds,limit).first()
+ return Boolean(r)
+}
+export async function beginEmail(event,body){
+ emailPrivate(event)
+ requireSameOrigin(event)
+ const transport=config(event)
+ if(!transport)throw unavailable()
+ const purpose=body?.purpose
+ if(purpose!=='verify'&&purpose!=='reset')throw invalid()
+ const db=getDB(event)
+ const ip=getHeader(event,'CF-Connecting-IP')||'shared'
+ if(!(await quota(db,'ip:'+ip,15)))return accepted
+ let user
+ if(purpose==='verify'){
+   user=await currentUser(event)
+   if(!user||user.role!=='customer')throw createError({statusCode:401,statusMessage:'Sign in required'})
+ }else{
+   const email=String(typeof body?.email==='string'?body.email:'').trim().toLowerCase()
+   if(!reachable(email,transport))return accepted
+   user=await db.prepare("SELECT u.id,u.email,u.role FROM users u JOIN customer_email_verified v ON v.user_id=u.id AND v.email=u.email WHERE u.email=? AND u.role='customer'").bind(email).first()
+ }
+ if(!user||!reachable(user.email,transport)||!(await quota(db,'customer:'+user.id,4)))return accepted
+ // Leave space under the provider's 100/day free limit for owner and operational tests.
+ if(transport.publicAccess&&!(await quota(db,'public-resend',70,86400)))return accepted
+ const issue=async()=>{
+  const token=randomBytes(32).toString('hex')
+  const h=digest(token)
+  await db.prepare('INSERT INTO customer_email_challenges(user_id,purpose,email,digest,expires_at,claim) VALUES(?,?,?,?,?,NULL) ON CONFLICT(user_id,purpose) DO UPDATE SET email=excluded.email,digest=excluded.digest,expires_at=excluded.expires_at,claim=NULL').bind(user.id,purpose,user.email,h,now()+900).run()
+  try{
+   const title=purpose==='verify'?'تأیید ایمیل مدیتوس':'بازیابی رمز مدیتوس'
+   const url=site+'/email-access#'+new URLSearchParams({purpose,token})
+   const instructions=transport.provider!=='cloudflare'?'به '+site+'/email-access بروید و این کد را در قسمت «کد ایمیل» وارد کنید:\n'+token+'\nاین کد تا ۱۵ دقیقه معتبر است.':url+'\nاین لینک تا ۱۵ دقیقه معتبر است.'
+   await transport.binding.send({from:sender,to:user.email,subject:title,text:title+'\n'+instructions+' اگر این درخواست را ثبت نکرده‌اید، پیام را نادیده بگیرید.'})
+  }catch(e){
+   if(!transport.publicAccess&&transport.provider==='resend'&&event.context.cloudflare?.env?.MEDITOOS_CUSTOMER_EMAIL_DIAGNOSTICS==='1'){
+    const allowed=['provider_authorization','provider_throttled','provider_unavailable','provider_request_rejected','provider_unexpected_status','network_timeout','network_failure','provider_invalid_json','provider_missing_receipt']
+    console.warn('customer_email_delivery_failed',allowed.includes(e?.deliveryCategory)?e.deliveryCategory:'unknown')
+   }
+   await db.prepare('DELETE FROM customer_email_challenges WHERE user_id=? AND purpose=? AND digest=?').bind(user.id,purpose,h).run()
+  }
+ }
+ const work=issue().catch(()=>{})
+ const ctx=event.context.cloudflare?.context
+ if(typeof ctx?.waitUntil==='function')ctx.waitUntil(work)
+ else await work
+ return accepted
+}
+export async function finishEmail(event,body){
+ emailPrivate(event)
+ requireSameOrigin(event)
+ const transport=config(event)
+ if(!transport)throw unavailable()
+ const {purpose,token,password}=body||{}
+ if(!['verify','reset'].includes(purpose)||typeof token!=='string'||!/^[a-f0-9]{64}$/.test(token))throw invalid()
+ const db=getDB(event),h=digest(token),claim=randomBytes(24).toString('hex')
+ const record=await db.prepare("SELECT c.user_id,c.email FROM customer_email_challenges c JOIN users u ON u.id=c.user_id AND u.email=c.email AND u.role='customer' WHERE c.digest=? AND c.purpose=? AND c.claim IS NULL AND c.expires_at>?").bind(h,purpose,now()).first()
+ if(!record||!reachable(record.email,transport))throw invalid()
+ if(purpose==='verify'){
+  const signed=await currentUser(event)
+  if(!signed||signed.id!==record.user_id||signed.role!=='customer'||signed.email!==record.email)throw invalid()
+ }
+ let salt,hash
+ if(purpose==='reset'){
+  if(typeof password!=='string'||password.length<12||password.length>128)throw createError({statusCode:400,statusMessage:'Password must have 12 to 128 characters'})
+  salt=crypto.randomUUID()
+  hash=await passwordHash(password,salt)
+ }
+ const take=db.prepare("UPDATE customer_email_challenges SET claim=? WHERE digest=? AND purpose=? AND claim IS NULL AND expires_at>? AND EXISTS (SELECT 1 FROM users u WHERE u.id=user_id AND u.email=customer_email_challenges.email AND u.role='customer')").bind(claim,h,purpose,now())
+ const changed=purpose==='verify'?
+  [db.prepare('INSERT INTO customer_email_verified(user_id,email,verified_at) SELECT user_id,email,? FROM customer_email_challenges WHERE digest=? AND claim=? ON CONFLICT(user_id) DO UPDATE SET email=excluded.email,verified_at=excluded.verified_at').bind(now(),h,claim)]:
+  [db.prepare("UPDATE users SET password_hash=?,salt=? WHERE role='customer' AND id=(SELECT user_id FROM customer_email_challenges WHERE digest=? AND claim=?)").bind(hash,salt,h,claim),db.prepare('DELETE FROM sessions WHERE user_id=(SELECT user_id FROM customer_email_challenges WHERE digest=? AND claim=?)').bind(h,claim)]
+ const [result]=await db.batch([take,...changed])
+ if(result.meta.changes!==1)throw invalid()
+ return accepted
+}

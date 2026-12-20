@@ -4,6 +4,10 @@ import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Color;
 import android.os.Bundle;
+import android.os.Build;
+import android.graphics.Insets;
+import android.view.WindowInsets;
+import android.widget.FrameLayout;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -44,7 +48,24 @@ public class MainActivity extends Activity {
             }
         });
         web.addJavascriptInterface(new ShareBridge(), "SabaApp");
-        setContentView(web);
+        // Android 15 enforces edge-to-edge for target SDK 35. Keep the web navigation
+        // above the system navigation bar and reserve the keyboard inset when visible.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            getWindow().setDecorFitsSystemWindows(false);
+            FrameLayout root = new FrameLayout(this);
+            root.setBackgroundColor(Color.rgb(241, 245, 248));
+            root.addView(web, new FrameLayout.LayoutParams(-1, -1));
+            root.setOnApplyWindowInsetsListener((view, insets) -> {
+                Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                Insets ime = insets.getInsets(WindowInsets.Type.ime());
+                view.setPadding(bars.left, bars.top, bars.right, Math.max(bars.bottom, ime.bottom));
+                return insets;
+            });
+            setContentView(root);
+            root.requestApplyInsets();
+        } else {
+            setContentView(web);
+        }
         web.loadUrl(HOME);
     }
 

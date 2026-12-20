@@ -21,7 +21,7 @@ jobs:
         with:
           node-version: '22'
       - run: npm install
-      - run: node --test tests/storefront-catalog.test.js tests/saba-integration.test.js
+      - run: node --test tests/*.test.js
       - run: npm run build
       - name: Apply database schema
         env:
@@ -32,6 +32,90 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: 6b69469c755b76ca66f2e7bb9fec45dd
-        run: npx wrangler deploy
+        run: |
+          set -eu
+          export WRANGLER_OUTPUT_FILE_PATH="$(mktemp)"
+          trap 'rm -f "$WRANGLER_OUTPUT_FILE_PATH"' EXIT
+          npx wrangler versions upload --keep-vars
+          VERSION_ID="$(node -e 'const fs=require("node:fs");const rows=fs.readFileSync(process.env.WRANGLER_OUTPUT_FILE_PATH,"utf8").trim().split("\n").map(x=>JSON.parse(x));const r=rows.find(x=>x.type==="version-upload"&&x.worker_name==="medistore-nuxt");if(!/^[a-f0-9-]{36}$/.test(r?.version_id||""))process.exit(1);process.stdout.write(r.version_id)')"
+          export VERSION_ID
+          NEW_VERSION_ID="$(node --input-type=module <<'JS'
+          const service = 'https://api.cloudflare.com/client/v4/accounts/' + process.env.CLOUDFLARE_ACCOUNT_ID + '/workers/';
+          const legacy = 'scripts/medistore-nuxt/';
+          const beta = 'workers/medistore-nuxt/versions/';
+          const validId = id => typeof id === 'string' && /^[a-f0-9-]{36}$/.test(id);
+          async function call(path, method = 'GET', body) {
+            const response = await fetch(service + path, { method, headers: { Authorization: 'Bearer '+process.env.CLOUDFLARE_API_TOKEN, ...(body ? {'Content-Type':'application/merge-patch+json'} : {}) }, body: body && JSON.stringify(body), redirect:'error', signal:AbortSignal.timeout(15000) });
+            if (!response.ok) throw new Error('Can’t verify release configuration: HTTP ' + response.status);
+            const json = await response.json();
+            if (!json.success) throw new Error('Can’t verify release configuration');
+            return json.result;
+          }
+          async function activeId() {
+            const history=await call(legacy+'deployments');
+            const live=(history.deployments||history.items||history)[0]?.versions||[];
+            if(live.length!==1||live[0].percentage!==100||!validId(live[0].version_id)) throw new Error('Expected one active production version');
+            return live[0].version_id;
+          }
+          const readyId=process.env.VERSION_ID, liveId=await activeId();
+          const [current,ready]=await Promise.all([call(beta+liveId),call(beta+readyId)]);
+          if(ready.id!==readyId) throw new Error('Unexpected release version');
+          const protectedBindings=current.bindings.filter(x=>['secret_text','secret_key'].includes(x.type)||/^(MEDITOOS_CUSTOMER_EMAIL_|MEDITOOS_SMS_|RESEND_|SMSIR_)/.test(x.name));
+          const required=['LIVO_WEBHOOK_SECRET','RESEND_API_KEY','SMSIR_API_KEY','SMSIR_OTP_PEPPER'];
+          if(required.some(name=>!protectedBindings.some(x=>x.name===name&&x.type==='secret_text'))) throw new Error('Required protection missing from active version');
+          const protectedNames=new Set(protectedBindings.map(x=>x.name));
+          // The beta Versions API can inherit binding references from exact versions, without getting their values.
+          const latest=await call(beta+'latest');
+          if(latest.id!==readyId) throw new Error('The uploaded release is no longer the latest version; retry safely.');
+          const bindings=[...ready.bindings.filter(x=>!protectedNames.has(x.name)).map(x=>({name:x.name,type:'inherit',version_id:readyId})),...protectedBindings.map(x=>({name:x.name,type:'inherit',version_id:liveId}))];
+          const candidate=await call(beta+'latest?deploy=false','PATCH',{bindings});
+          if(!validId(candidate.id)) throw new Error('No verified candidate version generated');
+          const checked=await call(beta+candidate.id);
+          for(const old of protectedBindings){
+            const x=checked.bindings.find(y=>y.name===old.name&&y.type===old.type);
+            if(!x||(old.type==='plain_text'&&x.text!==old.text))throw new Error('Candidate did not retain the current configuration: '+old.name);
+          }
+          if(await activeId()!==liveId)throw new Error('Production settings changed during upload; retry safely.');
+          process.stdout.write(candidate.id);
+          JS
+          )"
+          npx wrangler versions deploy "$NEW_VERSION_ID@100%" --yes
       - name: Verify public API
         run: curl --fail --retry 8 --retry-all-errors --retry-delay 5 https://medistore-nuxt.mahdigithub28.workers.dev/api/products
+      - name: Verify live Livo catalog
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict'
+          const base = 'https://meditoos.ir/api/livo/products'
+          async function get(url) {
+            for (let attempt = 0; attempt < 8; attempt++) {
+              try {
+                const response = await fetch(url, { signal: AbortSignal.timeout(10000) })
+                if (response.ok) return await response.json()
+              } catch {}
+              await new Promise(resolve => setTimeout(resolve, 3000))
+            }
+            throw new Error('Livo catalog did not respond with JSON: ' + url)
+          }
+          const page = await get(base + '?page=1&per_page=2')
+          assert.ok(Array.isArray(page.items) && page.items.length && page.items.length <= 2)
+          const first = page.items[0]
+          assert.ok(first.id && first.name)
+          assert.deepEqual(await get(base + '/' + first.id), first)
+          if (page.next_cursor) {
+            const next = await get(base + '?page=' + page.next_cursor + '&per_page=2')
+            assert.ok(next.items.length && next.items.every(item => !page.items.some(prior => prior.id === item.id)))
+          }
+          const all = await get(base + '?page=1&per_page=100')
+          assert.ok(all.items.every(item => item.status === 'publish' && item.source_url.startsWith('https://meditoos.ir/products/')))
+          assert.equal(new Set(all.items.map(item => item.id)).size, all.items.length)
+          console.log('Verified Livo listing, pagination and product detail; first page at limit 100 contains ' + all.items.length + ' products.')
+          JS
+      - name: Verify restricted Livo routes
+        run: |
+          set -eu
+          base=https://meditoos.ir/api/livo
+          orders="$(curl -sS -o /dev/null -w '%{http_code}' "$base/orders")"
+          stock="$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' --data '{}' "$base/stock")"
+          test "$orders" = 401
+          test "$stock" = 401

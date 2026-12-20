@@ -9,10 +9,11 @@ test('goods catalog unique, valid and independent of GTIN',()=>{
  assert.ok(sabaGoods.every(p=>Number.isInteger(p.id)&&p.id>0&&p.name&&p.group))
  assert.ok(sabaGoods.every(p=>p.id<1000000))
 })
-test('public catalog and order validation share visibility model',()=>{for(const path of ['frontend/server/api/products.get.js','frontend/server/api/orders.post.js']) assert.match(read(path),/readCatalog/);assert.match(read('frontend/server/api/orders.post.js'),/p\.orderable&&p\.visible/);assert.match(read('frontend/server/api/orders.post.js'),/if\(!user\)/)})
+test('public catalog and order validation share visibility model',()=>{for(const path of ['frontend/server/api/products.get.js','frontend/server/api/orders.post.js']) assert.match(read(path),/readCatalog/);assert.match(read('frontend/server/api/orders.post.js'),/publicCatalog\(await readCatalog\(getDB\(event\)\)\)\.filter\(p=>p\.orderable\)/);assert.match(read('frontend/server/api/orders.post.js'),/!catalog\.has\(x\.product_id\)/);assert.match(read('frontend/server/api/orders.post.js'),/if\(!user\)/)})
 test('schema does not replace existing databases or tables',()=>{
  const sql=read('backend/schema.sql')
- assert.doesNotMatch(sql,/\b(DROP|TRUNCATE|DELETE)\b/i)
+ // A foreign-key cascade describes behavior; it is not a migration statement.
+ assert.doesNotMatch(sql.replace(/\bON\s+DELETE\s+CASCADE\b/gi,''),/\b(DROP|TRUNCATE|DELETE)\b/i)
  assert.match(sql,/CREATE TABLE IF NOT EXISTS/)
 })
 test('Android client same origin, no embedded credential or separate DB',()=>{
@@ -58,4 +59,18 @@ test('visibility and registration are independent; cancelled products never publ
  assert.ok(!cancelled.some(x=>x.id===p.id))
  const fresh=mergeCatalog([{id:9999999,name:'Test',gtin:'4006381333931',status:'approved'}],[],[]).find(x=>x.id===9999999)
  assert.equal(fresh.visible,false)
+})
+
+
+test('IMED graph refresh and both XML downloads use the shared authenticated proxy',()=>{
+ const src=read('frontend/server/utils/imed-integration.js')
+ const a=src.indexOf('export function imedPath'),b=src.indexOf('function redirectTo')
+ const rewrite=new Function("const IMED_PREFIX='/dashboard/imed-manager';"+src.slice(a,b).replaceAll('export function','function')+";return rewriteImedText")()
+ const input="fetch('/api/mihan-graph?ts='+Date.now());call('/api/mihan-xml-review');call('/api/mihan-cycle-reference',{names,codes})"
+ const expected="fetch('/dashboard/imed-manager/api/mihan-graph?ts='+Date.now());call('/dashboard/imed-manager/api/mihan-xml-review');call('/dashboard/imed-manager/api/mihan-cycle-reference',{names,codes})"
+ assert.equal(rewrite(input),expected)
+ assert.equal(rewrite(expected),expected)
+ assert.match(src,/currentImedAdmin\(event\)/)
+ assert.match(src,/origin.*نامعتبر/)
+ assert.match(src,/\/assets\/mihan-graph\.js/)
 })

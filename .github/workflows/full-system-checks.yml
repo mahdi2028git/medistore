@@ -1,0 +1,19 @@
+name: Full system regression and live smoke checks
+on:
+  push:
+    branches: [main]
+    paths: ['frontend/**','tools/**','backend/**','android/**','.github/workflows/full-system-checks.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tools/meditoos.test.mjs
+      - run: node tools/saba-production.test.cjs
+      - run: node --test tools/live-smoke.test.mjs

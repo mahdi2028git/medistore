@@ -7,7 +7,7 @@ export function getDB(event) {
   }
   return db
 }
-export function publicUser(user){return {id:user.id,name:user.name,email:user.email,role:user.role}}
+export function publicUser(user){return {id:user.id,name:user.name,email:user.email.endsWith('@sms.meditoos.invalid')?null:user.email,role:user.role}}
 export async function currentUser(event){
   const token=getCookie(event,'medisession')
   if(!token || !/^[a-f0-9]{64}$/.test(token))return null
@@ -24,4 +24,18 @@ export async function verifyPassword(password,salt,stored){
  else return false
  return timingSafeEqual(expected,actual)
 }
-export async function createSession(event,user){const token=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('');await getDB(event).prepare("INSERT INTO sessions(token,user_id,expires_at) VALUES(?,?,datetime('now','+7 days'))").bind(token,user.id).run();setCookie(event,'medisession',token,{httpOnly:true,secure:true,sameSite:'lax',path:'/',maxAge:604800});return {user:publicUser(user)}}
+export async function createSession(event,user,verifiedCredential){
+ const token=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('')
+ const db=getDB(event)
+ if(verifiedCredential){
+  // A concurrent reset must either delete this session in its own transaction
+  // or make this conditional insert affect zero rows.
+  const result=await db.prepare("INSERT INTO sessions(token,user_id,expires_at) SELECT ?,id,datetime('now','+7 days') FROM users WHERE id=? AND email=? AND role=? AND password_hash=? AND salt=?").bind(token,user.id,user.email,user.role,verifiedCredential.hash,verifiedCredential.salt).run()
+  if(result.meta.changes!==1)throw createError({statusCode:401,statusMessage:'ایمیل یا رمز اشتباه است'})
+ }else{
+  await db.prepare("INSERT INTO sessions(token,user_id,expires_at) VALUES(?,?,datetime('now','+7 days'))").bind(token,user.id).run()
+ }
+ setCookie(event,'medisession',token,{httpOnly:true,secure:true,sameSite:'lax',path:'/',maxAge:604800})
+ return {user:publicUser(user)}
+}
+
