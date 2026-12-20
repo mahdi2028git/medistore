@@ -38,7 +38,7 @@ function start(root){
  .item button{flex-shrink:0}
  @media(max-width:540px){details,article{padding:10px}.item{display:block}.item button{margin-top:6px}.grid{grid-template-columns:1fr}}
  </style>
- <details id="panel"><summary>برآورد مشتری · زمان، مواد و قیمت · همهٔ کالاها</summary>\n <small><a href="/dashboard/saba-capacity-survey">ثبت روزانه و برآورد تولید</a> · <a href="/dashboard/saba-capacity-survey?monthly=1">دریافت برنامهٔ ماهانه</a> · اکسل و چاپ گزارش</small>
+ <details id="panel"><summary>برآورد مشتری · زمان، مواد و قیمت · همهٔ کالاها</summary>\n <small><a href="/surveys">پرسشنامه‌ها</a> · <a href="/dashboard/saba-capacity-survey">ثبت روزانه و برآورد تولید</a> · <a href="/dashboard/saba-capacity-survey?monthly=1">دریافت برنامهٔ ماهانه</a> · اکسل و چاپ گزارش</small>
  <nav style="display:flex;gap:12px;flex-wrap:wrap"><a href="/dashboard/saba-capacity-survey?workshop=1">فرم روزانه کارگاه ۱</a><a href="/dashboard/saba-capacity-survey?workshop=2">فرم روزانه کارگاه ۲</a></nav>
  <p id="status" role="status"></p>
  <div id="inside" hidden>
@@ -383,7 +383,9 @@ function start(root){
    a.href=survey.href+'?workshop='+(i+1)
    return a
   })
-  old.before(survey,...links,archive)
+  const hub=el('a','پرسشنامه‌ها')
+  hub.href='/surveys'
+  old.before(hub,survey,...links,archive)
   old.textContent='دریافت نسخهٔ قدیمی'
   archive.append(el('summary','بازیابی و نگهداری سوابق قبلی'),old,restore)
  }
