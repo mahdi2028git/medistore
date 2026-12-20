@@ -1,4 +1,11 @@
 <script setup>
+import {ref} from 'vue'
+import SabaDailySend from '../components/SabaDailySend.vue'
+const chosenShop=ref(null)
+function selectWorkshop(value){
+ chosenShop.value=value
+ window.scrollTo(0,0)
+}
 useHead({link:[{rel:'icon',type:'image/svg+xml',sizes:'any',href:'/saba-surveys.svg?brand=1',tagPriority:'low'}],title:'پرسشنامه‌ها | تولیدیار صبا',meta:[{name:'robots',content:'noindex, nofollow'}]})
 const links=useState('survey-nav',()=>useRequestEvent()?.context.surveyLinks??null)
 </script>
@@ -7,9 +14,16 @@ const links=useState('survey-nav',()=>useRequestEvent()?.context.surveyLinks??nu
    <a v-if="links" class="back" :href="links.planner">بازگشت به تولیدیار صبا</a>
    <div class="brand"><img src="/saba-surveys-company-logo.svg" width="1689" height="385" alt="نشان شرکت صبا"></div>
    <h1>پرسشنامه‌ها</h1>
+   <SabaDailySend v-if="chosenShop" :shop="chosenShop" @back="selectWorkshop(null)"/>
+   <template v-else>
    <section>
     <h2>گزارش روزانه</h2>
     <p>کارگاه را انتخاب کنید. تاریخ، تعداد سالم هر مدل و زمان توقف را در فرم همان روز بنویسید.</p>
+    <p>ارسال بدون ورود است. گزارش پس از بررسی مدیر قابل استفاده خواهد بود.</p>
+    <div class="choices">
+     <button v-for="n in [1,2]" :key="n" @click="selectWorkshop(n)">گزارش کارگاه {{n===1?'۱':'۲'}}</button>
+    </div>
+    <p v-if="links">دفتر داخلی کارگاه‌ها</p>
     <div v-if="links" class="choices">
      <a :href="links.first">فرم روزانه کارگاه ۱</a>
      <a :href="links.second">فرم روزانه کارگاه ۲</a>
@@ -21,9 +35,10 @@ const links=useState('survey-nav',()=>useRequestEvent()?.context.surveyLinks??nu
     <a v-if="links" :href="links.month">دریافت برنامهٔ ماهانه</a>
    </section>
    <div v-if="!links" class="login">
-    <p>برای تکمیل فرم‌ها و دیدن گزارش‌های کارگاه، از منوی «تولید و کارگاه» در پنل، «پرسشنامه‌ها» را انتخاب کنید.</p>
+    <p>برای تدوین برنامهٔ ماهانه و دیدن گزارش‌های داخلی، از منوی «تولید و کارگاه» در پنل، «پرسشنامه‌ها» را انتخاب کنید.</p>
     <a href="/dashboard">ورود به پنل</a>
    </div>
+   </template>
  </main>
 </template>
 <style scoped>
@@ -36,6 +51,8 @@ section{padding:clamp(16px,4vw,24px);border:1px solid var(--line);border-radius:
 p{margin:6px 0 18px;color:#395463}
 .choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px}
 a{display:flex;align-items:center;min-height:48px;color:#06635f}
+.choices button{min-height:52px;font:inherit;font-weight:bold;background:#066c68;color:white;border-radius:12px}
+.choices button:focus-visible{outline:3px solid #a45309;outline-offset:3px}
 section a,.login a{padding:10px 12px;justify-content:center;background:#066c68;color:white;font-weight:700;border-radius:12px;text-align:center}
 section a:hover,.login a:hover{background:#124e50}
 a:focus-visible{outline:3px solid #a45309;outline-offset:3px}
