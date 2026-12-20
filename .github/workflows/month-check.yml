@@ -19,11 +19,11 @@ jobs:
           node-version: '22'
       - run: |
           node --test tests/surveys.test.js tests/saba-public-daily.test.js
-          sed -i "s/cloudflare_module/node-server/" nuxt.config.js
           npm install --no-audit --no-fund
           npm run build
-          HOST=127.0.0.1 PORT=3000 node .output/server/index.mjs &
-          sleep 3
+          npx wrangler dev --local --port 3000 --ip 127.0.0.1 > /tmp/worker-log 2>&1 &
+          for i in {1..35}; do curl -fsS http://127.0.0.1:3000/surveys >/dev/null && break; sleep 1; done
+          tail -15 /tmp/worker-log
           mkdir /tmp/ui
           cp check-hub.mjs /tmp/ui/
           cd /tmp/ui
