@@ -3,10 +3,11 @@ import {ref,onMounted} from 'vue'
 import SabaSurvey from '../components/SabaSurvey.vue'
 definePageMeta({path:'/dashboard/saba-capacity-survey'})
 useHead({title:'پرسشنامهٔ تدوین برنامه و ارزیابی ظرفیت تولید برای تضمین سفارش',meta:[{name:'robots',content:'noindex, nofollow'}]})
-const state=ref('checking')
+const state=ref('checking'),account=ref(null)
 onMounted(async()=>{
  try{
   const session=await $fetch('/api/admin/session',{cache:'no-store',retry:0})
+  if(session?.role==='admin'&&typeof session.sabaDraftId==='string')account.value=session.sabaDraftId
   state.value=session?.role==='admin'?'ready':'denied'
  }catch{state.value='denied'}
 })
@@ -17,7 +18,7 @@ onMounted(async()=>{
   <template v-if="state==='ready'">
    <h1>پرسشنامهٔ تدوین برنامه و ارزیابی ظرفیت تولید برای تضمین سفارش</h1>
    <p>ویژهٔ کارگاه‌های صبا. این ارزیابی برای تصمیم‌گیری قبل از پذیرش سفارش است و به‌تنهایی قول تحویل یا ثبت سفارش نیست.</p>
-   <SabaSurvey/>
+   <SabaSurvey :draft-account="account"/>
   </template>
   <p v-else-if="state==='checking'" role="status">در حال بررسی دسترسی…</p>
   <a v-else href="/dashboard">ورود به مدیریت</a>
