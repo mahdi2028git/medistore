@@ -1,0 +1,36 @@
+name: Saba isolated browser and PDF QA
+
+on:
+  push:
+    branches:
+      - saba-daily-report-reconciled-live-af900015
+    paths:
+      - tools/saba-production-planner.html
+      - tools/saba-daily-capacity.test.cjs
+      - tools/saba-feedback-report.test.cjs
+      - tools/saba-feedback-browser-qa.cjs
+      - .github/workflows/saba-isolated-browser-pdf.yml
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run existing and scoped unit tests
+        run: node --test tools/saba-daily-capacity.test.cjs tools/saba-feedback-report.test.cjs
+      - name: Install pinned Chromium driver and PDF validation tools
+        run: |
+          npm install --prefix "$RUNNER_TEMP/saba-qa" --ignore-scripts --no-audit --no-fund playwright@1.62.1
+          node "$RUNNER_TEMP/saba-qa/node_modules/playwright/cli.js" install --with-deps chromium
+          sudo apt-get install -y --no-install-recommends poppler-utils
+      - name: Verify the synthetic planner workflow in desktop and mobile
+        run: NODE_PATH="$RUNNER_TEMP/saba-qa/node_modules" node tools/saba-feedback-browser-qa.cjs
