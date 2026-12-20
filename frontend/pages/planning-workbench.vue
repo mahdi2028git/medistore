@@ -19,6 +19,24 @@ const member=id=>loaded.value?.members?.find(m=>m.id===id)?.name||(id?'عضو غ
 const visible=computed(()=>(loaded.value?.cards||[]).filter(c=>
  (!onlyMine.value||c.assignee===loaded.value?.user?.id)&&(!priority.value||c.priority===priority.value)&&(!filterUnit.value||c.unit===filterUnit.value)&&
  persian([c.title,c.description,c.unit,member(c.assignee),...c.labels].join(' ')).includes(persian(search.value))))
+
+const affiliations={workshop1:'کارگاه ۱',workshop2:'کارگاه ۲',office:'دفتر / سایر'}
+const accessRoles={ordinary:'کاربر معمولی',tailor:'خیاط',workshop_lead:'مسئول کارگاه',warehouse:'انباردار',warehouse_manager:'مدیر انبار',technical:'مسئول فنی',accounting:'حسابدار',planning_manager:'مدیر برنامه‌ریزی'}
+const dailyStates={todo:'برای انجام',doing:'در حال انجام',done:'انجام‌شده'}
+const selectedAff=ref(''), daily=ref(null), dailyFilter=ref({affiliation:'',day:''}), dailyPending=ref(null)
+const dailyBlank=()=>({day:new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tehran',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()),title:'',status:'done',quantity:'',unit:'',note:''})
+const reportForm=ref(dailyBlank())
+async function loadDaily(){daily.value=await $fetch('/api/planning/team',{query:{daily:'1',...dailyFilter.value}});selectedAff.value=daily.value.affiliation}
+async function setAffiliation(){await run(async()=>{await $fetch('/api/planning/team',{method:'POST',body:{action:'affiliation',affiliation:selectedAff.value}});await loadDaily();message.value='محل فعالیت ذخیره شد.'})}
+async function saveDaily(){await run(async()=>{
+ const f=reportForm.value,raw=String(f.quantity).trim().replace(/[۰-۹٠-٩]/g,d=>String('۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩'.indexOf(d)%10)).replace(/[٬,]/g,'').replace(/٫/g,'.')
+ if(raw&&!/^\d+(?:\.\d+)?$/.test(raw)){error.value='مقدار واردشده معتبر نیست.';return}
+ const row={...f,quantity:raw?Number(raw):null},key=JSON.stringify(row)
+ if(dailyPending.value?.key!==key)dailyPending.value={key,id:crypto.randomUUID()}
+ await $fetch('/api/planning/team',{method:'POST',body:{action:'daily-create',id:dailyPending.value.id,...row}})
+ reportForm.value={...dailyBlank(),day:f.day};dailyPending.value=null;await loadDaily();message.value='گزارش روزانه ثبت شد.'
+})}
+
 function clear(){error.value='';message.value=''}
 function report(e){error.value=e.data?.message||e.data?.statusMessage||'ارتباط برقرار نشد. دوباره تلاش کنید.'}
 async function load(){
@@ -32,14 +50,14 @@ async function authenticate(){await run(async()=>{
  await $fetch(register.value?'/api/register':'/api/login',{method:'POST',body:auth.value})
  auth.value.password=''
  await load()
- if(register.value&&status.value==='unregistered'){await $fetch('/api/planning/team',{method:'POST',body:{action:'join'}});await load()}
+ if(register.value&&status.value==='unregistered'){await $fetch('/api/planning/team',{method:'POST',body:{action:'join',affiliation:selectedAff.value}});await load()}
  })}
 async function signOut(){await run(async()=>{
  await $fetch(admin.value?'/dashboard/imed-manager/api/logout':'/api/logout',{method:'POST'})
- edit.value=null;screen.value='cards';await load()
+ edit.value=null;screen.value='cards';daily.value=null;dailyPending.value=null;selectedAff.value='';reportForm.value=dailyBlank();await load()
  })}
 async function selectBoard(id){await run(async()=>{board.value=id;screen.value='cards';edit.value=null;await load()})}
-async function show(which){await run(async()=>{screen.value=which;archive.value=which==='archive';edit.value=null;await load()})}
+async function show(which){await run(async()=>{screen.value=which;archive.value=which==='archive';edit.value=null;if(which==='daily')await loadDaily();else await load()})}
 async function post(action,data={},text='ذخیره شد.'){
  return run(async()=>{
   const r=await $fetch('/api/planning/team',{method:'POST',body:{action,boardId:board.value,...data}})
@@ -98,12 +116,13 @@ function exportCsv(){
    <label v-if="register">نام و نام خانوادگی<input v-model="auth.name" maxlength="100" required autocomplete="name"></label>
    <label>ایمیل<input v-model="auth.email" type="email" dir="ltr" maxlength="254" required autocomplete="username"></label>
    <label>رمز عبور<input v-model="auth.password" type="password" dir="ltr" :minlength="register?8:undefined" maxlength="128" required :autocomplete="register?'new-password':'current-password'"></label>
+   <div v-if="register"><label>محل فعالیت<select v-model="selectedAff" required><option value="">انتخاب کنید</option><option v-for="(label,k) in affiliations" :value="k" :key="k">{{label}}</option></select></label></div>
    <button class="primary" :disabled="busy">{{register?'ثبت‌نام و درخواست عضویت':'ورود'}}</button>
   </form>
   <div class="line"><button :disabled="busy" @click="register=!register;clear()">{{register?'حساب دارم':'ساخت حساب'}}</button><a href="/dashboard">ورود مدیر</a></div>
  </section>
  <section v-else-if="loaded&&!active" class="welcome">
-  <template v-if="status==='unregistered'"><h2>عضویت در میز کار صبا</h2><p>برای مشاهدهٔ تابلوها درخواست عضویت بدهید.</p><button class="primary" :disabled="busy" @click="post('join',{},'درخواست عضویت ثبت شد.')">درخواست عضویت</button></template>
+  <template v-if="status==='unregistered'"><h2>عضویت در میز کار صبا</h2><p>برای مشاهدهٔ تابلوها درخواست عضویت بدهید.</p><form class="form" @submit.prevent="post('join',{affiliation:selectedAff},'درخواست عضویت ثبت شد.')"><label>محل فعالیت<select v-model="selectedAff" required><option value="">انتخاب کنید</option><option v-for="(label,k) in affiliations" :value="k" :key="k">{{label}}</option></select></label><button class="primary" :disabled="busy">درخواست عضویت</button></form></template>
   <template v-else-if="status==='pending'"><h2>در انتظار تأیید مدیر</h2><p>درخواست عضویت شما ثبت شده. بعد از تأیید، این صفحه را تازه کنید.</p><button :disabled="busy" @click="run(load)">بررسی وضعیت</button></template>
   <template v-else><h2>دسترسی غیرفعال است</h2><p>برای فعال کردن دسترسی با مدیر صبا هماهنگ کنید.</p></template>
  </section>
@@ -112,22 +131,49 @@ function exportCsv(){
   <nav class="tabs" aria-label="بخش‌های میز کار">
    <button :class="{tabOn:screen==='cards'}" :disabled="busy" @click="show('cards')">تابلوی کارها</button>
    <button :class="{tabOn:screen==='archive'}" :disabled="busy" @click="show('archive')">بایگانی</button>
+   <button :class="{tabOn:screen==='daily'}" :disabled="busy" @click="show('daily')">کارهای روزانه</button>
    <button v-if="admin" :class="{tabOn:screen==='members'}" :disabled="busy" @click="show('members')">اعضا و درخواست‌ها</button>
    <a v-if="admin" href="/dashboard/planning-legacy">کارهای قبلی مدیر</a>
   </nav>
 
   <section class="panel" v-if="screen==='members'&&admin">
-   <h2>اعضای میز کار</h2><p>اعضای فعال می‌توانند کار ثبت کنند و تابلوهای تیم صبا را ببینند.</p>
+   <h2>مدیریت کاربران صبا</h2><p>ثبت‌نام با نقش معمولی است. تأیید عضویت و تعیین مسئولیت جداست و هیچ نقشی دسترسی مدیر کل نمی‌دهد.</p>
    <p v-if="!loaded.requests?.length">هنوز درخواست عضویتی ثبت نشده است.</p>
    <ul class="people">
     <li v-for="p in loaded.requests" :key="p.id">
-     <div><strong>{{p.name}}</strong><br><bdi>{{p.email}}</bdi></div>
+     <div><strong>{{p.name}}</strong><br><bdi>{{p.email}}</bdi><p>{{affiliations[p.affiliation]||"محل فعالیت مشخص نشده"}}</p></div>
+     <form class="line" @submit.prevent="post('daily-role',{userId:Number(p.id),role:p.role,affiliation:p.affiliation},'دسترسی صبا ذخیره شد.')"><label>مسئولیت<select v-model="p.role" required><option v-for="(label,k) in accessRoles" :key="k" :value="k">{{label}}</option></select></label><label>محل فعالیت<select v-model="p.affiliation" required><option :value="null">انتخاب کنید</option><option v-for="(label,k) in affiliations" :value="k" :key="k" :disabled="p.role==='workshop_lead'&&k==='office'">{{label}}</option></select></label><button :disabled="busy">ذخیرهٔ دسترسی</button></form>
      <span>{{{active:'فعال',pending:'در انتظار',revoked:'غیرفعال'}[p.state]}}</span>
      <button v-if="p.state!=='active'" :disabled="busy" @click="post('member',{userId:Number(p.id),state:'active'},'عضویت فعال شد.')">تأیید عضویت</button>
      <button v-if="p.state!=='revoked'" :disabled="busy" @click="post('member',{userId:Number(p.id),state:'revoked'},'دسترسی غیرفعال شد.')">غیرفعال کردن</button>
     </li>
    </ul>
    <form class="line" @submit.prevent="post('board',{title:newBoard},'تابلو ساخته شد.')"><label>نام تابلوی جدید<input v-model="newBoard" required maxlength="100"></label><button class="primary" :disabled="busy">ساخت تابلو</button></form>
+  </section>
+
+  <section class="panel" v-else-if="screen==='daily'">
+   <h2>{{daily?.team?'گزارش روزانهٔ تیم صبا':'کارهای روزانهٔ من'}}</h2>
+   <p>این گزارش‌ها از آمار رسمی تولید جدا هستند. نمایش گزارش همکاران به دسترسی صبا محدود است.</p>
+   <form v-if="!admin&&daily?.role==='ordinary'" class="line" @submit.prevent="setAffiliation"><label>محل فعالیت<select v-model="selectedAff" required><option value="">انتخاب کنید</option><option v-for="(label,k) in affiliations" :value="k" :key="k">{{label}}</option></select></label><button :disabled="busy">ذخیرهٔ محل فعالیت</button></form>
+   <form v-if="!admin&&daily?.affiliation" class="form" @submit.prevent="saveDaily">
+    <label>روز کاری<input v-model="reportForm.day" type="date" required></label>
+    <label>کار انجام‌شده یا برنامهٔ روز<input v-model.trim="reportForm.title" maxlength="160" required></label>
+    <label>وضعیت<select v-model="reportForm.status"><option v-for="(label,k) in dailyStates" :key="k" :value="k">{{label}}</option></select></label>
+    <div class="line"><label>مقدار (اختیاری)<input v-model="reportForm.quantity" inputmode="decimal" maxlength="20"></label><label>واحد (اختیاری)<input v-model.trim="reportForm.unit" maxlength="40"></label></div>
+    <label>یادداشت (اختیاری)<textarea v-model.trim="reportForm.note" maxlength="1000" rows="3"></textarea></label>
+    <button class="primary" :disabled="busy">ثبت کار روزانه</button>
+   </form>
+   <form class="line filters" @submit.prevent="run(loadDaily)">
+    <label>تاریخ<input v-model="dailyFilter.day" type="date"></label>
+    <label v-if="daily?.canFilter">محل فعالیت<select v-model="dailyFilter.affiliation"><option value="">همه</option><option v-for="(label,k) in affiliations" :key="k" :value="k">{{label}}</option></select></label>
+    <button :disabled="busy">نمایش گزارش‌ها</button>
+   </form>
+   <p v-if="daily&&!daily.entries?.length">گزارشی برای نمایش نیست.</p>
+   <p v-if="daily?.truncated">۱۰۰ گزارش اخیر نمایش داده می‌شود؛ برای دیدن روزی دیگر تاریخ را انتخاب کنید.</p>
+   <ul class="people"><li v-for="r in daily?.entries||[]" :key="r.id">
+    <div><strong>{{r.title}}</strong><p>{{date(r.day)}} · {{dailyStates[r.status]}} · {{affiliations[r.affiliation]}}<template v-if="daily?.team&&r.name"> · {{r.name}}</template></p>
+    <p v-if="r.quantity!=null">{{num(r.quantity)}} {{r.unit}}</p><p v-if="r.note">{{r.note}}</p></div>
+   </li></ul>
   </section>
 
   <template v-else>
