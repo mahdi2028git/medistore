@@ -1,6 +1,6 @@
 import {requireCatalogAdmin} from '../../utils/catalog-admin'
 import {readCatalog} from '../../utils/catalog-control'
-import {previewRegistrations} from '../../../utils/registration-import'
+import {previewRegistrations} from '../../lib/meditoos-shared/registration-import.js'
 export default defineEventHandler(async event=>{
  await requireCatalogAdmin(event,true);const b=await readBody(event);if(!b||typeof b.source!=='string'||!b.source.trim()||b.source.length>180||!Array.isArray(b.rows)||b.rows.length<1||b.rows.length>100)throw createError({statusCode:400,statusMessage:'فایل یا ردیف نامعتبر'});
  const db=getDB(event),current=(await readCatalog(db)).filter(p=>p.kind==='gtin');let preview;try{preview=previewRegistrations(b.rows,current)}catch{throw createError({statusCode:400,statusMessage:'اطلاعات نامعتبر'})}
