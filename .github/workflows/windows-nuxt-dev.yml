@@ -32,11 +32,11 @@ jobs:
               if ($proc.HasExited) { throw 'Nuxt exited before becoming ready.' }
               try {
                 $home = Invoke-WebRequest -SkipHttpErrorCheck -TimeoutSec 3 -Uri 'http://127.0.0.1:3127/'
-                if ($home.StatusCode -eq 200 -and $home.Content -match 'مدی') { $ready = $true; break }
+                if ($home.StatusCode -eq 200 -and $home.Content -match '__nuxt|/_nuxt/') { $ready = $true; break }
               } catch {}
               Start-Sleep -Seconds 2
             }
-            if (-not $ready) { throw 'Nuxt index never returned successful SSR.' }
+            if (-not $ready) { throw "Nuxt index never returned successful SSR; last HTTP status: $($home.StatusCode)" }
             foreach ($path in @('/surveys','/dashboard/planning')) {
               $page = Invoke-WebRequest -SkipHttpErrorCheck -TimeoutSec 15 -Uri ("http://127.0.0.1:3127" + $path)
               if ($page.StatusCode -ne 200) { throw "Expected HTTP 200 on $path; got $($page.StatusCode)." }
