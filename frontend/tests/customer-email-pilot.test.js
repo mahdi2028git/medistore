@@ -137,3 +137,21 @@ test('Resend errors report only whitelisted categories without raw provider data
  await failWith(async()=>({ok:true,json:async()=>{throw Error('sensitive raw data')}}),'provider_invalid_json')
  await failWith(async()=>({ok:true,json:async()=>({unrelated:'sensitive raw data'})}),'provider_missing_receipt')
 })
+
+test('expired verification and reset cannot change the customer, unknown recovery has identical response',async()=>{
+ const x=setup()
+ await x.beginEmail(x.event,{purpose:'verify'})
+ const first=x.last()
+ x.sqlite.exec('UPDATE customer_email_challenges SET expires_at=0')
+ await assert.rejects(x.finishEmail(x.event,{purpose:'verify',token:first}),{statusCode:400})
+ await x.beginEmail(x.event,{purpose:'verify'})
+ await x.finishEmail(x.event,{purpose:'verify',token:x.last()})
+ const guest={...x.event,user:null}
+ const start=email=>x.beginEmail(guest,{purpose:'reset',email})
+ assert.deepEqual(await start('missing@example.com'),await start('pilot@example.com'))
+ const token=x.last()
+ const before=x.sqlite.prepare('SELECT password_hash FROM users WHERE id=1').get()
+ x.sqlite.exec('UPDATE customer_email_challenges SET expires_at=0')
+ await assert.rejects(x.finishEmail(guest,{purpose:'reset',token,password:'safe-test-1234'}),{statusCode:400})
+ assert.deepEqual(x.sqlite.prepare('SELECT password_hash FROM users WHERE id=1').get(),before)
+})
