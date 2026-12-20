@@ -11,7 +11,7 @@ import {useHead} from '@unhead/vue'
 const head=createHead()
 head.push({link:[{rel:'icon',type:'image/png',href:'/meditoos-icon-192.png'}]})
 import './assets/main.css'
-Object.assign(window,Vue,{definePageMeta:()=>{},useHead,$fetch:async url=>fetch(url).then(r=>r.json())})
+Object.assign(window,Vue,{useState:(k,init)=>Vue.ref(init()),useRequestEvent:()=>({context:{surveyLinks:window.fixture}}),definePageMeta:()=>{},useHead,$fetch:async url=>fetch(url).then(r=>r.json())})
 const page=location.pathname==='/surveys'?await import('/pages/surveys.vue'):await import('/pages/saba-capacity-survey.vue')
 Vue.createApp(page.default).use(head).mount('#app')
 </script></html>`)
@@ -32,8 +32,12 @@ for(const width of [320,390,1280]){
  context.setDefaultTimeout(6500)
 
  await p.goto(url)
- await p.getByText('ورود به مدیریت').waitFor()
- assert.equal(await p.locator('section').count(),0)
+ await p.getByText('ورود به پنل').waitFor()
+ assert.equal(await p.locator('section').count(),2)
+ assert.equal(await p.locator('a').count(),1)
+ assert.equal(await p.locator('a').getAttribute('href'),'/dashboard')
+ assert(!/workshop=|monthly=|saba-capacity-survey/.test(await p.locator('#app').innerHTML()))
+ await p.addInitScript(()=>{window.fixture={first:'/dashboard/saba-capacity-survey?workshop=1',second:'/dashboard/saba-capacity-survey?workshop=2',month:'/dashboard/saba-capacity-survey?monthly=1',planner:'/dashboard/saba-production-planner/'}})
  account='admin'
  for(const [i,q] of ['workshop=1','workshop=2','monthly=1'].entries()){
   await p.goto(url)

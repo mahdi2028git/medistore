@@ -5,16 +5,18 @@ const read=file=>readFileSync(new URL('../'+file,import.meta.url),'utf8')
 test('survey menu keeps existing workshop and monthly destinations',()=>{
  const page=read('pages/surveys.vue')
  for(const q of ['workshop=1','workshop=2','monthly=1'])
-  assert.ok(page.includes('href="/dashboard/saba-capacity-survey?'+q+'"'))
+  assert.ok(read('server/middleware/saba-survey.js').includes('/dashboard/saba-capacity-survey?'+q))
  for(const file of ['pages/dashboard.vue','public/saba-planner-goods.mjs']){
   const menu=read(file)
   assert.ok(menu.includes('/surveys')&&menu.includes('/dashboard/saba-capacity-survey?monthly=1'))
  }
- assert.ok(page.includes("session?.role==='admin'"))
+ assert.ok(page.includes('ورود به پنل')&&page.includes('context.surveyLinks'))
+ assert.doesNotMatch(page,/workshop=|monthly=|saba-capacity-survey|saba-production-planner/)
  assert.doesNotMatch(page,/localStorage|sessionStorage|<form|<input/)
 })
-test('hub and daily page share the same private gate',()=>{
+test('public guide gates destinations and preserves form protection',()=>{
  const middleware=read('server/middleware/saba-survey.js')
+ assert.match(middleware,/if\(await currentImedAdmin\(event\)\)\{\s*event.context.surveyLinks=/)
  for(const text of ["'/surveys'","'/dashboard/saba-capacity-survey'","'private, no-store'","await currentImedAdmin(event)","sendRedirect(event,'/dashboard',302)"])
   assert.ok(middleware.includes(text))
 })
