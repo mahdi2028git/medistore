@@ -2,6 +2,15 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 const props=defineProps({linkMode:Boolean,online:{type:Boolean,default:true}})
 const route=useRoute()
+const emit=defineEmits(['availability'])
+const repeat=ref('')
+function recover(){
+ if(!props.linkMode&&enabled.value&&resetEnabled.value&&!busy.value){
+  if(!recovery.value||done.value)changeMode('reset')
+  expanded.value=true
+ }
+}
+defineExpose({recover})
 const resetEnabled=ref(false),recovery=ref(false)
 const enabled=ref(false),expanded=ref(false),registration=ref(false),phone=ref(''),code=ref(''),name=ref(''),password=ref('')
 const challenge=ref(null),validUntil=ref(0),retryAt=ref(0),now=ref(Date.now()),busy=ref(false),notice=ref(''),error=ref(''),done=ref(false)
@@ -11,12 +20,12 @@ const purpose=computed(()=>props.linkMode?'link':recovery.value?'reset':'auth')
 let timer
 onMounted(async()=>{
  timer=setInterval(()=>{now.value=Date.now()},1000)
- try{const status=await $fetch('/api/customer-sms/status');enabled.value=status.enabled===true;resetEnabled.value=status.resetEnabled===true}catch{}
+ try{const status=await $fetch('/api/customer-sms/status');enabled.value=status.enabled===true;resetEnabled.value=status.resetEnabled===true;emit("availability",enabled.value&&resetEnabled.value)}catch{}
 })
 onUnmounted(()=>clearInterval(timer))
 function clear(){error.value='';notice.value=''}
 function changeMode(value){reset();done.value=false;recovery.value=value==='reset';registration.value=value===true}
-function reset(){clear();challenge.value=null;code.value='';password.value='';validUntil.value=0}
+function reset(){clear();repeat.value='';challenge.value=null;code.value='';password.value='';validUntil.value=0}
 function report(err,fallback){error.value=err.data?.message||fallback}
 async function send(){
  if(busy.value||seconds.value||!props.online)return
@@ -32,6 +41,7 @@ async function send(){
 }
 async function verify(){
  if(busy.value||!challenge.value||expired.value||!props.online)return
+ if(recovery.value&&password.value!==repeat.value){error.value='تکرار رمز جدید یکسان نیست.';return}
  clear();busy.value=true
  try{
   const r=await $fetch('/api/customer-sms/verify',{method:'POST',body:{purpose:purpose.value,challengeId:challenge.value,code:code.value,register:registration.value,name:name.value,...(recovery.value?{password:password.value}:{})}})
@@ -67,6 +77,7 @@ async function verify(){
    <p v-if="!linkMode&&registration" class="sms-hint">اگر حساب ایمیلی دارید، برای حفظ سفارش‌های قبلی اول با ایمیل وارد شوید و از «حساب من» شماره را اضافه کنید.</p>
    <p v-if="!online" class="sms-hint">برای دریافت یا تأیید کد به اینترنت وصل شوید.</p>
    <form v-if="!done&&!challenge" class="sms-form" @submit.prevent="send">
+    <p v-if="recovery">شماره‌ای را وارد کنید که قبلاً به حساب ایمیلی خود وصل کرده‌اید.</p>
     <label>شماره همراه<input v-model.trim="phone" type="tel" autocomplete="tel" dir="ltr" maxlength="24" placeholder="09123456789" required></label>
     <label v-if="linkMode">رمز فعلی حساب<input v-model="password" type="password" autocomplete="current-password" maxlength="128" dir="ltr" required></label>
     <button :disabled="busy||!!seconds||!online">{{busy?'در حال ارسال…':seconds?'دریافت دوباره تا '+seconds.toLocaleString('fa-IR')+' ثانیه':'دریافت کد تأیید'}}</button>
@@ -76,6 +87,7 @@ async function verify(){
     <label v-if="registration&&!linkMode">نام و نام خانوادگی<input v-model.trim="name" autocomplete="name" minlength="2" maxlength="100" required></label>
     <label>کد شش‌رقمی<input v-model.trim="code" inputmode="numeric" autocomplete="one-time-code" dir="ltr" maxlength="6" minlength="6" required></label>
     <label v-if="recovery">رمز جدید<input v-model="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" dir="ltr" required></label>
+    <label v-if="recovery">تکرار رمز جدید<input v-model="repeat" type="password" autocomplete="new-password" minlength="12" maxlength="128" dir="ltr" required></label>
     <p v-if="expired" class="sms-hint">مهلت کد تمام شد. یک کد تازه بگیرید.</p>
     <button :disabled="busy||expired||!online">{{busy?'در حال بررسی…':linkMode?'تأیید شماره':recovery?'تغییر رمز':registration?'تأیید و ساخت حساب':'تأیید و ورود'}}</button>
     <button v-if="!linkMode" type="button" class="secondary" :disabled="busy||!!seconds||!online" @click="send">{{seconds?'ارسال مجدد تا '+seconds.toLocaleString('fa-IR')+' ثانیه':'ارسال دوباره'}}</button>
