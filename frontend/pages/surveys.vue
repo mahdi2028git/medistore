@@ -11,7 +11,7 @@ function backToList(){
 }
 useHead({link:[{rel:'icon',type:'image/svg+xml',sizes:'any',href:'/saba-surveys.svg?brand=1',tagPriority:'low'}],title:'پرسشنامه‌ها | تولیدیار صبا',meta:[{name:'robots',content:'noindex, nofollow'}]})
 const googleLinks=useState('saba-public-google-links',()=>useRequestEvent()?.context.publicWorkshopLinks??[])
-const shownGoogleLinks=computed(()=>chosenShop.value ? googleLinks.value.filter(link=>link.workshop===chosenShop.value) : googleLinks.value)
+const shownGoogleLinks=computed(()=>chosenShop.value ? googleLinks.value.filter(link=>chosenShop.value === link.workshop) : googleLinks.value)
 const links=useState('survey-nav',()=>useRequestEvent()?.context.surveyLinks??null)
 </script>
 <template>
