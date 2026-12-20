@@ -1,0 +1,23 @@
+name: Saba public planner offline QA
+on:
+  push:
+    branches: [saba-public-planner-offline-4b7c]
+    paths: ['tools/saba-capacity-planner-public/**','.github/workflows/saba-public-offline-qa.yml']
+permissions:
+  contents: read
+jobs:
+  offline-qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          npm install --prefix "$RUNNER_TEMP/saba-public-qa" --no-audit --no-fund playwright@1.62.1
+          "$RUNNER_TEMP/saba-public-qa/node_modules/.bin/playwright" install --with-deps chromium
+          sudo apt-get install -y --no-install-recommends poppler-utils
+      - run: |
+          node --check tools/saba-capacity-planner-public/worker.mjs
+          NODE_PATH="$RUNNER_TEMP/saba-public-qa/node_modules" node tools/saba-capacity-planner-public/offline-qa.cjs
