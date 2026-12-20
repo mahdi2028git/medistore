@@ -1,7 +1,10 @@
 <script setup>
 import {computed,ref,watch,useId} from 'vue'
+import {approvedProductPhoto} from '../utils/storefront-product-media.mjs'
 import {productParts} from '../utils/product-diagrams.js'
-const props=defineProps({product:{type:Object,required:true},compact:Boolean})
+const props=defineProps({product:{type:Object,required:true},compact:Boolean,preferPhoto:Boolean})
+const failed=ref(null)
+const photo=computed(()=>props.preferPhoto&&failed.value!==props.product.id?approvedProductPhoto(props.product.id):null)
 const parts=computed(()=>productParts(props.product))
 const active=ref(null),zoom=ref(1)
 const uid='pv-'+useId().replace(/[^a-zA-Z0-9_-]/g,'-')
@@ -18,8 +21,9 @@ function choose(key){if(!props.compact){active.value=active.value===key?null:key
 </script>
 <template>
 <div class="pv" :class="{'pv-mini':compact}" dir="rtl">
-  <template v-if="parts.length">
-    <div v-if="!compact" class="pv-heading"><div><small>نمای شماتیک اجزای محصول</small><h3>{{product.name}}</h3></div><span>{{count.toLocaleString('fa-IR')}} جزء</span></div>
+  <img v-if="photo" :key="photo" :src="photo" class="catalog-product-photo" :alt="product.name" width="600" height="600" decoding="async" @error="failed=product.id">
+  <template v-else-if="parts.length">
+    <div v-if="!compact" class="pv-heading"><div><small>تصویر شماتیک اجزای محصول</small><h3>{{product.name}}</h3></div><span>{{count.toLocaleString('fa-IR')}} جزء</span></div>
     <div class="pv-stage"><div v-if="!compact" class="pv-stagebar"><span>● {{selected?'نمای نزدیک جزء':'نمای تفکیکی محصول'}}</span><span>{{count.toLocaleString('fa-IR')}} جزء</span></div><div class="pv-art" :class="{'pv-zoomed':zoom>1}">
       <svg :viewBox="'0 0 '+(displayed.length*166)+' 176'" :aria-label="'طرح شماتیک '+product.name" :role="compact?'img':'group'" xmlns="http://www.w3.org/2000/svg" :style="!compact?{width:(zoom*100)+'%'}:undefined">
 <defs><linearGradient v-for="(tone,j) in [['#d0e9ed','#70b0bd','#327b90'],['#dcf0eb','#83bfb8','#387e84'],['#c4dfea','#619fb8','#2b617b']]" :id="uid+'-fabric'+j" :key="j" x1="0%" y1="0%" x2="95%" y2="100%"><stop offset="0%" :stop-color="tone[0]"/><stop offset="48%" :stop-color="tone[1]"/><stop offset="100%" :stop-color="tone[2]"/></linearGradient><linearGradient :id="uid+'-fold'"><stop offset="0%" stop-color="#214e62" stop-opacity=".2"/><stop offset="48%" stop-color="#f6ffff" stop-opacity=".45"/><stop offset="100%" stop-color="#214e62" stop-opacity=".05"/></linearGradient><radialGradient :id="uid+'-shadow'"><stop offset="0%" stop-color="#173d4d" stop-opacity=".22"/><stop offset="100%" stop-color="#173d4d" stop-opacity="0"/></radialGradient></defs>
@@ -65,12 +69,16 @@ function choose(key){if(!props.compact){active.value=active.value===key?null:key
       <div class="pv-controls" role="group" aria-label="انتخاب جزء محصول"><button type="button" :class="{active:active===null}" :aria-pressed="active===null" @click="reset">نمای کامل</button><button v-for="p in parts" :key="p.key" type="button" :class="{active:active===p.key}" :aria-pressed="active===p.key" @click="choose(p.key)">{{p.label}}</button></div>
       <div class="pv-info" aria-live="polite"><strong>{{selected?selected.label:count>1?'اجزای ست':parts[0].label}}</strong><span v-if="selected?.dimensions">{{selected.dimensions}}</span><span v-else-if="!selected&&count===1&&parts[0].dimensions">{{parts[0].dimensions}}</span><span v-else>{{selected?'این جزء به‌صورت شماتیک نمایش داده شده است.':parts.map(p=>p.label).join('، ')}}</span></div>
     </template>
+    <small v-if="compact && preferPhoto" class="diagram-caption">تصویر شماتیک</small>
     <small v-if="!compact" class="pv-note">طرح شماتیک برای شناخت محصول است؛ عکس واقعی، رنگ قطعی یا الگوی برش نیست. ابعاد و جزئیات فقط بر اساس مشخصات ثبت‌شده نمایش داده می‌شوند.</small>
   </template>
   <div v-else class="pv-empty">نمای تصویری این محصول هنوز ثبت نشده است.</div>
 </div>
 </template>
 <style scoped>
+.pv img.catalog-product-photo{width:100%;height:auto;max-height:620px;object-fit:contain;display:block;background:white;border-radius:16px;opacity:1}
+.pv.pv-mini img.catalog-product-photo{height:110px}
+.pv.pv-mini .diagram-caption{display:block;color:#245455;font-size:12px;line-height:1.6}
 .pv{color:#254652;line-height:1.75;min-width:0}.pv-heading{display:flex;align-items:start;justify-content:space-between;gap:12px}.pv-heading h3{margin:3px 0 10px;font-size:clamp(17px,2vw,24px)}.pv-heading small,.pv-note{color:#55717a}.pv-heading>span{padding:4px 10px;border:1px solid #d5e5e7;border-radius:20px;white-space:nowrap;font-size:12px}.pv-art{background:#f1f7f8;border-radius:14px;padding:12px;min-width:0}.pv-art svg{display:block;width:100%;height:auto;max-height:300px;overflow:visible;margin:auto}.pv-part{cursor:pointer;outline:none}.pv-part:focus-visible>rect,.pv-part:hover>rect{stroke:#087e83;stroke-width:2.5}.pv-controls{display:flex;flex-wrap:wrap;gap:7px;margin:12px 0}.pv-controls button{font:inherit;background:white;color:#254652;border:1px solid #bfd4d8;border-radius:8px;padding:8px 12px;min-height:42px;cursor:pointer}.pv-controls button.active{background:#175c64;color:white;border-color:#175c64}.pv-controls button:focus-visible{outline:2px solid #087e83;outline-offset:2px}.pv-info{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 14px;padding:10px 12px;background:#eef5f5;border-radius:8px;margin-bottom:8px}.pv-info span{font-size:13px}.pv-note{display:block;font-size:11px}.pv-mini{width:100%;pointer-events:none}.pv-mini .pv-art{padding:4px;background:transparent}.pv-mini .pv-art svg{height:110px;width:100%}.pv-empty{padding:18px;text-align:center;color:#55717a;font-size:13px}
 @media(max-width:600px){.pv-art{padding:5px}.pv-controls button{font-size:12px;padding:7px 10px}}
  .pv:not(.pv-mini){padding:clamp(10px,2vw,20px);background:#fff;border:1px solid #e0eaed;border-radius:20px}.pv-heading{align-items:center;margin-bottom:12px}.pv-heading h3{color:#143d4c;font-weight:800}.pv-stage{overflow:hidden;border:1px solid #d5e5e9;border-radius:18px;background:radial-gradient(ellipse at 50% 35%,#fff 0%,#edf5f6 65%,#e0ebee 100%)}.pv-stagebar,.pv-stagefoot{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:10px 14px;font-size:12px;color:#42636e}.pv-art{background:transparent;padding:10px 14px;overflow:auto;direction:ltr;overscroll-behavior-x:contain}.pv-art svg{max-height:360px;transition:width .22s ease-out;max-width:none;min-width:0}.pv-zoomed svg{max-height:none}.pv-part>g{transform-box:fill-box;transform-origin:center;transition:transform .24s ease}.pv-part:hover>g,.pv-part:focus-visible>g{transform:translateY(-3px)}.pv-zoom{display:flex;align-items:center;gap:9px;direction:ltr}.pv-zoom button{font:600 19px Tahoma,Arial;background:#fff;color:#245465;border:1px solid #c9dade;border-radius:8px;width:36px;height:36px;cursor:pointer}.pv-zoom button:disabled{opacity:.42;cursor:default}.pv-zoom span{min-width:43px;text-align:center}.pv-info{padding:14px;border-inline-start:3px solid #087e83}.pv-mini .pv-stage{border:0;background:transparent}.pv-mini .pv-art{overflow:hidden}.pv-mini .pv-art svg{height:110px}.pv-note{line-height:1.9}@media(min-width:800px){.pv:not(.pv-mini) .pv-art svg{max-width:660px}.pv:not(.pv-mini) .pv-zoomed svg{max-width:none}}@media(max-width:600px){.pv-stagebar,.pv-stagefoot{padding:8px}.pv-art{padding:4px}}@media(prefers-reduced-motion:reduce){.pv-art svg,.pv-part>g{transition:none}}
