@@ -2,7 +2,7 @@
 useSeoMeta({title:'تأیید ایمیل و بازیابی رمز | مدیتوس',robots:'noindex, nofollow'})
 useHead({meta:[{name:'referrer',content:'no-referrer'}]})
 const {data:status}=await useFetch('/api/customer-email/status',{default:()=>({enabled:false})})
-const repeat=ref(''),resetFirst=useRoute().query.mode==='reset'
+const ready=ref(false),repeat=ref(''),resetFirst=useRoute().query.mode==='reset'
 const manualCode=ref(''), manualMode=ref(resetFirst?'reset':'verify')
 function enterCode(){const value=manualCode.value.trim();if(/^[a-f0-9]{64}$/.test(value)){token.value=value;purpose.value=manualMode.value;manualCode.value='';message.value=''}}
 const email=ref(''), password=ref(''), purpose=ref(''), token=ref(''), busy=ref(false), message=ref('')
@@ -10,7 +10,8 @@ onMounted(()=>{
  const fragment=new URLSearchParams(location.hash.slice(1))
  const mode=fragment.get('purpose'),value=fragment.get('token')||''
  if(['reset','verify'].includes(mode)&&/^[a-f0-9]{64}$/.test(value)){ purpose.value=mode; token.value=value }
- if(location.hash)history.replaceState(null,'',location.pathname)
+ if(location.hash)history.replaceState(history.state,'',location.pathname)
+ ready.value=true
 })
 async function run(action){
  if(busy.value||!status.value?.enabled)return
@@ -32,7 +33,8 @@ async function run(action){
 <template>
  <main dir="rtl" class="email-access">
   <h1>تأیید ایمیل و بازیابی رمز</h1>
-  <p v-if="!status?.enabled">این امکان هنوز فعال نیست.</p>
+  <p v-if="!ready" role="status">در حال آماده‌سازی…</p>
+  <p v-else-if="!status?.enabled">این امکان هنوز فعال نیست.</p>
   <form v-else-if="token" @submit.prevent="run('finish')">
    <label v-if="purpose==='reset'">رمز جدید (حداقل ۱۲ کاراکتر)<input v-model="password" type="password" autocomplete="new-password" required minlength="12" maxlength="128"></label>
    <label v-if="purpose==='reset'">تکرار رمز جدید<input v-model="repeat" type="password" autocomplete="new-password" required minlength="12" maxlength="128"></label>
@@ -40,6 +42,7 @@ async function run(action){
    <button :disabled="busy">{{ purpose==='reset'?'ثبت رمز جدید':'تأیید ایمیل' }}</button>
   </form>
   <template v-else>
+   <button v-if="!resetFirst" :disabled="busy" @click="run('verify')">ارسال تأیید به ایمیل حسابِ واردشده</button>
    <p>برای بازیابی، ایمیلی را بنویسید که قبلاً در حساب خود تأیید کرده‌اید.</p>
    <form @submit.prevent="run('reset')">
     <label>ایمیل حساب<input v-model="email" type="email" autocomplete="email" required maxlength="254"></label>
@@ -50,7 +53,7 @@ async function run(action){
     <label>کد ایمیل<input v-model="manualCode" dir="ltr" required maxlength="64" pattern="[a-f0-9]{64}" autocomplete="off"></label>
     <button>ادامه با کد ایمیل</button>
    </form></details>
-   <button v-if="!resetFirst" :disabled="busy" @click="run('verify')">ارسال تأیید به ایمیل حسابِ واردشده</button>
+
   </template>
   <p v-if="message" role="status">{{message}}</p>
   <a href="/login">بازگشت به ورود</a>
