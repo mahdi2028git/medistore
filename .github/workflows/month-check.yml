@@ -19,8 +19,4 @@ jobs:
           node-version: '22'
       - run: |
           node --test tests/surveys.test.js
-          mkdir /tmp/ui
-          cp -r components pages shared assets public check-hub.mjs /tmp/ui/
-          cd /tmp/ui
-          npm install --no-audit --no-fund playwright@1.56.1 vue@3.5 vite@7 @vitejs/plugin-vue@6 fflate@0.8.2 @unhead/vue@2
-          node check-hub.mjs
+          node live.mjs
