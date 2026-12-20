@@ -1,0 +1,25 @@
+name: Windows Nuxt dev smoke
+on:
+  pull_request:
+    paths: ['frontend/**', '.github/workflows/windows-nuxt-dev.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  startup:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install
+      - name: Initialize isolated local D1 schema
+        run: npx wrangler d1 execute medistore-db --local --file=../backend/schema.sql
+      - name: Verify real Nuxt dev server startup and guarded import path
+        run: node ../tools/windows-nuxt-dev-smoke.mjs

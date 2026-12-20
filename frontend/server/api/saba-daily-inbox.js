@@ -1,4 +1,4 @@
-import {parseDaily,schema,indexSql,insertSql} from '../../shared/saba-public-daily.mjs'
+import {parseDaily,schema,indexSql,insertSql} from '../lib/meditoos-shared/saba-public-daily.mjs'
 export default defineEventHandler(async event=>{
  setHeader(event,'Cache-Control','private, no-store')
  const fail=statusCode=>{throw createError({statusCode})}
