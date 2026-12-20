@@ -1,6 +1,7 @@
 <script setup>
 definePageMeta({path:"/dashboard/planning"})
 useHead({title:'میز کار تیمی صبا'})
+const route=useRoute()
 const lanes=[['todo','برای انجام'],['doing','در حال انجام'],['review','در انتظار تأیید'],['done','انجام‌شده']]
 const priorities={normal:'عادی',high:'مهم',urgent:'فوری'}
 const units=['فروش صبا','برش کارگاه ۱','دوخت کارگاه ۱','بسته‌بندی کارگاه ۱','برش کارگاه ۲','دوخت کارگاه ۲','بسته‌بندی کارگاه ۲','انبار صبا','حسابداری صبا','کنترل کیفیت صبا','مدیریت صبا']
@@ -45,7 +46,7 @@ async function load(){
  }catch(e){if(e.statusCode===401||e.response?.status===401)loaded.value={status:'guest'};else {loaded.value=null;report(e)}}
 }
 async function run(fn){if(busy.value)return;busy.value=true;clear();try{return await fn()}catch(e){report(e)}finally{busy.value=false}}
-onMounted(()=>run(load))
+onMounted(()=>run(async()=>{await load();if(admin.value&&route.query.view==='members')screen.value='members'}))
 async function authenticate(){await run(async()=>{
  await $fetch(register.value?'/api/register':'/api/login',{method:'POST',body:auth.value})
  auth.value.password=''
