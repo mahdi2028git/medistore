@@ -19,6 +19,8 @@ jobs:
         with:
           node-version: '22'
       - run: npm install
+      - name: Initialize isolated local D1 schema
+        run: npx wrangler d1 execute medistore-db --local --file=../backend/schema.sql
       - name: Verify real Nuxt dev server startup and guarded import path
         run: |
           $out = Join-Path $env:RUNNER_TEMP 'medistore-dev.stdout'
