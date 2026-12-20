@@ -53,7 +53,8 @@ for(const width of [360,1280]){
  await click('بازیابی با ایمیل تأییدشده')
  await fill('ایمیل حساب','test@example.com');await click('درخواست بازیابی رمز')
  await p.getByText('اگر بازیابی',{exact:false}).waitFor()
- await go('/email-access?mode=reset#purpose=reset&token='+'a'.repeat(64))
+ if(width===360){await click('کد ایمیل را دارم');await fill('کد ایمیل','a'.repeat(64));await click('ادامه با کد ایمیل')}
+ else await go('/email-access#purpose=reset&token='+'a'.repeat(64))
  assert(!p.url().includes('token='))
  await p.locator('input[type=password]').first().fill('Example-pass-03')
  await fill('تکرار رمز جدید','Example-pass-04');await click('ثبت رمز جدید')
