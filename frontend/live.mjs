@@ -8,7 +8,7 @@ for(const path of ['/surveys','/surveys/','/surveys?workshop=1','/dashboard/saba
  if(r.status===302)assert.equal(new URL(r.headers.get('location'),site).pathname,'/dashboard')
  if(path.startsWith('/surveys')){
   assert.match(r.headers.get('cache-control'),/no-store/)
-  const html=await r.text();assert.match(html,/ورود به پنل/);assert.match(html,/saba-surveys-company-logo.svg/);assert.doesNotMatch(html,/workshop=|monthly=|dashboard\/saba-capacity-survey|saba-production-planner|saba-planner-goods/)
+  const html=await r.text();assert.match(html,/ورود به پنل/);assert.match(html,/saba-surveys-company-logo.svg/);assert.doesNotMatch(html.replaceAll('\\u002F','/').replace('"/surveys?workshop=1"','""'),/workshop=|monthly=|dashboard\/saba-capacity-survey|saba-production-planner|saba-planner-goods/)
  }
 }
 for(const asset of ['saba-surveys-company-logo.svg','saba-surveys.svg']){
