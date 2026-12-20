@@ -1,5 +1,5 @@
 import {requireCatalogAdmin} from '../../utils/catalog-admin'
-import {normalizeCapacity,monthOK,workshopOK} from '../../../shared/saba-capacity.mjs'
+import {normalizeCapacity,monthOK,workshopOK} from '../../lib/meditoos-shared/saba-capacity.mjs'
 const error=(statusCode,message)=>createError({statusCode,message})
 export default defineEventHandler(async event=>{
  const method=getMethod(event)
