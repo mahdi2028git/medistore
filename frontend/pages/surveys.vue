@@ -1,6 +1,6 @@
 <script setup>
 import {ref,onMounted} from 'vue'
-useHead({link:[{rel:'icon',type:'image/svg+xml',sizes:'any',href:'/saba-surveys.svg'}],title:'پرسشنامه‌ها | تولیدیار صبا',meta:[{name:'robots',content:'noindex, nofollow'}]})
+useHead({link:[{rel:'icon',type:'image/svg+xml',sizes:'any',href:'/saba-surveys.svg?brand=1',tagPriority:'low'}],title:'پرسشنامه‌ها | تولیدیار صبا',meta:[{name:'robots',content:'noindex, nofollow'}]})
 const state=ref('loading')
 onMounted(async()=>{
  try{
@@ -13,7 +13,8 @@ onMounted(async()=>{
  <main class="hub" dir="rtl">
   <template v-if="state==='ready'">
    <a class="back" href="/dashboard/saba-production-planner/">بازگشت به تولیدیار صبا</a>
-   <h1><span>صبا</span> پرسشنامه‌ها</h1>
+   <div class="brand"><img src="/saba-surveys-company-logo.svg" width="1689" height="385" alt="نشان شرکت صبا"></div>
+   <h1>پرسشنامه‌ها</h1>
    <section>
     <h2>گزارش روزانه</h2>
     <p>کارگاه را انتخاب کنید. تاریخ، تعداد سالم هر مدل و زمان توقف را در فرم همان روز بنویسید.</p>
@@ -34,7 +35,8 @@ onMounted(async()=>{
 </template>
 <style scoped>
 .hub{max-width:680px;padding:clamp(16px,4vw,32px);font-size:16px;overflow-wrap:anywhere}
-h1 span{display:inline-grid;place-items:center;inline-size:58px;block-size:58px;border-radius:15px;background:#065955;color:white;font-size:24px;margin-inline-end:6px}
+.brand{background:white;border:1px solid var(--line);border-radius:18px;padding:clamp(10px,3vw,18px)}
+.brand img{display:block;width:100%;max-width:420px;height:auto;margin:auto}
 h1{font-size:1.65rem;margin:12px 0}
 h2{font-size:1.2rem;margin:0}
 section{padding:clamp(16px,4vw,24px);border:1px solid var(--line);border-radius:18px;background:white;margin-bottom:16px}
