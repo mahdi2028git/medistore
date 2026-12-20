@@ -31,6 +31,7 @@ const {chromium}=require('playwright');
  assert.match(await page.locator('#ddRows').innerText(),/هنوز/);
  await page.locator('#ddW').selectOption('1');
  assert.match(await page.locator('#ddRows').innerText(),/۱۸۰/);
+ await page.getByText('ورود اکسل یا CSV روزانه',{exact:true}).click();
  await page.locator('#ddFile').setInputFiles({name:'one.csv',mimeType:'text/csv',buffer:Buffer.from('کد نفر,کالا,عملیات,تعداد سالم,شرایط\n a,گان جراح,بسته‌بندی,160,عادی\n','utf8')});
  await page.locator('#ddApply').click();
  assert.match(await page.locator('#ddRows').innerText(),/۱۶۰/);
