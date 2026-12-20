@@ -82,6 +82,7 @@ const sbLinkGroups=[
  ]},
  {title:'کارهای مدیریتی',items:[
   {text:'پیام‌ها و درخواست‌ها',href:'/contact/todo',icon:'✉',messages:true},
+  {text:'مدیریت کاربران و دسترسی صبا',href:'/dashboard/planning?view=members',icon:'◎'},
   {text:'مدیریت مدیران و دعوت کاربر',href:'/dashboard/imed-manager/users.html',icon:'◎'}
  ]}
 ]
