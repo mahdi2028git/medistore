@@ -11,7 +11,9 @@ test('survey menu keeps existing workshop and monthly destinations',()=>{
   assert.ok(menu.includes('/surveys')&&menu.includes('/dashboard/saba-capacity-survey?monthly=1'))
  }
  assert.ok(page.includes('ورود به پنل')&&page.includes('context.surveyLinks'))
- assert.doesNotMatch(page,/workshop=|monthly=|saba-capacity-survey|saba-production-planner/)
+ const publicLinks=['href="/surveys?workshop=1"','href="/surveys?workshop=2"']
+ for(const link of publicLinks)assert.ok(page.includes(link))
+ assert.doesNotMatch(publicLinks.reduce((source,link)=>source.replace(link,''),page),/workshop=|monthly=|saba-capacity-survey|saba-production-planner|script\.google|docs\.google/)
  assert.doesNotMatch(page,/localStorage|sessionStorage|<form|<input/)
 })
 test('public guide gates destinations and preserves form protection',()=>{
