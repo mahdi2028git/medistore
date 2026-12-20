@@ -28,3 +28,25 @@ test('Saba calculator and scoped manifest',async()=>{
  assert.match(await r.text(),/تولیدیار|کارخانه.?یار/)
  const m=await get(base+'/dashboard/saba-production-planner/saba-manifest.webmanifest');assert.equal(m.status,200);const j=await m.json();assert.equal(j.scope,'/dashboard/saba-production-planner/')
 })
+
+test('public Saba surveys show both Google forms without private planner links',async()=>{
+ const paths=['/surveys','/surveys?workshop=1','/surveys?workshop=2']
+ for(const [i,path] of paths.entries()){
+  const response=await get(base+path)
+  assert.equal(response.status,200,path)
+  const html=await response.text()
+  const matches=[...html.matchAll(/<a\b[^>]*\bhref="https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec#workshop=([12])(?:&amp;|&)key=/g)].map(x=>Number(x[1]))
+  assert.deepEqual(matches,i?[i]:[1,2],path+' has incorrect workshop options')
+  assert.equal(html.includes('href="/dashboard/saba-capacity-survey?monthly=1"'),false,'Private planning links must not render for visitors')
+ }
+})
+test('catalog product URLs and cart open as separate public views',async()=>{
+ const catalog=await get(base+'/api/products');assert.equal(catalog.status,200)
+ const rows=await catalog.json()
+ assert.ok(Array.isArray(rows)&&rows.some(row=>Number.isSafeInteger(Number(row.id))))
+ const id=Number(rows.find(row=>Number.isSafeInteger(Number(row.id))).id)
+ const [detail,cart]=await Promise.all([get(base+'/products/'+id),get(base+'/cart')])
+ assert.equal(detail.status,200);assert.equal(cart.status,200)
+ assert.ok((await detail.text()).includes('/products/'+id),'Product detail did not include its catalog URL')
+ assert.ok((await cart.text()).includes('سبد خرید'),'Cart view did not render')
+})
