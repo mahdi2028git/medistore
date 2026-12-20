@@ -31,8 +31,8 @@ for(const width of [360,1280]){
  const fill=(t,v)=>root().getByLabel(t).first().fill(String(v))
  const pass='test only long pass'
  async function start(shop='1',month='۱۴۰۵/۰۱'){
-  await p.goto(url)
-  await root().getByLabel('کارگاه',{exact:true}).selectOption(shop)
+  await p.goto(url);await p.waitForTimeout(500);console.log('PROBE', (await p.locator('body').innerText()).slice(0,300))
+  await root().locator('select').first().selectOption(shop)
   await fill('ماه شمسی',month)
   await fill('رمز برای',pass)
  }
@@ -99,7 +99,7 @@ for(const width of [360,1280]){
  await root().getByText('پیش‌نویس رمزدار ذخیره شد.').waitFor()
  assert(!await p.evaluate(()=>JSON.stringify(localStorage).includes('گان نمونه')))
  await p.reload()
- await root().getByLabel('کارگاه',{exact:true}).selectOption('1')
+ await root().locator('select').first().selectOption('1')
  await fill('ماه شمسی','1405/01');await fill('رمز برای',pass)
  await btn('باز کردن یا ایجاد پیش‌نویس رمزدار در مرورگر').click()
  assert.equal(await root().getByLabel('هدف ماه').inputValue(),'301')

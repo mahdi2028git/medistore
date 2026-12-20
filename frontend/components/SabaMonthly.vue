@@ -13,6 +13,13 @@ const steps=['ماه و تقویم','کالا و هدف','ظرفیت و مناب
 const step=ref(0),selected=ref(0),shop=ref(props.initialShop||''),month=ref(tehranToday().slice(0,7)),note=ref(''),pass=ref(''),busy=ref(false),editing=ref(false),saving=ref(''),anchor=ref(null)
 const autoMode=ref(false)
 function restart(){if(!dirty||confirm('تغییرات ذخیره نشده است. ادامه می‌دهید؟'))reset()}
+function editTarget(event){
+ if(!job.value)return
+ if(event.target.closest('label')?.textContent.includes('هدف ماه')){
+  job.value.cutsOK=false
+  for(const c of job.value.cutRows)c.waste=null
+ }
+}
 function removeModel(){if(confirm('فقط از برنامهٔ ماه حذف شود؟')){data.value.jobs.splice(selected.value,1);selected.value=0}}
 function calendarLine(d){
  if(!data.value.checked)return 'تقویم تأیید نشده'
@@ -42,7 +49,7 @@ const flow=computed(()=>job.value&&pipeline(job.value,data.value.minutes))
 const stages=computed(()=>['آماده‌سازی مواد','برش','دوخت',...(patientWear(model.value)?[combined]:[]),'راسته','زیگزال / سردوز','زیگزاگ','نواردوزی','کش‌دوزی','اتو','رول‌کردن','کنترل کیفیت','بسته‌بندی'])
 let handle=null,timer,seq=0,dirty=false
 onMounted(async()=>{
- try{const url='/saba-cut.mjs';profile.value=await import(/* @vite-ignore */ url)}catch{note.value='محاسبهٔ برش بارگیری نشد. اتصال را بررسی کنید.'}
+ try{const url=new URL('/saba-cut.mjs',location.origin).href;profile.value=await import(/* @vite-ignore */ url)}catch{note.value='محاسبهٔ برش بارگیری نشد. اتصال را بررسی کنید.'}
  window.addEventListener('beforeunload',protect)
 })
 function protect(e){if(dirty){e.preventDefault();e.returnValue=''}}
@@ -188,7 +195,7 @@ function printPlan(){window.print()}
     <p v-if="step===1&&!options.length">فهرست کارگاه در دسترس نیست. دسترسی و اتصال را بررسی کنید.</p>
     <label v-if="step>=1&&step<5&&job">مدل در حال ویرایش<select v-model="selected"><option v-for="(item,k) in data.jobs" :value="k">{{item.code}} · {{item.name}} · {{item.unit}}</option></select></label>
     <div v-if="step===1&&job">
-     <SabaFields :row="job" :fields="[numeric('target','هدف ماه به '+job.unit),['due','موعد شمسی همین ماه','date']]" @input="job.cutsOK=false"/>
+     <SabaFields :row="job" :fields="[numeric('target','هدف ماه به '+job.unit),['due','موعد شمسی همین ماه','date']]" @input="editTarget"/>
      <button class="back" @click="removeModel">حذف مدل از برنامه</button>
     </div>
     <div v-if="step===3||step===2">
@@ -212,7 +219,7 @@ function printPlan(){window.print()}
      <article v-for="(m,i) in job.materials"><SabaFields :row="m" :fields="[['name','ماده'],['unit','واحد'],numeric('total','نیاز کل با پرت'),numeric('free','مقدار آزاد')]"/><button @click="job.materials.splice(i,1)">حذف ماده</button></article>
      <button @click="job.materials.push({})">افزودن ماده</button>
      <h3>فرمول برش</h3>
-     <p>هر ردیف یک چینش مستقل است. ضایعات کل را به قطعه وارد کنید. زمان برش باید یک بار در مسیر گام بعد منظور شود.</p>
+     <p>هر ردیف یک چینش مستقل است. با تغییر هدف، ضایعات را بازبینی کنید. ضایعات کل را به قطعه وارد کنید. زمان برش باید یک بار در مسیر گام بعد منظور شود.</p>
      <div @input="job.cutsOK=false">
       <SabaFields :row="job" :fields="[['cutSource','منبع برش',['کارگاه','فرمول پایه']]]"/>
       <article v-for="(c,i) in job.cutRows">

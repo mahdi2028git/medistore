@@ -57,8 +57,10 @@ export function computeMonth(data){
    baseline==null?'روز مشابه یا برآورد تأییدشده لازم است.':
    j.unit==='ست'&&(!pos(j.packSize)||kit==null||j.target%j.packSize)?'اندازهٔ بسته، تعداد سازگار و تأمین اجزای ست لازم است.':
    j.material!=='کافی'&&!(j.material==='محدود'&&count(j.cap))?'تأمین مواد را مشخص کنید.':
-   !j.cutsOK||!j.cuts?.length||j.cuts.some(c=>c.minutes==null)?'فرمول برش و زمان آن را بررسی کنید.':'')
-  const daily=reason?null:Math.min(flow.capacity(net),baseline,j.material==='محدود'?j.cap:Infinity,kit??Infinity)
+   !j.cutsOK||!['کارگاه','فرمول پایه'].includes(j.cutSource)||!j.cuts?.length||j.cuts.some(c=>c.minutes==null)?'فرمول برش و زمان آن را بررسی کنید.':
+   !j.flow.some(s=>s.name==='برش')||j.cuts.reduce((sum,c)=>sum+c.minutes,0)>flow.batches*flow.times[j.flow.findIndex(s=>s.name==='برش')]?'زمان ثبت‌شده برای برش کمتر از زمان موردنیاز فرمول است یا ایستگاه برش مشخص نشده.':
+   j.materials?.some(m=>!count(m.total)||!count(m.free)||!word(m.unit)||!word(m.name)||m.free<m.total)?'مقدار یا کسری مواد را بررسی کنید.':'')
+  const daily=reason?null:Math.floor(Math.min(flow.capacity(net),baseline,j.material==='محدود'?j.cap:Infinity,kit??Infinity)/j.batch)*j.batch
   const month=daily==null?null:daily*available.length
   const schedule=[]
   const waiting=blocked
