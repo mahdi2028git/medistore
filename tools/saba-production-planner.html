@@ -83,7 +83,7 @@ const p=data.find(x=>x.code===code),name=p?.name||'',perforated=code==='3040014'
 let zig=!perforated&&!sheet&&(!cap||surgical||gown||pants),tape=!perforated&&(gown||surgical),elastic=!perforated&&(pants||sheet||nursing||(cap&&!surgical));let steps=['برش'];if(fold)steps.push('تا کردن');if(!perforated)steps.push('دوخت');steps.push('کنترل کیفیت','بسته‌بندی');machinePlan(w,q,steps,[zig,tape,elastic],perforated);joint();}
 function joint(){let i=Number(E('jointtype').value),p=cuts[i],a=Math.max(0,Math.floor(num('jointa'))),b=Math.max(0,Math.floor(num('jointb'))),c=i===16?Math.max(0,Math.floor(num('jointc'))):0;E('jointthird').hidden=i!==16;let reps=Math.ceil(Math.max(a,b,c)/p[4]),out=reps*p[4];E('jointresult').textContent='تکرار مشترک: '+fmt(reps)+' | طول خالص الگو: '+fmt(reps*p[3]/100)+' متر | خروجی هر نوع: '+fmt(out)+' | اضافه نوزاد: '+fmt(out-a)+'، اطفال: '+fmt(out-b)+(i===16?'، نوجوان: '+fmt(out-c):'')+'؛ پرت و چیدمان نهایی جداگانه محاسبه شود.'}
 E('work').addEventListener('change',()=>{for(const id of ['timezig','timetape','timeelastic','shifthours'])E(id).value='';selectPattern();plan()});E('product').addEventListener('change',()=>{selectPattern();plan()});['qty','timezig','timetape','timeelastic','shifthours','jointtype','jointa','jointb','jointc'].forEach(id=>E(id).addEventListener('input',plan));selectPattern();plan();
-})();</script><script>var reviewConfirmed={};(()=>{const E=id=>document.getElementById(id);try{reviewConfirmed=JSON.parse(localStorage.getItem('saba-review-v1')||'{}')||{}}catch(e){}const g=E('reviewgsm'),l=E('reviewlength'),note=E('reviewnote');g.value=reviewConfirmed.g||'';l.value=reviewConfirmed.l||'';note.value=reviewConfirmed.note||'';const origG=cuts[15][2],origL=cuts[4][3];function apply(){cuts[15][2]=reviewConfirmed.g?+reviewConfirmed.g:origG;cuts[4][3]=reviewConfirmed.l?+reviewConfirmed.l:origL;cuts[15][5]=reviewConfirmed.g?'گرماژ تأییدشده':'گرماژ نیازمند تأیید';cuts[4][5]=reviewConfirmed.l?'طول تأییدشده':'طول نیازمند تأیید';E('patterns').innerHTML='<tr><th>الگو</th><th>عرض</th><th>گرماژ</th><th>طول سانت</th><th>خروجی</th><th>ملاحظه</th></tr>'+cuts.map(p=>'<tr>'+p.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('');if(!E('work').selectedIndex)E('roll').value=cuts[+E('pattern').value][2]===25?cfg.roll25:cfg.roll38;calc()}function list(){E('reviewlist').replaceChildren();for(const p of data.filter(p=>!p.materials.length||p.materials.some(m=>m.per===null)||!pack[p.code])){const b=document.createElement('button');b.textContent=p.name+' — تکمیل';b.style.margin='4px';b.onclick=()=>{E('bomproduct').value=p.code;showBom();location.hash='bom'};E('reviewlist').append(b)}}E('reviewSave').onclick=()=>{if(!l.checkValidity()){E('reviewmsg').textContent='مقادیر را بررسی کنید.';return}try{localStorage.setItem('saba-review-v1',JSON.stringify({g:g.value,l:l.value,note:note.value}));reviewConfirmed={g:g.value,l:l.value,note:note.value};apply();E('reviewmsg').textContent='اصلاحات ذخیره شد.'}catch(e){E('reviewmsg').textContent='ذخیره ممکن نشد.'}};E('savebom').addEventListener('click',list);E('resetbom').addEventListener('click',list);apply();list();})();</script><script>(()=>{const s=document.getElementById('productSearch'),p=document.getElementById('product'),w=document.getElementById('work'),c=document.getElementById('searchCount');const norm=x=>String(x).toLowerCase().replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/[۰-۹٠-٩]/g,d=>String('۰۱۲۳۴۵۶۷۸۹'.includes(d)?'۰۱۲۳۴۵۶۷۸۹'.indexOf(d):'٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[\s\u200c]+/g,' ').trim();let all=[...p.options].map(o=>[o.text,o.value]);function filter(){const old=p.value,terms=norm(s.value).split(' ').filter(Boolean),found=all.filter(o=>terms.every(t=>norm(o[0]).includes(t)));p.replaceChildren(...found.map(o=>new Option(...o)));if(found.some(o=>o[1]===old))p.value=old;p.disabled=!found.length;const results=document.getElementById('searchResults');results.replaceChildren();if(terms.length)for(const [name,value] of found){const b=document.createElement('button');b.type='button';b.textContent=name;b.style.cssText='text-align:right;white-space:normal;min-height:44px;width:100%;margin:0';b.onclick=()=>{p.value=value;s.value='';filter();p.value=value;p.dispatchEvent(new Event('change'));};results.append(b)}c.textContent=found.length?found.length.toLocaleString('fa-IR')+' محصول':'محصولی یافت نشد';if(found.length)p.dispatchEvent(new Event('change'));else for(const id of ['stats','rows','packing','cutresult','cost','routeplan','sewplan'])document.getElementById(id)?.replaceChildren()}s.addEventListener('input',filter);w.addEventListener('change',()=>{s.value='';all=[...p.options].map(o=>[o.text,o.value]);filter()});c.textContent=all.length.toLocaleString('fa-IR')+' محصول';})();</script><script>(()=>{const E=id=>document.getElementById(id);E('newMaterial').onclick=()=>{const r=document.createElement('div');r.className='grid';for(const [ph,type] of [['نام ماده','text'],['مصرف هر واحد','number'],['واحد مصرف','text']]){const i=document.createElement('input');i.placeholder=ph;i.type=type;if(type==='number'){i.min='0';i.step='any'}r.append(i)}E('newMaterials').append(r)};E('newProduct').onclick=()=>{const code=E('newCode').value.trim(),name=E('newName').value.trim(),work=+E('newWork').value,msg=E('newMessage');if(!/^[A-Za-z0-9_-]{1,30}$/.test(code)||!name||/[<>]/.test(name)){msg.textContent='کد و نام معتبر وارد کنید.';return}if(data.some(p=>p.code===code)||customProducts.some(p=>p.code===code)){msg.textContent='کد محصول تکراری است.';return}const rows=[];for(const r of E('newMaterials').children){const [a,b,c]=r.querySelectorAll('input');if(!a.value.trim()||!b.value||!b.checkValidity()||!c.value.trim()){msg.textContent='اطلاعات ماده را کامل کنید.';return}rows.push([a.value.trim(),+b.value,c.value.trim()])}try{localStorage.setItem('saba-custom-products-v1',JSON.stringify([...customProducts,{code,name,work,rows:work===2?rows:[]}]))}catch(e){msg.textContent='ذخیره ناموفق بود.';return}location.reload()};E('newWork').onchange=()=>{E('newMaterials').hidden=E('newMaterial').hidden=E('newWork').value==='1'};E('newWork').onchange()})();</script><script>(()=>{const b=document.getElementById('managementLink'),m=document.getElementById('managementMenu');b.onclick=()=>{m.hidden=!m.hidden;b.setAttribute('aria-expanded',String(!m.hidden))};document.addEventListener('click',e=>{if(!b.contains(e.target)&&!m.contains(e.target)&&!e.target.closest?.('#bottomNav [data-go="more"]')){m.hidden=true;b.setAttribute('aria-expanded','false')}})})();</script><script>(()=>{const E=id=>document.getElementById(id),keys=['specWidth','specGsm','specLength','specOutput','specColor'];let specs={};try{specs=JSON.parse(localStorage.getItem('saba-product-cut-v1')||'{}')||{}}catch{}const indices={};for(const [code,v] of Object.entries(specs)){if(!Array.isArray(v)||v.length!==5||!v.slice(0,4).every(n=>Number.isFinite(n)&&n>0))continue;const product=data.find(p=>p.code===code);if(!product)continue;indices[code]=cuts.length;cuts.push([product.name,...v.slice(0,4),'الگوی اختصاصی']);E('pattern').add(new Option(product.name+' — اختصاصی',indices[code]))}function show(){const v=specs[E('bomproduct').value]||[];keys.forEach((k,i)=>E(k).value=v[i]??'')}function save(remove){const code=E('bomproduct').value;if(!code)return;const v=keys.map((k,i)=>i===4?E(k).value.trim():Number(E(k).value));if(!remove&&keys.slice(0,4).some(k=>!E(k).value||!E(k).checkValidity())){E('specStatus').textContent='مقادیر معتبر وارد کنید';return}if(remove)delete specs[code];else specs[code]=v;try{localStorage.setItem('saba-product-cut-v1',JSON.stringify(specs));location.reload()}catch{E('specStatus').textContent='ذخیره ممکن نیست'}}E('bomproduct').addEventListener('change',show);E('specSave').onclick=()=>save(false);E('specRemove').onclick=()=>save(true);function apply(){if(E('work').selectedIndex)return;const i=indices[E('product').value];if(i===undefined)return;E('pattern').value=i;E('roll').value=cuts[i][2]===25?cfg.roll25:cfg.roll38;cutcalc()}E('product').addEventListener('change',apply);show();apply()})();</script><nav id="bottomNav" aria-label="ناوبری اصلی"><button type="button" data-go="calc" class="active" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 10 12 3l9 7v10H3zM9 20v-6h6v6"/></svg><span>سفارش</span></button><button type="button" data-go="materials"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m12 3 9 5-9 5-9-5 9-5ZM3 8v8l9 5 9-5V8M12 13v8"/></svg><span>مواد</span></button><button type="button" data-go="cut"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="m8 8 13 13M8 16 21 3M14 10l2 2"/></svg><span>برش</span></button><button type="button" data-go="processplan"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 21V10l6 3V8l6 4V3h5l1 18zM7 17h2m4 0h2m3 0h1"/></svg><span>تولید</span></button><button type="button" id="sabaSupportNav" onclick="location.href='https://meditoos.ir/contact?from=saba'"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5h16v12H9l-5 4zM8 9h8m-8 4h5"/></svg><span>پشتیبانی</span></button><button type="button" data-go="more" aria-controls="managementMenu" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg><span>بیشتر</span></button></nav><script>(()=>{const E=id=>document.getElementById(id);const offline=location.protocol==='file:';function go(k){if(k==='sales'){if(offline){alert('مدیریت فروش در نسخه آنلاین سایت در دسترس است.');return}location.href='https://medistore-nuxt.mahdigithub28.workers.dev/admin';return}if(k==='more'){E('managementLink').click();return}const admin=['settings','bom','review'].includes(k);if(!offline){if(admin&&location.pathname!='/settings'){location.href='/settings#'+k;return}if(!admin&&location.pathname==='/settings'){location.href='/#'+k;return}}document.body.classList.toggle('settings-mode',admin);location.hash=k;E(k)?.scrollIntoView({block:'start'});E('managementMenu').hidden=true;E('managementLink').setAttribute('aria-expanded','false');document.querySelectorAll('#bottomNav button').forEach(b=>b.classList.toggle('active',b.dataset.go===k))}document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));if(offline){E('settingsnav').querySelectorAll('button:not(#openMachines)').forEach((b,i)=>b.onclick=()=>go(['calc','settings','bom','review'][i]));if(location.hash==='#review')go('review')}const share=()=>E('worker-share')?.click();if(offline){const b=document.createElement('button');b.textContent='اشتراک گزارش';b.onclick=share;E('managementMenu').append(b)}})();</script><script>(()=>{const E=id=>document.getElementById(id),key='saba-production-orders-v1';function read(){try{return JSON.parse(localStorage.getItem(key)||'[]')}catch{return []}}function render(){const root=E('productionOrders');root.replaceChildren();for(const o of read().reverse()){const d=document.createElement('p');d.textContent=o.id+' | '+o.product+' | '+o.qty+' عدد | '+o.work+' | '+new Date(o.date).toLocaleString('fa-IR')+' | ذخیره محلی';root.append(d)}if(!root.children.length)root.textContent='هنوز سفارشی ثبت نشده است.'}E('productionSubmit').onclick=()=>{const p=E('product'),q=E('qty'),w=E('work');if(!p.value||!validProductionQty()){E('productionStatus').textContent='محصول و تعداد معتبر وارد کنید.';return}calc();if(!E('rows').querySelector('tr')){E('productionStatus').textContent='فرمول مواد این کالا تکمیل نشده؛ سفارش ثبت نشد.';return}const o={id:'PR-'+Date.now(),product:p.selectedOptions[0].text,code:p.value,qty:+q.value,work:w.selectedOptions[0].text,date:new Date().toISOString(),materials:E('rows').innerText};try{localStorage.setItem(key,JSON.stringify([...read(),o]));E('productionStatus').textContent='سفارش '+o.id+' روی دستگاه ثبت شد؛ ارسال مرکزی و ایمیل هنوز فعال نیست.';render()}catch{E('productionStatus').textContent='خطا در ذخیره سفارش'}};render()})();</script><script>if(location.protocol==='https:'&&'serviceWorker' in navigator){navigator.serviceWorker.register('/saba-offline.js').catch(()=>{});}</script><script>(()=>{if(location.protocol!=='https:')return;let prompt=null;const b=document.createElement('button');b.textContent='نصب تولیدیار صبا';b.type='button';b.style.margin='8px';const message=document.createElement('small');message.setAttribute('role','status');const header=document.querySelector('header');if(!header)return;header.append(b,message);if(matchMedia('(display-mode: standalone)').matches)b.hidden=true;window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();prompt=e});window.addEventListener('appinstalled',()=>{b.hidden=true;prompt=null});b.onclick=async()=>{if(prompt){const p=prompt;prompt=null;try{await p.prompt();await p.userChoice}catch{message.textContent='از منوی مرورگر نصب برنامه را انتخاب کنید.'}}else message.textContent='از منوی مرورگر، نصب برنامه یا افزودن به صفحه اصلی را انتخاب کنید.'}})();</script><script>
+})();</script><script>var reviewConfirmed={};(()=>{const E=id=>document.getElementById(id);try{reviewConfirmed=JSON.parse(localStorage.getItem('saba-review-v1')||'{}')||{}}catch(e){}const g=E('reviewgsm'),l=E('reviewlength'),note=E('reviewnote');g.value=reviewConfirmed.g||'';l.value=reviewConfirmed.l||'';note.value=reviewConfirmed.note||'';const origG=cuts[15][2],origL=cuts[4][3];function apply(){cuts[15][2]=reviewConfirmed.g?+reviewConfirmed.g:origG;cuts[4][3]=reviewConfirmed.l?+reviewConfirmed.l:origL;cuts[15][5]=reviewConfirmed.g?'گرماژ تأییدشده':'گرماژ نیازمند تأیید';cuts[4][5]=reviewConfirmed.l?'طول تأییدشده':'طول نیازمند تأیید';E('patterns').innerHTML='<tr><th>الگو</th><th>عرض</th><th>گرماژ</th><th>طول سانت</th><th>خروجی</th><th>ملاحظه</th></tr>'+cuts.map(p=>'<tr>'+p.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('');if(!E('work').selectedIndex)E('roll').value=cuts[+E('pattern').value][2]===25?cfg.roll25:cfg.roll38;calc()}function list(){E('reviewlist').replaceChildren();for(const p of data.filter(p=>!p.materials.length||p.materials.some(m=>m.per===null)||!pack[p.code])){const b=document.createElement('button');b.textContent=p.name+' — تکمیل';b.style.margin='4px';b.onclick=()=>{E('bomproduct').value=p.code;showBom();location.hash='bom'};E('reviewlist').append(b)}}E('reviewSave').onclick=()=>{if(!l.checkValidity()){E('reviewmsg').textContent='مقادیر را بررسی کنید.';return}try{localStorage.setItem('saba-review-v1',JSON.stringify({g:g.value,l:l.value,note:note.value}));reviewConfirmed={g:g.value,l:l.value,note:note.value};apply();E('reviewmsg').textContent='اصلاحات ذخیره شد.'}catch(e){E('reviewmsg').textContent='ذخیره ممکن نشد.'}};E('savebom').addEventListener('click',list);E('resetbom').addEventListener('click',list);apply();list();})();</script><script>(()=>{const s=document.getElementById('productSearch'),p=document.getElementById('product'),w=document.getElementById('work'),c=document.getElementById('searchCount');const norm=x=>String(x).toLowerCase().replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/[۰-۹٠-٩]/g,d=>String('۰۱۲۳۴۵۶۷۸۹'.includes(d)?'۰۱۲۳۴۵۶۷۸۹'.indexOf(d):'٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[\s\u200c]+/g,' ').trim();let all=[...p.options].map(o=>[o.text,o.value]);function filter(){const old=p.value,terms=norm(s.value).split(' ').filter(Boolean),found=all.filter(o=>terms.every(t=>norm(o[0]).includes(t)));p.replaceChildren(...found.map(o=>new Option(...o)));if(found.some(o=>o[1]===old))p.value=old;p.disabled=!found.length;const results=document.getElementById('searchResults');results.replaceChildren();if(terms.length)for(const [name,value] of found){const b=document.createElement('button');b.type='button';b.textContent=name;b.style.cssText='text-align:right;white-space:normal;min-height:44px;width:100%;margin:0';b.onclick=()=>{p.value=value;s.value='';filter();p.value=value;p.dispatchEvent(new Event('change'));};results.append(b)}c.textContent=found.length?found.length.toLocaleString('fa-IR')+' محصول':'محصولی یافت نشد';if(found.length)p.dispatchEvent(new Event('change'));else for(const id of ['stats','rows','packing','cutresult','cost','routeplan','sewplan'])document.getElementById(id)?.replaceChildren()}s.addEventListener('input',filter);w.addEventListener('change',()=>{s.value='';all=[...p.options].map(o=>[o.text,o.value]);filter()});c.textContent=all.length.toLocaleString('fa-IR')+' محصول';})();</script><script>(()=>{const E=id=>document.getElementById(id);E('newMaterial').onclick=()=>{const r=document.createElement('div');r.className='grid';for(const [ph,type] of [['نام ماده','text'],['مصرف هر واحد','number'],['واحد مصرف','text']]){const i=document.createElement('input');i.placeholder=ph;i.type=type;if(type==='number'){i.min='0';i.step='any'}r.append(i)}E('newMaterials').append(r)};E('newProduct').onclick=()=>{const code=E('newCode').value.trim(),name=E('newName').value.trim(),work=+E('newWork').value,msg=E('newMessage');if(!/^[A-Za-z0-9_-]{1,30}$/.test(code)||!name||/[<>]/.test(name)){msg.textContent='کد و نام معتبر وارد کنید.';return}if(data.some(p=>p.code===code)||customProducts.some(p=>p.code===code)){msg.textContent='کد محصول تکراری است.';return}const rows=[];for(const r of E('newMaterials').children){const [a,b,c]=r.querySelectorAll('input');if(!a.value.trim()||!b.value||!b.checkValidity()||!c.value.trim()){msg.textContent='اطلاعات ماده را کامل کنید.';return}rows.push([a.value.trim(),+b.value,c.value.trim()])}try{localStorage.setItem('saba-custom-products-v1',JSON.stringify([...customProducts,{code,name,work,rows:work===2?rows:[]}]))}catch(e){msg.textContent='ذخیره ناموفق بود.';return}location.reload()};E('newWork').onchange=()=>{E('newMaterials').hidden=E('newMaterial').hidden=E('newWork').value==='1'};E('newWork').onchange()})();</script><script>(()=>{const b=document.getElementById('managementLink'),m=document.getElementById('managementMenu');b.onclick=()=>{m.hidden=!m.hidden;b.setAttribute('aria-expanded',String(!m.hidden))};document.addEventListener('click',e=>{if(!b.contains(e.target)&&!m.contains(e.target)&&!e.target.closest?.('#bottomNav [data-go="more"]')){m.hidden=true;b.setAttribute('aria-expanded','false')}})})();</script><script>(()=>{const E=id=>document.getElementById(id),keys=['specWidth','specGsm','specLength','specOutput','specColor'];let specs={};try{specs=JSON.parse(localStorage.getItem('saba-product-cut-v1')||'{}')||{}}catch{}const indices={};for(const [code,v] of Object.entries(specs)){if(!Array.isArray(v)||v.length!==5||!v.slice(0,4).every(n=>Number.isFinite(n)&&n>0))continue;const product=data.find(p=>p.code===code);if(!product)continue;indices[code]=cuts.length;cuts.push([product.name,...v.slice(0,4),'الگوی اختصاصی']);E('pattern').add(new Option(product.name+' — اختصاصی',indices[code]))}function show(){const v=specs[E('bomproduct').value]||[];keys.forEach((k,i)=>E(k).value=v[i]??'')}function save(remove){const code=E('bomproduct').value;if(!code)return;const v=keys.map((k,i)=>i===4?E(k).value.trim():Number(E(k).value));if(!remove&&keys.slice(0,4).some(k=>!E(k).value||!E(k).checkValidity())){E('specStatus').textContent='مقادیر معتبر وارد کنید';return}if(remove)delete specs[code];else specs[code]=v;try{localStorage.setItem('saba-product-cut-v1',JSON.stringify(specs));location.reload()}catch{E('specStatus').textContent='ذخیره ممکن نیست'}}E('bomproduct').addEventListener('change',show);E('specSave').onclick=()=>save(false);E('specRemove').onclick=()=>save(true);function apply(){if(E('work').selectedIndex)return;const i=indices[E('product').value];if(i===undefined)return;E('pattern').value=i;E('roll').value=cuts[i][2]===25?cfg.roll25:cfg.roll38;cutcalc()}E('product').addEventListener('change',apply);show();apply()})();</script><nav id="bottomNav" aria-label="ناوبری اصلی"><button type="button" data-go="calc" class="active" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 10 12 3l9 7v10H3zM9 20v-6h6v6"/></svg><span>سفارش</span></button><button type="button" data-go="materials"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m12 3 9 5-9 5-9-5 9-5ZM3 8v8l9 5 9-5V8M12 13v8"/></svg><span>مواد</span></button><button type="button" data-go="cut"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="m8 8 13 13M8 16 21 3M14 10l2 2"/></svg><span>برش</span></button><button type="button" data-go="processplan"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 21V10l6 3V8l6 4V3h5l1 18zM7 17h2m4 0h2m3 0h1"/></svg><span>تولید</span></button><button type="button" id="sabaSupportNav" onclick="location.href='https://meditoos.ir/contact?from=saba'"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5h16v12H9l-5 4zM8 9h8m-8 4h5"/></svg><span>پشتیبانی</span></button><button type="button" data-go="more" aria-controls="managementMenu" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg><span>بیشتر</span></button></nav><script>(()=>{const E=id=>document.getElementById(id);const offline=location.protocol==='file:';function go(k){if(k==='sales'){if(offline){alert('مدیریت فروش در نسخه آنلاین سایت در دسترس است.');return}location.href='https://medistore-nuxt.mahdigithub28.workers.dev/admin';return}if(k==='more'){E('managementLink').click();return}const admin=['settings','bom','review'].includes(k);if(!offline){if(admin&&location.pathname!='/settings'){location.href='/settings#'+k;return}if(!admin&&location.pathname==='/settings'){location.href='/#'+k;return}}document.body.classList.toggle('settings-mode',admin);location.hash=k;E(k)?.scrollIntoView({block:'start'});E('managementMenu').hidden=true;E('managementLink').setAttribute('aria-expanded','false');document.querySelectorAll('#bottomNav button').forEach(b=>b.classList.toggle('active',b.dataset.go===k))}document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));if(offline){E('settingsnav').querySelectorAll('button:not(#openMachines)').forEach((b,i)=>b.onclick=()=>go(['calc','settings','bom','review'][i]));if(location.hash==='#review')go('review')}const share=()=>E('worker-share')?.click();if(offline){const b=document.createElement('button');b.textContent='اشتراک گزارش';b.onclick=share;E('managementMenu').append(b)}})();</script><script>(()=>{const E=id=>document.getElementById(id),key='saba-production-orders-v1';function read(){try{return JSON.parse(localStorage.getItem(key)||'[]')}catch{return []}}function render(){const root=E('productionOrders');root.replaceChildren();for(const o of read().reverse()){const d=document.createElement('p');d.textContent=o.id+' | '+o.product+' | '+o.qty+' عدد | '+o.work+' | '+new Date(o.date).toLocaleString('fa-IR')+' | ذخیره محلی';root.append(d)}if(!root.children.length)root.textContent='هنوز سفارشی ثبت نشده است.'}E('productionSubmit').onclick=()=>{const p=E('product'),q=E('qty'),w=E('work');if(!p.value||!validProductionQty()){E('productionStatus').textContent='محصول و تعداد معتبر وارد کنید.';return}calc();if(!E('rows').querySelector('tr')){E('productionStatus').textContent='فرمول مواد این کالا تکمیل نشده؛ سفارش ثبت نشد.';return}const o={id:'PR-'+Date.now(),product:p.selectedOptions[0].text,code:p.value,qty:+q.value,work:w.selectedOptions[0].text,date:new Date().toISOString(),materials:E('rows').innerText};try{localStorage.setItem(key,JSON.stringify([...read(),o]));E('productionStatus').textContent='سفارش '+o.id+' روی دستگاه ثبت شد؛ ارسال مرکزی و ایمیل هنوز فعال نیست.';render()}catch{E('productionStatus').textContent='خطا در ذخیره سفارش'}};render()})();</script><script>if(location.protocol==="https:"&&"serviceWorker" in navigator){navigator.serviceWorker.register("/saba-offline.js").catch(()=>{});}</script><script>(()=>{if(location.protocol!=='https:')return;let prompt=null;const b=document.createElement('button');b.textContent='نصب تولیدیار صبا';b.type='button';b.style.margin='8px';const message=document.createElement('small');message.setAttribute('role','status');const header=document.querySelector('header');if(!header)return;header.append(b,message);if(matchMedia('(display-mode: standalone)').matches)b.hidden=true;window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();prompt=e});window.addEventListener('appinstalled',()=>{b.hidden=true;prompt=null});b.onclick=async()=>{if(prompt){const p=prompt;prompt=null;try{await p.prompt();await p.userChoice}catch{message.textContent='از منوی مرورگر نصب برنامه را انتخاب کنید.'}}else message.textContent='از منوی مرورگر، نصب برنامه یا افزودن به صفحه اصلی را انتخاب کنید.'}})();</script><script>
 
 // DAILY_CAPACITY_ENGINE_START
 function sabaDailyPlan(input){
@@ -93,6 +93,20 @@ function sabaDailyPlan(input){
  const pMap=new Map();
  for(const p of people){if(!p.id||pMap.has(p.id)||!Number.isFinite(p.days)||p.days<0||p.days>days||!Number.isInteger(p.days*2))throw Error('پرسنل یا روز حضور نامعتبر: '+p.id);pMap.set(p.id,p.days*2)}
  const orderMap=new Map(),remaining=new Map(pMap),warnings=[],tasks=[],summary=[];
+ const closed=new Set(input.closedSlots||[]),shopHolds=input.shopHolds||{},personHolds=input.personHolds||{},dueByOrder=input.dueByOrder||{};
+ const locked=new Map();
+ for(const t of input.capacityLocks||[]){
+  const slot=(t.day-1)*2+(t.shift==='عصر'?1:0);
+  if(!Number.isInteger(slot)||slot<0||slot>=days*2)continue;
+  if(!locked.has(slot))locked.set(slot,{people:new Set(),machineUse:new Map()});
+  const l=locked.get(slot),m=t.workshop+'|'+t.op;
+  l.machineUse.set(m,(l.machineUse.get(m)||0)+1);
+  for(const id of t.people.split('، ')){
+   if(!pMap.has(id)||l.people.has(id)||(remaining.get(id)||0)<1)throw Error('تقویم ظرفیت با برنامه قبلی هم‌خوان نیست.');
+   l.people.add(id);remaining.set(id,remaining.get(id)-1);
+  }
+ }
+
  for(const o of orders){
  if(!o.id||orderMap.has(o.id)||!validQty(o.qty)||o.qty<1||!validQty(o.cut)||!Array.isArray(o.route)||o.route[0]!=='cut'||o.route.at(-1)!=='pack'||new Set(o.route).size!==o.route.length||o.route.some(v=>!ops.includes(v)))throw Error('سفارش یا مسیر تولید نامعتبر: '+o.product);
  const st={...o,done:o.route.map((v,i)=>i===0?Math.min(o.cut,o.qty):0),made:o.route.map(()=>0)};
@@ -111,7 +125,8 @@ function sabaDailyPlan(input){
  for(const [id,o] of orderMap){const list=o.route.map(op=>rates.filter(s=>s.workshop===o.workshop&&s.product===o.product&&s.op===op));matches.set(id,list);for(let i=0;i<list.length;i++)if(!list[i].length&&!(i===0&&o.cut>=o.qty))warnings.push(o.product+' | کارگاه '+o.workshop+' | توان '+o.route[i]+' وارد نشده است.')}
  const flexibility=new Map();for(const p of pMap.keys())flexibility.set(p,rates.filter(s=>s.members.includes(p)).length);
  for(let slot=0;slot<days*2;slot++){
- const used=new Set(),machineUse=new Map(),candidates=[];
+ if(slot<(input.notBefore||0)||slot>=2*(input.notAfter??days)||closed.has(slot))continue;
+ const l=locked.get(slot),used=new Set(l?.people),machineUse=new Map(l?.machineUse),candidates=[];
  // Only opening buffer is available during this half-day. No simultaneous consumption of freshly produced work.
  for(const [id,o] of orderMap){
  const list=matches.get(id),priority=Number(o.priority)||1;
@@ -122,11 +137,12 @@ function sabaDailyPlan(input){
  }}
  // Earlier due/priority first; downstream first to avoid building unnecessary work in progress;
  // scarce operations and less flexible workers win ties.
- candidates.sort((a,b)=>a.priority-b.priority||b.i-a.i||a.scarcity-b.scarcity||a.s.members.reduce((v,p)=>v+flexibility.get(p),0)-b.s.members.reduce((v,p)=>v+flexibility.get(p),0)||b.s.capacity-a.s.capacity||a.id.localeCompare(b.id));
+ candidates.sort((a,b)=>(dueByOrder[a.id]??Infinity)-(dueByOrder[b.id]??Infinity)||a.priority-b.priority||b.i-a.i||a.scarcity-b.scarcity||a.s.members.reduce((v,p)=>v+flexibility.get(p),0)-b.s.members.reduce((v,p)=>v+flexibility.get(p),0)||b.s.capacity-a.s.capacity||a.id.localeCompare(b.id));
  const allocated=new Map();
  for(const c of candidates){
  if(c.s.members.some(p=>used.has(p)||(remaining.get(p)||0)<1))continue;
- const o=orderMap.get(c.id),key=c.id+'|'+c.i,mk=o.workshop+'|'+c.s.op,limit=machines[mk];
+ const o=orderMap.get(c.id);if(shopHolds[o.workshop]?.[slot]||c.s.members.some(p=>personHolds[p]?.[slot]))continue;
+ const key=c.id+'|'+c.i,mk=o.workshop+'|'+c.s.op,limit=machines[mk];
  if(limit!==undefined&&(!Number.isInteger(limit)||limit<0))throw Error('تعداد دستگاه نامعتبر');
  if(limit!==undefined&&(machineUse.get(mk)||0)>=limit)continue;
  const q=Math.min(c.s.capacity,c.available-(allocated.get(key)||0));
@@ -191,10 +207,10 @@ const skillKey=s=>JSON.stringify([s.workshop,s.product,s.op,s.members]);
 function putSkill(data,s){const old=data.skills.findIndex(x=>skillKey(x)===skillKey(s));if(old<0)data.skills.push(s);else data.skills[old]=s}
 function validSkill(s){return s.members.length>0&&(s.op==='cut'||s.members.length===1)&&s.members.every(id=>db.people.some(p=>p.id===id))&&Number.isSafeInteger(s.qty)&&s.qty>0&&Number.isInteger(s.observed)&&s.observed>=1&&s.observed<=31}
 $('saveSkill').onclick=()=>{const s={workshop:$('skillW').value,product:$('skillP').value,op:$('skillOp').value,members:members($('skillMembers').value),qty:num($('skillQty').value),observed:num($('skillDays').value)};if(!validSkill(s))return msg('کد پرسنلی ثبت‌شده، تعداد سالم و روز کامل معتبر لازم است. تیم فقط در برش مجاز است.');s.rate=s.qty/s.observed;putSkill(db,s);$('skillQty').value='';commit()};
-$('saveOrder').onclick=()=>{const w=$('orderW').value,product=$('orderP').value,qty=num($('orderQty').value),cut=num($('orderCut').value),route=[...$('routeChecks').querySelectorAll('input:checked')].map(x=>x.value),priority=num($('orderPriority').value);if(!$('routeConfirm').checked||!Number.isSafeInteger(qty)||qty<1||!Number.isSafeInteger(cut)||cut<0)return msg('تعداد و مسیر واقعی محصول را تأیید کنید.');const o={id:w+'|'+product,workshop:w,product,qty,cut,route,priority};const i=plan().orders.findIndex(x=>x.id===o.id);if(i<0)plan().orders.push(o);else plan().orders[i]=o;$('routeConfirm').checked=false;commit()};
-$('orderP').onchange=$('orderW').onchange=()=>{$('routeConfirm').checked=false;for(const c of $('routeChecks').querySelectorAll('input:not(:disabled)'))c.checked=false;$('orderQty').value='';$('orderCut').value=0};
+$('saveOrder').onclick=()=>{const w=$('orderW').value,product=$('orderP').value,qty=num($('orderQty').value),cut=num($('orderCut').value),selected=[...$('routeChecks').querySelectorAll('input:checked')].map(x=>x.value),stored=JSON.parse($('routeChecks').dataset.profileOrder||'[]'),route=stored.length===selected.length&&stored.every(x=>selected.includes(x))?stored:selected,priority=num($('orderPriority').value);if(!$('routeConfirm').checked||!Number.isSafeInteger(qty)||qty<1||!Number.isSafeInteger(cut)||cut<0)return msg('تعداد و مسیر واقعی محصول را تأیید کنید.');const o={id:w+'|'+product,workshop:w,product,qty,cut,route,priority};const i=plan().orders.findIndex(x=>x.id===o.id);if(i<0)plan().orders.push(o);else plan().orders[i]=o;$('routeConfirm').checked=false;commit()};
+$('orderP').onchange=$('orderW').onchange=()=>{delete $('routeChecks').dataset.profileOrder;$('routeConfirm').checked=false;for(const c of $('routeChecks').querySelectorAll('input:not(:disabled)'))c.checked=false;$('orderQty').value='';$('orderCut').value=0};
 $('saveMachine').onclick=()=>{const k=$('machineW').value+'|'+$('machineOp').value,raw=$('machineN').value;if(raw==='')delete plan().machines[k];else{const v=num(raw);if(!Number.isInteger(v)||v<0)return msg('تعداد ایستگاه معتبر نیست.');plan().machines[k]=v}commit()};
-host.addEventListener('click',e=>{const b=e.target.closest('button[data-action]');if(!b)return;const id=b.dataset.id,p=plan();switch(b.dataset.action){case'person':{const r=db.people.find(x=>x.id===id);$('personId').value=r.id;$('personName').value=r.name;$('personDays').value=p.attendance[id]??p.days;return}case'delperson':if(db.skills.some(s=>s.members.includes(id)))return msg('ابتدا مهارت‌های مربوط به این نفر را حذف کنید.');db.people=db.people.filter(x=>x.id!==id);for(const m of Object.values(db.months))delete m.attendance[id];break;case'skill':{const s=db.skills[+id];$('skillW').value=s.workshop;$('skillP').value=s.product;$('skillOp').value=s.op;$('skillMembers').value=s.members.join('، ');$('skillQty').value=s.qty;$('skillDays').value=s.observed;return}case'delskill':db.skills.splice(+id,1);break;case'order':{const o=p.orders[+id];$('orderW').value=o.workshop;$('orderP').value=o.product;$('orderQty').value=o.qty;$('orderCut').value=o.cut;$('orderPriority').value=o.priority;for(const c of $('routeChecks').querySelectorAll('input'))c.checked=o.route.includes(c.value);$('routeConfirm').checked=true;return}case'delorder':p.orders.splice(+id,1);break;default:return}commit()});
+host.addEventListener('click',e=>{const b=e.target.closest('button[data-action]');if(!b)return;const id=b.dataset.id,p=plan();switch(b.dataset.action){case'person':{const r=db.people.find(x=>x.id===id);$('personId').value=r.id;$('personName').value=r.name;$('personDays').value=p.attendance[id]??p.days;return}case'delperson':if(db.skills.some(s=>s.members.includes(id)))return msg('ابتدا مهارت‌های مربوط به این نفر را حذف کنید.');db.people=db.people.filter(x=>x.id!==id);for(const m of Object.values(db.months))delete m.attendance[id];break;case'skill':{const s=db.skills[+id];$('skillW').value=s.workshop;$('skillP').value=s.product;$('skillOp').value=s.op;$('skillMembers').value=s.members.join('، ');$('skillQty').value=s.qty;$('skillDays').value=s.observed;return}case'delskill':db.skills.splice(+id,1);break;case'order':{const o=p.orders[+id];$('orderW').value=o.workshop;$('orderP').value=o.product;$('orderQty').value=o.qty;$('orderCut').value=o.cut;$('orderPriority').value=o.priority;for(const c of $('routeChecks').querySelectorAll('input'))c.checked=o.route.includes(c.value);$('routeChecks').dataset.profileOrder=JSON.stringify(o.route);$('routeConfirm').checked=true;return}case'delorder':p.orders.splice(+id,1);break;default:return}commit()});
 function download(filename,data,type){const u=URL.createObjectURL(new Blob([data],{type})),a=document.createElement('a');a.href=u;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(u),2000)}
 $('template').onclick=()=>download('Saba-daily-staff.csv','\ufeffکد نفر,کارگاه,کالا,بخش,تعداد سالم,روز مشاهده\r\n','text/csv;charset=utf-8');
 $('backup').onclick=()=>download('Saba-monthly-backup.json',JSON.stringify({version:2,db},null,2),'application/json');
@@ -250,8 +266,8 @@ $('staffFile').onchange=async()=>{const id=++token;pending=null;$('applyImport')
  if(!lines.length)errors.push('ردیف قابل ورود وجود ندارد.');$('importInfo').textContent=lines.length+' ردیف قابل ورود؛ '+errors.length+' خطا.\n'+errors.concat(lines).join('\n');if(!errors.length){pending=data;$('applyImport').disabled=false}
  }catch(e){$('importInfo').textContent=e.message}};
 $('applyImport').onclick=()=>{if(!pending)return;db=pending;pending=null;$('applyImport').disabled=true;$('importInfo').textContent='اطلاعات وارد شد؛ روز حضور نفرات و سفارش‌ها را بررسی کنید.';commit()};
-function calculateReport(single=false){try{const p=plan();if(!p.orders.length||!db.people.length||!db.skills.length)throw Error('ابتدا پرسنل، توان روزانه و سفارش‌های واقعی را وارد کنید.');let orders=p.orders;if(single){const selected=p.orders.find(o=>o.workshop===$('orderW').value&&o.product===$('orderP').value);if(!selected)throw Error('ابتدا سفارش محصول انتخابی را با مسیر واقعی ذخیره کنید.');const upper=Math.ceil(db.skills.filter(s=>s.workshop===selected.workshop&&s.product===selected.product&&s.op==='pack').reduce((t,s)=>t+s.rate,0)*p.days);if(!Number.isSafeInteger(upper)||upper<1)throw Error('توان بسته‌بندی این محصول ثبت نشده است.');orders=[{...selected,qty:upper}]}const result=sabaDailyPlan({days:p.days,orders,skills:db.skills,people:db.people.map(x=>({id:x.id,days:p.attendance[x.id]??p.days})),machines:p.machines,ops:stages.map(x=>x[0])});
- const totals=result.summary.reduce((a,b)=>({demand:a.demand+b.demand,complete:a.complete+b.complete,missing:a.missing+b.missing}),{demand:0,complete:0,missing:0});let html=(single?'<p class="hint">سناریوی تک‌محصولی • سایر سفارش‌ها حذف شده‌اند؛ نیاز جدول سقف نظری بسته‌بندی است، نه سفارش واقعی.</p>':'')+'<div class="pgrid">'+[[single?'سقف نظری بسته‌بندی':'نیاز ماه',totals.demand],[single?'توان ماهانه پیشنهادی':'قابل تحویل پیشنهادی',totals.complete],[single?'فاصله تا سقف نظری':'کسری برنامه',totals.missing]].map(([t,q])=>'<div class="metric">'+t+'<strong>'+n(q)+'</strong>عدد</div>').join('')+'</div><p class="hint">جمع تعداد اقلام فقط برای مرور است؛ ظرفیت هر محصول در جدول جداست.</p><div id="resultOrders" class="scroll"></div><details><summary>جریان مراحل و مانده بین مراحل</summary><div id="resultStages" class="scroll"></div></details><details><summary>برنامه روزانه نفرات • '+n(result.tasks.length)+' فعالیت</summary><div id="resultTasks" class="scroll"></div><button id="exportPlan" class="secondary">دانلود برنامه روزانه (CSV)</button></details><details><summary>روزهای مصرف‌شده و آزاد پرسنل</summary><div id="resultPeople" class="scroll"></div></details><p class="error">'+esc(result.warnings.map(x=>stages.reduce((s,[id,t])=>s.replace('توان '+id+' ','توان '+t+' '),x)).join('\n'))+'</p>';$('mcReport').innerHTML=html;msg('برنامه پیشنهادی محاسبه شد.');
+function calculateReport(single=false){try{const p=plan();if(!p.orders.length||!db.people.length||!db.skills.length)throw Error('ابتدا پرسنل، توان روزانه و سفارش‌های واقعی را وارد کنید.');let orders=p.orders;if(single){const selected=p.orders.find(o=>o.workshop===$('orderW').value&&o.product===$('orderP').value);if(!selected)throw Error('ابتدا سفارش محصول انتخابی را با مسیر واقعی ذخیره کنید.');const upper=Math.ceil(db.skills.filter(s=>s.workshop===selected.workshop&&s.product===selected.product&&s.op==='pack').reduce((t,s)=>t+s.rate,0)*p.days);if(!Number.isSafeInteger(upper)||upper<1)throw Error('توان بسته‌بندی این محصول ثبت نشده است.');orders=[{...selected,qty:upper}]}const schedule=monthCommon(p),result=sabaDailyPlan({...schedule,orders});
+ const totals=result.summary.reduce((a,b)=>({demand:a.demand+b.demand,complete:a.complete+b.complete,missing:a.missing+b.missing}),{demand:0,complete:0,missing:0});let html=(single?'<p class="hint">سناریوی تک‌محصولی • سایر سفارش‌ها حذف شده‌اند؛ نیاز جدول سقف نظری بسته‌بندی است، نه سفارش واقعی.</p>':'')+'<div class="pgrid">'+[[single?'سقف نظری بسته‌بندی':'نیاز ماه',totals.demand],[single?'توان ماهانه پیشنهادی':'قابل تحویل پیشنهادی',totals.complete],[single?'فاصله تا سقف نظری':'کسری برنامه',totals.missing]].map(([t,q])=>'<div class="metric">'+t+'<strong>'+n(q)+'</strong>عدد</div>').join('')+'</div><p class="hint">جمع تعداد اقلام فقط برای مرور است؛ ظرفیت هر محصول در جدول جداست.</p><div id="resultOrders" class="scroll"></div><details><summary>جریان مراحل و مانده بین مراحل</summary><div id="resultStages" class="scroll"></div></details><details><summary>برنامه روزانه نفرات • '+n(result.tasks.length)+' فعالیت</summary><div id="resultTasks" class="scroll"></div><button id="exportPlan" class="secondary">دانلود برنامه روزانه (CSV)</button></details><details><summary>روزهای مصرف‌شده و آزاد پرسنل</summary><div id="resultPeople" class="scroll"></div></details><p class="error">'+esc(result.warnings.map(x=>stages.reduce((s,[id,t])=>s.replace('توان '+id+' ','توان '+t+' '),x)).join('\n'))+'</p>';$('mcReport').innerHTML=html;const risk=document.createElement('p');risk.className='hint';risk.textContent='این جدول، برنامه زمانی تولید است؛ تأیید مواد و ظرفیت سفارش جدید در شناسنامهٔ محصول انجام می‌شود.';if(schedule.calendar.enabled&&!single){const late=monthOrderedShortfalls(result,schedule.calendar,orders);if(late.length)risk.textContent+=' موعدهای نیازمند رسیدگی: '+late.join(' | ');} $('mcReport').prepend(risk);msg('برنامه پیشنهادی محاسبه شد.');
  renderTable('resultOrders',['کارگاه','محصول','نیاز','قابل تحویل','کسری','مرحله محدودکننده تقریبی'],result.summary.map(x=>[esc(x.workshop),esc(x.product),n(x.demand),n(x.complete),n(x.missing),esc(x.bottleneck?label(x.bottleneck):'—')]),'بدون نتیجه');
  renderTable('resultStages',['کارگاه','محصول','مرحله','انجام‌شده با موجودی اولیه','تولید جدید','مانده بین مراحل'],result.summary.flatMap(x=>x.stages.map(s=>[esc(x.workshop),esc(x.product),esc(label(s.op)),n(s.done),n(s.made),n(s.waiting)])),'بدون نتیجه');
  renderTable('resultTasks',['روز کاری','نیم‌روز','کارگاه','کالا','مرحله','نفر / تیم','تعداد'],result.tasks.map(t=>[n(t.day),esc(t.shift),esc(t.workshop),esc(t.product),esc(label(t.op)),esc(t.people),n(t.qty)]),'هیچ فعالیت قابل برنامه‌ریزی نیست.');
@@ -259,7 +275,356 @@ function calculateReport(single=false){try{const p=plan();if(!p.orders.length||!
  $('exportPlan').onclick=()=>{const csv=v=>'"'+String(v).replace(/"/g,'""')+'"';download('Saba-plan-'+month.replace('/','-')+'.csv','\ufeff'+[['روز کاری','نیم‌روز','کارگاه','کالا','مرحله','نفر / تیم','تعداد'],...result.tasks.map(t=>[t.day,t.shift,t.workshop,t.product,label(t.op),t.people,t.qty])].map(r=>r.map(csv).join(',')).join('\r\n'),'text/csv;charset=utf-8')};
  }catch(e){$('mcReport').replaceChildren();msg(e.message)}}
 $('mcRun').onclick=()=>calculateReport(false);$('mcSingle').onclick=()=>calculateReport(true);
+/* SABA_PRODUCT_CAPACITY_V1 */
+const profileKey=(w,product)=>w+'|'+product;
+const profiles=()=>db.capacityProducts??=(Object.create(null));
+const savedProducts=()=>Array.isArray(db.capacityNames)?db.capacityNames:[];
+const allProducts=()=>[...new Set([...names,...savedProducts(),...db.skills.map(x=>x.product),...Object.values(db.months).flatMap(x=>(x.orders||[]).map(o=>o.product))].filter(x=>typeof x==='string'&&x.trim()))];
+const validRoute=route=>Array.isArray(route)&&route.length>=2&&route[0]==='cut'&&route.at(-1)==='pack'&&route.every(op=>stages.some(x=>x[0]===op))&&new Set(route).size===route.length;
+const productCard=document.createElement('section');productCard.id='sabaProductCapacity';productCard.className='pcard';
+productCard.innerHTML=`<style>#sabaProductCapacity .note{background:#e8f4f2;padding:10px 12px;border-radius:10px}
+#sabaProductCapacity :is(textarea,input,select){font:inherit;width:100%;min-width:0}
+#sabaProductCapacity textarea{padding:9px;border:1px solid #b9ccd5;border-radius:8px;resize:vertical}
+#sabaProductCapacity .material-line{display:grid;grid-template-columns:2fr 1fr 1fr 1fr auto;gap:6px;align-items:end;margin:8px 0}
+#sabaProductCapacity .step{margin:6px 0}#sabaProductCapacity .step select{max-width:330px}
+#sabaProductCapacity .entry-columns{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:700px){#sabaProductCapacity .entry-columns{grid-template-columns:1fr}#sabaProductCapacity .material-line{grid-template-columns:1fr 1fr}}
+</style>
+<h2>شناسنامه محصول و ظرفیت پذیرش سفارش</h2>
+<p class="hint">برای هر محصول در هر کارگاه شناسنامهٔ جدا بسازید. توان روزانهٔ واقعیِ نفرات را در بخش «توان واقعی هر مرحله» وارد کنید. برای برآورد، اول ظرفیت سفارش‌های قبلی رزرو می‌شود.</p>
+<div class="pgrid"><label>کارگاه<select id="cpW">`+workOpts+`</select></label><label>جستجوی نام یا کد<input type="search" id="cpSearch" maxlength="160" placeholder="مثلاً گان جراح"></label><label>محصول<select id="cpP"></select></label></div>
+<details><summary>افزودن محصول یا وارد کردن فهرست محصولات</summary>
+<div class="pgrid"><label>نام محصول تازه<input id="cpNewName" maxlength="160"></label><button id="cpAdd" type="button" class="secondary">افزودن محصول</button><label>فایل Excel یا CSV (ستون «نام کالا»)<input id="cpImport" type="file" accept=".xlsx,.csv"></label></div>
+<p class="hint">ورود فهرست فقط اسم‌ها را اضافه می‌کند؛ برای هر محصول باید کارگاه و مراحل واقعی را جدا ذخیره کنید.</p>
+</details>
+<div class="entry-columns">
+<div>
+<h3>جزئیات محصول</h3>
+<div class="pgrid"><label>کد داخلی / مدل<input id="cpCode" maxlength="50"></label><label>واحد تحویل<select id="cpUnit"><option>عدد</option><option>ست</option><option>رول</option><option>بسته</option></select></label></div>
+<label>مشخصات فنی، بسته‌بندی و نکات تولید<textarea id="cpNotes" rows="3" maxlength="1500" placeholder="سایز، نوع پارچه، نحوه بسته‌بندی، دستگاه لازم یا نکته خاص"></textarea></label>
+<div class="pgrid"><label>تعداد در کارتن (اختیاری)<input id="cpPack" type="number" min="1" step="1"></label><label>زمان آماده‌سازی این سفارش (نیم‌روز)<input id="cpSetup" type="number" min="0" max="60" step="1" value="0"></label></div>
+</div><div>
+<h3>ترتیب مراحل</h3>
+<p class="hint">برش اول و بسته‌بندی آخر است. مرحله‌های میانی را به ترتیب واقعی بچینید، حتی اگر ترتیب دو کارگاه فرق دارد.</p>
+<div id="cpSteps"></div><button id="cpStageAdd" type="button" class="secondary">افزودن مرحله</button>
+</div></div>
+<details><summary>مصرف مواد و موجودی تخصیص‌یافته به کارگاه</summary>
+<p class="hint">برای هر ماده مصرف خالص یک واحد و درصد ضایعات را وارد کنید. موجودی ثبت‌شده باید سهم واقعی همین کارگاه باشد. یک موجودی مشترک را برای هر دو کارگاه تکرار نکنید.</p>
+<div id="cpMaterials"></div><button id="cpMatAdd" type="button" class="secondary">افزودن ماده</button>
+<label class="checks"><span><input id="cpBOMComplete" type="checkbox"> فهرست مواد این محصول کامل است</span></label>
+<p class="hint" id="cpMonthLabel"></p>
+</details>
+<div class="actions"><button id="cpSave" type="button">ذخیرهٔ شناسنامه برای این کارگاه</button><button id="cpForOrder" type="button" class="secondary">استفاده از مسیر در فرم سفارش</button></div>
+<div class="note"><strong>این ماه چقدر سفارش جدید می‌توان گرفت؟</strong>
+<div class="pgrid"><label>تعداد درخواستی (اختیاری)<input id="cpDemand" type="number" min="1" max="10000000"></label><label>آخرین روز کاریِ قابل تحویل (اختیاری)<input id="cpDue" type="number" min="1" max="31" placeholder="پایان ماه کاری"></label></div>
+<label class="checks"><span><input id="cpOpenChecked" type="checkbox"> سفارش‌های باقی‌مانده، روزهای حضور و توقف‌های این ماه را بررسی کردم</span></label>
+<button id="cpQuote" type="button">محاسبه ظرفیت آزاد پس از سفارش‌ها</button>
+<p class="hint">عدد هر کارگاه جداگانه است و اگر نفر مشترک دارید، جمع دو نتیجهٔ جدا الزاماً شدنی نیست.</p></div>
+<p id="cpStatus" role="status" aria-live="polite"></p><div id="cpAnswer" aria-live="polite"></div>`;
+$('mcBack').closest('.hero').after(productCard);
+function cpWarn(t){$('cpStatus').textContent=t;}
+function cpInvalidate(){$('cpAnswer').replaceChildren();$('cpOpenChecked').checked=false;}
+function cpNames(query=''){
+ const win=$('cpW').value||'1', cur=$('cpP').value;
+ const all=allProducts();const q=norm(query);const found=all.filter(t=>!q||norm(t).includes(q)||norm(profiles()[profileKey(win,t)]?.code||'').includes(q));
+ $('cpP').innerHTML=options(found.map(t=>[t,t]));if(found.includes(cur))$('cpP').value=cur;
+ for(const id of ['orderP','skillP']){const el=$(id),v=el.value;el.innerHTML=options(all.map(t=>[t,t]));if(all.includes(v))el.value=v;}
+ return found.length;
+}
+function cpStages(ops=[]){
+ const box=$('cpSteps');box.replaceChildren();
+ const staticRow=t=>{const el=document.createElement('p');el.className='step';el.textContent=t;return el};
+ box.append(staticRow('۱. برش اسپان'));
+ for(const op of ops.filter(x=>x!=='cut'&&x!=='pack'))cpStage(op);
+ box.append(staticRow('مرحلهٔ آخر: بسته‌بندی'));
+}
+function cpStage(op=''){
+ const box=$('cpSteps');const row=document.createElement('div');row.className='step actions';
+ const seq=stages.filter(x=>!['cut','pack'].includes(x[0]));if(box.querySelectorAll('select').length>=seq.length)return;
+ row.innerHTML='<select aria-label="مرحله تولید">'+options(seq)+'</select><button type="button" class="secondary smallbtn" aria-label="برداشتن مرحله">برداشتن</button>';
+ const v=row.querySelector('select');const used=[...box.querySelectorAll('select')].map(e=>e.value);v.value=op||seq.find(x=>!used.includes(x[0]))?.[0]||seq[0][0];
+ row.querySelector('button').onclick=()=>row.remove();box.insertBefore(row,box.lastElementChild);
+}
+const cpMaterialKey=(name,unit)=>norm(name)+'|'+norm(unit);
+function cpMaterial(o={}){
+ const row=document.createElement('div');row.className='material-line';
+ row.innerHTML='<label>نام ماده<input maxlength="80"></label><label>واحد<input maxlength="20" placeholder="متر / عدد"></label><label>مصرف خالص هر واحد<input type="number" min="0" step="0.0001"></label><label>ضایعات ٪<input type="number" min="0" max="99.9" step="0.1"></label><button type="button" class="secondary smallbtn">برداشتن</button><label>موجودی قابل‌مصرف این ماه<input type="number" min="0" step="0.0001"></label>';
+ const key=cpMaterialKey(o.name||'',o.unit||'');const stocks=plan().capacityStock?.[$('cpW').value]||{};
+ const inp=row.querySelectorAll('input');[o.name||'',o.unit||'',o.net??'',o.waste??0,stocks[key]??''].forEach((v,i)=>inp[i].value=v);
+ row.querySelector('button').onclick=()=>row.remove();$('cpMaterials').append(row);
+}
+function cpLoad(){
+ const v=profiles()[profileKey($('cpW').value,$('cpP').value)]||{};
+ for(const [id,val] of Object.entries({cpCode:v.code||'',cpNotes:v.notes||'',cpUnit:v.unit||'عدد',cpSetup:v.setup??0,cpPack:v.pack??''}))$(id).value=val;
+ $('cpBOMComplete').checked=v.bomComplete===true;cpStages(v.route||[]);$('cpMaterials').replaceChildren();for(const m of v.materials||[])cpMaterial(m);
+ $('cpMonthLabel').textContent='موجودی مواد مربوط به ماه '+month+' و همین کارگاه است.';cpInvalidate();
+}
+function cpRead(){
+ const workshop=$('cpW').value,product=$('cpP').value,route=['cut',...[...$('cpSteps').querySelectorAll('select')].map(x=>x.value),'pack'];
+ if(!product||!validRoute(route))throw Error('محصول و ترتیب یکتای مرحله‌ها را وارد کنید.');
+ const setup=num($('cpSetup').value),pack=$('cpPack').value===''?null:num($('cpPack').value);
+ if(!Number.isInteger(setup)||setup<0||setup>60||pack!==null&&(!Number.isSafeInteger(pack)||pack<1))throw Error('آماده‌سازی و تعداد کارتن معتبر نیست.');
+ const stock={},materials=[],seen=new Set();
+ for(const row of $('cpMaterials').children){const [name,unit,q,w,on]=[...row.querySelectorAll('input')].map(x=>x.value.trim());if(!name&&!unit&&!q&&!on)continue;
+ const net=num(q),waste=num(w),available=on===''?null:num(on),k=cpMaterialKey(name,unit);
+ if(!name||!unit||['__proto__','constructor','prototype'].includes(k)||seen.has(k)||!Number.isFinite(net)||net<=0||!Number.isFinite(waste)||waste<0||waste>=100||available!==null&&(!Number.isFinite(available)||available<0))throw Error('نام، واحد، مصرف و ضایعات مواد را کامل کنید؛ هر ماده یک بار.');
+ materials.push({name,unit,net,waste});seen.add(k);stock[k]=available;
+ }
+ const profile={workshop,product,route,setup,pack,unit:$('cpUnit').value,code:$('cpCode').value.trim(),notes:$('cpNotes').value.trim(),materials,bomComplete:$('cpBOMComplete').checked};
+ return {profile,stock};
+}
+$('cpStageAdd').onclick=()=>cpStage();
+$('cpMatAdd').onclick=()=>cpMaterial();
+$('cpP').onchange=cpLoad;
+$('cpW').onchange=()=>{cpNames($('cpSearch').value);cpLoad()};
+$('cpSearch').oninput=()=>{cpNames($('cpSearch').value);cpLoad()};
+$('mpMonth').addEventListener('change',()=>{cpNames($('cpSearch').value);cpLoad()});
+$('mpDays').addEventListener('change',cpInvalidate);
+$('cpAdd').onclick=()=>{const name=$('cpNewName').value.trim();if(!name||allProducts().some(t=>norm(t)===norm(name)))return cpWarn('نام جدید و غیرتکراری وارد کنید.');db.capacityNames=[...savedProducts(),name];if(!save())return cpWarn('ذخیرهٔ محلی ناموفق بود.');$('cpNewName').value='';$('cpSearch').value='';cpNames();$('cpP').value=name;cpLoad();cpWarn('محصول اضافه شد؛ مشخصات هر کارگاه را جدا ذخیره کنید.')};
+$('cpImport').onchange=async()=>{try{const f=$('cpImport').files[0];if(!f||f.size>8e6)throw Error('فایل تا ۸ مگابایت انتخاب کنید.');const rr=/\.xlsx$/i.test(f.name)?await readStaff(f):readCsv(await f.text());const allowed=['نام کالا','عنوان کالا','نام محصول','محصول'].map(norm);let col=-1;const h=rr.findIndex(r=>{col=r.values.findIndex(x=>allowed.includes(norm(x)));return col!==-1});if(h<0||col<0)throw Error('ستون «نام کالا» پیدا نشد.');
+ const seen=new Set(allProducts().map(norm)),add=[];for(const row of rr.slice(h+1)){const t=String(row.values[col]??'').trim();if(!t||t.length>160||seen.has(norm(t)))continue;seen.add(norm(t));add.push(t);}
+ if(!add.length)throw Error('نام تازه‌ای برای ورود پیدا نشد.');if(add.length>3000)throw Error('هر فایل حداکثر ۳۰۰۰ نام جدید.');
+ db.capacityNames=[...savedProducts(),...add];if(!save())throw Error('ذخیرهٔ محلی ناموفق بود.');$('cpSearch').value='';cpNames();cpLoad();cpWarn(n(add.length)+' نام اضافه شد؛ کارگاه و مسیر را خودتان تعیین کنید.');}catch(e){cpWarn(e.message)}finally{$('cpImport').value=''}};
+$('cpSave').onclick=()=>{try{const {profile:v,stock}=cpRead();profiles()[profileKey(v.workshop,v.product)]=v;plan().capacityStock??={};const pool=plan().capacityStock[v.workshop]??={};for(const [k,q] of Object.entries(stock)){if(q===null)delete pool[k];else pool[k]=q;}if(!save())throw Error('ذخیرهٔ محلی ناموفق بود.');cpInvalidate();cpWarn('شناسنامه ذخیره شد. «موجودی ماده» فقط به ماه و کارگاه انتخابی تعلق دارد.')}catch(e){cpWarn(e.message)}};
+$('cpForOrder').onclick=()=>{const w=$('cpW').value,p=$('cpP').value,v=profiles()[profileKey(w,p)];if(!v||!validRoute(v.route))return cpWarn('اول شناسنامهٔ محصول و مسیر را ذخیره کنید.');$('orderW').value=w;$('orderP').value=p;$('orderP').dispatchEvent(new Event('change'));for(const c of $('routeChecks').querySelectorAll('input'))c.checked=v.route.includes(c.value);$('routeChecks').dataset.profileOrder=JSON.stringify(v.route);$('routeConfirm').checked=false;$('orderQty').focus();};
+function cpMaterialLimit(input,v){
+ if(!v.bomComplete)return {limit:null,gaps:['فهرست مواد محصول تأیید نشده است.'],rows:[]};
+ if(!v.materials.length)return {limit:Infinity,gaps:[],rows:[]};
+ const stock=input.capacityStock?.[v.workshop]||{},spent={},gaps=[],rows=[];
+ const gross=m=>m.net/(1-m.waste/100);
+ for(const o of input.orders.filter(b=>b.workshop===v.workshop)){const left=Math.max(0,o.qty-o.cut);if(!left)continue;const p=profiles()[profileKey(o.workshop,o.product)];if(!p?.bomComplete){gaps.push('فهرست مواد سفارش قبلی کامل نیست: '+o.product);continue;}
+ for(const m of p.materials){const k=cpMaterialKey(m.name,m.unit);spent[k]=(spent[k]||0)+gross(m)*left;}}
+ let limit=Infinity;
+ for(const m of v.materials){const k=cpMaterialKey(m.name,m.unit);if(!Object.hasOwn(stock,k)){gaps.push('موجودی وارد نشده: '+m.name+' ('+m.unit+')');continue;}const free=Math.max(0,stock[k]-(spent[k]||0));const max=Math.floor(free/gross(m)+1e-8);limit=Math.min(limit,max);rows.push({name:m.name,unit:m.unit,free,max});}
+ return {limit:gaps.length?null:limit,gaps,rows};
+}
+$('cpQuote').onclick=()=>{try{
+ const p=plan(),v=profiles()[profileKey($('cpW').value,$('cpP').value)];
+ if(!v||!validRoute(v.route))throw Error('ابتدا برای این محصول در همین کارگاه شناسنامه ذخیره کنید.');
+ if(!$('cpOpenChecked').checked)throw Error('پیش از محاسبه، مانده سفارش‌ها و حضور این ماه را بررسی و تأیید کنید.');
+ const common=monthCommon(p),cal=common.calendar,d=$('cpDue').value===''?common.days:num($('cpDue').value),demand=$('cpDemand').value===''?null:num($('cpDemand').value);
+ if(!Number.isInteger(d)||d<1||d>common.days||demand!==null&&(!Number.isSafeInteger(demand)||demand<1||demand>1e7))throw Error('روز تحویل یا تعداد درخواستی معتبر نیست.');
+ const useful=db.skills.filter(s=>s.workshop===v.workshop&&s.product===v.product&&v.route.includes(s.op));
+ const missing=v.route.filter(op=>!useful.some(s=>s.op===op&&s.rate>=2));
+ if(missing.length)throw Error('توان روزانهٔ این مراحل را کامل کنید: '+missing.map(label).join('، '));
+ if(cal.enabled&&d<cal.earliest)throw Error('تا این تاریخ نوبت کاری قابل برنامه‌ریزی نمانده است.');
+ const base=sabaDailyPlan({...common,orders:p.orders});
+ const backlog=base.summary.filter(o=>o.missing>0);
+ const m=cpMaterialLimit(p,v);
+ const upper=Math.min(1e7,Math.floor(useful.filter(s=>s.op==='pack').reduce((n,s)=>n+s.rate,0)*d));
+ const scenario=q=>q<1?{complete:0,bottleneck:''}:sabaDailyPlan({...common,capacityLocks:base.tasks,notBefore:monthSetupSlot(common,v),notAfter:d,orders:[{id:'quote',workshop:v.workshop,product:v.product,qty:q,cut:0,route:v.route,priority:99}]}).summary[0];
+ const time=scenario(upper), estimate=m.limit===null?time:scenario(Math.min(upper,m.limit));
+ const dateGaps=cal.enabled?monthOrderedShortfalls(base,cal,p.orders):['تقویم واقعی ماه هنوز فعال نیست.'];
+ const gates=[...dateGaps,...(cal.safe?[]:['تقویم، حضور، تعهدها و مواد هنوز تأیید نشده‌اند.'])];
+ const firm=!backlog.length&&m.limit!==null&&!gates.length, safe=firm?estimate.complete:null;
+ const heading=firm?'تعداد پیشنهادی برای پذیرش':'برآورد ظرفیت مرحله‌ای، نه پذیرش قطعی';
+ const q=firm?safe:estimate.complete;
+ const detail=[...gates,...m.gaps,...backlog.map(o=>'سفارش موجود هنوز کسری دارد: '+o.product+' ('+n(o.missing)+' واحد)')];
+ let line='';
+ if(demand!==null)line=firm?(demand<=safe?'درخواست '+n(demand)+' '+v.unit+' در محدودهٔ برآورد است.':'برای درخواست '+n(demand)+' '+v.unit+'، حداقل '+n(demand-safe)+' واحد کم است.'):'برای تأیید این درخواست، موارد پایین را تکمیل کنید.';
+ const reason=m.limit!==null&&m.limit<time.complete?'مواد اولیه':label(time.bottleneck||'');
+ $('cpAnswer').innerHTML='<div class="pgrid">'+[[heading,n(q)+' '+v.unit],[cal.enabled?'موعد تحویل':'روز کاریِ تحویل',cal.enabled?month+'/'+String(d).padStart(2,'0'):n(d)],['عامل محدودکننده',reason||'—']].map(([t,v])=>'<div class="metric">'+esc(t)+'<strong>'+esc(v)+'</strong></div>').join('')+'</div><p>'+esc(line)+'</p><p class="hint">ظرفیت سفارش‌ها بر پایهٔ برنامهٔ همین دستگاه و سهم ثبت‌شدهٔ نفرات است. این محاسبه سفارش ثبت نمی‌کند. نتیجهٔ دو کالا را با هم جمع نکن؛ بعد از هر قول، سفارش را ثبت کن و دوباره محاسبه کن.</p>'+(detail.length?'<p class="error">'+esc(detail.join('\n'))+'</p>':'');
+ cpWarn('برآورد انجام شد.');
+ }catch(e){$('cpAnswer').replaceChildren();cpWarn(e.message)}};
+for(const id of ['cpDue','cpDemand'])$(id).addEventListener('input',()=>$('cpAnswer').replaceChildren());
+for(const id of ['savePerson','saveSkill','saveOrder','saveMachine','applyImport','restore'])$(id).addEventListener('click',cpInvalidate);
+host.addEventListener('click',e=>{if(e.target.closest('button[data-action^="del"]'))cpInvalidate()});
+cpNames();cpLoad();
+/* SABA_MONTHLY_PROMISE_V1 */
+const monthCalendarFmt=new Intl.DateTimeFormat('en-US-u-ca-persian',{timeZone:'UTC',year:'numeric',month:'numeric',day:'numeric'});
+const tehranDayFmt=new Intl.DateTimeFormat('en-US-u-ca-persian',{timeZone:'Asia/Tehran',year:'numeric',month:'numeric',day:'numeric'});
+function dayParts(format,date){const p=Object.fromEntries(format.formatToParts(date).map(t=>[t.type,t.value]));return [Number(p.year),Number(p.month),Number(p.day)]}
+function mkMonthDates(m){const [y,mo]=m.split('/').map(Number), anchor=Date.UTC(y+621,2,20)+(mo-1)*31*86400000,res=[];for(let offset=-10;offset<=38;offset++){const d=new Date(anchor+offset*86400000);const parts=dayParts(monthCalendarFmt,d);if(parts[0]===y&&parts[1]===mo)res.push({day:parts[2],weekday:d.getUTCDay()})}if(res.length<29||res.length>31||res.some((x,i)=>x.day!==i+1))throw Error('تقویم این ماه قابل خواندن نیست.');return res}
+function mkMonthLimits(p,m,workshops,now=new Date()){
+ const g=p.monthControls;const raw=mkMonthDates(m),[y,mo,d]=dayParts(tehranDayFmt,now),[my,mm]=m.split('/').map(Number);
+ const earliest=my*12+mm<y*12+mo?raw.length+1:my===y&&mo===mm?d+1:1;
+ if(!g?.enabled)return {enabled:false,horizon:p.days,days:[],closed:[],due:{}};
+ const closed=[],days=[],due={};const ws=Object.create(null),lost=Object.create(null),person=Object.create(null);
+ function validDay(x){return Number.isInteger(x)&&x>=1&&x<=raw.length}
+ for(const h of g.exceptions||[]){
+  if(!validDay(h.day)||!['both','am','pm'].includes(h.shift))throw Error('روز یا نوبت یکی از توقف‌ها نامعتبر است.');
+  const slots=[...(h.shift!=='pm'?[(h.day-1)*2]:[]),...(h.shift!=='am'?[(h.day-1)*2+1]:[])];
+  if(h.kind==='all')for(const s of slots)lost[s]=true;
+  else if(['1','2'].includes(h.kind))for(const s of slots)(ws[h.kind]??={})[s]=true;
+  else if(h.kind==='person'&&h.id)for(const s of slots)(person[h.id]??={})[s]=true;
+  else throw Error('کارگاه یا کد نفر توقف را درست وارد کنید.');
+ }
+ for(const v of raw)for(const j of [0,1]){const k=(v.day-1)*2+j;if(v.day<earliest||v.weekday===4&&g.thu||v.weekday===5&&g.fri||lost[k])closed.push(k);else if(workshops.every(w=>ws[w]?.[k]))closed.push(k);else days.push(v.day)}
+ for(const o of p.orders){const deadline=g.due?.[o.id];if(validDay(deadline))due[o.id]=deadline}
+ return {enabled:true,horizon:raw.length,days:[...new Set(days)],closed,due,shopHolds:ws,personHolds:person,earliest,safe:!!g.reviewed};
+}
+function monthCommon(p){
+ const cal=mkMonthLimits(p,month,['1','2']);
+ const usable=cal.enabled?(cal.horizon*2-cal.closed.length)/2:p.days;
+ return {days:cal.horizon,people:db.people.map(x=>({id:x.id,days:Math.min(usable,p.attendance[x.id]??usable)})),skills:db.skills,ops:stages.map(x=>x[0]),machines:p.machines,closedSlots:cal.closed,shopHolds:cal.shopHolds,personHolds:cal.personHolds,dueByOrder:cal.due,calendar:cal};
+}
+function monthSetupSlot(common,v){
+ let pending=v.setup||0;const closed=new Set(common.closedSlots||[]),shop=common.shopHolds?.[v.workshop]||{};
+ for(let slot=0;slot<common.days*2;slot++){
+  if(closed.has(slot)||shop[slot])continue;
+  if(pending<=0)return slot;
+  pending--;
+ }
+ return common.days*2;
+}
+function monthOrderedShortfalls(result,limits,orders){
+ const late=orders.flatMap(o=>{
+  const due=Object.hasOwn(limits.due,o.id)?limits.due[o.id]:null;
+  if(due===null)return [o.product+' (کارگاه '+o.workshop+'): موعد ثبت نشده'];
+  const made=result.tasks.filter(t=>t.orderId===o.id&&t.op===o.route.at(-1)&&t.day<=due).reduce((a,t)=>a+t.qty,0);
+  return made<o.qty?[o.product+' (کارگاه '+o.workshop+'): '+(o.qty-made).toLocaleString('fa-IR')+' واحد کسری تا روز '+due.toLocaleString('fa-IR')]:[];
+ });
+ return late;
+}
+const mpOpsCard=document.createElement('details');mpOpsCard.id='monthly-delivery-controls';mpOpsCard.className='pcard';
+mpOpsCard.innerHTML=`
+<style>#monthly-delivery-controls :is(input,select,button){min-height:44px;font-size:16px}#monthly-delivery-controls input[type=checkbox]{min-height:initial}#monthly-delivery-controls .delivery-note{background:#edf6f1;padding:10px;border-radius:10px;margin:6px 0}#monthly-delivery-controls .delivery-row{padding:9px 0;border-bottom:1px solid #d5e5e9;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:7px;align-items:end}#monthly-delivery-controls .delivery-row button{margin:0}</style>
+<summary id="delivery-summary">تقویم واقعی ماه و موعد تحویل</summary>
+<p class="hint">اول تقویم و موعدِ تعهدهای قبلی رو ثبت کن. نرخ‌ها را با تعداد <b>سالم</b> وارد کن تا ضایعات کالا دوباره کم نشه. ضایعات مواد را در «مصرف مواد» جدا وارد کن. برای ظرفیت آزاد، از شناسنامهٔ محصول و دکمهٔ «محاسبه ظرفیت آزاد پس از سفارش‌ها» استفاده کن.</p>
+<label class="checks"><span><input id="delivery-enable" type="checkbox"> محاسبه بر اساس تاریخ واقعی ماه (از فردا برای ماه جاری، برای جلوگیری از شمارش کارِ امروز)</span></label>
+<div class="pgrid"><label class="checks"><span><input id="delivery-thu" type="checkbox"> پنجشنبه تعطیل است</span></label><label class="checks"><span><input id="delivery-fri" type="checkbox"> جمعه تعطیل است</span></label></div>
+<p class="delivery-note" id="delivery-active"></p>
+<h3>تعطیلی موردی، خرابی یا غیبت</h3>
+<p class="hint">توقف کامل یا نیم‌روز را برای هر دو کارگاه، یک کارگاه یا یک نفر ثبت کن. برای کاهش سرعت (مثلاً قطعی‌های پراکنده)، نرخ سالم همان دوره را محافظه‌کارانه ثبت کن.</p>
+<div class="pgrid"><label>روز ماه<input id="delivery-day" type="number" min="1" max="31"></label><label>نوبت<select id="delivery-shift"><option value="both">کل روز</option><option value="am">صبح</option><option value="pm">عصر</option></select></label><label>محدوده<select id="delivery-kind"><option value="all">هر دو کارگاه</option><option value="1">کارگاه ۱</option><option value="2">کارگاه ۲</option><option value="person">یک نفر</option></select></label><label>کد نفر (فقط غیبت)<input id="delivery-person"></label><label>علت<input id="delivery-note" maxlength="160" placeholder="قطعی برق، خرابی یا مرخصی"></label></div>
+<button type="button" class="secondary" id="delivery-add">افزودن توقف</button><div id="delivery-list"></div>
+<h3>موعد سفارش‌های قطعی</h3><div id="delivery-dues"></div>
+<label class="checks"><span><input id="delivery-review" type="checkbox"> تقویم، حضور نفرات و توقف‌ها، دستگاه‌های فعال، سفارش‌های باز و سهم واقعی مواد هر کارگاه رو بررسی کردم</span></label>
+<p id="delivery-status" role="status"></p>`;
+$('mcBack').closest('.hero').after(mpOpsCard);
+function storeCalendar(p){return p.monthControls??={enabled:false,thu:true,fri:true,reviewed:false,exceptions:[],due:{}}}
+function monthOpsRender(){
+ const p=plan(),g=storeCalendar(p);$('cpDue').placeholder=g.enabled?'روز ماه (مثلاً ۲۰)':'پایان ماه کاری';
+ for(const [id,k] of [['delivery-enable','enabled'],['delivery-thu','thu'],['delivery-fri','fri'],['delivery-review','reviewed']])$(id).checked=!!g[k];
+ try{const c=mkMonthLimits(p,month,['1','2']);const max=mkMonthDates(month).length;
+ $('delivery-day').max=max;
+ $('delivery-active').textContent=c.enabled?n(c.days.length)+' روز با حداقل یک نوبت باز از '+n(c.horizon)+' روز ماه؛ سقف حضور و توقف هر کارگاه جدا حساب می‌شود.':'حالت شمارش روز کاری فعال است؛ برای قولِ تاریخ‌دار، تقویم را روشن و بررسی کن.';
+ }catch(e){$('delivery-active').textContent=e.message}
+ $('delivery-list').replaceChildren(...g.exceptions.map((v,i)=>{const a=document.createElement('div'),b=document.createElement('button'),t=document.createElement('span');a.className='delivery-row';t.textContent='روز '+n(v.day)+'، '+({am:'صبح',pm:'عصر',both:'کل روز'}[v.shift])+'، '+(v.kind==='person'?v.id:v.kind==='all'?'هر دو کارگاه':'کارگاه '+n(v.kind))+(v.note?' • '+v.note:'');b.type='button';b.className='secondary';b.textContent='برداشتن این توقف';b.onclick=()=>{g.exceptions.splice(i,1);changeMonthOps()};a.append(t,b);return a}));
+ $('delivery-dues').replaceChildren(...p.orders.map(o=>{const a=document.createElement('label'),v=document.createElement('input');a.className='delivery-row';a.textContent='کارگاه '+n(o.workshop)+' • '+o.product+' • '+n(o.qty)+' واحد';v.type='number';v.inputMode='numeric';v.min=1;v.max=mkMonthDates(month).length;v.value=g.due[o.id]??'';v.placeholder='روز ماه (مثلاً ۲۰)';v.onchange=()=>{const q=num(v.value);if(!v.value.trim())delete g.due[o.id];else if(!Number.isInteger(q)||q<1||q>Number(v.max)){v.value=g.due[o.id]??'';$('delivery-status').textContent='روز تحویل معتبر نیست.';return}else g.due[o.id]=q;changeMonthOps()};a.append(v);return a}));
+ if(!p.orders.length)$('delivery-dues').textContent='سفارش قطعی وارد نشده. اگر سفارشی هست، اول در فرم سفارش ثبت کن.';
+}
+function changeMonthOps(confirm=false){if(!confirm)storeCalendar(plan()).reviewed=false;const ok=save();cpInvalidate();monthOpsRender();$('delivery-status').textContent=ok?'در همین مرورگر ذخیره شد.':'ذخیرهٔ مرورگر ناموفق بود.'}
+for(const [id,k] of [['delivery-enable','enabled'],['delivery-thu','thu'],['delivery-fri','fri'],['delivery-review','reviewed']])$(id).onchange=e=>{storeCalendar(plan())[k]=e.target.checked;changeMonthOps(k==='reviewed')};
+$('delivery-add').onclick=()=>{const p=plan(),g=storeCalendar(p),day=num($('delivery-day').value),kind=$('delivery-kind').value,shift=$('delivery-shift').value,id=norm($('delivery-person').value),note=$('delivery-note').value.trim();if(!Number.isInteger(day)||day<1||day>mkMonthDates(month).length||kind==='person'&&!db.people.some(x=>x.id===id)){$('delivery-status').textContent='روز ماه یا کد نفر را بررسی کن.';return}
+ if(g.exceptions.some(x=>x.kind===kind&&x.day===day&&x.shift===shift&&(kind!=='person'||x.id===id))){$('delivery-status').textContent='این توقف قبلاً ثبت شده.';return}
+ g.exceptions.push({day,kind,shift,id,note});changeMonthOps()};
+$('mpMonth').addEventListener('change',monthOpsRender);
+for(const id of ['savePerson','saveSkill','saveOrder','saveMachine','applyImport','restore'])$(id).addEventListener('click',()=>{storeCalendar(plan()).reviewed=false;try{localStorage.setItem(key,JSON.stringify(db))}catch{}monthOpsRender()});
+host.addEventListener('click',e=>{if(e.target.closest('button[data-action^="del"]')){storeCalendar(plan()).reviewed=false;try{localStorage.setItem(key,JSON.stringify(db))}catch{}monthOpsRender()}});
+monthOpsRender();
+
 render();window.scrollTo(0,0);
+if(location.hash==='#monthly-delivery-controls'){mpOpsCard.open=true;mpOpsCard.scrollIntoView();}
+/* SABA_WORKSHOP_VISIT_V1 */
+(()=>{
+const key='saba-workshop-visit-v1', fresh=()=>({common:{},products:[{id:'first'}],selected:'first'});
+let saves={'1':fresh(),'2':fresh()}, w='1', page=0, supported=true;
+try{const prior=JSON.parse(localStorage.getItem(key)||'null');for(const k of ['1','2'])if(prior?.[k]?.products?.length&&prior[k].common)saves[k]=prior[k]}catch{supported=false}
+const state=()=>saves[w], current=()=>state().products.find(x=>x.id===state().selected)||state().products[0];
+function keep(){try{localStorage.setItem(key,JSON.stringify(saves));supported=true;return true}catch{supported=false;return false}}
+const workshopTwo=['البسهٔ راحتی بیمار','ساک دستی عرفان','رول ملحفه','کیف پزشکی','اسکراب'];
+const category=['category','دستهٔ محصول کارگاه ۲','انتخاب دسته'];
+const groups=[
+ {title:'وضعیت کارگاه',ask:'از سرپرست بپرس: این ماه چند روز واقعاً کار می‌کنید؟ کدام مرحله عقب می‌افتد؟ چه کسی بین دو کارگاه یا چند مرحله جابه‌جا می‌شود؟',
+ fields:[
+ ['date','تاریخ بازدید','مثلاً ۱۴۰۵/۰۹/۲۷'],['month','ماه برنامه','مثلاً دی ۱۴۰۵'],['days','روز کاری واقعی','روزهای کاری پس از تعطیلی و توقف'],['shifts','شیفت‌ها و حضور','شیفت فعال، غیبت‌ها و توقف برنامه‌ریزی‌شده',1],['shared','نیروی مشترک و زمان کمک','کد نفر، مرحله، کارگاه و سهم روز یا شیفت',1],['machines','دستگاه آماده و محدودیت‌ها','مرحله، تعداد دستگاه آماده، خرابی یا توقف',1],['bottleneck','گلوگاه و اقدام لازم','کدام مرحله صف دارد، علت و مقدار نیمه‌ساخته',1]]},
+ {title:'محصول و عملکرد',ask:'برای هر مرحله، خروجی سالم و مردودی را از گزارش شیفت یا شمارش پایان روز بگیر. نیازی به ثانیه‌سنجی نیست. دو نیم‌روز معادل یک روز کار است.',
+ fields:[
+ ['name','نام و مدل محصول','مثلاً گان جراح'],['code','کد کالا در سپیدار','همان کد روی گزارش کالا'],['unit','واحد تحویل','عدد، ست، رول یا بسته'],['pack','تعداد در بسته و اندازه دسته','مثلاً هر بسته ۱۰ عدد؛ هر دسته ۲۰۰ عدد'],['kind','نوع ساخت و انتقال','تولید داخل، مشترک یا خریدنی؛ مبدأ و مقصد انتقال',1],['route','ترتیب واقعی مراحل','مثلاً برش، زیگزاگ، نواردوزی و بسته‌بندی',1],['period','بازه گزارش و منبع شمارش','بازه و نام گزارش یا شمارش پایان روز',1],['performance','خروجی هر مرحله','هر خط: مرحله | کد نفر/تیم | سالم | مردودی | روز معادل | دستگاه یا مانع',1]]},
+ {title:'مواد و سفارش‌ها',ask:'از انبار موجودی قابل‌مصرف، رزروها و موعد تأمین را جدا بگیر. از مسئول تولید، ماندهٔ سفارش‌های باز و کارِ انجام‌شده را بپرس تا دوباره شمرده نشود.',
+ fields:[['materials','مواد و موجودی','هر خط: ماده | مصرف هر واحد | ضایعات٪ | موجودی آزاد | رزرو و موعد تأمین',1],['orders','سفارش‌های باز تا موعد','هر خط: شماره سفارش | موعد | کل | تحویل‌شده | مانده',1],['ready','موجودی آماده و نیمه‌ساخته','تعداد، مرحله، محل نگهداری و سفارش مربوط',1],['free','تعداد سالم و ظرفیت آزاد تا موعد','موعد، تعداد قابل‌تحویل بعد از سفارش‌های قبلی، مانع اصلی',1],['notes','نکات و اطلاعاتی که باید پیگیری شوند','عدد تأییدنشده را برآورد بنویس، نه قول تحویل',1]]}
+];
+const host=document.createElement('section');
+host.id='workshop-visit';host.className='pcard';host.hidden=true;host.setAttribute('aria-labelledby','visit-title');
+host.innerHTML=`<style>
+#workshop-visit{scroll-margin-top:16px;direction:rtl;color:#152f33}
+#workshop-visit *{box-sizing:border-box}
+#workshop-visit h2{margin:0 0 8px}#workshop-visit p{line-height:1.75}
+#workshop-visit .wv-line,#workshop-visit .wv-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
+#workshop-visit button,#workshop-visit select{min-height:44px}
+#workshop-visit .wv-tabs button,#workshop-visit .wv-work button{border:1px solid #c5d6d3;background:#fff;color:#15524c}
+#workshop-visit button[aria-pressed=true]{background:#12645b;color:#fff;border-color:#12645b}
+#workshop-visit .wv-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+#workshop-visit .wv-wide{grid-column:1/-1}
+#workshop-visit label{display:block;font-weight:650;font-size:14px}
+#workshop-visit :is(input,textarea,select){display:block;font:inherit;font-size:16px;min-height:44px;width:100%;margin-top:5px;padding:8px 10px;border:1px solid #adc1bd;border-radius:9px;color:#163638;background:#fff}
+#workshop-visit textarea{resize:vertical;min-height:88px}
+#workshop-visit .wv-tip{padding:9px 13px;background:#edf7f4;border-inline-start:4px solid #2a8075;border-radius:9px}
+#workshop-visit .wv-status{color:#31615b;font-size:13px;margin:6px 0;min-height:24px}
+#workshop-visit #wv-product-row[hidden]{display:none}
+#workshop-visit .wv-bottom{justify-content:space-between}
+#workshop-visit :focus-visible,#wv-launch:focus-visible{outline:2px solid #857027;outline-offset:3px}
+#workshop-visit [hidden]{display:none!important}
+#sabaPlanningPage #wv-launch{display:inline-flex;align-items:center;min-height:44px;border-radius:10px;background:#12645b;color:white;padding:8px 15px;text-decoration:none;font-weight:700;margin:5px 0}
+@media(max-width:600px){#workshop-visit .wv-grid{grid-template-columns:minmax(0,1fr)}#workshop-visit .wv-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}#workshop-visit .wv-tabs button{font-size:12px;padding:6px 4px;line-height:1.4;margin:0}#workshop-visit .wv-work button{flex:1;margin:0}}
+</style>
+<div class="wv-line wv-bottom"><h2 id="visit-title" tabindex="-1">بازدید کارگاه‌ها</h2><button id="wv-close" class="secondary" type="button">بازگشت به برنامه تولید</button></div>
+<p class="hint">اول کارگاه را انتخاب کن. یادداشت‌ها روی همین مرورگر خودکار ذخیره می‌شوند؛ برای نگه‌داشتن یک نسخه، خروجی بگیر.</p>
+<div class="wv-line wv-work" role="group" aria-label="انتخاب کارگاه"><button data-w="1" type="button">کارگاه ۱</button><button data-w="2" type="button">کارگاه ۲</button></div>
+<div class="wv-line wv-tabs" role="group" aria-label="مرحلهٔ بازدید"><button data-step="0" type="button">۱. وضعیت کارگاه</button><button data-step="1" type="button">۲. محصول و عملکرد</button><button data-step="2" type="button">۳. مواد و سفارش‌ها</button></div>
+<div id="wv-product-row" class="wv-line" hidden><label style="flex:1;min-width:160px">محصول این بازدید<select id="wv-product"></select></label><button id="wv-add" class="secondary" type="button">+ محصول تازه</button></div>
+<p class="wv-tip" id="wv-ask"></p><div id="wv-fields" class="wv-grid"></div>
+<p id="wv-status" class="wv-status" role="status"></p>
+<div class="wv-line wv-bottom"><button id="wv-prev" type="button" class="secondary">مرحله قبل</button><button id="wv-next" type="button">مرحله بعد</button><button id="wv-export" type="button" class="secondary">دانلود یادداشت‌های هر دو کارگاه</button></div>`;
+const nav=document.createElement('a');nav.id='wv-launch';nav.href='#workshop-visit';nav.textContent='✎ ثبت بازدید کارگاه‌ها';
+$('mcBack').insertAdjacentElement('afterend',nav);
+productCard.before(host);
+const el=s=>host.querySelector(s), pers=()=>page===0?state().common:current();
+function fieldsFor(step,workshop){const fields=groups[step].fields;return step===1&&workshop==='2'?[category,...fields]:fields}
+function status(message){el('#wv-status').textContent=message}
+function redraw(){
+ for(const b of host.querySelectorAll('[data-w]'))b.setAttribute('aria-pressed',String(b.dataset.w===w));
+ for(const b of host.querySelectorAll('[data-step]'))b.setAttribute('aria-pressed',String(Number(b.dataset.step)===page));
+ el('#wv-product-row').hidden=page===0;
+ el('#wv-product').replaceChildren(...state().products.map((p,i)=>{const a=document.createElement('option');a.value=p.id;a.textContent=p.name||p.category||'محصول '+(i+1).toLocaleString('fa-IR');return a}));
+ el('#wv-product').value=current().id;
+ el('#wv-ask').textContent=groups[page].ask;el('#wv-prev').hidden=page===0;el('#wv-next').hidden=page===2;
+ el('#wv-fields').replaceChildren(...fieldsFor(page,w).map(([id,label,hint,wide])=>{
+  const l=document.createElement('label');l.textContent=label;if(wide)l.className='wv-wide';
+  const input=document.createElement(id==='category'?'select':wide?'textarea':'input');if(id==='category')for(const v of ['',...workshopTwo]){const opt=document.createElement('option');opt.value=v;opt.textContent=v||hint;input.append(opt)}input.placeholder=hint;input.maxLength=wide?5000:250;input.dataset.visitField=id;input.value=pers()[id]||'';l.append(input);return l;
+ }));
+ status(supported?'':'ذخیرهٔ مرورگر در دسترس نیست؛ قبل از خروج یادداشت‌ها را دانلود کن.');
+}
+function go(next,focus=false){page=next;redraw();if(focus){if(window.innerWidth<650)el('#wv-ask').scrollIntoView({block:'nearest'});host.querySelector('[data-step="'+page+'"]').focus({preventScroll:true})}}
+host.addEventListener('click',e=>{
+ const button=e.target.closest('button');if(!button)return;
+ if(button.id==='wv-close'){host.hidden=true;nav.setAttribute('aria-expanded','false');const u=new URL(location.href);u.hash='';history.replaceState(null,'',u);nav.focus();nav.scrollIntoView({block:'nearest'});return}
+ if(button.dataset.w){w=button.dataset.w;redraw();return}
+ if(button.dataset.step){go(Number(button.dataset.step));return}
+ if(button.id==='wv-prev'){go(page-1,true);return}
+ if(button.id==='wv-next'){go(page+1,true);return}
+ if(button.id==='wv-add'){
+  if(!Object.keys(current()).some(k=>k!=='id'&&current()[k]?.trim())){go(1);el('[data-visit-field="name"]').focus();return}
+  if(state().products.length>=1000){status('این دفتر به سقف ۱۰۰۰ محصول رسیده. اول یادداشت‌ها را دانلود کن.');return}
+  const p={id:'p'+Date.now()+'-'+state().products.length};state().products.push(p);state().selected=p.id;const ok=keep();go(1);if(ok)status('محصول تازه آمادهٔ ثبت است.');el('[data-visit-field="name"]').focus();return
+ }
+ if(button.id==='wv-export'){
+  const fmt=(fields,values)=>fields.flatMap(([k,t])=>values[k]?.trim()?[t+': '+values[k]]:[]);
+  const lines=['یادداشت بازدید کارگاه‌های صبا'];
+  for(const k of ['1','2']){
+   lines.push('', 'کارگاه '+Number(k).toLocaleString('fa-IR'),...fmt(groups[0].fields,saves[k].common));
+   for(const p of saves[k].products){const fields=[...fmt(fieldsFor(1,k),p),...fmt(groups[2].fields,p)];if(fields.length)lines.push('',...fields)}
+  }
+  if(lines.length<=5){status('هنوز یادداشتی برای دانلود ثبت نشده.');return}
+  download('Saba-Workshop-Visit.txt','\uFEFF'+lines.join('\n'),'text/plain;charset=utf-8');status('خروجی یادداشت‌ها آماده شد.');
+ }
+});
+el('#wv-fields').addEventListener('input',e=>{
+ const id=e.target.dataset.visitField;if(!id)return;pers()[id]=e.target.value;
+ if(id==='name'||id==='category'){const o=el('#wv-product').selectedOptions[0];if(o)o.textContent=current().name||current().category||'محصول بدون نام'}
+ status(keep()?'در همین مرورگر ذخیره شد.':'ذخیره نشد؛ قبل از خروج همین حالا یادداشت‌ها را دانلود کن.');
+});
+el('#wv-fields').addEventListener('change',e=>{if(e.target.dataset.visitField==='category'&&pers().category!==e.target.value)e.target.dispatchEvent(new Event('input',{bubbles:true}))});
+el('#wv-product').addEventListener('change',e=>{state().selected=e.target.value;keep();redraw()});
+nav.setAttribute('aria-controls',host.id);
+nav.setAttribute('aria-expanded','false');
+function show(){host.hidden=false;nav.setAttribute('aria-expanded','true');el('#visit-title').focus({preventScroll:true});host.scrollIntoView({block:'start'})}
+nav.addEventListener('click',e=>{e.preventDefault();const u=new URL(location.href);u.hash=host.id;history.replaceState(null,'',u);show()});
+redraw();
+if(location.hash==='#workshop-visit')show();
+})();
+
 })();
 
 </script>
