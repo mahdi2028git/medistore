@@ -1,0 +1,22 @@
+name: photos-live checks
+on:
+  push:
+    branches: [verify/photos-live]
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          node --test tests/surveys.test.js
+          node live.mjs
