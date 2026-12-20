@@ -15,7 +15,7 @@ anchor = 'render();window.scrollTo(0,0);'
 assert html.count(anchor) == 1, 'Expected one insertion point inside the existing month planner'
 html = html.replace(anchor, engine + '\n' + daily + '\n' + anchor, 1)
 # The APK must not fetch web manifests or icons. Its icons come from Android resources.
-html = re.sub(r'<link\\b[^>]*rel="(?:manifest|icon|apple-touch-icon)"[^>]*>', '', html)
+html = re.sub(r'<link\b[^>]*rel="(?:manifest|icon|apple-touch-icon)"[^>]*>', '', html)
 mobile_css = '''
 /* Mobile worker edition: keep admin inputs in DOM for original calculations,
    but do not expose formula editing to workshop operators. */
