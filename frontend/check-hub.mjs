@@ -31,7 +31,6 @@ await browser.close()
 const inbox=await fetch('https://meditoos.ir/api/saba-daily-inbox')
 console.log('PROBE inbox GET',inbox.status)
 assert.equal(inbox.status,405)
-import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 const site='https://meditoos.ir'
 for(const path of ['/surveys','/surveys/','/surveys?workshop=1','/dashboard/saba-capacity-survey?monthly=1','/dashboard/saba-capacity-survey?workshop=1','/dashboard/saba-capacity-survey?workshop=2','/api/admin/session','/api/admin/saba-planner-goods']){
