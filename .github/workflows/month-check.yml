@@ -1,0 +1,25 @@
+name: daily-steps-live checks
+on:
+  push:
+    branches: [verify/daily-steps-live]
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          mkdir /tmp/ui
+          cp check-hub.mjs /tmp/ui/
+          cd /tmp/ui
+          npm install --no-audit --no-fund playwright@1.56.1
+          HUB_SITE=https://meditoos.ir node check-hub.mjs
