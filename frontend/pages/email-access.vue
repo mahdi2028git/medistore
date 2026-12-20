@@ -6,13 +6,14 @@ const ready=ref(false),repeat=ref(''),resetFirst=useRoute().query.mode==='reset'
 const manualCode=ref(''), manualMode=ref(resetFirst?'reset':'verify')
 function enterCode(){const value=manualCode.value.trim();if(/^[a-f0-9]{64}$/.test(value)){token.value=value;purpose.value=manualMode.value;manualCode.value='';message.value=''}}
 const email=ref(''), password=ref(''), purpose=ref(''), token=ref(''), busy=ref(false), message=ref('')
-onMounted(()=>{
+function readLink(){
  const fragment=new URLSearchParams(location.hash.slice(1))
  const mode=fragment.get('purpose'),value=fragment.get('token')||''
- if(['reset','verify'].includes(mode)&&/^[a-f0-9]{64}$/.test(value)){ purpose.value=mode; token.value=value }
+ if(['reset','verify'].includes(mode)&&/^[a-f0-9]{64}$/.test(value)){ password.value=repeat.value=message.value=manualCode.value='';purpose.value=mode; token.value=value }
  if(location.hash)history.replaceState(history.state,'',location.pathname)
- ready.value=true
-})
+}
+onMounted(()=>{readLink();ready.value=true;window.addEventListener('hashchange',readLink)})
+onBeforeUnmount(()=>window.removeEventListener('hashchange',readLink))
 async function run(action){
  if(busy.value||!status.value?.enabled)return
  if(action==='finish'&&purpose.value==='reset'&&password.value!==repeat.value){message.value='تکرار رمز جدید یکسان نیست.';return}
