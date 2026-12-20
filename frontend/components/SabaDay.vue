@@ -117,14 +117,14 @@ onMounted(()=>{
       <label>کالای شیفت<select v-model="l.key" @change="l.stage=undefined"><option v-for="r in current.rows" :value="r.key">{{r.name}} {{r.variant}} · {{r.code}}</option></select></label>
       <SabaFields v-if="l.cause!=='برق'" :row="l" :fields="shiftFields(l)"/>
       <SabaFields v-else :row="l" :fields="[...logFields.slice(1,8),['stop','دقایق واقعی کار ازدست‌رفته بر اثر برق','n']]"/>
-      <SabaFields :row="l" :fields="[['peopleCount','نفر حاضر در این شیفت','n'],['machineCount','چرخ فعال در این شیفت','n']]"/>
+      <SabaFields :row="l" :fields="[['peopleCount','نفر حاضر در این شیفت','n'],['machineCount','چرخ فعال در این شیفت','n'],['handoff','سالم تحویل‌شده به ایستگاه بعد، جدا از محصول نهایی','n'],['handoffUnit','واحد تحویل',['قطعه','عدد','ست']],['handoffTo','ایستگاه مقصد (اختیاری)']]"/>
       <button @click="current.logs.splice(i,1)">حذف توقف</button>
      </section>
      <button :disabled="!current.rows.length" @click="current.logs.push({key:current.rows[0].key})">افزودن شیفت یا توقف</button>
      </div>
      <div v-if="part===3">
       <p v-for="r in current.rows">{{r.name}} {{r.variant}} · {{fa(r.good)}} {{r.unit}} سالم · ضایعات {{fa(r.waste)}} · دوباره‌کاری {{fa(r.rework)}}</p>
-      <p v-for="l in current.logs">{{l.shift}} · {{l.stage}} · نفر حاضر {{fa(l.peopleCount)}} · چرخ فعال {{fa(l.machineCount)}} · {{l.cause==='برق'?'':l.cause+' · '+fa(l.stop)+' دقیقه غیربرقی'}} · اتلاف برق {{fa(lost(l))}} دقیقه</p>
+      <p v-for="l in current.logs">{{l.shift}} · {{l.stage}} · تحویل {{fa(l.handoff)}} {{l.handoffUnit}} · نفر حاضر {{fa(l.peopleCount)}} · چرخ فعال {{fa(l.machineCount)}} · {{l.cause==='برق'?'':l.cause+' · '+fa(l.stop)+' دقیقه غیربرقی'}} · اتلاف برق {{fa(lost(l))}} دقیقه</p>
       <p v-if="!current.logs.length">جزئیات شیفت ثبت نشده است.</p>
      </div>
     </template>

@@ -1,4 +1,7 @@
 <script setup>
+import SabaMonthly from './SabaMonthly.vue'
+const props=defineProps(['draftAccount'])
+const monthly=ref(false)
 import {patientWear} from '../shared/saba-pack.mjs'
 import SabaExcel from './SabaExcel.vue'
 import SabaProductionReport from './SabaProductionReport.vue'
@@ -10,6 +13,7 @@ import {surveyPlan,weekDates,monthDates,duration,tehranToday,solar} from '../sha
 import {saveLocal,openLocal} from '../shared/saba-local.mjs'
 const catalog=ref([]),error=ref(''),initial=ref(null),shop=ref(''),revision=ref(0)
 onMounted(async()=>{
+ monthly.value=new URLSearchParams(location.search).get('monthly')==='1'
  try{
   const data=await $fetch('/api/admin/saba-planner-goods',{cache:'no-store',retry:0})
   catalog.value=data.rows.filter(g=>[1,2].includes(g.shop))
@@ -101,7 +105,9 @@ async function restore(event){
 }
 </script>
 <template>
- <details class="survey panel" dir="rtl" id="saba-survey" open>
+ <SabaMonthly v-if="monthly" :snapshot="snapshot" :catalog="catalog" :initial-shop="shop" :account="props.draftAccount" @back="monthly=false"/>
+ <button v-if="!monthly" class="monthEntry" @click="monthly=true">دریافت برنامهٔ ماهانه</button>
+ <details v-show="!monthly" class="survey panel" dir="rtl" id="saba-survey" open>
   <summary>ثبت روزانه و برآورد تولید</summary>
   <p>فقط روی این دستگاه · ذخیرهٔ سروری ندارد. قبل از خروج فایل رمزدار بگیرید.</p>
   <p v-if="error">{{error}}</p>
@@ -214,7 +220,7 @@ async function restore(event){
    <p role="status">{{notice}}</p>
   </details>
  </details>
- <SabaProductionReport v-if="catalog.length" :visible="page===3" :data="snapshot" :catalog="catalog" :shop="shop"/>
+ <SabaProductionReport v-if="!monthly&&catalog.length" :visible="page===3" :data="snapshot" :catalog="catalog" :shop="shop"/>
 </template>
 <style scoped>
 .survey{overflow-wrap:anywhere;min-width:0}
@@ -228,5 +234,5 @@ summary{font-weight:bold;cursor:pointer;padding:10px 0;color:#075a52}
 .survey input[type=checkbox]{min-height:20px;width:20px;accent-color:#087d79}
 .dates{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:6px;margin-block:12px}
 .dates label,.dates span{display:flex;align-items:center;flex-direction:row;padding:6px;background:#e7f3f0;font-size:13px;border-radius:6px}
-@media print{.survey{display:none!important}:global(.cap:has(.reports) > *:not(.reports)){display:none!important}}
+@media print{.monthEntry,.survey{display:none!important}:global(.cap:has(.reports) > *:not(.reports)){display:none!important}}
 </style>
