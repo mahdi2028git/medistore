@@ -39,7 +39,11 @@ async function start(clear){
  await page.goto('file:///android_asset/index.html?view=monthly');
  assert.equal(await page.evaluate(()=>window.sabaNativeShareAvailable),true);
  await page.locator('#ddWho').fill('a');await page.locator('#ddP').selectOption({label:'گان جراح'});await page.locator('#ddOp').selectOption('pack');await page.locator('#ddQty').fill('180');await page.locator('#ddSave').click();
- assert.match(await page.locator('#ddRows').innerText(),/۱۸۰/);console.log('Android QA: daily entry visible');
+ assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('saba-capacity-daily-v2'))?.dailyLog?.[0]?.qty),180,'Daily log persisted when the app process restarted');
+ assert.match(await page.locator('#ddRows').innerText(),/۱۸۰/);console.log('Android QA: daily entry visible after restart');
+ assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('saba-capacity-daily-v2')).dailyLog[0].qty),180);
+ adb('shell','input','keyevent','KEYCODE_HOME');
+ await delay(6500); // Keep the process alive through WebView’s deferred disk flush after a normal background.
  adb('shell','am','force-stop',pkg);await browser.close().catch(()=>{});
  ({browser,page}=await start(false));await page.waitForLoadState('domcontentloaded');await page.goto('file:///android_asset/index.html?view=monthly');
  assert.match(await page.locator('#ddRows').innerText(),/۱۸۰/);
