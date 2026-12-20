@@ -30,3 +30,6 @@ CREATE TABLE IF NOT EXISTS sms_reset_challenges (
  expires_at INTEGER NOT NULL, attempts INTEGER NOT NULL, delivered INTEGER NOT NULL, claim TEXT
 );
 CREATE INDEX IF NOT EXISTS sms_reset_expiry ON sms_reset_challenges(expires_at);
+
+-- Public survey destinations only; no answer or private report data.
+CREATE TABLE IF NOT EXISTS saba_public_workshop_links (workshop INTEGER PRIMARY KEY CHECK(workshop IN (1, 2)), url TEXT NOT NULL);

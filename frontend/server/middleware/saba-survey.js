@@ -1,8 +1,10 @@
 import {currentImedAdmin} from '../utils/imed-integration'
+import {publicWorkshopLinks} from '../utils/public-workshop-links.js'
 export default defineEventHandler(async event=>{
  const path=getRequestURL(event).pathname.replace(/\/+$/,'')
  if(path==='/surveys'){
   setHeader(event,'cache-control','private, no-store')
+  event.context.publicWorkshopLinks=await publicWorkshopLinks(event.context.cloudflare?.env?.DB)
   if(await currentImedAdmin(event)){
    event.context.surveyLinks={
     planner:'/dashboard/saba-production-planner/',

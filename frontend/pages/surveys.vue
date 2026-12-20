@@ -10,6 +10,8 @@ function backToList(){
  window.location.replace('/surveys')
 }
 useHead({link:[{rel:'icon',type:'image/svg+xml',sizes:'any',href:'/saba-surveys.svg?brand=1',tagPriority:'low'}],title:'پرسشنامه‌ها | تولیدیار صبا',meta:[{name:'robots',content:'noindex, nofollow'}]})
+const googleLinks=useState('saba-public-google-links',()=>useRequestEvent()?.context.publicWorkshopLinks??[])
+const shownGoogleLinks=computed(()=>chosenShop.value ? googleLinks.value.filter(link=>link.workshop===chosenShop.value) : googleLinks.value)
 const links=useState('survey-nav',()=>useRequestEvent()?.context.surveyLinks??null)
 </script>
 <template>
@@ -17,10 +19,17 @@ const links=useState('survey-nav',()=>useRequestEvent()?.context.surveyLinks??nu
    <a v-if="links" class="back" :href="links.planner">بازگشت به تولیدیار صبا</a>
    <div class="brand"><img src="/saba-surveys-company-logo.svg" width="1689" height="385" alt="نشان شرکت صبا"></div>
    <h1>پرسشنامه‌ها</h1>
+   <section v-if="shownGoogleLinks.length" aria-labelledby="google-workshop-title">
+    <h2 id="google-workshop-title">پرسشنامهٔ گوگل کارگاه‌ها</h2>
+    <p>کارگاه را انتخاب کنید تا فرم گزارش روزانهٔ گوگل باز شود. برای جلوگیری از ثبت تکراری، گزارش را فقط در یکی از فرم‌ها بفرستید.</p>
+    <div class="choices">
+     <a v-for="link in shownGoogleLinks" :key="link.workshop" :href="link.url" rel="noreferrer">فرم گوگل کارگاه {{ link.workshop === 1 ? '۱' : '۲' }}</a>
+    </div>
+   </section>
    <SabaDailySend v-if="chosenShop" :key="chosenShop" :shop="chosenShop" @back="backToList"/>
    <template v-else>
    <section>
-    <h2>گزارش روزانه</h2>
+    <h2>گزارش روزانه در مدیتوس</h2>
     <p>کارگاه را انتخاب کنید. تاریخ، تعداد سالم هر مدل و زمان توقف را در فرم همان روز بنویسید.</p>
     <p>ارسال بدون ورود است. گزارش پس از بررسی مدیر قابل استفاده خواهد بود.</p>
     <div class="choices">
