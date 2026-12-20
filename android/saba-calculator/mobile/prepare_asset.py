@@ -9,6 +9,13 @@ html = source.read_text(encoding='utf-8')
 for required in ('const data=', 'const pack=', 'const cuts=', 'const line2=', 'function calc()', 'function cutcalc()', 'کسری طول طاقه (سانتی‌متر)'):
     assert required in html, f'Critical calculator element is missing: {required}'
 assert len(html) > 30000, 'Source HTML is unexpectedly short'
+addon = Path(__file__).with_name('daily-planner-addon.js').read_text(encoding='utf-8')
+engine, daily = addon.split('/* SABA_ANDROID_MONTHLY_INSERT */', 1)
+anchor = 'render();window.scrollTo(0,0);'
+assert html.count(anchor) == 1, 'Expected one insertion point inside the existing month planner'
+html = html.replace(anchor, engine + '\n' + daily + '\n' + anchor, 1)
+# The APK must not fetch web manifests or icons. Its icons come from Android resources.
+html = re.sub(r'<link\\b[^>]*rel="(?:manifest|icon|apple-touch-icon)"[^>]*>', '', html)
 mobile_css = '''
 /* Mobile worker edition: keep admin inputs in DOM for original calculations,
    but do not expose formula editing to workshop operators. */
@@ -29,6 +36,7 @@ html = html.replace('<nav>', '<nav><button id="worker-share" type="button">اش�
 # App is a self-contained snapshot; no remote fetching and no API keys.
 share_js = r"""
 <script>
+window.sabaNativeShareAvailable = /SabaOfflineAndroid\/1/.test(navigator.userAgent);
 document.getElementById('worker-share').addEventListener('click', function() {
   const txt = id => (document.getElementById(id)?.innerText || '').trim();
   const v = id => (document.getElementById(id)?.value || '').trim();
@@ -47,8 +55,11 @@ document.getElementById('worker-share').addEventListener('click', function() {
     'برشکاری:', txt('cutresult'),
     'هشدار: تأیید نهایی با سرپرست کارگاه است.'
   ].join('\n');
-  if (typeof SabaApp !== 'undefined') SabaApp.shareReport(report);
-  else if (navigator.share) navigator.share({text:report}).catch(()=>{});
+  if (window.sabaNativeShareAvailable) {
+    let pending=report.slice(0,20000);
+    window.sabaTakeText=()=>{const out=pending;pending='';return out};
+    location.href='saba-share://text';
+  } else if (navigator.share) navigator.share({text:report}).catch(()=>{});
 });
 </script>
 """
