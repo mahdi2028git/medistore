@@ -1,0 +1,62 @@
+name: Saba Android offline test APK
+on:
+  push:
+    branches: [saba-android-offline-pdf-qa]
+    paths: ['android/saba-calculator/**','.github/workflows/saba-android-offline-qa.yml']
+permissions:
+  contents: read
+jobs:
+  debug-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: ''
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - name: Install Android 35, Chromium and PDF validation tools
+        run: |
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+          npm install --prefix "$RUNNER_TEMP/saba-android-qa" --no-audit --no-fund playwright@1.62.1
+          "$RUNNER_TEMP/saba-android-qa/node_modules/.bin/playwright" install --with-deps chromium
+          sudo apt-get install -y --no-install-recommends poppler-utils
+      - name: Bundle and test production planner
+        run: |
+          python3 android/saba-calculator/mobile/prepare_asset.py
+          node --check android/saba-calculator/mobile/generated-validate.js
+          node tools/saba-production.test.cjs
+          NODE_PATH="$RUNNER_TEMP/saba-android-qa/node_modules" node android/saba-calculator/mobile/daily-browser-qa.cjs
+      - name: Build and verify debug APK only
+        run: |
+          gradle -p android/saba-calculator --no-daemon assembleDebug
+          APK=android/saba-calculator/app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep "name='ir.saba.productioncalculator.test'"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: saba-offline-test-debug
+          path: android/saba-calculator/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
+      - name: Enable the hosted runner emulator accelerator
+        run: |
+          if [ -e /dev/kvm ]; then sudo chmod a+rw /dev/kvm; fi
+      - name: Test APK in airplane mode, including native PDF share
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: adb install android/saba-calculator/app/build/outputs/apk/debug/app-debug.apk && NODE_PATH="$RUNNER_TEMP/saba-android-qa/node_modules" node android/saba-calculator/mobile/daily-emulator-qa.cjs
