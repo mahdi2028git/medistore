@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {encodePhoto,digestPhoto,MAX_PRODUCT_PHOTO_BYTES,photoPath,productPhotoId,readWebpSize,savedPhotoVersions} from '../server/utils/catalog-product-photo.js'
+import {encodePhoto,digestPhoto,MAX_PRODUCT_PHOTO_BYTES,photoPath,photoVersion,productPhotoId,readWebpSize,savedPhotoVersions} from '../server/utils/catalog-product-photo.js'
 import {managedProductPhoto,storefrontProductRecord} from '../utils/storefront-product-media.mjs'
 const original=()=>Buffer.from('UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoDAAIAAUAmJaQAA3AA/vz0AAA=','base64')
 const version='a'.repeat(64)
