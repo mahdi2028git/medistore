@@ -4,6 +4,14 @@ CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,user_id INTEGER NOT N
 CREATE TABLE IF NOT EXISTS orders(id TEXT PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id),status TEXT NOT NULL DEFAULT 'pending',created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS order_items(order_id TEXT NOT NULL REFERENCES orders(id),product_id INTEGER NOT NULL REFERENCES products(id),quantity INTEGER NOT NULL CHECK(quantity>0));
 
+-- An approved quote is immutable and is never treated as proof of payment.
+CREATE TABLE IF NOT EXISTS order_quotes (
+ order_id TEXT PRIMARY KEY NOT NULL REFERENCES orders(id),
+ amount_rial INTEGER NOT NULL CHECK(typeof(amount_rial)='integer' AND amount_rial BETWEEN 10 AND 1000000000000 AND amount_rial%10=0),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ expires_at TEXT NOT NULL
+);
+
 -- Stable operational read models; no version-specific tables or destructive migration.
 CREATE TABLE IF NOT EXISTS catalog_registration_updates(id INTEGER PRIMARY KEY,name TEXT NOT NULL,gtin TEXT UNIQUE,irc_code TEXT,ir_code TEXT,status TEXT NOT NULL CHECK(status IN ('approved','pending','cancelled')),source_file TEXT NOT NULL,source_sheet TEXT,source_row INTEGER,record_version TEXT NOT NULL DEFAULT 'v1',updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS catalog_visibility(product_id INTEGER PRIMARY KEY,visible INTEGER NOT NULL CHECK(visible IN (0,1)),featured INTEGER NOT NULL CHECK(featured IN (0,1) AND featured<=visible),record_version TEXT NOT NULL DEFAULT 'v1',updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
