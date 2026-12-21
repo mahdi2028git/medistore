@@ -1,5 +1,5 @@
 const CACHE='meditoos-public-offline-v1';
-const FALLBACK='/offline.html';
+const FALLBACK='/offline';
 // A failed or slow public asset must not pin existing browsers to the old worker.
 const WARMUP_LIMIT_MS=3000;
 async function warmPublicCache(cache,signal){
@@ -52,10 +52,21 @@ self.addEventListener('fetch',event=>{const r=event.request,u=new URL(r.url);if(
   return;
  }
  if(u.pathname===FALLBACK||u.pathname==='/meditoos-icon.png'){event.respondWith(caches.open(CACHE).then(async c=>await c.match(u.pathname)||fetch(r)));return}
- // Let browsers perform online page navigations directly (including on Wi-Fi).
- // Only show the cached public fallback when the browser reports no network.
+ // Online and private navigations still use the browser directly. An offline
+ // flag can briefly be stale after switching between Wi-Fi and mobile data.
  if(r.mode==='navigate'&&u.pathname==='/'&&!u.search&&self.navigator.onLine===false){
-  event.respondWith(caches.match(FALLBACK).then(saved=>saved||new Response('Offline',{status:503})));
+  event.respondWith((async()=>{
+   const controller=new AbortController();
+   let timer;
+   try{
+    const network=Promise.resolve().then(()=>fetch(r,{signal:controller.signal})).catch(()=>undefined);
+    const deadline=new Promise(resolve=>{timer=setTimeout(()=>{controller.abort();resolve(undefined)},3500)});
+    const live=await Promise.race([network,deadline]);
+    if(live)return live;
+   }finally{clearTimeout(timer)}
+   const cached=await Promise.resolve().then(()=>caches.match(FALLBACK)).catch(()=>undefined);
+   return cached||new Response('<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>مدیتوس | اتصال قطع است</title><h1>اتصال به مدیتوس برقرار نشد</h1><p>اینترنت را بررسی کنید و دوباره صفحه را باز کنید.</p><a href="/">تلاش دوباره</a></html>',{status:503,headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}});
+  })());
  }
  // Never cache login, customer orders, private dashboard or IMED responses.
 });
