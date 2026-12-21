@@ -1,10 +1,11 @@
 <script setup>
 import {computed,ref,watch,useId} from 'vue'
-import {approvedProductPhoto} from '../utils/storefront-product-media.mjs'
+import {approvedProductPhoto,managedProductPhoto} from '../utils/storefront-product-media.mjs'
 import {productParts} from '../utils/product-diagrams.js'
 const props=defineProps({product:{type:Object,required:true},compact:Boolean,preferPhoto:Boolean})
 const failed=ref(null)
-const photo=computed(()=>props.preferPhoto&&failed.value!==props.product.id?approvedProductPhoto(props.product.id):null)
+const photoUrl=computed(()=>props.preferPhoto?(managedProductPhoto(props.product)||approvedProductPhoto(props.product.id)):null)
+const photo=computed(()=>failed.value!==photoUrl.value?photoUrl.value:null)
 const parts=computed(()=>productParts(props.product))
 const active=ref(null),zoom=ref(1)
 const uid='pv-'+useId().replace(/[^a-zA-Z0-9_-]/g,'-')
@@ -21,7 +22,7 @@ function choose(key){if(!props.compact){active.value=active.value===key?null:key
 </script>
 <template>
 <div class="pv" :class="{'pv-mini':compact}" dir="rtl">
-  <img v-if="photo" :key="photo" :src="photo" class="catalog-product-photo" :alt="product.name" width="600" height="600" decoding="async" @error="failed=product.id">
+  <img v-if="photo" :key="photo" :src="photo" class="catalog-product-photo" :alt="product.name" width="600" height="600" :loading="compact?'lazy':'eager'" decoding="async" @error="failed=photoUrl">
   <template v-else-if="parts.length">
     <div v-if="!compact" class="pv-heading"><div><small>تصویر شماتیک اجزای محصول</small><h3>{{product.name}}</h3></div><span>{{count.toLocaleString('fa-IR')}} جزء</span></div>
     <div class="pv-stage"><div v-if="!compact" class="pv-stagebar"><span>● {{selected?'نمای نزدیک جزء':'نمای تفکیکی محصول'}}</span><span>{{count.toLocaleString('fa-IR')}} جزء</span></div><div class="pv-art" :class="{'pv-zoomed':zoom>1}">
