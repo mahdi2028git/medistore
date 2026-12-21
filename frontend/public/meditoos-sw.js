@@ -23,7 +23,34 @@ self.addEventListener('install',event=>event.waitUntil((async()=>{
 })()));
 self.addEventListener('activate',event=>event.waitUntil(self.clients.claim()));
 self.addEventListener('fetch',event=>{const r=event.request,u=new URL(r.url);if(r.method!=='GET'||u.origin!==self.location.origin)return;
- if(u.pathname==='/api/products'&&!u.search){event.respondWith((async()=>{const cache=await caches.open(CACHE);try{const net=await fetch(r,{credentials:'omit'});if(net.ok&&net.headers.get('content-type')?.includes('application/json')){await cache.put('/api/products',net.clone());return net}const saved=await cache.match('/api/products');return saved||net}catch{const saved=await cache.match('/api/products');return saved||new Response('[]',{status:503,headers:{'content-type':'application/json'}})}})());return}
+ if(u.pathname==='/api/products'&&!u.search){
+  const key='/api/products';
+  const cache=Promise.resolve().then(()=>caches.open(CACHE)).catch(()=>null);
+  const saved=cache.then(c=>c?.match(key)).catch(()=>undefined);
+  const isCatalog=res=>res?.ok&&!res.redirected&&res.headers.get('content-type')?.includes('application/json');
+  const controller=new AbortController();
+  const hard=setTimeout(()=>controller.abort(),8000);
+  const network=Promise.resolve().then(()=>fetch(r,{credentials:'omit',signal:controller.signal})).catch(()=>undefined).finally(()=>clearTimeout(hard));
+  // Save a fresh reply in the background without delaying the response to the page.
+  event.waitUntil(network.then(response=>{
+   if(!isCatalog(response))return;
+   const copy=response.clone();
+   return cache.then(c=>c?.put(key,copy)).catch(()=>{});
+  }));
+  event.respondWith((async()=>{
+   let timer;
+   try{
+    const first=await Promise.race([network,new Promise(resolve=>{timer=setTimeout(()=>resolve(null),2500)})]);
+    if(isCatalog(first))return first;
+    const fallback=await saved;
+    if(fallback)return fallback;
+    // A first visit has no saved catalog; let the live request finish.
+    const response=first===null?await network:first;
+    return response||new Response('[]',{status:503,headers:{'content-type':'application/json'}});
+   }finally{clearTimeout(timer)}
+  })());
+  return;
+ }
  if(u.pathname===FALLBACK||u.pathname==='/meditoos-icon.png'){event.respondWith(caches.open(CACHE).then(async c=>await c.match(u.pathname)||fetch(r)));return}
  // Let browsers perform online page navigations directly (including on Wi-Fi).
  // Only show the cached public fallback when the browser reports no network.
