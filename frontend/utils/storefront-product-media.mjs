@@ -9,9 +9,16 @@ export function approvedProductPhoto(productId, registry = productPhotoRegistry)
   return typeof name === 'string' && new RegExp('^' + productId + '-[a-z0-9][a-z0-9-]{0,62}\\.(?:jpg|jpeg|png|webp)$').test(name)
     ? origin + '/media/products/' + name : null
 }
+export function managedProductPhoto(product) {
+  const id=product?.id, url=product?.photo_url
+  if(!Number.isSafeInteger(id)||id<1||typeof url!=='string')return null
+  const prefix='/api/product-photos/'+id+'?v='
+  return url.startsWith(prefix)&&/^[a-f0-9]{64}$/.test(url.slice(prefix.length))?url:null
+}
 export function storefrontProductRecord(product, registry = productPhotoRegistry) {
   if (!product || !Number.isSafeInteger(product.id) || product.id <= 0 || typeof product.name !== 'string' || !product.name.trim()) return null
-  const photo = approvedProductPhoto(product.id, registry)
+  const managed = managedProductPhoto(product)
+  const photo = managed ? origin+managed : approvedProductPhoto(product.id, registry)
   const record = {
     '@context':'https://schema.org',
     '@type':'Product',
