@@ -4,12 +4,12 @@ import {readFileSync} from 'node:fs'
 import {runInNewContext} from 'node:vm'
 
 const sw=readFileSync(new URL('../public/meditoos-sw.js',import.meta.url),'utf8')
-function sandbox(online){
+function sandbox(online,{network=()=>{throw new Error('Offline')}, hasCache=true, expires=false}={}){
   const origin='https://meditoos.ir', events={}
   const fallback=new Response('offline page',{status:200})
-  runInNewContext(sw,{URL,Response,caches:{match:path=>Promise.resolve(path==='/offline.html'?fallback:undefined)},
+  runInNewContext(sw,{URL,Response,AbortController,setTimeout:expires?(fn,ms)=>{assert.equal(ms,3500);queueMicrotask(fn);return 1}:setTimeout,clearTimeout,caches:{match:path=>Promise.resolve(hasCache&&path==='/offline'?fallback:undefined)},
     self:{location:{origin},navigator:{onLine:online},addEventListener:(type,fn)=>{events[type]=fn}},
-    fetch:()=>{throw new Error('Online navigation must use the browser directly.')}})
+    fetch:network})
   return (path,mode='navigate',method='GET')=>{
     let response
     events.fetch({request:{url:new URL(path,origin).toString(),mode,method},respondWith:p=>{response=p}})
@@ -48,11 +48,11 @@ function installation(fetchAsset,{cacheFailure=false,expire=false}={}){
 test('missing icon does not block the update or prevent saving healthy public assets',async()=>{
  const finish=installation(async(path)=>{
   if(path==='/meditoos-icon.png')throw new Error('Network failed');
-  return new Response(path,{headers:{'content-type':path==='/offline.html'?'text/html':'application/json'}});
+  return new Response(path,{headers:{'content-type':path==='/offline'?'text/html':'application/json'}});
  });
  const result=await finish();
  assert.equal(result.advanced,1);
- assert.deepEqual(result.writes.sort(),[['/api/products','/api/products'],['/offline.html','/offline.html']]);
+ assert.deepEqual(result.writes.sort(),[['/api/products','/api/products'],['/offline','/offline']]);
 });
 test('stalled asset fetches are aborted and do not leave the old worker in place',async()=>{
  const finish=installation(()=>new Promise(()=>{}),{expire:true});
@@ -105,3 +105,23 @@ test('live catalog is returned even if saving takes longer',async()=>{
  done();await c.background;
 });
 
+
+test('a stale offline flag cannot block a recovered homepage connection',async()=>{
+ const fresh=await sandbox(false,{network:async()=>new Response('fresh page')})('/')
+ assert.equal(await fresh.text(),'fresh page')
+})
+test('unreachable connection is bounded and keeps the local fallback',async()=>{
+ let signal
+ const fallback=await sandbox(false,{network:(_,options)=>{signal=options.signal;return new Promise(()=>{})},expires:true})('/')
+ assert.equal(signal.aborted,true)
+ assert.equal(await fallback.text(),'offline page')
+})
+test('no cached offline document still yields a readable retry page',async()=>{
+ const fallback=await sandbox(false,{hasCache:false})('/')
+ assert.equal(fallback.status,503)
+ assert.match(await fallback.text(),/تلاش دوباره/)
+})
+test('a redirected document is not trusted as the canonical offline page',async()=>{
+ const finish=installation(async(path)=>path==='/offline'?{ok:true,redirected:true,headers:new Headers({'content-type':'text/html'})}:new Response('wrong'))
+ assert.deepEqual((await finish()).writes,[])
+})
