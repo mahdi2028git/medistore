@@ -308,7 +308,7 @@ function start(root){
    $('kit').hidden=x.basis!=='ست'
    for(const [i,name] of ['یکشنبه','دوشنبه','سه‌شنبه','چهارشنبه','پنجشنبه','جمعه','شنبه'].entries()){
     const label=el('label',name),box=el('input','')
-    box.type='checkbox';box.value=i;label.prepend(box);$('off').append(label)
+    box.type='checkbox';box.value=i;box.checked=i===4||i===5;label.prepend(box);$('off').append(label)
    }
    $('materialAdd').onclick=()=>append('materials')
    $('cutIdentity').textContent='کارگاه '+fa(x.shop)+' · '+x.code+' · '+x.name+' · '+x.basis

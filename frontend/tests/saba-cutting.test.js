@@ -92,3 +92,42 @@ test('holiday report requires explicit exceptional work and never synthesizes an
  assert.match(ui,/holiday&&!holidayWork/)
  assert.match(ui,/نبود گزارش به معنای تولید صفر نیست/)
 })
+
+test('verified bag cutting warehouse 21 belongs only to workshop 2 and cannot count as finished',()=>{
+ const w2={allowed:['2'],approve:true},w1={allowed:['1'],approve:true}
+ const b={...row,workshop:'2',station:'21',reportReference:'bag-cut',recordType:'handoff',unit:'قطعه',deliveredCount:42,approvedCount:null,productCode:'4200001'}
+ const cut=validateStationRow(b,'1405/10/01',w2)
+ assert.equal(cut.station,'21');assert.equal(cut.deliveredCount,42);assert.equal(cut.approvedCount,null);assert.equal(cut.confirmedByLead,false)
+ assert.equal(validateStationRow(b,'1405/10/01',w1),null)
+ assert.equal(validateStationRow({...b,station:'22'},'1405/10/01',w2),null)
+ assert.equal(validateStationRow({...b,station:'41',recordType:''},'1405/10/01',w2),null)
+ for(const mode of ['packing-report','packing-approval'])assert.equal(validateStationRow({...b,recordType:mode,deliveredCount:null,productGroup:'کیف',packCount:1,unitsPerPack:42,looseConfirmedUnits:null,completeSets:null,components:[]},'1405/10/01',w2),null)
+})
+
+test('workshop 2 roll station separates explicit cutting from roll-only packaging',()=>{
+ const lead={allowed:['2'],approve:true}
+ const b={...row,workshop:'2',station:'41',productCode:'3100001',productGroup:'رول ملحفه',reportReference:'roll-cut',recordType:'handoff',unit:'قطعه',deliveredCount:42,approvedCount:null}
+ const cut=validateStationRow(b,'1405/10/01',lead)
+ assert.equal(cut.approvedCount,null);assert.equal(cut.deliveredCount,42)
+ assert.equal(validateStationRow({...b,recordType:''},'1405/10/01',lead),null)
+ const p={...b,recordType:'packing-report',unit:'عدد',deliveredCount:null,packCount:1,unitsPerPack:10,looseConfirmedUnits:null,completeSets:null,components:[]}
+ assert.equal(validateStationRow(p,'1405/10/01',lead).packedQuantity,10)
+ assert.equal(validateStationRow(p,'1405/10/01',lead).approvedCount,null)
+ const a={...p,recordType:'packing-approval'}
+ assert.equal(validateStationRow(a,'1405/10/01',lead).approvedCount,10)
+ assert.equal(validateStationRow({...a,productCode:'3100002'},'1405/10/01',lead).approvedCount,10)
+ assert.equal(validateStationRow({...a,packCount:1,unitsPerPack:1},'1405/10/01',lead).approvedCount,1)
+ assert.equal(validateStationRow({...a,unit:'بسته'},'1405/10/01',lead),null)
+ for(const wrong of [{productCode:'4200001',productGroup:'کیف بیمار'},{productCode:'3100001',productGroup:'محصول'},{productCode:'3040001',productGroup:'رول ملحفه'},{productCode:'3100999',productGroup:'رول ملحفه'}])assert.equal(validateStationRow({...a,...wrong},'1405/10/01',lead),null)
+ assert.equal(validateStationRow(a,'1405/10/01',{allowed:['2'],approve:false}),null)
+ assert.equal(validateStationRow(a,'1405/10/01',{allowed:['1'],approve:true}),null)
+})
+
+test('internal sewing station 12 is workshop 1 handoff only and not warehouse activation',()=>{
+ const lead={allowed:['1'],approve:true}
+ const r={...row,station:'12',recordType:'handoff',reportReference:'internal-sewing',unit:'قطعه',deliveredCount:42,approvedCount:null}
+ const result=validateStationRow(r,'1405/10/01',lead)
+ assert.equal(result.deliveredCount,42);assert.equal(result.approvedCount,null)
+ assert.equal(validateStationRow(r,'1405/10/01',{allowed:['2'],approve:true}),null)
+ assert.equal(validateStationRow({...r,recordType:'packing-approval',deliveredCount:null,productGroup:'محصول',packCount:1,unitsPerPack:42,looseConfirmedUnits:null,completeSets:null,components:[]},'1405/10/01',lead),null)
+})
