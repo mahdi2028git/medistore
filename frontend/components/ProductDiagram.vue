@@ -24,10 +24,13 @@ function choose(key){if(!props.compact){active.value=active.value===key?null:key
 </script>
 <template>
 <div class="pv" :class="{'pv-mini':compact}" dir="rtl">
-  <img v-if="photo" :key="photo" :src="photo" class="catalog-product-photo" :alt="product.name" width="600" height="600" :loading="compact?'lazy':'eager'" decoding="async" @error="failed=photoUrl">
+  <span v-if="photo" class="pv-original">
+  <img :class="{'pv-set':photo.endsWith('/2078834-set.webp'),'pv-drape':photo.endsWith('/2078097-drape.webp')}" :key="photo" :src="photo" class="catalog-product-photo" :alt="product.name" width="600" height="600" :loading="compact?'lazy':'eager'" decoding="async" @error="failed=photoUrl">
+  </span>
   <span v-else-if="sample" class="pv-pack" role="img" :aria-label="'نمونه بسته‌بندی '+sample">
-    <img class="pv-pack-base" src="/media/products/package.webp" alt="" width="1536" height="1152" :loading="compact?'lazy':'eager'" @error="sampleFailed=true">
+    <span class="pv-print"><img class="pv-pack-base" src="/media/products/package.webp" alt="" width="1536" height="1152" :loading="compact?'lazy':'eager'" @error="sampleFailed=true">
     <span class="pv-title" dir="rtl" :class="{'pv-long':sample.length>30}">{{ sample }}</span>
+    </span>
     <span class="pv-tag" dir="rtl">نمونه بسته‌بندی</span>
   </span>
   <template v-else-if="parts.length">
@@ -99,4 +102,10 @@ function choose(key){if(!props.compact){active.value=active.value===key?null:key
 .pv-pack .pv-tag{position:absolute;bottom:4%;right:3%;background:#fff;color:#24424a;font:normal clamp(10px,2.6cqw,14px)/1.7 Tahoma,sans-serif;border-radius:5px;padding:0 5px}
 .pv-mini .pv-pack{max-width:147px}
 .pv-caption{display:block;color:#48616a;font-size:12px;line-height:1.8;margin-top:8px}
+
+.pv-print{display:block;position:relative;transform:rotate(-4.5deg) scale(1.13);direction:ltr}
+.pv .pv-print img.pv-pack-base{border-radius:0}
+.pv .pv-original{display:block;overflow:hidden;border-radius:14px;direction:ltr}
+.pv-original img.pv-set{transform:rotate(-3deg) scale(1.08)}
+.pv-original img.pv-drape{transform:rotate(3.8deg) scale(1.1)}
 </style>
