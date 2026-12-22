@@ -74,6 +74,19 @@ export function normalizePacking(raw,kind){
  if(raw.recordType==='packing-approval'&&packingFlags.length)return null
  return {packCount,unitsPerPack,looseConfirmedUnits,packedQuantity,completeSets,components,packingFlags}
 }
+const rounded=n=>Math.round(n*1000)/1000
+export function fabricBalance(r){
+ const variable=Array.isArray(r.variableRollMeters)&&r.variableRollMeters.length>0
+ const loaded=variable?rounded(r.variableRollMeters.reduce((a,b)=>a+b,0)):meter(r.rollMeters)&&count(r.rollCount)?rounded(r.rollCount*r.rollMeters):r.rollCount===0?0:null
+ const complete=loaded!==null&&count(r.rollCount)&&(variable?r.variableRollMeters.length===r.rollCount:r.rollCount===0?loaded===0:meter(r.rollMeters))
+ const theoretical=count(r.cutLengths)&&meter(r.cutLengthMeters)?rounded(r.cutLengths*r.cutLengthMeters):null
+ const outside=meter(r.outsideWasteMeters)?r.outsideWasteMeters:null
+ const gross=theoretical!==null&&outside!==null?rounded(theoretical+outside):null
+ const returned=meter(r.returnedMeters)?r.returnedMeters:null
+ const net=complete&&returned!==null&&loaded>=returned?rounded(loaded-returned):null
+ const baseline=gross??theoretical
+ return {rollTotal:loaded,theoreticalMeters:theoretical,theoreticalGrossMeters:gross,netFabricMeters:net,balanceDifferenceMeters:net!==null&&baseline!==null?rounded(net-baseline):null}
+}
 export function validateStationRow(raw,dateLimit,access){
  if(!raw||typeof raw!=='object'||Array.isArray(raw))return null
  const station=stationBy(raw.station);if(!station||station.workshop!==raw.workshop||!access?.allowed.includes(station.workshop))return null
@@ -94,10 +107,16 @@ export function validateStationRow(raw,dateLimit,access){
  if(mode!=='handoff'||!count(raw.deliveredCount)||raw.approvedCount!==null)return null
  const numeric=(v,fn)=>v===null||fn(v)
  if(!numeric(raw.cutLengths,count)||!numeric(raw.rollCount,count)||!numeric(raw.consumedMeters,meter)||!numeric(raw.wasteMeters,meter)||!numeric(raw.rollMeters,meter))return null
- if(station.cut&&[raw.cutLengths,raw.rollCount,raw.consumedMeters,raw.wasteMeters].includes(null))return null
+ const balance=raw.cutBalanceVersion===1
+ if(balance&&(!station.cut||!meter(raw.cutLengthMeters)||!meter(raw.returnedMeters)||raw.outsideWasteMeters!=null&&!meter(raw.outsideWasteMeters)||raw.cutLengths>0&&raw.cutLengthMeters===0))return null
+ if(station.cut&&[raw.cutLengths,raw.rollCount,raw.wasteMeters].includes(null))return null
+ if(station.cut&&!balance&&raw.consumedMeters===null)return null
  const variable=raw.variableRollMeters
  if(!Array.isArray(variable)||variable.length>1000||variable.some(v=>!meter(v))||variable.length&&raw.rollMeters!==null||!variable.length&&raw.rollCount>0&&raw.rollMeters===null)return null
- return {...common,materialCode:materialCode||null,deliveredCount:raw.deliveredCount,approvedCount:null,consumedMeters:raw.consumedMeters,wasteMeters:raw.wasteMeters,cutLengths:raw.cutLengths,rollCount:raw.rollCount,rollMeters:raw.rollMeters,variableRollMeters:variable,confirmedByLead:false}
+ const fabric=balance?fabricBalance(raw):null
+ const consumed=raw.consumedMeters??fabric?.netFabricMeters??null
+ if(balance&&!meter(consumed))return null
+ return {...common,materialCode:materialCode||null,deliveredCount:raw.deliveredCount,approvedCount:null,consumedMeters:consumed,...(balance?{cutBalanceVersion:1,cutLengthMeters:raw.cutLengthMeters,returnedMeters:raw.returnedMeters,outsideWasteMeters:raw.outsideWasteMeters??null,manualConsumedMeters:raw.consumedMeters,consumptionSource:raw.consumedMeters!==null?'reported':'derived'}:{}),wasteMeters:raw.wasteMeters,cutLengths:raw.cutLengths,rollCount:raw.rollCount,rollMeters:raw.rollMeters,variableRollMeters:variable,confirmedByLead:false}
 }
 export function validateCutRow(raw,dateLimit){
  if(!raw||raw.station!=='11'||raw.workshop!=='1')return null
@@ -112,6 +131,16 @@ export function cutCheck(r){
  if(variable&&r.variableRollMeters.length!==r.rollCount)flags.push('تعداد طاقه با طول‌های جداگانه همخوان نیست.')
  if((r.rollCount===null||r.rollCount===0)&&(rollTotal>0||r.rollMeters>0))flags.push('طول طاقه بدون تعداد طاقه ثبت شده است.')
  if(r.wasteMeters!==null&&r.consumedMeters!==null&&r.wasteMeters>r.consumedMeters)flags.push('ضایعات از مقدار مصرف واقعی بیشتر است؛ بررسی شود.')
+ if(r.cutBalanceVersion===1){
+  const b=fabricBalance(r)
+  if(b.rollTotal!==null&&r.returnedMeters>b.rollTotal)flags.push('برگشتی از کل متراژ طاقه‌ها بیشتر است.')
+  if(b.netFabricMeters===null)flags.push('مصرف خالص از اطلاعات طاقه و برگشتی قابل محاسبه نیست.')
+  if(r.outsideWasteMeters!==null&&r.wasteMeters!==null&&r.outsideWasteMeters>r.wasteMeters)flags.push('ضایعات خارج از قد از کل ضایعات بیشتر است؛ بررسی شود.')
+  if(b.balanceDifferenceMeters!==null&&Math.abs(b.balanceDifferenceMeters)>0.001)flags.push(r.outsideWasteMeters===null?'اختلاف با متراژ خام قدها (ضایعات خارج از قد نامعلوم است).':'مصرف خالص طاقه با متراژ قدها + ضایعات جداگانه خارج از قد اختلاف دارد؛ بررسی شود.')
+  const consumptionDifferenceMeters=b.netFabricMeters!==null&&r.consumedMeters!==null?rounded(r.consumedMeters-b.netFabricMeters):null
+  if(consumptionDifferenceMeters!==null&&Math.abs(consumptionDifferenceMeters)>0.001)flags.push('مصرف دستی با متراژ خالص واقعی اختلاف دارد؛ مقدار دستی بدون تغییر حفظ شد.')
+  return {...b,consumptionDifferenceMeters,flags}
+ }
  if(rollTotal!==null&&r.consumedMeters!==null&&Math.abs(r.consumedMeters-rollTotal)>0.001)flags.push('طول طاقه‌ها با مصرف واقعی برابر نیست؛ مقدار باقیمانده یا ورودی را بررسی کنید.')
  return {rollTotal:rollTotal===null?null:Math.round(rollTotal*1000)/1000,flags}
 }
