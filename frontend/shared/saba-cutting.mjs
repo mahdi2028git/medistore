@@ -75,6 +75,22 @@ export function normalizePacking(raw,kind){
  return {packCount,unitsPerPack,looseConfirmedUnits,packedQuantity,completeSets,components,packingFlags}
 }
 const rounded=n=>Math.round(n*1000)/1000
+export function rollYield(r){
+ const variable=Array.isArray(r.variableRollMeters)&&r.variableRollMeters.length>0
+ const n=variable?r.variableRollMeters.length:count(r.rollCount)?r.rollCount:0
+ const tooMany=n>1000
+ const lengths=tooMany?[]:variable?r.variableRollMeters:Array.from({length:n},()=>r.rollMeters)
+ const complete=!tooMany&&count(r.rollCount)&&r.rollCount===lengths.length&&lengths.every(meter)
+ const standard=meter(r.rollPieceStandardMeters)&&r.rollPieceStandardMeters>0?Math.round(r.rollPieceStandardMeters*1000):null
+ const scraps=Array.isArray(r.rollScrapMeters)?r.rollScrapMeters:[]
+ const rows=lengths.map((length,i)=>{
+  const mm=meter(length)?Math.round(length*1000):null
+  const pieces=mm!==null&&standard!==null?Math.floor(mm/standard):null
+  return {index:i+1,lengthMeters:mm===null?null:mm/1000,theoreticalPieces:pieces,theoreticalResidueMeters:pieces===null?null:(mm-pieces*standard)/1000,actualScrapMeters:meter(scraps[i])?scraps[i]:null}
+ })
+ const sum=key=>complete&&rows.every(x=>x[key]!==null)?rounded(rows.reduce((a,b)=>a+b[key],0)):null
+ return {rows,tooMany,complete,totalLengthMeters:sum('lengthMeters'),theoreticalPieces:standard===null?null:sum('theoreticalPieces'),theoreticalResidueMeters:standard===null?null:sum('theoreticalResidueMeters'),actualScrapMeters:sum('actualScrapMeters')}
+}
 export function fabricBalance(r){
  const variable=Array.isArray(r.variableRollMeters)&&r.variableRollMeters.length>0
  const loaded=variable?rounded(r.variableRollMeters.reduce((a,b)=>a+b,0)):meter(r.rollMeters)&&count(r.rollCount)?rounded(r.rollCount*r.rollMeters):r.rollCount===0?0:null
@@ -115,10 +131,12 @@ export function validateStationRow(raw,dateLimit,access){
  if(station.cut&&!balance&&raw.consumedMeters===null)return null
  const variable=raw.variableRollMeters
  if(!Array.isArray(variable)||variable.length>1000||variable.some(v=>!meter(v))||variable.length&&raw.rollMeters!==null||!partial&&!variable.length&&raw.rollCount>0&&raw.rollMeters===null)return null
+ const rollDetail=raw.rollPieceStandardMeters!=null||Array.isArray(raw.rollScrapMeters)&&raw.rollScrapMeters.some(x=>x!=null)
+ if(rollDetail&&(!station.cut||raw.rollPieceStandardMeters!=null&&(!meter(raw.rollPieceStandardMeters)||raw.rollPieceStandardMeters<=0)||raw.rollScrapMeters!=null&&(!Array.isArray(raw.rollScrapMeters)||raw.rollScrapMeters.length>1000||raw.rollScrapMeters.some(x=>x!==null&&!meter(x))||raw.rollScrapMeters.length>Math.max(variable.length,raw.rollCount??0))))return null
  const fabric=balance?fabricBalance(raw):null
  const consumed=raw.consumedMeters??fabric?.netFabricMeters??null
  if(balance&&consumed!==null&&!meter(consumed)||balance&&!partial&&consumed===null)return null
- return {...common,materialCode:materialCode||null,deliveredCount:raw.deliveredCount,approvedCount:null,consumedMeters:consumed,...(balance?{cutBalanceVersion:version,cutLengthMeters:raw.cutLengthMeters??null,returnedMeters:raw.returnedMeters??null,outsideWasteMeters:raw.outsideWasteMeters??null,...(partial?{extraInputMeters:raw.extraInputMeters??null}:{}),manualConsumedMeters:raw.consumedMeters,consumptionSource:raw.consumedMeters!==null?'reported':consumed===null?'pending':'derived'}:{}),wasteMeters:raw.wasteMeters,cutLengths:raw.cutLengths,rollCount:raw.rollCount,rollMeters:raw.rollMeters,variableRollMeters:variable,confirmedByLead:false}
+ return {...common,materialCode:materialCode||null,deliveredCount:raw.deliveredCount,approvedCount:null,consumedMeters:consumed,...(balance?{cutBalanceVersion:version,cutLengthMeters:raw.cutLengthMeters??null,returnedMeters:raw.returnedMeters??null,outsideWasteMeters:raw.outsideWasteMeters??null,...(partial?{extraInputMeters:raw.extraInputMeters??null}:{}),manualConsumedMeters:raw.consumedMeters,consumptionSource:raw.consumedMeters!==null?'reported':consumed===null?'pending':'derived'}:{}),...(rollDetail?{rollPieceStandardMeters:raw.rollPieceStandardMeters??null,rollScrapMeters:raw.rollScrapMeters??[]}:{}),wasteMeters:raw.wasteMeters,cutLengths:raw.cutLengths,rollCount:raw.rollCount,rollMeters:raw.rollMeters,variableRollMeters:variable,confirmedByLead:false}
 }
 export function validateCutRow(raw,dateLimit){
  if(!raw||raw.station!=='11'||raw.workshop!=='1')return null
@@ -130,6 +148,8 @@ export function cutCheck(r){
  const variable=Array.isArray(r.variableRollMeters)&&r.variableRollMeters.length>0
  const rollTotal=variable?r.variableRollMeters.reduce((a,b)=>a+b,0):r.rollMeters!==null&&r.rollCount!==null?r.rollCount*r.rollMeters:r.rollCount===0?0:null
  const flags=[]
+ const detail=r.rollPieceStandardMeters!=null||Array.isArray(r.rollScrapMeters)&&r.rollScrapMeters.some(x=>x!==null)?rollYield(r):null
+ if(detail?.rows.some(x=>x.actualScrapMeters!==null&&x.lengthMeters!==null&&x.actualScrapMeters>x.lengthMeters))flags.push('دورریز واقعی یک طاقه از طول ثبت‌شده همان طاقه بیشتر است؛ بررسی شود.')
  if(variable&&r.variableRollMeters.length!==r.rollCount)flags.push('تعداد طاقه با طول‌های جداگانه همخوان نیست.')
  if((r.rollCount===null||r.rollCount===0)&&(rollTotal>0||r.rollMeters>0))flags.push('طول طاقه بدون تعداد طاقه ثبت شده است.')
  if(r.wasteMeters!==null&&r.consumedMeters!==null&&r.wasteMeters>r.consumedMeters)flags.push('ضایعات از مقدار مصرف واقعی بیشتر است؛ بررسی شود.')
@@ -142,10 +162,10 @@ export function cutCheck(r){
   if(b.balanceDifferenceMeters!==null&&Math.abs(b.balanceDifferenceMeters)>0.001)flags.push(r.outsideWasteMeters===null?'اختلاف با متراژ خام قدها (ضایعات خارج از قد نامعلوم است).':'مصرف خالص طاقه با متراژ قدها + ضایعات جداگانه خارج از قد اختلاف دارد؛ بررسی شود.')
   const consumptionDifferenceMeters=b.netFabricMeters!==null&&r.consumedMeters!==null?rounded(r.consumedMeters-b.netFabricMeters):null
   if(consumptionDifferenceMeters!==null&&Math.abs(consumptionDifferenceMeters)>0.001)flags.push('مصرف دستی با متراژ خالص واقعی اختلاف دارد؛ مقدار دستی بدون تغییر حفظ شد.')
-  return {...b,consumptionDifferenceMeters,flags}
+  return {...b,consumptionDifferenceMeters,...(detail?{rollYield:detail}:{}),flags}
  }
  if(rollTotal!==null&&r.consumedMeters!==null&&Math.abs(r.consumedMeters-rollTotal)>0.001)flags.push('طول طاقه‌ها با مصرف واقعی برابر نیست؛ مقدار باقیمانده یا ورودی را بررسی کنید.')
- return {rollTotal:rollTotal===null?null:Math.round(rollTotal*1000)/1000,flags}
+ return {rollTotal:rollTotal===null?null:Math.round(rollTotal*1000)/1000,...(detail?{rollYield:detail}:{}),flags}
 }
 export function normalizeStored(row){
  if(row.recordType)return row
