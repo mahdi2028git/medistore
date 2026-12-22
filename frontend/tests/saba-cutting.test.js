@@ -198,3 +198,23 @@ test('prior-roll excess is independent of returned material; v2 can retain incom
  assert.equal(validateStationRow({...b,extraInputMeters:-1},'1405/10/01',worker),null)
  assert.equal(validateStationRow({...b,station:'13'},'1405/10/01',worker),null)
 })
+
+test('each roll has independent theoretical floor and actual scraps are not inferred',()=>{
+ const access={allowed:['1'],approve:false}
+ const b={...row,recordType:'handoff',reportReference:'roll-independent-example',unit:'قطعه',deliveredCount:17,approvedCount:null,cutBalanceVersion:2,cutLengths:null,cutLengthMeters:null,rollCount:2,rollMeters:5.9,variableRollMeters:[],returnedMeters:0,extraInputMeters:0,outsideWasteMeters:null,wasteMeters:1.5,consumedMeters:11.8,rollPieceStandardMeters:3,rollScrapMeters:[0.5,1]}
+ const r=validateStationRow(b,'1405/10/01',access),detail=cutCheck(r).rollYield
+ assert.equal(r.deliveredCount,17);assert.equal(r.consumedMeters,11.8);assert.equal(r.wasteMeters,1.5)
+ assert.deepEqual(detail.rows.map(x=>x.theoreticalPieces),[1,1]);assert.equal(detail.theoreticalPieces,2);assert.equal(detail.theoreticalResidueMeters,5.8);assert.equal(detail.actualScrapMeters,1.5)
+ const partial=cutCheck(validateStationRow({...b,rollScrapMeters:[0.5,null]},'1405/10/01',access)).rollYield
+ assert.equal(partial.actualScrapMeters,null);assert.equal(partial.rows[1].actualScrapMeters,null)
+ const unknown=cutCheck(validateStationRow({...b,rollPieceStandardMeters:null,rollScrapMeters:[0,1]},'1405/10/01',access)).rollYield
+ assert.equal(unknown.theoreticalPieces,null);assert.equal(unknown.actualScrapMeters,1)
+ const list=cutCheck(validateStationRow({...b,rollMeters:null,variableRollMeters:[5.9,6.2]},'1405/10/01',access)).rollYield
+ assert.deepEqual(list.rows.map(x=>x.theoreticalPieces),[1,2]);assert.equal(list.theoreticalPieces,3);assert.equal(list.theoreticalResidueMeters,3.1)
+ const incomplete=cutCheck(validateStationRow({...b,rollCount:3,rollMeters:null,variableRollMeters:[5.9,6.2]},'1405/10/01',access)).rollYield
+ assert.equal(incomplete.theoreticalPieces,null);assert.equal(incomplete.actualScrapMeters,null)
+ assert.equal(validateStationRow({...b,rollPieceStandardMeters:0},'1405/10/01',access),null)
+ assert.equal(validateStationRow({...b,rollScrapMeters:[-1,0]},'1405/10/01',access),null)
+ assert.ok(cutCheck(validateStationRow({...b,rollScrapMeters:[7,0]},'1405/10/01',access)).flags.some(x=>x.includes('دورریز واقعی')))
+ assert.equal(validateStationRow({...b,station:'13'},'1405/10/01',access),null)
+})
