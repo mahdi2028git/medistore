@@ -29,8 +29,10 @@ const links=useState('survey-nav',()=>useRequestEvent()?.context.surveyLinks??nu
    <SabaDailySend v-if="chosenShop" :key="chosenShop" :shop="chosenShop" @back="backToList"/>
    <template v-else>
    <section>
-    <h2>گزارش روزانه در مدیتوس</h2>
-    <p>کارگاه را انتخاب کنید. تاریخ، تعداد سالم هر مدل و زمان توقف را در فرم همان روز بنویسید.</p>
+    <h2>ثبت گزارش روزانه در مدیتوس</h2>
+    <div class="choices"><a href="/dashboard/saba-daily-report">ثبت گزارش روزانه · انتخاب انبار / ایستگاه</a></div>
+    <p>فرم یکپارچه برای اعضای فعال صبا؛ فقط یکی از فرم گوگل یا فرم سایت را برای هر گزارش استفاده کنید.</p>
+    <p>فرم‌های سادهٔ قبلی کارگاه‌ها نیز برای ادامهٔ گزارش‌های قبلی در دسترس‌اند. گزارش یکسان را دوباره ثبت نکنید.</p>
     <p>ارسال بدون ورود است. گزارش پس از بررسی مدیر قابل استفاده خواهد بود.</p>
     <div class="choices">
      <a href="/surveys?workshop=1">گزارش کارگاه ۱</a>

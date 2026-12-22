@@ -29,7 +29,7 @@ async function save(){
 </script>
 <template>
 <main dir="rtl" class="review">
-<header><NuxtLink to="/dashboard/planning">بازگشت به میز کار صبا</NuxtLink> · <NuxtLink to="/dashboard/saba-cutting-daily">گزارش روزانه برش کارگاه ۱</NuxtLink><h1>عملکرد و برنامهٔ تولید صبا</h1><p>دادهٔ ثبت‌شدهٔ سپیدار و سناریوی ظرفیت، جدا از موجودی فروشگاه</p></header>
+<header><NuxtLink to="/dashboard/planning">بازگشت به میز کار صبا</NuxtLink> · <NuxtLink to="/dashboard/saba-daily-report">ثبت گزارش روزانه و عملکرد ایستگاه‌ها</NuxtLink><h1>عملکرد و برنامهٔ تولید صبا</h1><p>دادهٔ ثبت‌شدهٔ سپیدار و سناریوی ظرفیت، جدا از موجودی فروشگاه</p></header>
 <p role="status">{{message}}</p>
 <button type="button" :disabled="busy" @click="refresh">به‌روزرسانی گزارش</button>
 <template v-if="ready">
