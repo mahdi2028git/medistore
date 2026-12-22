@@ -75,6 +75,20 @@ export function normalizePacking(raw,kind){
  return {packCount,unitsPerPack,looseConfirmedUnits,packedQuantity,completeSets,components,packingFlags}
 }
 const rounded=n=>Math.round(n*1000)/1000
+// Consumption is stored as the total including recorded waste. Net-only entries
+// must be converted once before validation. A missing measured waste is not zero.
+export function grossConsumption(consumed,waste,includesWaste=true){
+ if(!meter(consumed)||(!includesWaste&&!meter(waste)))return null
+ const gross=includesWaste?consumed:rounded(consumed+waste)
+ return meter(gross)?gross:null
+}
+// Theoretical material-equivalent waste/shortage, never final output or measured waste.
+// Use integer millimetres for the exact material reconciliation, no manual rounding.
+export function quantityBalance(r){
+ if(r.recordType!=='handoff'||!stationBy(r.station)?.cut||!['عدد','قطعه','برش'].includes(r.unit)||!count(r.deliveredCount)||!meter(r.consumedMeters)||!meter(r.rollPieceStandardMeters)||r.rollPieceStandardMeters<=0)return null
+ const total=Math.round(r.consumedMeters*1000),standard=Math.round(r.rollPieceStandardMeters*1000),difference=total-r.deliveredCount*standard
+ return {grossMeters:total/1000,theoreticalCount:total/standard,expectedMeters:r.deliveredCount*standard/1000,wasteEquivalent:difference>=0?difference/standard:null,wasteEquivalentMeters:difference>=0?difference/1000:null,shortageEquivalent:difference<0?-difference/standard:null,shortageMeters:difference<0?-difference/1000:null}
+}
 export function rollYield(r){
  const variable=Array.isArray(r.variableRollMeters)&&r.variableRollMeters.length>0
  const n=variable?r.variableRollMeters.length:count(r.rollCount)?r.rollCount:0
@@ -148,6 +162,7 @@ export function cutCheck(r){
  const variable=Array.isArray(r.variableRollMeters)&&r.variableRollMeters.length>0
  const rollTotal=variable?r.variableRollMeters.reduce((a,b)=>a+b,0):r.rollMeters!==null&&r.rollCount!==null?r.rollCount*r.rollMeters:r.rollCount===0?0:null
  const flags=[]
+ const quantity=quantityBalance(r)
  const detail=r.rollPieceStandardMeters!=null||Array.isArray(r.rollScrapMeters)&&r.rollScrapMeters.some(x=>x!==null)?rollYield(r):null
  if(detail?.rows.some(x=>x.actualScrapMeters!==null&&x.lengthMeters!==null&&x.actualScrapMeters>x.lengthMeters))flags.push('دورریز واقعی یک طاقه از طول ثبت‌شده همان طاقه بیشتر است؛ بررسی شود.')
  if(variable&&r.variableRollMeters.length!==r.rollCount)flags.push('تعداد طاقه با طول‌های جداگانه همخوان نیست.')
@@ -162,10 +177,10 @@ export function cutCheck(r){
   if(b.balanceDifferenceMeters!==null&&Math.abs(b.balanceDifferenceMeters)>0.001)flags.push(r.outsideWasteMeters===null?'اختلاف با متراژ خام قدها (ضایعات خارج از قد نامعلوم است).':'مصرف خالص طاقه با متراژ قدها + ضایعات جداگانه خارج از قد اختلاف دارد؛ بررسی شود.')
   const consumptionDifferenceMeters=b.netFabricMeters!==null&&r.consumedMeters!==null?rounded(r.consumedMeters-b.netFabricMeters):null
   if(consumptionDifferenceMeters!==null&&Math.abs(consumptionDifferenceMeters)>0.001)flags.push('مصرف دستی با متراژ خالص واقعی اختلاف دارد؛ مقدار دستی بدون تغییر حفظ شد.')
-  return {...b,consumptionDifferenceMeters,...(detail?{rollYield:detail}:{}),flags}
+  return {...b,consumptionDifferenceMeters,...(detail?{rollYield:detail}:{}),...(quantity?{quantityBalance:quantity}:{}),flags}
  }
  if(rollTotal!==null&&r.consumedMeters!==null&&Math.abs(r.consumedMeters-rollTotal)>0.001)flags.push('طول طاقه‌ها با مصرف واقعی برابر نیست؛ مقدار باقیمانده یا ورودی را بررسی کنید.')
- return {rollTotal:rollTotal===null?null:Math.round(rollTotal*1000)/1000,...(detail?{rollYield:detail}:{}),flags}
+ return {rollTotal:rollTotal===null?null:Math.round(rollTotal*1000)/1000,...(detail?{rollYield:detail}:{}),...(quantity?{quantityBalance:quantity}:{}),flags}
 }
 export function normalizeStored(row){
  if(row.recordType)return row
