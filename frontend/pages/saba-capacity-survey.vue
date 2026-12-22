@@ -14,7 +14,7 @@ onMounted(async()=>{
 </script>
 <template>
  <main class="workshop" dir="rtl">
-  <a href="/dashboard/saba-production-planner/">بازگشت به تولیدیار</a> · <NuxtLink to="/dashboard/saba-cutting-daily">ثبت روزانه برش کارگاه ۱ (ورود اعضای صبا)</NuxtLink>
+  <a href="/dashboard/saba-production-planner/">بازگشت به تولیدیار</a> · <NuxtLink to="/dashboard/saba-daily-report">ثبت گزارش روزانه (ورود اعضای صبا)</NuxtLink>
   <template v-if="state==='ready'">
    <h1>پرسشنامهٔ تدوین برنامه و ارزیابی ظرفیت تولید برای تضمین سفارش</h1>
    <p>ویژهٔ کارگاه‌های صبا. این ارزیابی برای تصمیم‌گیری قبل از پذیرش سفارش است و به‌تنهایی قول تحویل یا ثبت سفارش نیست.</p>
