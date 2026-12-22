@@ -158,3 +158,24 @@ test('independent disposable station 13-W2 has physical warehouse 13 but distinc
  for(const station of ['1','3'])assert.equal(validateStationRow({...p,station},'1405/10/01',w2),null)
  assert.equal(validateStationRow({...p,recordType:'handoff',deliveredCount:42},'1405/10/01',w2).approvedCount,null)
 })
+
+test('cutting fabric balance computes net independently of delivered pieces and total waste',()=>{
+ const worker={allowed:['1'],approve:false}
+ const b={...row,recordType:'handoff',reportReference:'fabric-example',unit:'قطعه',deliveredCount:8199,approvedCount:null,cutBalanceVersion:1,cutLengths:2,cutLengthMeters:90,rollCount:2,rollMeters:100,variableRollMeters:[],returnedMeters:20,outsideWasteMeters:null,wasteMeters:5,consumedMeters:null}
+ const cut=validateStationRow(b,'1405/10/01',worker),check=cutCheck(cut)
+ assert.equal(cut.deliveredCount,8199);assert.equal(cut.cutLengths,2);assert.equal(cut.consumedMeters,180);assert.equal(cut.consumptionSource,'derived')
+ assert.equal(check.rollTotal,200);assert.equal(check.theoreticalMeters,180);assert.equal(check.theoreticalGrossMeters,null);assert.equal(check.netFabricMeters,180);assert.equal(check.balanceDifferenceMeters,0);assert.equal(cut.wasteMeters,5);assert.equal(check.flags.length,0)
+ const reconciled=validateStationRow({...b,cutLengthMeters:89,outsideWasteMeters:2},'1405/10/01',worker),g=cutCheck(reconciled)
+ assert.equal(g.theoreticalMeters,178);assert.equal(g.theoreticalGrossMeters,180);assert.equal(g.balanceDifferenceMeters,0);assert.equal(g.flags.length,0)
+ const mismatched=validateStationRow({...b,consumedMeters:175,cutLengthMeters:89},'1405/10/01',worker),m=cutCheck(mismatched)
+ assert.equal(mismatched.manualConsumedMeters,175);assert.equal(mismatched.consumedMeters,175);assert.equal(m.netFabricMeters,180);assert.equal(m.balanceDifferenceMeters,2);assert.equal(m.consumptionDifferenceMeters,-5);assert.ok(m.flags.length>=2)
+ assert.equal(validateStationRow({...b,returnedMeters:null},'1405/10/01',worker),null)
+ assert.equal(validateStationRow({...b,returnedMeters:201},'1405/10/01',worker),null)
+ const list=validateStationRow({...b,rollMeters:null,variableRollMeters:[99,101]},'1405/10/01',worker)
+ assert.equal(list.consumedMeters,180)
+ assert.equal(validateStationRow({...b,rollMeters:null,variableRollMeters:[100]},'1405/10/01',worker),null)
+ assert.equal(validateStationRow({...b,station:'13'},'1405/10/01',worker),null)
+ const z=validateStationRow({...b,outsideWasteMeters:0},'1405/10/01',worker)
+ assert.equal(cutCheck(z).theoreticalGrossMeters,180)
+ assert.equal(validateStationRow({...b,consumedMeters:0},'1405/10/01',worker).consumedMeters,0)
+})
