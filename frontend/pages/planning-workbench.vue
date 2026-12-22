@@ -134,6 +134,7 @@ function exportCsv(){
    <button :class="{tabOn:screen==='archive'}" :disabled="busy" @click="show('archive')">بایگانی</button>
    <button :class="{tabOn:screen==='daily'}" :disabled="busy" @click="show('daily')">کارهای روزانه</button>
    <NuxtLink v-if="daily?.role==='planning_manager'" to="/dashboard/saba-production-review">گزارش واقعی تولید و برنامهٔ ماهانه</NuxtLink>
+   <NuxtLink v-if="daily?.affiliation==='workshop1'||daily?.role==='planning_manager'" to="/dashboard/saba-cutting-daily">ثبت روزانه برش کارگاه ۱</NuxtLink>
    <button v-if="admin" :class="{tabOn:screen==='members'}" :disabled="busy" @click="show('members')">اعضا و درخواست‌ها</button>
    <a v-if="admin" href="/dashboard/planning-legacy">کارهای قبلی مدیر</a>
   </nav>
