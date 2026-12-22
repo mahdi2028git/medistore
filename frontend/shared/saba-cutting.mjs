@@ -9,7 +9,8 @@ export const stations=[
  {code:'21',workshop:'2',name:'انبار برش کیف (نیمه‌ساخته)',cut:true,packing:false},
  {code:'31',workshop:'2',name:'انبار برش و گلدوزی البسه پارچه‌ای',cut:true,packing:false},
  {code:'32',workshop:'2',name:'انبار دوخت و دکمه البسه پارچه‌ای',cut:false,packing:false},
- {code:'33',workshop:'2',name:'انبار اتو و بسته‌بندی البسه پارچه‌ای',cut:false,packing:true}
+ {code:'33',workshop:'2',name:'انبار اتو و بسته‌بندی البسه پارچه‌ای',cut:false,packing:true},
+ {code:'41',workshop:'2',name:'انبار برش و بسته‌بندی رول ملحفه',cut:true,packing:true,rollOnly:true}
 ]
 export const units=['عدد','ست','قطعه','بسته','متر','جفت']
 const stationBy=code=>stations.find(x=>x.code===code)
@@ -32,6 +33,7 @@ export function productKind(code,group){
  return /(^|\s)ست(\s|$)/.test(g)?'unknown':'individual'
 }
 export const componentNames=kind=>kind==='gown-set'?['گان','کلاه','شلوار']:kind==='sheet-set'?['ملحفه','روبالشتی']:[]
+export function isRollSku(code,group){return ['3100001','3100002'].includes(code)&&clean(group).normalize('NFKC').replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/[\u200c\s]+/g,'')==='رولملحفه'}
 export function normalizePacking(raw,kind){
  const packCount=raw.packCount,unitsPerPack=raw.unitsPerPack,looseConfirmedUnits=raw.looseConfirmedUnits
  if(!count(packCount)||unitsPerPack!==null&&(!count(unitsPerPack)||unitsPerPack<1)||packCount>0&&unitsPerPack===null||looseConfirmedUnits!==null&&!count(looseConfirmedUnits))return null
@@ -67,7 +69,7 @@ export function validateStationRow(raw,dateLimit,access){
  if(!date||date>dateLimit||!sku(productCode)||materialCode&&!sku(materialCode)||!units.includes(unit)||!/^[a-f0-9-]{36}$/i.test(id)||!/^[-\p{L}\p{N}._/]{1,64}$/u.test(reportReference))return null
  const common={id,workshop:station.workshop,station:station.code,date,productCode,unit,reportReference,source:'website',recordType:mode}
  if(mode==='packing-approval'||mode==='packing-report'){
-  if(!station.packing||(mode==='packing-approval'&&!access.approve)||raw.deliveredCount!==null||raw.approvedCount!==null)return null
+  if(!station.packing||(station.rollOnly&&(!isRollSku(productCode,raw.productGroup)||unit!=='عدد'))||(mode==='packing-approval'&&!access.approve)||raw.deliveredCount!==null||raw.approvedCount!==null)return null
   const kind=productKind(productCode,raw.productGroup)
   if(kind==='unknown'||(kind==='individual'&&unit==='ست')||(kind!=='individual'&&unit!=='ست'))return null
   const packing=normalizePacking(raw,kind)

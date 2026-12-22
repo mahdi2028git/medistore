@@ -33,7 +33,7 @@ export default defineEventHandler(async event=>{
   if(!access.team){filters.push('user_id=?');values.push(who)}
   const {results}=await db.prepare('SELECT payload,user_id FROM saba_cutting_daily WHERE '+filters.join(' AND ')+' ORDER BY created_at,id LIMIT 501').bind(...values).all()
   const {results:goods}=await db.prepare('SELECT code,name,group_name FROM goods_master WHERE active=1 ORDER BY name,code').all()
-  return {date:day,team:access.team,canApprove:access.approve,canEdit:manager,stations:stations.filter(x=>access.allowed.includes(x.workshop)),catalog:goods.map(x=>({code:String(x.code),name:x.name,kind:productKind(String(x.code),x.group_name)})),rows:results.slice(0,500).map(x=>{const row=normalizeStored(JSON.parse(x.payload));return {...row,revision:row.revision??1,...(manager?{ownerId:x.user_id}:{})}}),truncated:results.length>500}
+  return {date:day,team:access.team,canApprove:access.approve,canEdit:manager,stations:stations.filter(x=>access.allowed.includes(x.workshop)),catalog:goods.map(x=>({code:String(x.code),name:x.name,group:x.group_name,kind:productKind(String(x.code),x.group_name)})),rows:results.slice(0,500).map(x=>{const row=normalizeStored(JSON.parse(x.payload));return {...row,revision:row.revision??1,...(manager?{ownerId:x.user_id}:{})}}),truncated:results.length>500}
  }
  if(Number(getRequestHeader(event,'content-length')||0)>30000)fail(413,'درخواست بیش از حد بزرگ است.')
  const body=await readBody(event)
