@@ -41,7 +41,7 @@ const stepFields=[['name','مرحله'],['people','کد نفرات حاضر'],['
 const actualFields=[['date','تاریخ شمسی تولید','date'],['good','سالم نهایی روز','n'],['waste','ضایعات','n'],['rework','دوباره‌کاری','n'],['source','منبع ثبت',['شمارش نهایی','کنترل کیفیت','دفتر شیفت','سایر']],['comparable','روز کامل با همین ترکیب و بدون توقف برق','check']]
 const logFields=[['date','تاریخ شمسی شیفت / توقف','date'],['shift','نوبت',['صبح','عصر','شب','۱','۲','۳']],['stage','مرحله',['آماده‌سازی مواد','برش','دوخت','راسته','زیگزاگ','زیگزال / سردوز','نواردوزی','کش‌دوزی','دوخت و دکمه‌زنی','اتو','رول‌کردن','کنترل کیفیت','بسته‌بندی','سایر']],['staff','کد نفرات حاضر و دستگاه'],['minutes','دقیقه کار','n'],['good','سالم مرحله','n'],['waste','ضایعات مرحله','n'],['rework','دوباره‌کاری','n'],['cause','عامل',['بدون توقف','تعمیر و نگهداری','تعویض مدل','تعویض نخ','تعویض ماسوره','تعویض سوزن','پارگی نخ','تنظیم چرخ','خرابی چرخ','انتظار برش','انتظار کنترل کیفیت','انتظار مواد','تهویه و دما','سایر']],['stop','توقف غیربرقی (دقیقه)','n'],['powerLost','دقایق واقعی کار ازدست‌رفته بر اثر برق','n'],['temperature','دما در صورت اثر (اختیاری)','n'],['note','توضیح اختیاری']]
 const blank=(start=tehranToday())=>({shop:'',name:'',unit:'',parts:[],days:monthDates(start).filter(d=>!isSabaHoliday(d)),steps:[],actual:[],logs:[]})
-const form=ref({version:1,start:tehranToday(),daily:{},jobs:[blank()],resources:[]})
+const form=ref({version:1,start:tehranToday(),daily:{},jobs:[{...blank(),days:[]}],resources:[]})
 const page=ref(2),index=ref(0),secret=ref(''),notice=ref(''),locked=ref(false)
 const job=computed(()=>form.value.jobs[index.value])
 const week=computed(()=>weekDates(form.value.start))
@@ -60,6 +60,7 @@ function setupShop(shop){
   n=form.value.jobs.findIndex(j=>!j.shop&&!j.code&&!j.name)
   if(n<0)n=form.value.jobs.push(blank(form.value.start))-1
   form.value.jobs[n].shop=shop
+  form.value.jobs[n].days=monthDates(form.value.start).filter(d=>!isSabaHoliday(d))
  }
  index.value=n
  page.value=1

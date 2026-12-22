@@ -92,3 +92,14 @@ test('holiday report requires explicit exceptional work and never synthesizes an
  assert.match(ui,/holiday&&!holidayWork/)
  assert.match(ui,/نبود گزارش به معنای تولید صفر نیست/)
 })
+
+test('verified bag cutting warehouse 21 belongs only to workshop 2 and cannot count as finished',()=>{
+ const w2={allowed:['2'],approve:true},w1={allowed:['1'],approve:true}
+ const b={...row,workshop:'2',station:'21',reportReference:'bag-cut',recordType:'handoff',unit:'قطعه',deliveredCount:42,approvedCount:null,productCode:'4200001'}
+ const cut=validateStationRow(b,'1405/10/01',w2)
+ assert.equal(cut.station,'21');assert.equal(cut.deliveredCount,42);assert.equal(cut.approvedCount,null);assert.equal(cut.confirmedByLead,false)
+ assert.equal(validateStationRow(b,'1405/10/01',w1),null)
+ assert.equal(validateStationRow({...b,station:'22'},'1405/10/01',w2),null)
+ assert.equal(validateStationRow({...b,station:'41'},'1405/10/01',w2),null)
+ for(const mode of ['packing-report','packing-approval'])assert.equal(validateStationRow({...b,recordType:mode,deliveredCount:null,productGroup:'کیف',packCount:1,unitsPerPack:42,looseConfirmedUnits:null,completeSets:null,components:[]},'1405/10/01',w2),null)
+})
