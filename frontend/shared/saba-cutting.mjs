@@ -8,7 +8,9 @@ export const stations=[
  // Internal work station authorized by production manager; not a change to Sepidar warehouse activation.
  {code:'12',workshop:'1',name:'ایستگاه داخلی چرخ‌کار البسه یک‌بار مصرف (نیمه‌ساخته)',cut:false,packing:false,internal:true},
  {code:'13',workshop:'1',name:'انبار دوخت و بسته‌بندی البسه یک‌بار مصرف',cut:false,packing:true},
+ {code:'13-W2',warehouseCode:'13',workshop:'2',name:'ایستگاه مستقل دوخت و بسته‌بندی یک‌بار مصرف کارگاه ۲',cut:false,packing:true,disposableOnly:true,internal:true},
  {code:'21',workshop:'2',name:'انبار برش کیف (نیمه‌ساخته)',cut:true,packing:false},
+ {code:'22',workshop:'2',name:'انبار دوخت و بسته‌بندی کیف',cut:false,packing:true,bagOnly:true},
  {code:'31',workshop:'2',name:'انبار برش و گلدوزی البسه پارچه‌ای',cut:true,packing:false},
  {code:'32',workshop:'2',name:'انبار دوخت و دکمه البسه پارچه‌ای',cut:false,packing:false},
  {code:'33',workshop:'2',name:'انبار اتو و بسته‌بندی البسه پارچه‌ای',cut:false,packing:true},
@@ -35,6 +37,16 @@ export function productKind(code,group){
  return /(^|\s)ست(\s|$)/.test(g)?'unknown':'individual'
 }
 export const componentNames=kind=>kind==='gown-set'?['گان','کلاه','شلوار']:kind==='sheet-set'?['ملحفه','روبالشتی']:[]
+const familyGroup=group=>clean(group).normalize('NFKC').replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/[\u200c\s]+/g,'')
+const disposableGroups={'301':'گانها','302':'شلوارها','303':'کلاهها','304':'شانها','305':'روبالشتیها','306':'ملحفه','309':'دستپوش','311':'محصولاتاسپان(سایر)','401':'ستگانها','402':'ستملحفهها'}
+export function isDisposableSku(code,group){return /^\d{7}$/.test(code)&&Object.hasOwn(disposableGroups,code.slice(0,3))&&familyGroup(group)===disposableGroups[code.slice(0,3)]}
+export function isBagSku(code,group){return /^420\d{4}$/.test(code)&&familyGroup(group)==='کیفبیمار'}
+export function stationProductAllowed(station,code,group,packing){
+ if(station?.disposableOnly&&!isDisposableSku(code,group))return false
+ if(station?.bagOnly&&!isBagSku(code,group))return false
+ if(station?.rollOnly&&packing&&!isRollSku(code,group))return false
+ return true
+}
 export function isRollSku(code,group){return ['3100001','3100002'].includes(code)&&clean(group).normalize('NFKC').replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/[\u200c\s]+/g,'')==='رولملحفه'}
 export function normalizePacking(raw,kind){
  const packCount=raw.packCount,unitsPerPack=raw.unitsPerPack,looseConfirmedUnits=raw.looseConfirmedUnits
@@ -69,9 +81,10 @@ export function validateStationRow(raw,dateLimit,access){
  const reportReference=digits(clean(raw.reportReference)).normalize('NFKC').replace(/[يى]/g,'ی').replace(/ك/g,'ک').toLowerCase()
  const mode=raw.recordType,unit=clean(raw.unit),id=clean(raw.id)
  if(!date||date>dateLimit||!sku(productCode)||materialCode&&!sku(materialCode)||!units.includes(unit)||!/^[a-f0-9-]{36}$/i.test(id)||!/^[-\p{L}\p{N}._/]{1,64}$/u.test(reportReference))return null
- const common={id,workshop:station.workshop,station:station.code,date,productCode,unit,reportReference,source:'website',recordType:mode}
+ if(!stationProductAllowed(station,productCode,raw.productGroup,mode==='packing-approval'||mode==='packing-report'))return null
+ const common={id,workshop:station.workshop,station:station.code,...(station.warehouseCode?{warehouseCode:station.warehouseCode}:{}),date,productCode,unit,reportReference,source:'website',recordType:mode}
  if(mode==='packing-approval'||mode==='packing-report'){
-  if(!station.packing||(station.rollOnly&&(!isRollSku(productCode,raw.productGroup)||unit!=='عدد'))||(mode==='packing-approval'&&!access.approve)||raw.deliveredCount!==null||raw.approvedCount!==null)return null
+  if(!station.packing||(station.rollOnly&&unit!=='عدد')||(mode==='packing-approval'&&!access.approve)||raw.deliveredCount!==null||raw.approvedCount!==null)return null
   const kind=productKind(productCode,raw.productGroup)
   if(kind==='unknown'||(kind==='individual'&&unit==='ست')||(kind!=='individual'&&unit!=='ست'))return null
   const packing=normalizePacking(raw,kind)

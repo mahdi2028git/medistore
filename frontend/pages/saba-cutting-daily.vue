@@ -1,5 +1,5 @@
 <script setup>
-import {cutCheck,validateStationRow,units,componentNames,isRollSku} from '../shared/saba-cutting.mjs'
+import {cutCheck,validateStationRow,units,componentNames,stationProductAllowed} from '../shared/saba-cutting.mjs'
 import {digits,tehranToday,solar,isSabaHoliday} from '../shared/saba-survey.mjs'
 definePageMeta({path:'/dashboard/saba-daily-report',alias:['/dashboard/saba-cutting-daily']})
 useHead({title:'ثبت گزارش روزانه صبا',meta:[{name:'robots',content:'noindex,nofollow'}]})
@@ -18,7 +18,7 @@ function applyPackingMode(){if(isPacking.value){draft.value.unit=isSet.value?'س
 watch(()=>draft.value.productCode,()=>{draft.value.components=componentNames(kind.value).map(name=>({name,perSet:'',good:''}));draft.value.completeSets='';applyPackingMode()})
 watch(isPacking,applyPackingMode)
 const norm=v=>digits(v).normalize('NFKC').replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/[\u200c\s]+/g,' ').trim().toLowerCase()
-const products=computed(()=>catalog.value.filter(g=>(!selected.value?.rollOnly||!isPacking.value||isRollSku(g.code,g.group))&&(norm(g.name+' '+g.code).includes(norm(productSearch.value))||g.code===draft.value.productCode)))
+const products=computed(()=>catalog.value.filter(g=>stationProductAllowed(selected.value,g.code,g.group,isPacking.value)&&(norm(g.name+' '+g.code).includes(norm(productSearch.value))||g.code===draft.value.productCode)))
 const materials=computed(()=>catalog.value.filter(g=>norm(g.name+' '+g.code).includes(norm(materialSearch.value))||g.code===draft.value.materialCode))
 const fmt=n=>n==null?'—':new Intl.NumberFormat('fa-IR',{maximumFractionDigits:3}).format(n)
 const number=v=>{const s=digits(v).trim().replace(/٫/g,'.');return /^\d+(\.\d{1,3})?$/.test(s)?Number(s):null}
@@ -72,7 +72,7 @@ async function submit(){
 </script>
 <template>
 <main class="daily" dir="rtl">
-<header><NuxtLink to="/dashboard/planning">میز کار صبا</NuxtLink><h1>ثبت گزارش روزانه</h1><p>هر انبار، یک ایستگاه کاری · گزارش ساده و جداگانهٔ کارگاه‌ها</p></header>
+<header><NuxtLink to="/dashboard/planning">میز کار صبا</NuxtLink><h1>ثبت گزارش روزانه</h1><p>هر انبار، یک ایستگاه کاری (ایستگاه‌های مستقل جدا) · گزارش ساده و جداگانهٔ کارگاه‌ها</p></header>
 <p role="status">{{message}}</p>
 <label>تاریخ شمسی<input v-model="date" :readonly="!canEdit" placeholder="۱۴۰۵/۱۰/۰۱" @change="!editing&&load()"></label><button @click="load" :disabled="busy">دریافت گزارش روز</button>
 <template v-if="ready">
@@ -84,7 +84,7 @@ async function submit(){
 <template v-if="draft.workshop"><div class="product-row">
 <h3>۲. ردیف محصول</h3><p class="hint">برای هر محصول، ایستگاه کاری خودش را انتخاب کنید. بعد از ثبت ردیف، می‌توانید ردیف بعدی با ایستگاه دیگرِ همین کارگاه اضافه کنید.</p>
 <label class="station">ایستگاه کاری این ردیف محصول
-<select v-model="draft.station" @change="!editing&&setStation()" required><option value="">انبار محل کار این محصول را انتخاب کنید</option><option v-for="s in availableStations" :key="s.code" :value="s.code">{{s.code}} · {{s.name}}</option></select></label>
+<select v-model="draft.station" @change="!editing&&setStation()" required><option value="">انبار محل کار این محصول را انتخاب کنید</option><option v-for="s in availableStations" :key="s.code" :value="s.code">{{s.warehouseCode||s.code}} · {{s.name}}</option></select></label>
 <template v-if="selected">
 <p>مشخصات کالا و مقدار گزارش</p>
 <div class="grid">

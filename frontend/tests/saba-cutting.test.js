@@ -99,7 +99,7 @@ test('verified bag cutting warehouse 21 belongs only to workshop 2 and cannot co
  const cut=validateStationRow(b,'1405/10/01',w2)
  assert.equal(cut.station,'21');assert.equal(cut.deliveredCount,42);assert.equal(cut.approvedCount,null);assert.equal(cut.confirmedByLead,false)
  assert.equal(validateStationRow(b,'1405/10/01',w1),null)
- assert.equal(validateStationRow({...b,station:'22'},'1405/10/01',w2),null)
+ assert.equal(validateStationRow({...b,station:'22',productGroup:'کیف بیمار'},'1405/10/01',w2).approvedCount,null)
  assert.equal(validateStationRow({...b,station:'41',recordType:''},'1405/10/01',w2),null)
  for(const mode of ['packing-report','packing-approval'])assert.equal(validateStationRow({...b,recordType:mode,deliveredCount:null,productGroup:'کیف',packCount:1,unitsPerPack:42,looseConfirmedUnits:null,completeSets:null,components:[]},'1405/10/01',w2),null)
 })
@@ -130,4 +130,27 @@ test('internal sewing station 12 is workshop 1 handoff only and not warehouse ac
  assert.equal(result.deliveredCount,42);assert.equal(result.approvedCount,null)
  assert.equal(validateStationRow(r,'1405/10/01',{allowed:['2'],approve:true}),null)
  assert.equal(validateStationRow({...r,recordType:'packing-approval',deliveredCount:null,productGroup:'محصول',packCount:1,unitsPerPack:42,looseConfirmedUnits:null,completeSets:null,components:[]},'1405/10/01',lead),null)
+})
+
+test('workshop 2 bag sewing and packaging station 22 accepts bag group only',()=>{
+ const lead={allowed:['2'],approve:true}
+ const b={...row,station:'22',workshop:'2',productCode:'4200001',productGroup:'کیف بیمار',recordType:'handoff',reportReference:'bag-sewn',unit:'قطعه',deliveredCount:42,approvedCount:null}
+ assert.equal(validateStationRow(b,'1405/10/01',lead).approvedCount,null)
+ const p={...b,recordType:'packing-report',unit:'عدد',deliveredCount:null,packCount:1,unitsPerPack:42,looseConfirmedUnits:null,completeSets:null,components:[]}
+ assert.equal(validateStationRow(p,'1405/10/01',lead).approvedCount,null)
+ assert.equal(validateStationRow({...p,recordType:'packing-approval'},'1405/10/01',lead).approvedCount,42)
+ assert.equal(validateStationRow({...p,recordType:'packing-approval',productCode:'3100001',productGroup:'رول ملحفه'},'1405/10/01',lead),null)
+ assert.equal(validateStationRow({...p,recordType:'packing-approval' },'1405/10/01',{allowed:['1'],approve:true}),null)
+})
+test('independent disposable station 13-W2 has physical warehouse 13 but distinct workshop and row identity',()=>{
+ const w1={allowed:['1'],approve:true},w2={allowed:['2'],approve:true}
+ const p={...row,workshop:'2',station:'13-W2',productCode:'3040001',productGroup:'شان ها',recordType:'packing-approval',reportReference:'disposable-w2',unit:'عدد',deliveredCount:null,approvedCount:null,packCount:1,unitsPerPack:100,looseConfirmedUnits:null,completeSets:null,components:[]}
+ const r=validateStationRow(p,'1405/10/01',w2)
+ assert.equal(r.station,'13-W2');assert.equal(r.warehouseCode,'13');assert.equal(r.workshop,'2');assert.equal(r.approvedCount,100)
+ assert.equal(validateStationRow(p,'1405/10/01',w1),null)
+ const w1row=validateStationRow({...p,workshop:'1',station:'13'},'1405/10/01',w1)
+ assert.equal(w1row.station,'13');assert.equal(w1row.workshop,'1');assert.equal(w1row.approvedCount,100)
+ for(const wrong of [{productCode:'4200001',productGroup:'کیف بیمار'},{productCode:'3100001',productGroup:'رول ملحفه'},{productCode:'1000001',productGroup:'مواد اولیه'},{productCode:'6010001',productGroup:'ضایعات'}])assert.equal(validateStationRow({...p,...wrong},'1405/10/01',w2),null)
+ for(const station of ['1','3'])assert.equal(validateStationRow({...p,station},'1405/10/01',w2),null)
+ assert.equal(validateStationRow({...p,recordType:'handoff',deliveredCount:42},'1405/10/01',w2).approvedCount,null)
 })
