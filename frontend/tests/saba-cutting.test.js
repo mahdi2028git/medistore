@@ -122,3 +122,12 @@ test('workshop 2 roll station separates explicit cutting from roll-only packagin
  assert.equal(validateStationRow(a,'1405/10/01',{allowed:['2'],approve:false}),null)
  assert.equal(validateStationRow(a,'1405/10/01',{allowed:['1'],approve:true}),null)
 })
+
+test('internal sewing station 12 is workshop 1 handoff only and not warehouse activation',()=>{
+ const lead={allowed:['1'],approve:true}
+ const r={...row,station:'12',recordType:'handoff',reportReference:'internal-sewing',unit:'قطعه',deliveredCount:42,approvedCount:null}
+ const result=validateStationRow(r,'1405/10/01',lead)
+ assert.equal(result.deliveredCount,42);assert.equal(result.approvedCount,null)
+ assert.equal(validateStationRow(r,'1405/10/01',{allowed:['2'],approve:true}),null)
+ assert.equal(validateStationRow({...r,recordType:'packing-approval',deliveredCount:null,productGroup:'محصول',packCount:1,unitsPerPack:42,looseConfirmedUnits:null,completeSets:null,components:[]},'1405/10/01',lead),null)
+})

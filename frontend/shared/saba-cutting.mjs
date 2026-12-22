@@ -5,6 +5,8 @@ const meter=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=10000000&&Math.
 const sku=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,32}$/.test(v)
 export const stations=[
  {code:'11',workshop:'1',name:'انبار برش‌کار البسه یک‌بار مصرف',cut:true,packing:false},
+ // Internal work station authorized by production manager; not a change to Sepidar warehouse activation.
+ {code:'12',workshop:'1',name:'ایستگاه داخلی چرخ‌کار البسه یک‌بار مصرف (نیمه‌ساخته)',cut:false,packing:false,internal:true},
  {code:'13',workshop:'1',name:'انبار دوخت و بسته‌بندی البسه یک‌بار مصرف',cut:false,packing:true},
  {code:'21',workshop:'2',name:'انبار برش کیف (نیمه‌ساخته)',cut:true,packing:false},
  {code:'31',workshop:'2',name:'انبار برش و گلدوزی البسه پارچه‌ای',cut:true,packing:false},
