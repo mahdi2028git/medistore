@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {cutAccess,validateCutRow,cutCheck,stationAccess,validateStationRow,normalizeStored} from '../shared/saba-cutting.mjs'
+import {readFileSync} from 'node:fs'
+import {cutAccess,validateCutRow,cutCheck,stationAccess,validateStationRow,normalizeStored,productKind,normalizePacking} from '../shared/saba-cutting.mjs'
 const row={id:'12345678-1234-1234-1234-123456789abc',workshop:'1',station:'11',date:'1405/10/01',productCode:'CUT-1',materialCode:'',cutCount:42,consumedMeters:9.25,wasteMeters:0.25,cutLengths:5,rollCount:2,rollMeters:5,variableRollMeters:[]}
 test('cutting only with valid negative/decimal/integer boundaries and optional material',()=>{
  const r=validateCutRow(row,'1405/10/01');assert.equal(r.materialCode,null);assert.equal(r.cutCount,42);assert.equal(r.consumedMeters,9.25)
@@ -29,11 +30,43 @@ test('unified workshop and station rules, explicit source and packing approval s
  assert.equal(validateStationRow({...r,station:'33',workshop:'1'},'1405/10/01',mgr),null)
  assert.equal(validateStationRow({...r,station:'2'},'1405/10/01',mgr),null)
  assert.equal(validateStationRow({...r,reportReference:''},'1405/10/01',lead),null)
- const a={...r,station:'33',recordType:'packing-approval',deliveredCount:null,approvedCount:18}
+ const a={...r,station:'33',recordType:'packing-approval',deliveredCount:null,approvedCount:null,productGroup:'محصول',packCount:1,unitsPerPack:18,looseConfirmedUnits:null,completeSets:null,components:[]}
  assert.equal(validateStationRow(a,'1405/10/01',lead).approvedCount,18)
  assert.equal(validateStationRow(a,'1405/10/01',lead).confirmedByLead,true)
  assert.equal(validateStationRow({...a,station:'32'},'1405/10/01',lead),null)
  assert.equal(validateStationRow(a,'1405/10/01',stationAccess(member,'ordinary','workshop2')),null)
  assert.equal(validateStationRow({...a,deliveredCount:18},'1405/10/01',lead),null)
  assert.equal(normalizeStored({cutCount:4}).approvedCount,null)
+})
+
+test('one pack of 100 drapes is 100 units; reported packaging is not approval',()=>{
+ const access={allowed:['1'],approve:true}
+ const p={...row,station:'13',reportReference:'case-100',recordType:'packing-approval',unit:'عدد',productCode:'3040001',productGroup:'شان ها',deliveredCount:null,approvedCount:null,packCount:1,unitsPerPack:100,looseConfirmedUnits:null,completeSets:null,components:[]}
+ assert.equal(validateStationRow(p,'1405/10/01',access).approvedCount,100)
+ assert.equal(validateStationRow({...p,looseConfirmedUnits:2},'1405/10/01',access).approvedCount,102)
+ const pending=validateStationRow({...p,recordType:'packing-report'},'1405/10/01',{allowed:['1'],approve:false})
+ assert.equal(pending.packedQuantity,100);assert.equal(pending.approvedCount,null)
+ assert.equal(validateStationRow(p,'1405/10/01',{allowed:['1'],approve:false}),null)
+ assert.equal(validateStationRow({...p,station:'11'},'1405/10/01',access),null)
+ assert.equal(productKind('4010001','ست گان ها'),'gown-set')
+ assert.equal(productKind('4020001','ست ملحفه ها'),'sheet-set')
+ assert.equal(productKind('4010001','غیرست'),'unknown')
+})
+test('set mode respects counted components and leaves unknown amounts unknown',()=>{
+ const r={recordType:'packing-approval',packCount:1,unitsPerPack:10,looseConfirmedUnits:0,completeSets:10,components:[{name:'گان',perSet:1,good:10},{name:'کلاه',perSet:1,good:10},{name:'شلوار',perSet:0,good:0}]}
+ assert.equal(normalizePacking(r,'gown-set').packedQuantity,10)
+ assert.equal(normalizePacking({...r,completeSets:11},'gown-set'),null)
+ assert.equal(normalizePacking({...r,unitsPerPack:11},'gown-set'),null)
+ assert.equal(normalizePacking({...r,components:r.components.map(c=>({...c,perSet:null,good:null}))},'gown-set').packedQuantity,10)
+ assert.ok(normalizePacking({...r,recordType:'packing-report',unitsPerPack:11},'gown-set').packingFlags.length)
+})
+
+test('private endpoint locks historical employee creation and manager audit',()=>{
+ const s=readFileSync(new URL('../server/api/planning/saba-cutting.js',import.meta.url),'utf8')
+ assert.match(s,/method==='POST'&&row.date!==today/)
+ assert.match(s,/method==='PATCH'&&!manager/)
+ assert.match(s,/prev.recordType==='packing-approval'/)
+ assert.match(s,/saba_station_review_audit/)
+ assert.match(s,/previous_payload,new_payload/)
+ assert.match(s,/db.batch\(/)
 })
