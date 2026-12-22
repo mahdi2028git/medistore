@@ -59,7 +59,7 @@ export default defineEventHandler(async event=>{
  if(!product)fail(400,'کالا را از فهرست کالاهای فعال صبا انتخاب کنید.')
  const row=validateStationRow({...raw,productGroup:product.group_name},today,access)
  if(!row)fail(400,'ایستگاه، تاریخ، شناسه گزارش، کالا، واحد، اجزا و بسته‌بندی را بررسی کنید.')
- if(method==='POST'&&row.recordType==='handoff'&&stations.find(s=>s.code===row.station)?.cut&&row.cutBalanceVersion!==1)fail(400,'برای برش، طول هر قد و متراژ برگشتی واقعی و اطلاعات طاقه لازم است.')
+ if(method==='POST'&&row.recordType==='handoff'&&stations.find(s=>s.code===row.station)?.cut&&row.cutBalanceVersion!==2)fail(400,'فرم برش به‌روز شده است؛ صفحه را تازه کنید. مقدار نامعلوم را خالی بگذارید.')
  if(method==='POST'&&row.date!==today)fail(400,'گزارش جدید فقط برای امروز به وقت تهران ثبت می‌شود.')
  const holiday=isSabaHoliday(row.date)
  if(holiday&&raw.actualHolidayWork!==true)fail(400,'پنجشنبه و جمعه تعطیل‌اند؛ فقط کار استثنایی واقعاً انجام‌شده قابل ثبت است.')
