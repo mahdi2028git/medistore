@@ -12,6 +12,23 @@ export function monthDays(month){
  return 29
 }
 
+// Persian date, evaluated in the same calendar as Tehran's report date.
+const newYearWeekdays=new Map()
+export function isSabaClosedDay(month,day){
+ if(!monthOK(month)||!Number.isInteger(day)||day<1||day>monthDays(month))return false
+ const year=Number(month.slice(0,4)),m=Number(month.slice(-2))
+ if(!newYearWeekdays.has(year)){
+  const fmt=new Intl.DateTimeFormat('en-US-u-ca-persian',{year:'numeric',month:'numeric',day:'numeric',timeZone:'Asia/Tehran'})
+  for(let d=18;d<=23;d++){
+   const date=new Date(Date.UTC(year+621,2,d,12))
+   const parts=Object.fromEntries(fmt.formatToParts(date).map(p=>[p.type,p.value]))
+   if(+parts.day===1&&+parts.month===1&&+parts.year===year){newYearWeekdays.set(year,date.getUTCDay());break}
+  }
+ }
+ const weekday=(newYearWeekdays.get(year)+(m<=7?(m-1)*31:186+(m-7)*30)+day-1)%7
+ return weekday===4||weekday===5
+}
+
 // Each slot belongs to a physical resource, never to a workshop or product.
 export function periodPlan({month,start,end,slots,jobs,confirmed}){
  const fail=reason=>({reason,results:[]})
@@ -20,6 +37,7 @@ export function periodPlan({month,start,end,slots,jobs,confirmed}){
  for(const s of slots){
   if(!valid(s.day,end)||s.day<start||![1,2].includes(s.shift)||!key(s.id)||
     !valid(s.minutes,1440)||!valid(s.loss,s.minutes)) return fail('تقویم و غیبت یا توقف منبع را کامل کنید')
+  if(isSabaClosedDay(month,s.day))return fail('پنجشنبه و جمعه تعطیل‌اند؛ شیفت برنامه‌ریزی را حذف کنید.')
   const k=[s.day,s.shift,key(s.id)].join('/')
   if(ledger.has(k))return fail('منبع تکراری در یک شیفت')
   ledger.set(k,{...s,left:s.minutes-s.loss})

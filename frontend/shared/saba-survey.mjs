@@ -1,5 +1,5 @@
 import {lost,sewingIssue,patientWear,combined} from './saba-pack.mjs'
-import {monthDays} from './saba-period.mjs'
+import {monthDays,isSabaClosedDay} from './saba-period.mjs'
 import {completeSetCount} from './saba-capacity.mjs'
 
 export const digits=x=>String(x??'').replace(/[۰-۹٠-٩]/g,d=>d.charCodeAt(0)&15)
@@ -22,6 +22,10 @@ export function solar(x){
  if(!parts)return null
  const [,y,m,d]=parts
  return +d>0&&+d<=monthDays(y+'-'+pad(m))?y+'/'+pad(m)+'/'+pad(d):null
+}
+export function isSabaHoliday(value){
+ const d=solar(value)
+ return !!d&&isSabaClosedDay(d.slice(0,7).replace('/','-'),Number(d.slice(-2)))
 }
 export function weekDates(start){
  const date=solar(start)
@@ -57,8 +61,8 @@ export function surveyPlan(data){
   if(!['1','2'].includes(j.shop)||!key(j.name)||!key(j.code)||models.has(id)||!['عدد','ست'].includes(j.unit))
    return bad('کارگاه، کد و نام یکتا با تنوع مدل و واحد را مشخص کنید.')
   models.add(id)
-  const calendar=j.days
-  if(!calendar.length||!unique(calendar)||calendar.some(d=>!month.includes(d)&&!dates.includes(d))||!j.calendarOK)
+  const calendar=j.days.filter(d=>!isSabaHoliday(d))
+  if(!calendar.length||!unique(j.days)||j.days.some(d=>!month.includes(d)&&!dates.includes(d))||!j.calendarOK)
    return bad('روزهای کاری ماه را بدون تکرار وارد و تعطیلی و غیبت را تأیید کنید.')
   if(!j.steps.length||!j.routeOK)return bad('مسیر کامل مراحل را تأیید کنید.')
   if(j.steps.some(s=>s.name?.trim()===combined)&&!patientWear(j))return bad('مرحلهٔ ترکیبی فقط برای لباس راحتی بیمار کارگاه ۲ مجاز است.')

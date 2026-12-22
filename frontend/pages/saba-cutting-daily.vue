@@ -1,6 +1,6 @@
 <script setup>
 import {cutCheck,validateStationRow,units,componentNames} from '../shared/saba-cutting.mjs'
-import {digits,tehranToday,solar} from '../shared/saba-survey.mjs'
+import {digits,tehranToday,solar,isSabaHoliday} from '../shared/saba-survey.mjs'
 definePageMeta({path:'/dashboard/saba-daily-report',alias:['/dashboard/saba-cutting-daily']})
 useHead({title:'ثبت گزارش روزانه صبا',meta:[{name:'robots',content:'noindex,nofollow'}]})
 const path='/api/planning/saba-cutting',date=ref(tehranToday()),catalog=ref([]),rows=ref([]),stations=ref([]),team=ref(false),canApprove=ref(false),canEdit=ref(false),editing=ref(null),history=ref(null),ready=ref(false),busy=ref(false),message=ref(''),productSearch=ref(''),materialSearch=ref(''),ack=ref(false),viewStation=ref('')
@@ -25,13 +25,15 @@ const form=computed(()=>{const d=draft.value,parts=d.variableRollMeters.trim().s
 const parsed=computed(()=>validateStationRow({...form.value,id:'00000000-0000-4000-8000-000000000000'},tehranToday(),{allowed:workshops.value,approve:canApprove.value}))
 const reportable=computed(()=>!!parsed.value&&(isPacking.value?(kind.value!=='unknown'&&['packCount','unitsPerPack','looseConfirmedUnits','completeSets'].every(k=>!draft.value[k].trim()||number(draft.value[k])!==null)&&draft.value.components.every(c=>['perSet','good'].every(k=>!c[k].trim()||number(c[k])!==null))):(['consumedMeters','wasteMeters','cutLengths','rollCount','rollMeters'].every(k=>!draft.value[k].trim()||number(draft.value[k])!==null)&&(!draft.value.variableRollMeters.trim()||!draft.value.rollMeters.trim()))))
 
-const today=computed(()=>tehranToday())
+const today=computed(()=>tehranToday()),holiday=computed(()=>isSabaHoliday(date.value)),holidayWork=ref(false)
+watch(date,()=>{holidayWork.value=false})
 const linkedApproved=r=>r.recordType==='packing-report'&&rows.value.some(a=>a.recordType==='packing-approval'&&a.reportReference===r.reportReference&&a.station===r.station)
 const canCorrect=r=>canEdit.value&&r.recordType!=='packing-approval'&&!linkedApproved(r)
 function beginEdit(r){
  if(!canCorrect(r))return
  editing.value={id:r.id,ownerId:r.ownerId,revision:r.revision}
  date.value=r.date
+ nextTick(()=>{holidayWork.value=!!r.actualHolidayWork||isSabaHoliday(r.date)})
  draft.value={...blank(),workshop:r.workshop,station:r.station,recordType:r.recordType,productCode:r.productCode,materialCode:r.materialCode||'',deliveredCount:String(r.deliveredCount??''),consumedMeters:String(r.consumedMeters??''),wasteMeters:String(r.wasteMeters??''),cutLengths:String(r.cutLengths??''),rollCount:String(r.rollCount??''),rollMeters:String(r.rollMeters??''),variableRollMeters:(r.variableRollMeters||[]).join('، ')}
  nextTick(()=>{draft.value.unit=units.includes(r.unit)?r.unit:'';draft.value.packCount=String(r.packCount??'');draft.value.unitsPerPack=String(r.unitsPerPack??'');draft.value.looseConfirmedUnits=String(r.looseConfirmedUnits??'');draft.value.completeSets=String(r.completeSets??'');draft.value.components=(r.components||[]).map(c=>({name:c.name,perSet:String(c.perSet??''),good:String(c.good??'')}))})
 }
@@ -59,8 +61,8 @@ async function load(){
 }
 onMounted(load)
 async function submit(){
- if(!reportable.value||busy.value||(!editing.value&&date.value!==tehranToday())||(flags.value.flags.length&&!ack.value))return
- const row=form.value,key=JSON.stringify(row)
+ if(!reportable.value||busy.value||(holiday.value&&!holidayWork.value)||(!editing.value&&date.value!==tehranToday())||(flags.value.flags.length&&!ack.value))return
+ const row={...form.value,actualHolidayWork:holiday.value&&holidayWork.value},key=JSON.stringify(row)
  if(pending.value?.key!==key)pending.value={key,id:crypto.randomUUID()}
  busy.value=true;message.value=''
  try{await $fetch(path,editing.value?{method:'PATCH',body:{...row,...editing.value},retry:0}:{method:'POST',body:{...row,id:pending.value.id,reportReference:draft.value.linkedReference||pending.value.id},retry:0});editing.value=null;draft.value={...blank(),workshop:draft.value.workshop};productSearch.value='';materialSearch.value='';pending.value=null;message.value='ردیف ثبت شد.'}catch(e){message.value=e.data?.message||'ثبت انجام نشد؛ دوباره تلاش کنید.';return}finally{busy.value=false}
@@ -73,7 +75,9 @@ async function submit(){
 <p role="status">{{message}}</p>
 <label>تاریخ شمسی<input v-model="date" :readonly="!canEdit" placeholder="۱۴۰۵/۱۰/۰۱" @change="!editing&&load()"></label><button @click="load" :disabled="busy">دریافت گزارش روز</button>
 <template v-if="ready">
-<section v-if="date===today||editing"><h2>{{editing?'اصلاح گزارش (پنل مدیر)':'افزودن گزارش امروز'}}</h2><p v-if="editing" class="hint">اصلاح با ثبت تاریخ و مقادیر قبلی در سوابق مدیر ذخیره می‌شود. تأیید نهایی و موارد تأییدشده قفل هستند.</p><form @submit.prevent="submit">
+<p v-if="holiday" class="hint">تعطیل هفتگی (پنجشنبه یا جمعه) · روز کاری برنامه‌ریزی‌شده نیست؛ نبود گزارش به معنای تولید صفر نیست.</p>
+<p v-else class="hint">روز کاری · نبود گزارش به معنای تولید صفر نیست.</p>
+<section v-if="date===today||editing"><h2>{{editing?'اصلاح گزارش (پنل مدیر)':'افزودن گزارش امروز'}}</h2><p v-if="editing" class="hint">اصلاح با ثبت تاریخ و مقادیر قبلی در سوابق مدیر ذخیره می‌شود. تأیید نهایی و موارد تأییدشده قفل هستند.</p><form @submit.prevent="submit"><label v-if="holiday"><input type="checkbox" v-model="holidayWork"> کار استثنایی واقعاً انجام شده است؛ گزارش واقعی ثبت شود.</label>
 <label class="station">۱. انتخاب کارگاه
 <select v-model="draft.workshop" @change="!editing&&setWorkshop()" required><option value="">ابتدا کارگاه را انتخاب کنید</option><option v-for="w in workshops" :key="w" :value="w">کارگاه {{w}}</option></select></label>
 <template v-if="draft.workshop"><div class="product-row">
@@ -108,10 +112,10 @@ async function submit(){
 <p class="hint">{{isApproval?'فقط محصول واقعاً بسته‌بندی و تأییدشده را ثبت کنید.':'این گزارش تا تأیید مسئول مجاز تولید نهایی محسوب نمی‌شود.'}}</p></div>
 </template>
 <p class="hint">اگر همین گزارش را در فرم گوگل وارد کرده‌اید، دوباره ثبت نکنید؛ گزارش‌های مشابه همان روز باید توسط مدیر تطبیق داده شوند. تحویل بین ایستگاه‌ها، تولید نهایی محسوب نمی‌شود.</p><div v-if="flags?.flags.length" class="warn"><p v-for="w in flags.flags" :key="w">{{w}}</p><label><input type="checkbox" v-model="ack"> مغایرت را دیدم؛ اعداد واقعی بدون تغییر ذخیره شوند.</label></div>
-<button :disabled="!reportable||busy||(flags?.flags.length&&!ack)">{{editing?'ذخیره اصلاح':'افزودن ردیف محصول به گزارش امروز'}}</button><button v-if="editing" type="button" @click="cancelEdit">لغو اصلاح</button>
+<button :disabled="!reportable||busy||(holiday&&!holidayWork)||(flags?.flags.length&&!ack)">{{editing?'ذخیره اصلاح':'افزودن ردیف محصول به گزارش امروز'}}</button><button v-if="editing" type="button" @click="cancelEdit">لغو اصلاح</button>
 </template></div></template></form></section>
 <section><h2>گزارش روز {{date}}</h2><p>{{team?'گزارش کارگاه‌های مجاز':'گزارش‌های ثبت‌شده توسط شما'}} · {{fmt(visible.length)}} ردیف · منبع: ثبت سایت</p><label>فیلتر ایستگاه<select v-model="viewStation"><option value="">همه ایستگاه‌های مجاز</option><option v-for="s in stations" :value="s.code" :key="s.code">{{s.name}}</option></select></label><p v-if="truncated" class="warn">بیش از ۵۰۰ ردیف وجود دارد؛ جمع‌ها فقط مربوط به ردیف‌های نمایش‌داده‌شده‌اند.</p>
-<div class="scroll"><table><thead><tr><th>ایستگاه</th><th>کالا / ماده</th><th>تحویل کار</th><th>بسته‌بندی گزارش‌شده / تأیید نهایی</th><th>مصرف / ضایعات (متر)</th><th>قد / طاقه</th><th>بررسی</th><th v-if="canEdit">اصلاح</th></tr></thead><tbody><tr v-for="r in visible" :key="r.id"><td>{{stationName(r.station)}}</td><td>{{r.productName}}<br><small>{{r.materialName||'ماده ثبت نشده'}}</small></td><td>{{fmt(r.deliveredCount)}} {{r.unit}}</td><td>{{fmt(r.packedQuantity??null)}} / {{fmt(r.approvedCount)}} {{r.unit}}</td><td>{{fmt(r.consumedMeters)}} / {{fmt(r.wasteMeters)}}</td><td>{{fmt(r.cutLengths)}} / {{fmt(r.rollCount)}}</td><td>{{fmt(r.rollTotal)}} متر <p v-for="w in r.flags" :key="w" class="warn">{{w}}</p></td><td v-if="canEdit"><button v-if="canCorrect(r)" @click="beginEdit(r)">ویرایش</button><small v-else>قفل تأیید</small><button @click="showHistory(r)">سوابق</button></td></tr></tbody></table></div>
+<div class="scroll"><table><thead><tr><th>ایستگاه</th><th>کالا / ماده</th><th>تحویل کار</th><th>بسته‌بندی گزارش‌شده / تأیید نهایی</th><th>مصرف / ضایعات (متر)</th><th>قد / طاقه</th><th>بررسی</th><th v-if="canEdit">اصلاح</th></tr></thead><tbody><tr v-for="r in visible" :key="r.id"><td>{{stationName(r.station)}}<small v-if="r.actualHolidayWork"> · کار استثنایی</small></td><td>{{r.productName}}<br><small>{{r.materialName||'ماده ثبت نشده'}}</small></td><td>{{fmt(r.deliveredCount)}} {{r.unit}}</td><td>{{fmt(r.packedQuantity??null)}} / {{fmt(r.approvedCount)}} {{r.unit}}</td><td>{{fmt(r.consumedMeters)}} / {{fmt(r.wasteMeters)}}</td><td>{{fmt(r.cutLengths)}} / {{fmt(r.rollCount)}}</td><td>{{fmt(r.rollTotal)}} متر <p v-for="w in r.flags" :key="w" class="warn">{{w}}</p></td><td v-if="canEdit"><button v-if="canCorrect(r)" @click="beginEdit(r)">ویرایش</button><small v-else>قفل تأیید</small><button @click="showHistory(r)">سوابق</button></td></tr></tbody></table></div>
 <section v-if="history"><h3>سوابق اصلاح</h3><p v-if="!history.length">اصلاحی ثبت نشده است.</p><div v-for="h in history" :key="h.revision"><b>نسخه {{h.revision}} · {{h.editedAt}} · شناسه مدیر {{h.editorId}}</b><p>قبل: {{h.previous.date}}، {{h.previous.productName}}، {{h.previous.station}}، مقدار {{fmt(h.previous.deliveredCount??h.previous.packedQuantity)}}، مصرف {{fmt(h.previous.consumedMeters)}}، ضایعات {{fmt(h.previous.wasteMeters)}}</p><p>بعد: {{h.current.date}}، {{h.current.productName}}، {{h.current.station}}، مقدار {{fmt(h.current.deliveredCount??h.current.packedQuantity)}}، مصرف {{fmt(h.current.consumedMeters)}}، ضایعات {{fmt(h.current.wasteMeters)}}</p></div><button @click="history=null">بستن سوابق</button></section><div class="cards"><div><h3>عملکرد ایستگاه (غیرنهایی)</h3><p v-for="(r,i) in stageTotals" :key="i">کارگاه {{r.workshop}} · {{stationName(r.station)}} · {{r.productName}} · {{fmt(r.quantity)}} {{r.unit}}</p></div>
 <div><h3>تولید نهایی (فقط تأیید بسته‌بندی)</h3><p v-if="!approvedTotals.length">تأیید ثبت نشده؛ تولید نهایی نامشخص است.</p><p v-for="(r,i) in approvedTotals" :key="i">کارگاه {{r.workshop}} · {{r.productName}} · {{fmt(r.quantity)}} {{r.unit}}</p></div>
 <div><h3>مصرف مواد</h3><p v-for="(r,i) in materialTotals" :key="i">{{stationName(r.station)}} · {{r.materialName||'ماده نامشخص'}} · {{fmt(r.consumed)}} متر مصرف / {{fmt(r.waste)}} متر ضایعات <span v-if="r.missing">· {{fmt(r.missing)}} ردیف بدون مقدار</span></p></div></div>
