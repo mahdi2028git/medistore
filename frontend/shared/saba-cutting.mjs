@@ -42,7 +42,7 @@ const disposableGroups={'301':'گانها','302':'شلوارها','303':'کلا�
 export function isDisposableSku(code,group){return /^\d{7}$/.test(code)&&Object.hasOwn(disposableGroups,code.slice(0,3))&&familyGroup(group)===disposableGroups[code.slice(0,3)]}
 export function isBagSku(code,group){return /^420\d{4}$/.test(code)&&familyGroup(group)==='کیفبیمار'}
 export function stationProductAllowed(station,code,group,packing){
- if(station?.disposableOnly&&!isDisposableSku(code,group))return false
+ if(station?.disposableOnly&&(!isDisposableSku(code,group)||(packing&&/^302\d{4}$/.test(code))))return false
  if(station?.bagOnly&&!isBagSku(code,group))return false
  if(station?.rollOnly&&packing&&!isRollSku(code,group))return false
  return true

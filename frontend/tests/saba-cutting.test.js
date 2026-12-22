@@ -151,6 +151,10 @@ test('independent disposable station 13-W2 has physical warehouse 13 but distinc
  const w1row=validateStationRow({...p,workshop:'1',station:'13'},'1405/10/01',w1)
  assert.equal(w1row.station,'13');assert.equal(w1row.workshop,'1');assert.equal(w1row.approvedCount,100)
  for(const wrong of [{productCode:'4200001',productGroup:'کیف بیمار'},{productCode:'3100001',productGroup:'رول ملحفه'},{productCode:'1000001',productGroup:'مواد اولیه'},{productCode:'6010001',productGroup:'ضایعات'}])assert.equal(validateStationRow({...p,...wrong},'1405/10/01',w2),null)
+ const pants={...p,productCode:'3020005',productGroup:'شلوارها'}
+ assert.equal(validateStationRow(pants,'1405/10/01',w2),null)
+ assert.equal(validateStationRow({...pants,recordType:'packing-report'},'1405/10/01',w2),null)
+ assert.equal(validateStationRow({...pants,recordType:'handoff',deliveredCount:42},'1405/10/01',w2).approvedCount,null)
  for(const station of ['1','3'])assert.equal(validateStationRow({...p,station},'1405/10/01',w2),null)
  assert.equal(validateStationRow({...p,recordType:'handoff',deliveredCount:42},'1405/10/01',w2).approvedCount,null)
 })
