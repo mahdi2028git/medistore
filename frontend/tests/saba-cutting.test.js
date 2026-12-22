@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {cutAccess,validateCutRow,cutCheck,stationAccess,validateStationRow,normalizeStored,productKind,normalizePacking} from '../shared/saba-cutting.mjs'
+import {cutAccess,validateCutRow,cutCheck,stationAccess,validateStationRow,normalizeStored,productKind,normalizePacking,grossConsumption,quantityBalance} from '../shared/saba-cutting.mjs'
 const row={id:'12345678-1234-1234-1234-123456789abc',workshop:'1',station:'11',date:'1405/10/01',productCode:'CUT-1',materialCode:'',cutCount:42,consumedMeters:9.25,wasteMeters:0.25,cutLengths:5,rollCount:2,rollMeters:5,variableRollMeters:[]}
 test('cutting only with valid negative/decimal/integer boundaries and optional material',()=>{
  const r=validateCutRow(row,'1405/10/01');assert.equal(r.materialCode,null);assert.equal(r.cutCount,42);assert.equal(r.consumedMeters,9.25)
@@ -217,4 +217,13 @@ test('each roll has independent theoretical floor and actual scraps are not infe
  assert.equal(validateStationRow({...b,rollScrapMeters:[-1,0]},'1405/10/01',access),null)
  assert.ok(cutCheck(validateStationRow({...b,rollScrapMeters:[7,0]},'1405/10/01',access)).flags.some(x=>x.includes('دورریز واقعی')))
  assert.equal(validateStationRow({...b,station:'13'},'1405/10/01',access),null)
+})
+
+ test('direct quantity balance uses exact gross once; shortage is separate',()=>{
+ const x={...row,recordType:'handoff',station:'11',unit:'عدد',deliveredCount:8151,consumedMeters:12147,rollPieceStandardMeters:1.49,wasteMeters:2}
+ assert.equal(grossConsumption(12145,2,false),12147);assert.equal(grossConsumption(12147,2,true),12147);assert.equal(grossConsumption(12145,null,false),null)
+ const q=quantityBalance(x);assert.ok(Math.abs(q.theoreticalCount-8152.34899328859)<1e-8);assert.equal(q.wasteEquivalentMeters,2.01);assert.ok(Math.abs(q.wasteEquivalent-2.01/1.49)<1e-10)
+ assert.equal(quantityBalance({...x,consumedMeters:12144}).shortageMeters,.99);assert.equal(quantityBalance({...x,consumedMeters:12144}).wasteEquivalent,null)
+ assert.equal(quantityBalance({...x,station:'13'}),null);assert.equal(quantityBalance({...x,recordType:'packing-approval'}),null);assert.equal(quantityBalance({...x,unit:'متر'}),null);assert.equal(quantityBalance({...x,rollPieceStandardMeters:null}),null)
+ assert.equal(cutCheck(x).quantityBalance.wasteEquivalentMeters,2.01);assert.equal(x.wasteMeters,2);assert.equal(x.deliveredCount,8151)
 })
