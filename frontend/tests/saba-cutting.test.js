@@ -84,3 +84,11 @@ test('two product rows in one workshop can independently use different verified 
  assert.ok(view.indexOf('ایستگاه کاری این ردیف محصول')<view.indexOf('جستجوی نام یا کد کالا'))
  assert.match(view,/draft.value=\{\.\.\.blank\(\),workshop:draft.value.workshop\}/)
 })
+
+test('holiday report requires explicit exceptional work and never synthesizes an actual row',()=>{
+ const s=readFileSync(new URL('../server/api/planning/saba-cutting.js',import.meta.url),'utf8')
+ const ui=readFileSync(new URL('../pages/saba-cutting-daily.vue',import.meta.url),'utf8')
+ assert.match(s,/holiday&&raw.actualHolidayWork!==true/)
+ assert.match(ui,/holiday&&!holidayWork/)
+ assert.match(ui,/نبود گزارش به معنای تولید صفر نیست/)
+})

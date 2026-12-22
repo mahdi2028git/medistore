@@ -1,5 +1,5 @@
 import {lost} from './saba-pack.mjs'
-import {digits,solar,surveyPlan,monthDates,weekDates} from './saba-survey.mjs'
+import {digits,solar,surveyPlan,monthDates,weekDates,isSabaHoliday} from './saba-survey.mjs'
 export function report(data,catalog){
  const jobs=data.jobs.filter(j=>j.steps.length||j.days.length||j.calendarOK)
  const plan=surveyPlan({...data,jobs})
@@ -26,7 +26,7 @@ export function delivery(row,start,end,requested,costs,anchor){
  const rate=row?.p?.withPower?.daily
  const calendar=[...new Set([...monthDates(anchor),...weekDates(anchor)])].sort()
  if(rate==null||!from||!to||to<from||!calendar.includes(from)||!calendar.includes(to))return result
- const calendarDays=row.j.days.filter(d=>d>=from&&calendar.includes(d)).sort()
+ const calendarDays=row.j.days.filter(d=>d>=from&&!isSabaHoliday(d)&&calendar.includes(d)).sort()
  const days=calendarDays.filter(d=>d<=to)
  const limit=days.length*rate
  const needed=rate?Math.ceil(qty/rate):null

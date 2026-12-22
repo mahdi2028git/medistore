@@ -1,7 +1,7 @@
 <script setup>
 import {ref,computed,watch,onMounted,onBeforeUnmount,nextTick} from 'vue'
 import SabaFields from './SabaFields.vue'
-import {digits,solar,tehranToday,monthDates} from '../shared/saba-survey.mjs'
+import {digits,solar,tehranToday,monthDates,isSabaHoliday} from '../shared/saba-survey.mjs'
 import {combined,patientWear} from '../shared/saba-pack.mjs'
 import {openLocal,saveLocal} from '../shared/saba-local.mjs'
 import {withDays} from '../shared/saba-day.mjs'
@@ -23,7 +23,7 @@ function editTarget(event){
 function removeModel(){if(confirm('فقط از برنامهٔ ماه حذف شود؟')){data.value.jobs.splice(selected.value,1);selected.value=0}}
 function calendarLine(d){
  if(!data.value.checked)return 'تقویم تأیید نشده'
- if(!data.value.days.includes(d))return 'تعطیل'
+ if(isSabaHoliday(d)||!data.value.days.includes(d))return 'تعطیل'
  for(const r of report.value.result){
   const day=r.schedule.find(a=>a.date===d)
   if(day)return r.j.name+' · '+fa(day.qty)+' '+r.j.unit
@@ -90,7 +90,7 @@ async function begin(auto=false,file=null){
    d=handle.data
   }else if(file)d=await openLocal(file,pass.value)
   if(d)validate(d)
-  data.value=d||{...initial(),start:start.value,monthlyScope:scope.value}
+  data.value=d?{...d,days:d.days.filter(day=>!isSabaHoliday(day))}:{...initial(),start:start.value,monthlyScope:scope.value,days:monthDates(start.value).filter(day=>!isSabaHoliday(day))}
   step.value=d?.monthlyStep||0;selected.value=0
   autoMode.value=auto;editing.value=true
   saving.value=d?'پیش‌نویس باز شد.':auto?'ذخیرهٔ خودکار روشن است.':'برای نگهداری، فایل رمزدار بگیرید.'
@@ -183,9 +183,9 @@ function printPlan(){window.print()}
     </template>
     <template v-else>
      <p>روزهای کار را انتخاب کنید. روز بدون تخصیص در برنامه وارد نمی‌شود.</p>
-     <button @click="data.days=[...dates];data.checked=false">انتخاب همهٔ روزها</button>
+     <button @click="data.days=dates.filter(d=>!isSabaHoliday(d));data.checked=false">انتخاب روزهای کاری</button>
      <button class="back" @click="data.days=[];data.checked=false">پاک کردن انتخاب</button>
-     <div class="days"><label v-for="d in dates"><input type="checkbox" :value="d" v-model="data.days" @change="data.checked=false">{{fa(d)}} · {{data.days.includes(d)?'کاری':'تعطیل'}}</label></div>
+     <div class="days"><label v-for="d in dates"><input type="checkbox"  :disabled="isSabaHoliday(d)" :value="d" v-model="data.days" @change="data.checked=false">{{fa(d)}} · {{data.days.includes(d)?'کاری':'تعطیل'}}</label></div>
      <label><input type="checkbox" v-model="data.checked">تقویم و روزهای تعطیل را تأیید می‌کنم.</label>
     </template>
    </div>

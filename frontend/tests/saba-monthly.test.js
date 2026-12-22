@@ -28,3 +28,8 @@ test('workshop calendar and power, daily zero, actual handoffs do not increase f
  assert.equal(observations(item).mean,0)
  assert.equal(item.logs[0].handoff,100)
 })
+test('fixed weekly holidays never receive planned volume',()=>{
+ const d={start:'1405/10/01',days:['1405/10/03','1405/10/04','1405/10/05'],minutes:145,power:30,checked:true,jobs:[{...j,due:'1405/10/05'}]}
+ const row=computeMonth(d).result[0]
+ assert.equal(row.month,300);assert.deepEqual(row.schedule,[{date:'1405/10/05',qty:300}])
+})

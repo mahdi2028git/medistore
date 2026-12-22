@@ -1,4 +1,4 @@
-import {digits,solar,monthDates} from './saba-survey.mjs'
+import {digits,solar,monthDates,isSabaHoliday} from './saba-survey.mjs'
 import {patientWear,combined,lost} from './saba-pack.mjs'
 import {completeSetCount} from './saba-capacity.mjs'
 export const count=n=>Number.isInteger(n)&&n>=0&&n<=1000000
@@ -41,9 +41,9 @@ export function pipeline(j,work){
 }
 export function computeMonth(data){
  const dates=monthDates(data.start),work=data.minutes
- const calendar=dates.length&&data.checked&&data.days.length>0&&data.days.every(d=>dates.includes(d))&&pos(work)&&work<=1440&&count(data.power)&&data.power<=work
+ const calendar=dates.length&&data.checked&&data.days.some(d=>!isSabaHoliday(d))&&data.days.every(d=>dates.includes(d))&&pos(work)&&work<=1440&&count(data.power)&&data.power<=work
  const net=calendar?work-data.power:null
- const available=dates.filter(d=>data.days.includes(d))
+ const available=dates.filter(d=>!isSabaHoliday(d)&&data.days.includes(d))
  let cursor=0,blocked=false
  const result=data.jobs.slice().sort((a,b)=>(solar(a.due)||'').localeCompare(solar(b.due)||'')).map(j=>{
   const sample=observations(j),baseline=sample.mean??(count(j.estimate)?j.estimate:null)

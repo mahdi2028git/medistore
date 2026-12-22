@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {surveyPlan,weekDates,monthDates,solar,tehranToday,duration} from '../shared/saba-survey.mjs'
+import {surveyPlan,weekDates,monthDates,solar,tehranToday,duration,isSabaHoliday} from '../shared/saba-survey.mjs'
 import {saveLocal,openLocal} from '../shared/saba-local.mjs'
 const start='1405/01/01'
 const step={name:'دوخت',people:'P',machines:'M',time:120,other:0,base:120,rate:500,power:0}
@@ -63,11 +63,20 @@ test('holiday and year crossing cover seven days, month stays independent',()=>{
  const d=setup()
  d.start='1404/12/29'
  for(const j of d.jobs)j.days=weekDates(d.start).slice(1)
- assert.deepEqual(surveyPlan(d).rows[0].normal,{daily:500,weekly:3000,monthly:0})
+ assert.deepEqual(surveyPlan(d).rows[0].normal,{daily:500,weekly:2500,monthly:0})
 })
 test('encrypted local file roundtrip, incorrect passphrase rejected',async()=>{
  const d=setup(),pass='example password only'
  const file=await saveLocal(d,pass)
  assert.deepEqual(await openLocal(file,pass),d)
  await assert.rejects(openLocal(file,'other passphrase'))
+})
+
+test('Tehran weekly closure excludes Thursdays and Fridays, including Dey',()=>{
+ assert.equal(isSabaHoliday('1405/10/03'),true)
+ assert.equal(isSabaHoliday('1405/10/04'),true)
+ assert.equal(isSabaHoliday('1405/10/05'),false)
+ assert.equal(monthDates('1405/10/01').filter(d=>!isSabaHoliday(d)).length,22)
+ const d=setup();d.start='1405/10/01';for(const j of d.jobs)j.days=monthDates(d.start)
+ const r=surveyPlan(d).rows[0];assert.equal(r.days,22);assert.equal(r.normal.monthly,11000)
 })

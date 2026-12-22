@@ -9,7 +9,7 @@ import {ref,computed,onMounted} from 'vue'
 import SabaDay from './SabaDay.vue'
 import {migrateDays,withDays,sku} from '../shared/saba-day.mjs'
 import SabaFields from './SabaFields.vue'
-import {surveyPlan,weekDates,monthDates,duration,tehranToday,solar} from '../shared/saba-survey.mjs'
+import {surveyPlan,weekDates,monthDates,duration,tehranToday,solar,isSabaHoliday} from '../shared/saba-survey.mjs'
 import {saveLocal,openLocal} from '../shared/saba-local.mjs'
 const catalog=ref([]),error=ref(''),initial=ref(null),shop=ref(''),revision=ref(0)
 onMounted(async()=>{
@@ -40,7 +40,7 @@ const sewingFields=[
 const stepFields=[['name','مرحله'],['people','کد نفرات حاضر'],['machines','کد ماشین سالم یا دستی'],['time','دقیقه اختصاص‌یافته به هر نفر یا چرخ','n'],['other','کل توقف غیربرقی اضافه (دقیقه)','n'],['base','دقیقه مفید مبنا','n'],['rate','چند محصول کامل سالم در این زمان؟','n'],['power','دقایق اضافی اتلاف برق خارج از نرخ مبنا','n']]
 const actualFields=[['date','تاریخ شمسی تولید','date'],['good','سالم نهایی روز','n'],['waste','ضایعات','n'],['rework','دوباره‌کاری','n'],['source','منبع ثبت',['شمارش نهایی','کنترل کیفیت','دفتر شیفت','سایر']],['comparable','روز کامل با همین ترکیب و بدون توقف برق','check']]
 const logFields=[['date','تاریخ شمسی شیفت / توقف','date'],['shift','نوبت',['صبح','عصر','شب','۱','۲','۳']],['stage','مرحله',['آماده‌سازی مواد','برش','دوخت','راسته','زیگزاگ','زیگزال / سردوز','نواردوزی','کش‌دوزی','دوخت و دکمه‌زنی','اتو','رول‌کردن','کنترل کیفیت','بسته‌بندی','سایر']],['staff','کد نفرات حاضر و دستگاه'],['minutes','دقیقه کار','n'],['good','سالم مرحله','n'],['waste','ضایعات مرحله','n'],['rework','دوباره‌کاری','n'],['cause','عامل',['بدون توقف','تعمیر و نگهداری','تعویض مدل','تعویض نخ','تعویض ماسوره','تعویض سوزن','پارگی نخ','تنظیم چرخ','خرابی چرخ','انتظار برش','انتظار کنترل کیفیت','انتظار مواد','تهویه و دما','سایر']],['stop','توقف غیربرقی (دقیقه)','n'],['powerLost','دقایق واقعی کار ازدست‌رفته بر اثر برق','n'],['temperature','دما در صورت اثر (اختیاری)','n'],['note','توضیح اختیاری']]
-const blank=()=>({shop:'',name:'',unit:'',parts:[],days:[],steps:[],actual:[],logs:[]})
+const blank=(start=tehranToday())=>({shop:'',name:'',unit:'',parts:[],days:monthDates(start).filter(d=>!isSabaHoliday(d)),steps:[],actual:[],logs:[]})
 const form=ref({version:1,start:tehranToday(),daily:{},jobs:[blank()],resources:[]})
 const page=ref(2),index=ref(0),secret=ref(''),notice=ref(''),locked=ref(false)
 const job=computed(()=>form.value.jobs[index.value])
@@ -58,7 +58,7 @@ function setupShop(shop){
  let n=form.value.jobs.findIndex(j=>j.shop===shop)
  if(n<0){
   n=form.value.jobs.findIndex(j=>!j.shop&&!j.code&&!j.name)
-  if(n<0)n=form.value.jobs.push(blank())-1
+  if(n<0)n=form.value.jobs.push(blank(form.value.start))-1
   form.value.jobs[n].shop=shop
  }
  index.value=n
@@ -69,7 +69,7 @@ const fa=n=>n==null?'نیازمند داده':n.toLocaleString('fa-IR')
 const date=d=>d.replace(/\d/g,n=>'۰۱۲۳۴۵۶۷۸۹'[n])
 function resetCalendar(){
  if(!solar(form.value.start))return
- for(const j of form.value.jobs){j.days=j.days.filter(d=>calendar.value.includes(d));j.calendarOK=false}
+ for(const j of form.value.jobs){j.days=calendar.value.filter(d=>!isSabaHoliday(d));j.calendarOK=false}
 }
 function del(list,i){if(confirm('این ردیف از فرم محلی حذف شود؟'))list.splice(i,1)}
 function print(){window.print()}
@@ -133,7 +133,7 @@ async function restore(event){
     <label>مدل فعال
      <select v-model="index"><option v-for="(j,i) in form.jobs" :value="i">{{i+1}} · {{j.shop}} · {{j.name}} {{j.variant}}</option></select>
     </label>
-    <button @click="form.jobs.push({...blank(),shop:job.shop});index=form.jobs.length-1;page=1">افزودن مدل یا کارگاه</button>
+    <button @click="form.jobs.push({...blank(form.start),shop:job.shop});index=form.jobs.length-1;page=1">افزودن مدل یا کارگاه</button>
     <button v-if="form.jobs.length>1&&!linked" @click="del(form.jobs,index);index=0">حذف مدل</button>
    </div>
    <div v-show="page===1" class="sheet">
@@ -150,10 +150,10 @@ async function restore(event){
      <button @click="job.parts.push({})">افزودن جزء ست</button>
     </template>
     <h4>تقویم کاری این مدل</h4>
-    <button @click="job.days=[...calendar];job.calendarOK=false">انتخاب همهٔ روزها</button>
+    <button @click="job.days=calendar.filter(d=>!isSabaHoliday(d));job.calendarOK=false">انتخاب روزهای کاری</button>
     <button @click="job.days=[];job.calendarOK=false">پاک کردن انتخاب</button>
     <div class="dates">
-     <label v-for="d in calendar" :key="d"><input type="checkbox" :value="d" v-model="job.days" @change="job.calendarOK=false">{{date(d)}} · {{job.days.includes(d)?'کاری':'تعطیل / بدون تخصیص'}}</label>
+     <label v-for="d in calendar" :key="d"><input type="checkbox" :disabled="isSabaHoliday(d)" :value="d" v-model="job.days" @change="job.calendarOK=false">{{date(d)}} · {{!isSabaHoliday(d)&&job.days.includes(d)?'کاری':'تعطیل / بدون تخصیص'}}</label>
     </div>
     <label><input type="checkbox" v-model="job.calendarOK"> روزهای کاری، تعطیلی و غیبت این مدل را بررسی کردم.</label>
     <h4>مسیر کار به ترتیب اجرا</h4>
@@ -197,7 +197,7 @@ async function restore(event){
       <p v-if="n">روز {{fa(n.daily)}} · هفته {{fa(n.weekly)}} · ماه {{fa(n.monthly)}}</p>
       <p v-else>نیازمند داده · زمان توقف مؤثر هر مرحله را کامل کنید.</p>
      </div>
-     <div class="dates"><span v-for="d in week">{{date(d)}} · {{form.jobs[i].days.includes(d)?'کاری · '+fa(r.normal.daily):'تعطیل / بدون تخصیص'}}</span></div>
+     <div class="dates"><span v-for="d in week">{{date(d)}} · {{!isSabaHoliday(d)&&form.jobs[i].days.includes(d)?'کاری · '+fa(r.normal.daily):'تعطیل / بدون تخصیص'}}</span></div>
      <p v-for="x in r.factors">{{x}}</p>
      <p v-for="x in r.losses">{{x}}</p>
      <h4>پیشنهاد کارگاه</h4><ul><li v-for="tip in r.tips">{{tip}}</li></ul>

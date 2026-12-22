@@ -48,3 +48,11 @@ test('unknowns, explicit zeros and complete sets',()=>{
  assert.equal(periodPlan(p).results[0].ceiling,0)
  assert.equal(periodPlan(p).results[0].actual,null)
 })
+
+test('holiday resource shifts cannot be allocated but actual logs remain separate',()=>{
+ const p=plan()
+ p.month='1405-10';p.jobs[0].row.month=p.month
+ for(const s of p.slots)s.day=3
+ p.jobs[0].mix[0][0].day=3
+ assert.match(periodPlan(p).reason,/تعطیل/)
+})

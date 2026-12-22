@@ -1,6 +1,6 @@
 import {identity} from '../../utils/planning-team.js'
 import {stationAccess,stations,validateStationRow,normalizeStored,cutCheck,productKind} from '../../../shared/saba-cutting.mjs'
-import {tehranToday,solar} from '../../../shared/saba-survey.mjs'
+import {tehranToday,solar,isSabaHoliday} from '../../../shared/saba-survey.mjs'
 const fail=(statusCode,message)=>{throw createError({statusCode,message})}
 export default defineEventHandler(async event=>{
  const method=getMethod(event);if(!['GET','POST','PATCH'].includes(method))fail(405,'درخواست نامعتبر')
@@ -60,6 +60,8 @@ export default defineEventHandler(async event=>{
  const row=validateStationRow({...raw,productGroup:product.group_name},today,access)
  if(!row)fail(400,'ایستگاه، تاریخ، شناسه گزارش، کالا، واحد، اجزا و بسته‌بندی را بررسی کنید.')
  if(method==='POST'&&row.date!==today)fail(400,'گزارش جدید فقط برای امروز به وقت تهران ثبت می‌شود.')
+ const holiday=isSabaHoliday(row.date)
+ if(holiday&&raw.actualHolidayWork!==true)fail(400,'پنجشنبه و جمعه تعطیل‌اند؛ فقط کار استثنایی واقعاً انجام‌شده قابل ثبت است.')
  const material=row.materialCode?await db.prepare('SELECT name FROM goods_master WHERE code=? AND active=1').bind(row.materialCode).first():null
  if(!product||(row.materialCode&&!material))fail(400,'کالا را از فهرست کالاهای فعال صبا انتخاب کنید.')
  if(method==='POST'&&row.recordType!=='packing-approval'&&row.reportReference!==row.id.toLowerCase())fail(400,'شناسه گزارش به‌صورت خودکار ایجاد می‌شود.')
@@ -73,7 +75,7 @@ export default defineEventHandler(async event=>{
    if(prev.productCode!==row.productCode||prev.unit!==row.unit||(prev.packedQuantity??prev.approvedCount)!==row.packedQuantity)fail(409,'مرجع بسته‌بندی با گزارش یا تأیید قبلی همخوان نیست؛ مقدار را بررسی کنید.')
   }
  }
- const payload=JSON.stringify({...row,productName:product.name,materialName:material?.name||null,...cutCheck(row),revision:old?revision+1:1})
+ const payload=JSON.stringify({...row,...(holiday?{actualHolidayWork:true}:{}),productName:product.name,materialName:material?.name||null,...cutCheck(row),revision:old?revision+1:1})
  if(old){
   await db.prepare('CREATE TABLE IF NOT EXISTS saba_station_review_audit (user_id INTEGER NOT NULL,id TEXT NOT NULL,revision INTEGER NOT NULL,editor_id INTEGER NOT NULL,edited_at TEXT NOT NULL,previous_payload TEXT NOT NULL,new_payload TEXT NOT NULL,PRIMARY KEY(user_id,id,revision))').run()
   const gate=" EXISTS(SELECT 1 FROM planning_team_members m JOIN planning_daily_roles r ON r.user_id=m.user_id WHERE m.user_id=? AND m.state='active' AND r.role='planning_manager')"
