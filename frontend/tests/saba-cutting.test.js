@@ -70,3 +70,17 @@ test('private endpoint locks historical employee creation and manager audit',()=
  assert.match(s,/previous_payload,new_payload/)
  assert.match(s,/db.batch\(/)
 })
+
+test('two product rows in one workshop can independently use different verified stations',()=>{
+ const access={allowed:['1'],approve:false}
+ const base={...row,reportReference:'row-a',recordType:'handoff',unit:'قطعه',deliveredCount:42,approvedCount:null}
+ const first=validateStationRow(base,'1405/10/01',access)
+ const second=validateStationRow({...base,id:'12345678-1234-1234-1234-123456789abd',reportReference:'row-b',station:'13',deliveredCount:21,cutLengths:null,rollCount:null,rollMeters:null,consumedMeters:null,wasteMeters:null},'1405/10/01',access)
+ assert.equal(first.station,'11')
+ assert.equal(second.station,'13')
+ assert.equal(validateStationRow({...base,station:'31'},'1405/10/01',access),null)
+ const view=readFileSync(new URL('../pages/saba-cutting-daily.vue',import.meta.url),'utf8')
+ assert.ok(view.indexOf('۲. ردیف محصول')<view.indexOf('ایستگاه کاری این ردیف محصول'))
+ assert.ok(view.indexOf('ایستگاه کاری این ردیف محصول')<view.indexOf('جستجوی نام یا کد کالا'))
+ assert.match(view,/draft.value=\{\.\.\.blank\(\),workshop:draft.value.workshop\}/)
+})
