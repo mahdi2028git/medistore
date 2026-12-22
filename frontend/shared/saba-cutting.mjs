@@ -23,6 +23,40 @@ export function cutAccess(actor,role,affiliation){
  const a=stationAccess(actor,role,affiliation),read=a.allowed.includes('1')
  return {read,write:read,team:read&&a.team}
 }
+// Use the canonical goods code/group. A set-like label without a verified 401/402 group is not assumed.
+export function productKind(code,group){
+ const g=clean(group).normalize('NFKC').replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/[\u200c\s]+/g,' ').trim()
+ if(/^401\d{4}$/.test(code))return g.replace(/\s/g,'')==='ستگانها'?'gown-set':'unknown'
+ if(/^402\d{4}$/.test(code))return g.replace(/\s/g,'')==='ستملحفهها'?'sheet-set':'unknown'
+ return /(^|\s)ست(\s|$)/.test(g)?'unknown':'individual'
+}
+export const componentNames=kind=>kind==='gown-set'?['گان','کلاه','شلوار']:kind==='sheet-set'?['ملحفه','روبالشتی']:[]
+export function normalizePacking(raw,kind){
+ const packCount=raw.packCount,unitsPerPack=raw.unitsPerPack,looseConfirmedUnits=raw.looseConfirmedUnits
+ if(!count(packCount)||unitsPerPack!==null&&(!count(unitsPerPack)||unitsPerPack<1)||packCount>0&&unitsPerPack===null||looseConfirmedUnits!==null&&!count(looseConfirmedUnits))return null
+ const packedQuantity=packCount*(unitsPerPack??0)+(looseConfirmedUnits??0)
+ if(!count(packedQuantity)||packedQuantity===0)return null
+ const names=componentNames(kind),packingFlags=[]
+ let completeSets=null,components=[]
+ if(names.length){
+  if(!count(raw.completeSets)||!Array.isArray(raw.components)||raw.components.length!==names.length)return null
+  if(raw.completeSets<packedQuantity)packingFlags.push('تعداد بسته‌شده بیش از تعداد ست کامل ثبت شده است.')
+  for(const name of names){
+   const items=raw.components.filter(x=>x?.name===name)
+   if(items.length!==1||items[0].perSet!==null&&!count(items[0].perSet)||items[0].good!==null&&!count(items[0].good))return null
+   const {perSet,good}=items[0]
+   if(perSet===0&&good!==null&&good!==0)packingFlags.push('تعداد جزء ثبت شده اما نیاز آن جزء در هر ست صفر است.')
+   components.push({name,perSet,good})
+  }
+  const required=components.filter(c=>c.perSet>0)
+  if(components.every(c=>c.perSet!==null)&&required.length<2)packingFlags.push('حداقل دو جزء متفاوت برای ست لازم است.')
+  const known=required.filter(c=>c.good!==null)
+  if(known.length&&raw.completeSets>Math.min(...known.map(c=>Math.floor(c.good/c.perSet))))packingFlags.push('تعداد ست کامل بیش از سقف اجزای شمارش‌شده است.')
+  completeSets=raw.completeSets
+ }else if(raw.completeSets!==null||!Array.isArray(raw.components)||raw.components.length)return null
+ if(raw.recordType==='packing-approval'&&packingFlags.length)return null
+ return {packCount,unitsPerPack,looseConfirmedUnits,packedQuantity,completeSets,components,packingFlags}
+}
 export function validateStationRow(raw,dateLimit,access){
  if(!raw||typeof raw!=='object'||Array.isArray(raw))return null
  const station=stationBy(raw.station);if(!station||station.workshop!==raw.workshop||!access?.allowed.includes(station.workshop))return null
@@ -31,9 +65,13 @@ export function validateStationRow(raw,dateLimit,access){
  const mode=raw.recordType,unit=clean(raw.unit),id=clean(raw.id)
  if(!date||date>dateLimit||!sku(productCode)||materialCode&&!sku(materialCode)||!units.includes(unit)||!/^[a-f0-9-]{36}$/i.test(id)||!/^[-\p{L}\p{N}._/]{1,64}$/u.test(reportReference))return null
  const common={id,workshop:station.workshop,station:station.code,date,productCode,unit,reportReference,source:'website',recordType:mode}
- if(mode==='packing-approval'){
-  if(!station.packing||!access.approve||!count(raw.approvedCount)||!raw.approvedCount||raw.deliveredCount!==null)return null
-  return {...common,materialCode:null,deliveredCount:null,approvedCount:raw.approvedCount,consumedMeters:null,wasteMeters:null,cutLengths:null,rollCount:null,rollMeters:null,variableRollMeters:[],confirmedByLead:true}
+ if(mode==='packing-approval'||mode==='packing-report'){
+  if(!station.packing||(mode==='packing-approval'&&!access.approve)||raw.deliveredCount!==null||raw.approvedCount!==null)return null
+  const kind=productKind(productCode,raw.productGroup)
+  if(kind==='unknown'||(kind==='individual'&&unit==='ست')||(kind!=='individual'&&unit!=='ست'))return null
+  const packing=normalizePacking(raw,kind)
+  if(!packing)return null
+  return {...common,productKind:kind,materialCode:null,deliveredCount:null,approvedCount:mode==='packing-approval'?packing.packedQuantity:null,consumedMeters:null,wasteMeters:null,cutLengths:null,rollCount:null,rollMeters:null,variableRollMeters:[],confirmedByLead:mode==='packing-approval',...packing}
  }
  if(mode!=='handoff'||!count(raw.deliveredCount)||raw.approvedCount!==null)return null
  const numeric=(v,fn)=>v===null||fn(v)
@@ -49,7 +87,7 @@ export function validateCutRow(raw,dateLimit){
  return v&&{...v,cutCount:v.deliveredCount}
 }
 export function cutCheck(r){
- if(r.recordType==='packing-approval')return {rollTotal:null,flags:[]}
+ if(r.recordType==='packing-approval'||r.recordType==='packing-report')return {rollTotal:null,flags:r.packingFlags||[]}
  const variable=Array.isArray(r.variableRollMeters)&&r.variableRollMeters.length>0
  const rollTotal=variable?r.variableRollMeters.reduce((a,b)=>a+b,0):r.rollMeters!==null&&r.rollCount!==null?r.rollCount*r.rollMeters:r.rollCount===0?0:null
  const flags=[]
