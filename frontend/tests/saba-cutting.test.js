@@ -179,3 +179,22 @@ test('cutting fabric balance computes net independently of delivered pieces and 
  assert.equal(cutCheck(z).theoreticalGrossMeters,180)
  assert.equal(validateStationRow({...b,consumedMeters:0},'1405/10/01',worker).consumedMeters,0)
 })
+
+test('prior-roll excess is independent of returned material; v2 can retain incomplete production rows',()=>{
+ const worker={allowed:['1'],approve:false}
+ const b={...row,recordType:'handoff',reportReference:'prior-roll-synthetic',unit:'قطعه',deliveredCount:702,approvedCount:null,cutBalanceVersion:2,cutLengths:2,cutLengthMeters:95,rollCount:2,rollMeters:100,variableRollMeters:[],returnedMeters:20,extraInputMeters:15,outsideWasteMeters:5,wasteMeters:6,consumedMeters:null}
+ const cut=validateStationRow(b,'1405/10/01',worker),check=cutCheck(cut)
+ assert.equal(cut.deliveredCount,702);assert.equal(cut.consumedMeters,195);assert.equal(cut.extraInputMeters,15);assert.equal(check.rollTotal,200);assert.equal(check.loadedWithExtraMeters,215);assert.equal(check.netFabricMeters,195);assert.equal(check.theoreticalGrossMeters,195);assert.equal(check.flags.length,0)
+ const incomplete=validateStationRow({...b,extraInputMeters:null},'1405/10/01',worker)
+ assert.equal(incomplete.deliveredCount,702);assert.equal(incomplete.consumedMeters,null);assert.equal(incomplete.consumptionSource,'pending');assert.equal(cutCheck(incomplete).fabricBalanceStatus,'pending');assert.equal(cutCheck(incomplete).netFabricMeters,null)
+ const manual=validateStationRow({...b,extraInputMeters:null,consumedMeters:197},'1405/10/01',worker)
+ assert.equal(manual.consumedMeters,197);assert.equal(manual.consumptionSource,'reported');assert.equal(cutCheck(manual).netFabricMeters,null)
+ const unknown=validateStationRow({...b,cutLengths:null,cutLengthMeters:null,rollCount:null,rollMeters:null,returnedMeters:null,extraInputMeters:null,wasteMeters:null,outsideWasteMeters:null},'1405/10/01',worker)
+ assert.equal(unknown.deliveredCount,702);assert.equal(unknown.consumedMeters,null);assert.equal(cutCheck(unknown).rollTotal,null)
+ const zero=validateStationRow({...b,extraInputMeters:0},'1405/10/01',worker)
+ assert.equal(cutCheck(zero).netFabricMeters,180)
+ const legacy=validateStationRow({...b,cutBalanceVersion:1,extraInputMeters:undefined},'1405/10/01',worker)
+ assert.equal(legacy.consumedMeters,180);assert.equal(cutCheck(legacy).netFabricMeters,180)
+ assert.equal(validateStationRow({...b,extraInputMeters:-1},'1405/10/01',worker),null)
+ assert.equal(validateStationRow({...b,station:'13'},'1405/10/01',worker),null)
+})
