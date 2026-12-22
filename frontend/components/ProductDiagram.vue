@@ -1,11 +1,13 @@
 <script setup>
 import {computed,ref,watch,useId} from 'vue'
-import {approvedProductPhoto,managedProductPhoto} from '../utils/storefront-product-media.mjs'
+import {packageTitle,approvedProductPhoto,managedProductPhoto} from '../utils/storefront-product-media.mjs'
 import {productParts} from '../utils/product-diagrams.js'
 const props=defineProps({product:{type:Object,required:true},compact:Boolean,preferPhoto:Boolean})
 const failed=ref(null)
 const photoUrl=computed(()=>props.preferPhoto?(managedProductPhoto(props.product)||approvedProductPhoto(props.product.id)):null)
 const photo=computed(()=>failed.value!==photoUrl.value?photoUrl.value:null)
+const sampleFailed=ref(false)
+const sample=computed(()=>props.preferPhoto&&!photo.value&&!sampleFailed.value?packageTitle(props.product):'')
 const parts=computed(()=>productParts(props.product))
 const active=ref(null),zoom=ref(1)
 const uid='pv-'+useId().replace(/[^a-zA-Z0-9_-]/g,'-')
@@ -23,6 +25,11 @@ function choose(key){if(!props.compact){active.value=active.value===key?null:key
 <template>
 <div class="pv" :class="{'pv-mini':compact}" dir="rtl">
   <img v-if="photo" :key="photo" :src="photo" class="catalog-product-photo" :alt="product.name" width="600" height="600" :loading="compact?'lazy':'eager'" decoding="async" @error="failed=photoUrl">
+  <span v-else-if="sample" class="pv-pack" role="img" :aria-label="'نمونه بسته‌بندی '+sample">
+    <img class="pv-pack-base" src="/media/products/package.webp" alt="" width="1536" height="1152" :loading="compact?'lazy':'eager'" @error="sampleFailed=true">
+    <span class="pv-title" dir="rtl" :class="{'pv-long':sample.length>30}">{{ sample }}</span>
+    <span class="pv-tag" dir="rtl">نمونه بسته‌بندی</span>
+  </span>
   <template v-else-if="parts.length">
     <div v-if="!compact" class="pv-heading"><div><small>تصویر شماتیک اجزای محصول</small><h3>{{product.name}}</h3></div><span>{{count.toLocaleString('fa-IR')}} جزء</span></div>
     <div class="pv-stage"><div v-if="!compact" class="pv-stagebar"><span>● {{selected?'نمای نزدیک جزء':'نمای تفکیکی محصول'}}</span><span>{{count.toLocaleString('fa-IR')}} جزء</span></div><div class="pv-art" :class="{'pv-zoomed':zoom>1}">
@@ -74,6 +81,7 @@ function choose(key){if(!props.compact){active.value=active.value===key?null:key
     <small v-if="!compact" class="pv-note">طرح شماتیک برای شناخت محصول است؛ عکس واقعی، رنگ قطعی یا الگوی برش نیست. ابعاد و جزئیات فقط بر اساس مشخصات ثبت‌شده نمایش داده می‌شوند.</small>
   </template>
   <div v-else class="pv-empty">نمای تصویری این محصول هنوز ثبت نشده است.</div>
+  <small v-if="sample && !compact" class="pv-caption">نام کالا روی عکس نمونه درج شده است. تعداد، سری ساخت و تاریخ روی عکس مربوط به بستهٔ نمونه است.</small>
 </div>
 </template>
 <style scoped>
@@ -83,4 +91,12 @@ function choose(key){if(!props.compact){active.value=active.value===key?null:key
 .pv{color:#254652;line-height:1.75;min-width:0}.pv-heading{display:flex;align-items:start;justify-content:space-between;gap:12px}.pv-heading h3{margin:3px 0 10px;font-size:clamp(17px,2vw,24px)}.pv-heading small,.pv-note{color:#55717a}.pv-heading>span{padding:4px 10px;border:1px solid #d5e5e7;border-radius:20px;white-space:nowrap;font-size:12px}.pv-art{background:#f1f7f8;border-radius:14px;padding:12px;min-width:0}.pv-art svg{display:block;width:100%;height:auto;max-height:300px;overflow:visible;margin:auto}.pv-part{cursor:pointer;outline:none}.pv-part:focus-visible>rect,.pv-part:hover>rect{stroke:#087e83;stroke-width:2.5}.pv-controls{display:flex;flex-wrap:wrap;gap:7px;margin:12px 0}.pv-controls button{font:inherit;background:white;color:#254652;border:1px solid #bfd4d8;border-radius:8px;padding:8px 12px;min-height:42px;cursor:pointer}.pv-controls button.active{background:#175c64;color:white;border-color:#175c64}.pv-controls button:focus-visible{outline:2px solid #087e83;outline-offset:2px}.pv-info{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 14px;padding:10px 12px;background:#eef5f5;border-radius:8px;margin-bottom:8px}.pv-info span{font-size:13px}.pv-note{display:block;font-size:11px}.pv-mini{width:100%;pointer-events:none}.pv-mini .pv-art{padding:4px;background:transparent}.pv-mini .pv-art svg{height:110px;width:100%}.pv-empty{padding:18px;text-align:center;color:#55717a;font-size:13px}
 @media(max-width:600px){.pv-art{padding:5px}.pv-controls button{font-size:12px;padding:7px 10px}}
  .pv:not(.pv-mini){padding:clamp(10px,2vw,20px);background:#fff;border:1px solid #e0eaed;border-radius:20px}.pv-heading{align-items:center;margin-bottom:12px}.pv-heading h3{color:#143d4c;font-weight:800}.pv-stage{overflow:hidden;border:1px solid #d5e5e9;border-radius:18px;background:radial-gradient(ellipse at 50% 35%,#fff 0%,#edf5f6 65%,#e0ebee 100%)}.pv-stagebar,.pv-stagefoot{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:10px 14px;font-size:12px;color:#42636e}.pv-art{background:transparent;padding:10px 14px;overflow:auto;direction:ltr;overscroll-behavior-x:contain}.pv-art svg{max-height:360px;transition:width .22s ease-out;max-width:none;min-width:0}.pv-zoomed svg{max-height:none}.pv-part>g{transform-box:fill-box;transform-origin:center;transition:transform .24s ease}.pv-part:hover>g,.pv-part:focus-visible>g{transform:translateY(-3px)}.pv-zoom{display:flex;align-items:center;gap:9px;direction:ltr}.pv-zoom button{font:600 19px Tahoma,Arial;background:#fff;color:#245465;border:1px solid #c9dade;border-radius:8px;width:36px;height:36px;cursor:pointer}.pv-zoom button:disabled{opacity:.42;cursor:default}.pv-zoom span{min-width:43px;text-align:center}.pv-info{padding:14px;border-inline-start:3px solid #087e83}.pv-mini .pv-stage{border:0;background:transparent}.pv-mini .pv-art{overflow:hidden}.pv-mini .pv-art svg{height:110px}.pv-note{line-height:1.9}@media(min-width:800px){.pv:not(.pv-mini) .pv-art svg{max-width:660px}.pv:not(.pv-mini) .pv-zoomed svg{max-width:none}}@media(max-width:600px){.pv-stagebar,.pv-stagefoot{padding:8px}.pv-art{padding:4px}}@media(prefers-reduced-motion:reduce){.pv-art svg,.pv-part>g{transition:none}}
+
+.pv-pack{position:relative;width:100%;max-width:780px;margin:auto;overflow:hidden;border-radius:12px;container-type:inline-size;display:block;direction:ltr}
+.pv-pack img.pv-pack-base{display:block;width:100%;height:auto;max-height:none;aspect-ratio:4/3}
+.pv-pack .pv-title{position:absolute;left:41.95%;top:52.9%;width:29.65%;height:11.65%;transform:rotate(4.5deg);background:#c4c0b9 url('/media/products/paper.webp') center/100% 100%;display:flex;align-items:center;justify-content:center;text-align:center;color:#191612;font:700 2.38cqw/1.35 Tahoma,Arial,sans-serif;box-shadow:0 0 .25cqw .16cqw #c2bfb9;overflow:hidden;white-space:normal;letter-spacing:normal}
+.pv-pack .pv-long{font-size:1.68cqw}
+.pv-pack .pv-tag{position:absolute;bottom:4%;right:3%;background:#fff;color:#24424a;font:normal clamp(10px,2.6cqw,14px)/1.7 Tahoma,sans-serif;border-radius:5px;padding:0 5px}
+.pv-mini .pv-pack{max-width:147px}
+.pv-caption{display:block;color:#48616a;font-size:12px;line-height:1.8;margin-top:8px}
 </style>

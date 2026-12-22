@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {existsSync} from 'node:fs'
-import {approvedProductPhoto,storefrontProductRecord,safeProductJsonLd,productPhotoRegistry} from '../utils/storefront-product-media.mjs'
+import {packageTitle,approvedProductPhoto,storefrontProductRecord,safeProductJsonLd,productPhotoRegistry} from '../utils/storefront-product-media.mjs'
 const item={id:2078033,name:'گان بیمار',group:'البسه بیمار',price_rial:99000,description:'مدل تک'}
 test('request-only listing has no fake photo, offer, or stock declaration',()=>{
   const data=storefrontProductRecord(item,{})
@@ -31,4 +31,16 @@ test('every configured photo must be present in public assets',()=>{
     assert.ok(approvedProductPhoto(Number(id)), 'Invalid product photo '+id)
     assert.ok(existsSync(new URL('../public/media/products/'+file,import.meta.url)), 'Missing '+file)
   }
+})
+
+test('package previews stay out of the photo registry and product metadata',()=>{
+  const p={id:2078103,name:'شان دولایه 80x80'}
+  assert.equal(packageTitle(p),'شان دولایه ۸۰×۸۰')
+  assert.equal(storefrontProductRecord(p).image,undefined)
+  for(const id of [2078097,2078834]){
+    assert.equal(packageTitle({id,name:'test'}),'')
+    assert.ok(approvedProductPhoto(id))
+  }
+  for(const id of [2078064,123]) assert.equal(packageTitle({id,name:'test'}),'')
+  for(const file of ['package.webp','paper.webp']) assert.ok(existsSync(new URL('../public/media/products/'+file,import.meta.url)))
 })

@@ -1,7 +1,18 @@
 const origin = 'https://meditoos.ir'
 // Add an entry only after the actual item/pack has been matched to an approved photo.
 // Keep the original media under public/media/products and do not list catalog diagrams here.
-export const productPhotoRegistry = Object.freeze({})
+export const productPhotoRegistry = Object.freeze({
+  2078097:'2078097-drape.webp',
+  2078834:'2078834-set.webp'
+})
+
+// Illustrations are separate from real product photos and structured data.
+const samples = new Set([2078033, 2078046, 2078074, 2078084, 2078103, 2078107, 2078110, 2078115, 2078798, 2078814, 2078884, 2078890, 2078894, 2078895, 2078897, 2078915, 2078923, 2078929, 2079100, 2079172, 2079195])
+export function packageTitle(product) {
+  if (!samples.has(product?.id) || typeof product.name !== 'string') return ''
+  const name = product.name.trim().replace(/(\d)\s*[xX*]\s*(?=\d)/g, '$1×').replace(/\d/g,d=>'۰۱۲۳۴۵۶۷۸۹'[d])
+  return name.length <= 42 ? name : ''
+}
 export function approvedProductPhoto(productId, registry = productPhotoRegistry) {
   if (!Number.isSafeInteger(productId) || productId <= 0 || !Object.hasOwn(registry, productId)) return null
   const name = registry[productId]
