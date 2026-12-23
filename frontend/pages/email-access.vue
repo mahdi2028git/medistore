@@ -2,15 +2,18 @@
 useSeoMeta({title:'تأیید ایمیل و بازیابی رمز | مدیتوس',robots:'noindex, nofollow'})
 useHead({meta:[{name:'referrer',content:'no-referrer'}]})
 const {data:status}=await useFetch('/api/customer-email/status',{default:()=>({enabled:false})})
-const ready=ref(false),repeat=ref(''),resetFirst=useRoute().query.mode==='reset'
+const route=useRoute()
+const ready=ref(false),repeat=ref(''),resetFirst=route.query.mode==='reset'
+const next=['cart','orders','account'].includes(route.query.next)?route.query.next:'account'
+const completed=ref('')
 const manualCode=ref(''), manualMode=ref(resetFirst?'reset':'verify')
 function enterCode(){const value=manualCode.value.trim();if(/^[a-f0-9]{64}$/.test(value)){token.value=value;purpose.value=manualMode.value;manualCode.value='';message.value=''}}
 const email=ref(''), password=ref(''), purpose=ref(''), token=ref(''), busy=ref(false), message=ref('')
 function readLink(){
  const fragment=new URLSearchParams(location.hash.slice(1))
  const mode=fragment.get('purpose'),value=fragment.get('token')||''
- if(['reset','verify'].includes(mode)&&/^[a-f0-9]{64}$/.test(value)){ password.value=repeat.value=message.value=manualCode.value='';purpose.value=mode; token.value=value }
- if(location.hash)history.replaceState(history.state,'',location.pathname)
+ if(['reset','verify'].includes(mode)&&/^[a-f0-9]{64}$/.test(value)){ password.value=repeat.value=message.value=manualCode.value=completed.value='';purpose.value=mode; token.value=value }
+ if(location.hash)history.replaceState(history.state,'',location.pathname+location.search)
 }
 onMounted(()=>{readLink();ready.value=true;window.addEventListener('hashchange',readLink)})
 onBeforeUnmount(()=>window.removeEventListener('hashchange',readLink))
@@ -21,6 +24,7 @@ async function run(action){
  try{
   if(action==='finish'){
    await $fetch('/api/customer-email/finish',{method:'POST',body:{purpose:purpose.value,token:token.value,password:purpose.value==='reset'?password.value:undefined}})
+   completed.value=purpose.value
    message.value=purpose.value==='reset'?'رمز تغییر کرد. دوباره وارد حساب شوید.':'ایمیل حساب تأیید شد.'
    token.value='';password.value='';repeat.value=''
   }else{
@@ -36,6 +40,7 @@ async function run(action){
   <h1>تأیید ایمیل و بازیابی رمز</h1>
   <p v-if="!ready" role="status">در حال آماده‌سازی…</p>
   <p v-else-if="!status?.enabled">این امکان هنوز فعال نیست.</p>
+  <template v-else-if="completed"><p role="status">{{message}}</p><a v-if="completed==='reset'" :href="'/login?next='+next">ورود با رمز جدید</a><a v-else :href="'/'+next">ادامه به حساب یا خرید</a></template>
   <form v-else-if="token" @submit.prevent="run('finish')">
    <label v-if="purpose==='reset'">رمز جدید (حداقل ۱۲ کاراکتر)<input v-model="password" type="password" autocomplete="new-password" required minlength="12" maxlength="128"></label>
    <label v-if="purpose==='reset'">تکرار رمز جدید<input v-model="repeat" type="password" autocomplete="new-password" required minlength="12" maxlength="128"></label>
@@ -44,6 +49,7 @@ async function run(action){
   </form>
   <template v-else>
    <button v-if="!resetFirst" :disabled="busy" @click="run('verify')">ارسال تأیید به ایمیل حسابِ واردشده</button>
+   <p v-if="!status.publicEnabled">این امکان در حال حاضر فقط برای حساب آزمایشی مجاز است.</p>
    <p>برای بازیابی، ایمیلی را بنویسید که قبلاً در حساب خود تأیید کرده‌اید.</p>
    <form @submit.prevent="run('reset')">
     <label>ایمیل حساب<input v-model="email" type="email" autocomplete="email" required maxlength="254"></label>
@@ -56,8 +62,8 @@ async function run(action){
    </form></details>
 
   </template>
-  <p v-if="message" role="status">{{message}}</p>
-  <a href="/login">بازگشت به ورود</a>
+  <p v-if="message&&!completed" role="status">{{message}}</p>
+  <a v-if="!completed" :href="'/login?next='+next">بازگشت به ورود</a>
  </main>
 </template>
 <style scoped>
