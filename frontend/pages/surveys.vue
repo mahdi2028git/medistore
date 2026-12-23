@@ -27,7 +27,7 @@ const links=useState('survey-nav',()=>useRequestEvent()?.context.surveyLinks??nu
      <a v-for="link in shownGoogleLinks" :key="link.workshop" :href="link.url" rel="noreferrer">فرم گوگل کارگاه {{ link.workshop === 1 ? '۱' : '۲' }}</a>
     </div>
    </section>
-   <section v-if="chosenShop"><h2>فرم ساده گزارش روزانه</h2><NuxtLink :to="'/dashboard/saba-daily-report?workshop='+chosenShop">ثبت گزارش این کارگاه</NuxtLink></section>
+   <section v-if="chosenShop"><h2>فرم ساده گزارش روزانه</h2><NuxtLink :to="{path:'/dashboard/saba-daily-report',query:{workshop:String(chosenShop)}}">ثبت گزارش این کارگاه</NuxtLink></section>
    <SabaWorkshopSummary v-if="chosenShop" :shop="chosenShop" :key="'summary-'+chosenShop"/>
    <SabaDailySend v-if="chosenShop" :key="chosenShop" :shop="chosenShop" @back="backToList"/>
    <template v-else>
