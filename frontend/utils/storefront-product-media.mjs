@@ -26,6 +26,12 @@ export function managedProductPhoto(product) {
   const prefix='/api/product-photos/'+id+'?v='
   return url.startsWith(prefix)&&/^[a-f0-9]{64}$/.test(url.slice(prefix.length))?url:null
 }
+// Render approved static files relative to the current origin, not an extra absolute host.
+export function displayPhotoCandidates(product, registry = productPhotoRegistry) {
+  const managed=managedProductPhoto(product)
+  const approved=approvedProductPhoto(product?.id,registry)
+  return [...new Set([managed,approved?.slice(origin.length)].filter(Boolean))]
+}
 export function storefrontProductRecord(product, registry = productPhotoRegistry) {
   if (!product || !Number.isSafeInteger(product.id) || product.id <= 0 || typeof product.name !== 'string' || !product.name.trim()) return null
   const managed = managedProductPhoto(product)
