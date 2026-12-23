@@ -1,3 +1,5 @@
+import {readSabaFormulas} from '../../utils/saba-formula-store.js'
+import {reconcileSimpleCut,formulaProductChoices,operatorRow} from '../../../shared/saba-sepidar-report.mjs'
 import {identity} from '../../utils/planning-team.js'
 import {stationAccess,stations,validateStationRow,normalizeStored,cutCheck,productKind} from '../../../shared/saba-cutting.mjs'
 import {tehranToday,solar,isSabaHoliday} from '../../../shared/saba-survey.mjs'
@@ -33,7 +35,8 @@ export default defineEventHandler(async event=>{
   if(!access.team){filters.push('user_id=?');values.push(who)}
   const {results}=await db.prepare('SELECT payload,user_id FROM saba_cutting_daily WHERE '+filters.join(' AND ')+' ORDER BY created_at,id LIMIT 501').bind(...values).all()
   const {results:goods}=await db.prepare('SELECT code,name,group_name FROM goods_master WHERE active=1 ORDER BY name,code').all()
-  return {date:day,team:access.team,canApprove:access.approve,canEdit:manager,stations:stations.filter(x=>access.allowed.includes(x.workshop)),catalog:goods.map(x=>({code:String(x.code),name:x.name,group:x.group_name,kind:productKind(String(x.code),x.group_name)})),rows:results.slice(0,500).map(x=>{const row=normalizeStored(JSON.parse(x.payload));return {...row,revision:row.revision??1,...(manager?{ownerId:x.user_id}:{})}}),truncated:results.length>500}
+  const {formulas}=await readSabaFormulas(db)
+  return {formulaChoices:formulaProductChoices(formulas,access.allowed),date:day,team:access.team,canApprove:access.approve,canEdit:manager,stations:stations.filter(x=>access.allowed.includes(x.workshop)),catalog:goods.map(x=>({code:String(x.code),name:x.name,group:x.group_name,kind:productKind(String(x.code),x.group_name)})),rows:results.slice(0,500).map(x=>{const row=normalizeStored(JSON.parse(x.payload));return operatorRow({...row,revision:row.revision??1,...(manager?{ownerId:x.user_id}:{})},manager)}),truncated:results.length>500}
  }
  if(Number(getRequestHeader(event,'content-length')||0)>30000)fail(413,'درخواست بیش از حد بزرگ است.')
  const body=await readBody(event)
@@ -59,10 +62,12 @@ export default defineEventHandler(async event=>{
  if(!product)fail(400,'کالا را از فهرست کالاهای فعال صبا انتخاب کنید.')
  const row=validateStationRow({...raw,productGroup:product.group_name},today,access)
  if(!row)fail(400,'ایستگاه، تاریخ، شناسه گزارش، کالا، واحد، اجزا و بسته‌بندی را بررسی کنید.')
- if(method==='POST'&&row.recordType==='handoff'&&stations.find(s=>s.code===row.station)?.cut&&row.cutBalanceVersion!==2)fail(400,'فرم برش به‌روز شده است؛ صفحه را تازه کنید. مقدار نامعلوم را خالی بگذارید.')
+ if(method==='POST'&&row.recordType==='handoff'&&stations.find(s=>s.code===row.station)?.cut&&![2,3].includes(row.cutBalanceVersion))fail(400,'فرم برش به‌روز شده است؛ صفحه را تازه کنید. مقدار نامعلوم را خالی بگذارید.')
  if(method==='POST'&&row.date!==today)fail(400,'گزارش جدید فقط برای امروز به وقت تهران ثبت می‌شود.')
  const holiday=isSabaHoliday(row.date)
  if(holiday&&raw.actualHolidayWork!==true)fail(400,'پنجشنبه و جمعه تعطیل‌اند؛ فقط کار استثنایی واقعاً انجام‌شده قابل ثبت است.')
+ const reconciled=row.cutBalanceVersion===3?reconcileSimpleCut(row,(await readSabaFormulas(db)).formulas):{}
+ if(row.cutBalanceVersion===3)Object.assign(row,reconciled)
  const material=row.materialCode?await db.prepare('SELECT name FROM goods_master WHERE code=? AND active=1').bind(row.materialCode).first():null
  if(!product||(row.materialCode&&!material))fail(400,'کالا را از فهرست کالاهای فعال صبا انتخاب کنید.')
  if(method==='POST'&&row.recordType!=='packing-approval'&&row.reportReference!==row.id.toLowerCase())fail(400,'شناسه گزارش به‌صورت خودکار ایجاد می‌شود.')
@@ -91,15 +96,15 @@ export default defineEventHandler(async event=>{
    db.prepare('UPDATE saba_cutting_daily SET day=?,payload=? WHERE '+where).bind(row.date,payload,owner,row.id,old.payload,who,...extra)
   ])
   if(audit.meta?.changes!==1||update.meta?.changes!==1)fail(409,'گزارش تغییر کرده یا تأیید شده است؛ دوباره بارگیری کنید.')
-  return {ok:true,row:JSON.parse(payload)}
+  return {ok:true,row:operatorRow(JSON.parse(payload),manager)}
  }
  const current=await db.prepare('SELECT payload FROM saba_cutting_daily WHERE id=? AND user_id=?').bind(row.id,who).first()
- if(current){if(current.payload===payload)return {ok:true,row:JSON.parse(payload)};fail(409,'شناسهٔ گزارش قبلاً با دادهٔ دیگری ثبت شده است.')}
+ if(current){if(current.payload===payload)return {ok:true,row:operatorRow(JSON.parse(payload),manager)};fail(409,'شناسهٔ گزارش قبلاً با دادهٔ دیگری ثبت شده است.')}
  const allowedSql=row.recordType==='packing-approval'?"(EXISTS (SELECT 1 FROM planning_daily_roles WHERE user_id=? AND role='planning_manager') OR (EXISTS (SELECT 1 FROM planning_daily_roles WHERE user_id=? AND role='workshop_lead') AND EXISTS (SELECT 1 FROM planning_daily_profiles WHERE user_id=? AND affiliation=?)))":"(EXISTS (SELECT 1 FROM planning_daily_roles WHERE user_id=? AND role='planning_manager') OR EXISTS (SELECT 1 FROM planning_daily_profiles WHERE user_id=? AND affiliation=?))"
  const args=row.recordType==='packing-approval'?[who,who,who,'workshop'+row.workshop]:[who,who,'workshop'+row.workshop]
  const packGuard=row.recordType==='packing-approval'||row.recordType==='packing-report'?" AND NOT EXISTS (SELECT 1 FROM saba_cutting_daily WHERE day=? AND json_extract(payload,'$.workshop')=? AND json_extract(payload,'$.station')=? AND json_extract(payload,'$.recordType')=? AND json_extract(payload,'$.reportReference')=? AND (json_extract(payload,'$.productCode')<>? OR json_extract(payload,'$.unit')<>? OR COALESCE(json_extract(payload,'$.packedQuantity'),json_extract(payload,'$.approvedCount'),-1)<>?))":""
  const guardArgs=packGuard?[row.date,row.workshop,row.station,row.recordType==='packing-approval'?'packing-report':'packing-approval',row.reportReference,row.productCode,row.unit,row.packedQuantity]:[]
  const result=await db.prepare("INSERT INTO saba_cutting_daily(id,user_id,day,payload,created_at) SELECT ?,?,?,?,? WHERE EXISTS (SELECT 1 FROM planning_team_members WHERE user_id=? AND state='active') AND "+allowedSql+packGuard+" ON CONFLICT DO NOTHING").bind(row.id,who,row.date,payload,new Date().toISOString(),who,...args,...guardArgs).run()
- if(result.meta?.changes!==1){const hit=await db.prepare('SELECT payload FROM saba_cutting_daily WHERE id=? AND user_id=?').bind(row.id,who).first();if(hit?.payload===payload)return {ok:true,row:JSON.parse(payload)};fail(409,'این مرجع گزارش قبلاً ثبت شده یا دسترسی تغییر کرده است. ثبت سایت و فرم گوگل را دوباره تکرار نکنید.')}
- return {ok:true,row:JSON.parse(payload)}
+ if(result.meta?.changes!==1){const hit=await db.prepare('SELECT payload FROM saba_cutting_daily WHERE id=? AND user_id=?').bind(row.id,who).first();if(hit?.payload===payload)return {ok:true,row:operatorRow(JSON.parse(payload),manager)};fail(409,'این مرجع گزارش قبلاً ثبت شده یا دسترسی تغییر کرده است. ثبت سایت و فرم گوگل را دوباره تکرار نکنید.')}
+ return {ok:true,row:operatorRow(JSON.parse(payload),manager)}
 })

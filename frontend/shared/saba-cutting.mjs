@@ -1,3 +1,4 @@
+import {normalizeSimpleCut} from './saba-sepidar-report.mjs'
 import {solar,digits} from './saba-survey.mjs'
 const clean=v=>typeof v==='string'?v.trim():''
 const count=v=>Number.isSafeInteger(v)&&v>=0&&v<=1000000
@@ -137,6 +138,8 @@ export function validateStationRow(raw,dateLimit,access){
   return {...common,productKind:kind,materialCode:null,deliveredCount:null,approvedCount:mode==='packing-approval'?packing.packedQuantity:null,consumedMeters:null,wasteMeters:null,cutLengths:null,rollCount:null,rollMeters:null,variableRollMeters:[],confirmedByLead:mode==='packing-approval',...packing}
  }
  if(mode!=='handoff'||!count(raw.deliveredCount)||raw.approvedCount!==null)return null
+ const simple=raw.cutBalanceVersion===3?normalizeSimpleCut(raw):null
+ if(raw.cutBalanceVersion===3)return station.cut&&simple?{...common,...simple,materialCode:materialCode||null,approvedCount:null,rollCount:null,rollMeters:null,variableRollMeters:[],confirmedByLead:false}:null
  const numeric=(v,fn)=>v===null||fn(v)
  if(!numeric(raw.cutLengths,count)||!numeric(raw.rollCount,count)||!numeric(raw.consumedMeters,meter)||!numeric(raw.wasteMeters,meter)||!numeric(raw.rollMeters,meter))return null
  const version=raw.cutBalanceVersion,partial=version===2,balance=version===1||partial
@@ -158,6 +161,7 @@ export function validateCutRow(raw,dateLimit){
  return v&&{...v,cutCount:v.deliveredCount}
 }
 export function cutCheck(r){
+ if(r.cutBalanceVersion===3)return {rollTotal:null,flags:[]}
  if(r.recordType==='packing-approval'||r.recordType==='packing-report')return {rollTotal:null,flags:r.packingFlags||[]}
  const variable=Array.isArray(r.variableRollMeters)&&r.variableRollMeters.length>0
  const rollTotal=variable?r.variableRollMeters.reduce((a,b)=>a+b,0):r.rollMeters!==null&&r.rollCount!==null?r.rollCount*r.rollMeters:r.rollCount===0?0:null

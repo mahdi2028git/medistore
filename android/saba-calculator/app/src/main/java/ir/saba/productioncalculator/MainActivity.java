@@ -71,6 +71,16 @@ public class MainActivity extends Activity {
 
     private class ShareBridge {
         @JavascriptInterface
+        public void openWorkshopReports(String workshop) {
+            if (!"1".equals(workshop) && !"2".equals(workshop)) return;
+            runOnUiThread(() -> {
+                try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://meditoos.ir/surveys?workshop=" + workshop))); }
+                catch (android.content.ActivityNotFoundException ignored) {
+                    android.widget.Toast.makeText(MainActivity.this, "مرورگر در دسترس نیست", android.widget.Toast.LENGTH_SHORT).show();
+                }
+            });
+        }
+        @JavascriptInterface
         public void shareReport(String report) {
             if (report == null || report.length() > 200000) return;
             runOnUiThread(() -> {
