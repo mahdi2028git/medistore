@@ -1,15 +1,20 @@
 <script setup>
 import {computed,ref,watch,useId} from 'vue'
-import {packageTitle,displayPhotoCandidates} from '../utils/storefront-product-media.mjs'
+import {packageTitle} from '../utils/storefront-product-media.mjs'
+import {previewPhotoCandidates,samplePreviewCandidates,inlinePreviewFor} from '../utils/storefront-inline-thumbnails.mjs'
 import {productParts} from '../utils/product-diagrams.js'
 const props=defineProps({product:{type:Object,required:true},compact:Boolean,preferPhoto:Boolean})
 const failed=ref([])
-const photoUrls=computed(()=>props.preferPhoto?displayPhotoCandidates(props.product):[])
+const photoUrls=computed(()=>props.preferPhoto?previewPhotoCandidates(props.product,props.compact):[])
 const photo=computed(()=>photoUrls.value.find(url=>!failed.value.includes(url))||null)
 const markPhotoFailed=()=>{if(photo.value)failed.value=[...failed.value,photo.value]}
-const retryPhoto=()=>{failed.value=[];sampleFailed.value=false}
-const sampleFailed=ref(false)
-const sample=computed(()=>props.preferPhoto&&!photo.value&&!sampleFailed.value?packageTitle(props.product):'')
+const sampleFailed=ref([])
+const sampleUrls=computed(()=>samplePreviewCandidates(props.compact))
+const samplePhoto=computed(()=>sampleUrls.value.find(url=>!sampleFailed.value.includes(url))||null)
+const markSampleFailed=()=>{if(samplePhoto.value)sampleFailed.value=[...sampleFailed.value,samplePhoto.value]}
+const retryPhoto=()=>{failed.value=[];sampleFailed.value=[]}
+const sample=computed(()=>props.preferPhoto&&!photo.value&&samplePhoto.value?packageTitle(props.product):'')
+const isStaticPhoto=path=>photo.value===path||photo.value===inlinePreviewFor(path)
 const parts=computed(()=>productParts(props.product))
 const active=ref(null),zoom=ref(1)
 const uid='pv-'+useId().replace(/[^a-zA-Z0-9_-]/g,'-')
@@ -27,10 +32,10 @@ function choose(key){if(!props.compact){active.value=active.value===key?null:key
 <template>
 <div class="pv" :class="{'pv-mini':compact}" dir="rtl">
   <span v-if="photo" class="pv-original">
-  <img :class="{'pv-set':photo.endsWith('/2078834-set.webp'),'pv-drape':photo.endsWith('/2078097-drape.webp')}" :key="photo" :src="photo" class="catalog-product-photo" :alt="product.name" width="600" height="600" :loading="compact?'lazy':'eager'" decoding="async" @error="markPhotoFailed">
+  <img :class="{'pv-set':isStaticPhoto('/media/products/2078834-set.webp'),'pv-drape':isStaticPhoto('/media/products/2078097-drape.webp')}" :key="photo" :src="photo" class="catalog-product-photo" :alt="product.name" width="600" height="600" :loading="compact?'lazy':'eager'" decoding="async" @error="markPhotoFailed">
   </span>
   <span v-else-if="sample" class="pv-pack" role="img" :aria-label="'نمونه بسته‌بندی '+sample">
-    <span class="pv-print"><img class="pv-pack-base" src="/media/products/package.webp" alt="" width="1536" height="1152" :loading="compact?'lazy':'eager'" @error="sampleFailed=true">
+    <span class="pv-print"><img class="pv-pack-base"  :src="samplePhoto" :key="samplePhoto" alt="" width="1536" height="1152" :loading="compact?'lazy':'eager'" @error="markSampleFailed">
     <span class="pv-title" dir="rtl" :class="{'pv-long':sample.length>30}">{{ sample }}</span>
     </span>
     <span class="pv-tag" dir="rtl">نمونه بسته‌بندی</span>
@@ -86,7 +91,7 @@ function choose(key){if(!props.compact){active.value=active.value===key?null:key
     <small v-if="!compact" class="pv-note">طرح شماتیک برای شناخت محصول است؛ عکس واقعی، رنگ قطعی یا الگوی برش نیست. ابعاد و جزئیات فقط بر اساس مشخصات ثبت‌شده نمایش داده می‌شوند.</small>
   </template>
   <div v-else class="pv-empty">نمای تصویری این محصول هنوز ثبت نشده است.</div>
-  <button v-if="!compact && (failed.length||sampleFailed) && !photo" type="button" class="pv-retry" @click="retryPhoto">بارگذاری دوباره عکس</button>
+  <button v-if="!compact && (failed.length||sampleFailed.length) && !photo" type="button" class="pv-retry" @click="retryPhoto">بارگذاری دوباره عکس</button>
   <small v-if="sample && !compact" class="pv-caption">نام کالا روی عکس نمونه درج شده است. تعداد، سری ساخت و تاریخ روی عکس مربوط به بستهٔ نمونه است.</small>
 </div>
 </template>
