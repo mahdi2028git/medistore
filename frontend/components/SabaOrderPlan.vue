@@ -17,7 +17,8 @@ if(!props.data.orderPlan){
  if(!props.data.jobs.length&&!props.data.checked)props.data.days=monthCalendar(start.value,[],props.data.orderPlan.from).days
 }
 const plan=computed(()=>props.data.orderPlan)
-const history=ref([]),actual=ref([]),actualHistory=ref([]),historyMonth=ref(''),loaded=ref(false),busy=ref(false),saveBusy=ref(false),saveNote=ref(''),error=ref(''),selectedDay=ref(today.slice(0,7)===month.value?today:start.value),search=ref(''),pick=ref(''),closure=ref('')
+const history=ref([]),receiptHistory=ref([]),actual=ref([]),actualHistory=ref([]),historyMonth=ref(''),historyMonths=ref([]),loaded=ref(false),busy=ref(false),saveBusy=ref(false),saveNote=ref(''),error=ref(''),selectedDay=ref(today.slice(0,7)===month.value?today:start.value),search=ref(''),pick=ref(''),closure=ref('')
+const historySkuCount=computed(()=>new Set(history.value.map(x=>String(x.code))).size)
 const same=(a,b)=>String(a.code)===String(b.code)&&a.unit===b.unit
 const catalogItems=computed(()=>props.catalog.filter(g=>String(g.shop)===String(props.shop)&&['عدد','ست'].includes(g.basis)))
 const items=computed(()=>finalPlannerGoods(props.catalog,props.shop))
@@ -30,12 +31,12 @@ const stageLabel=r=>stage[r.station]||r.station
 const actualType=r=>r.recordType==='packing-approval'?'تأیید نهایی':r.recordType==='packing-report'?'بسته‌بندی گزارش‌شده':'تحویل مرحله'
 
 async function load(force=false){
- busy.value=true;error.value='';history.value=[];actual.value=[];actualHistory.value=[];loaded.value=false
+ busy.value=true;error.value='';history.value=[];receiptHistory.value=[];actual.value=[];actualHistory.value=[];loaded.value=false
  try{
   const d=await $fetch('/api/admin/saba-monthly-orders',{query:{month:month.value,workshop:String(props.shop)},cache:'no-store',retry:0})
   if(d.month!==month.value||d.workshop!==String(props.shop)||d.truncated)throw Error('scope')
   history.value=d.history.filter(r=>items.value.some(g=>String(g.code)===String(r.code)&&g.basis===r.unit))
-  actual.value=d.actual;actualHistory.value=d.actualHistory??[];historyMonth.value=d.historyMonth;loaded.value=true
+  actual.value=d.actual;actualHistory.value=d.actualHistory??[];receiptHistory.value=(d.receiptHistory??[]).filter(r=>items.value.some(g=>String(g.code)===String(r.code)&&g.basis===r.unit));historyMonth.value=d.historyMonth;historyMonths.value=d.historyMonths??[d.historyMonth];loaded.value=true
   const saved=d.savedPlan
   if(saved&&(!Number.isSafeInteger(saved.revision)||!saved.plan||!Array.isArray(saved.plan.rows)||!Array.isArray(saved.plan.closed)))throw Error('plan')
   if(saved&&(!props.settingsMode||force===true||plan.value.managerRevision==null)){props.data.orderPlan=JSON.parse(JSON.stringify(saved.plan));if(props.settingsMode){plan.value.managerRevision=saved.revision;emit('saved')}}
@@ -76,7 +77,7 @@ const withActual=computed(()=>({...plan.value,rows:plan.value.rows.map(r=>{
  }
  return {...r,actual:merged}
 })}))
-const report=computed(()=>computeOrderPlan(withActual.value,start.value,history.value))
+const report=computed(()=>computeOrderPlan(withActual.value,start.value,history.value,receiptHistory.value))
 const day=computed(()=>solar(selectedDay.value))
 const progressDate=computed(()=>day.value&&day.value<today?day.value:today.slice(0,7)===month.value?today:today<start.value?null:day.value)
 const detail=computed(()=>actual.value.filter(r=>r.date===day.value))
@@ -170,10 +171,10 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
    <section v-for="m in selectedMetrics" :key="m.unit" class="cut-unit">
    <div class="metric-row">
     <span class="unit-label">{{m.unit}}</span>
-    <div class="metric-card"><span>هدف روز</span><b>{{selectedNumber(m.cutTarget.total)}}</b><small v-if="m.cutTarget.total!==null">معادل {{m.unit}} محصول آماده</small></div>
+    <div class="metric-card"><span>هدف روز</span><b>{{selectedNumber(m.cutTarget.total)}}</b><small v-if="m.cutTarget.total!==null">معادل {{m.unit}} محصول آماده <template v-if="m.cutProvisional">· پیشنهادی</template></small></div>
     <div class="metric-card actual"><span>تعداد برش ثبت‌شده</span><b>{{selectedNumber(m.cutActual.total)}}</b><small v-if="m.cutActual.total!==null">معادل {{m.unit}} محصول آماده</small></div>
    </div>
-   <details class="cut-day-detail"><summary>دیدن جزئیات</summary><div class="cut-detail-list"><div v-for="r in visible.filter(x=>x.unit===m.unit)" :key="r.code" class="cut-sku"><span><strong>{{r.name}}</strong><small>{{r.code}} · {{r.unit}}</small></span><span>هدف روز <b>{{selectedNumber(r.daily?.cut)}}</b></span><span>برش ثبت‌شده <b>{{selectedNumber(quantity(r.row.actual?.[day]?.cut))}}</b></span></div></div></details>
+   <details class="cut-day-detail"><summary>دیدن جزئیات</summary><div class="cut-detail-list"><div v-for="r in visible.filter(x=>x.unit===m.unit)" :key="r.code" class="cut-sku"><span><strong>{{r.name}}</strong><small>{{r.code}} · {{r.unit}}</small><small v-if="r.range?.minimum!==null&&r.range?.minimum!==undefined">حداقل پیشنهادی {{f(r.range.minimum)}} · حداکثر برآوردی {{f(r.range.maximum)}} {{r.unit}} · {{f(r.range.monthCount)}} ماه دارای رسید</small></span><span>هدف روز <b>{{selectedNumber(r.daily?.cut??r.daily?.cutSuggested)}}</b><small v-if="r.daily?.cut==null&&r.daily?.cutSuggested!=null">پیشنهادی</small></span><span>برش ثبت‌شده <b>{{selectedNumber(quantity(r.row.actual?.[day]?.cut))}}</b></span></div></div></details>
    </section>
    <p v-if="selectedMetrics.length&&!selectedMetrics.some(m=>m.cutActual.known)" class="calendar-hint">هنوز گزارش نداریم.</p><p v-else-if="selectedMetrics.some(m=>!m.cutActual.complete)" class="calendar-hint">گزارش برش همه کالاها هنوز نرسیده است.</p>
   </section>
@@ -190,8 +191,8 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
   </div>
   <p v-if="report.calendar.reason" class="warning" role="alert">{{report.calendar.reason}}</p>
   <p v-if="error" class="warning" role="alert">{{error}}</p>
-  <p v-else-if="loaded&&!history.length" class="warning">سفارش تولید ماه قبل در منبع خصوصی ثبت نشده یا برای این کالاها موجود نیست.</p>
-  <p v-else-if="loaded" class="status">سابقه سفارش تولید {{f(historyMonth)}}: {{f(history.length)}} کالا. مقدار درخواستی سفارش تولید، نه فروش یا تولید انجام‌شده.</p>
+  <p v-else-if="loaded&&!history.length" class="warning">سفارش تولید در سه ماه قبل برای این کالاها موجود نیست.</p>
+  <p v-else-if="loaded" class="status">سابقه سفارش {{historyMonths.map(f).join('، ')}} · {{f(historySkuCount)}} کالا با ثبت. ماه بدون داده صفر فرض نشده است.</p>
   <details v-if="visible.length" class="results" :open="settingsMode"><summary>گزارش تکمیلی تولید و برنامه</summary>
    <div class="datebar" id="day-product-detail"><h3>جزئیات روز و پیشرفت</h3><label>تاریخ انتخابی<select v-model="selectedDay"><option v-for="d in dates" :key="d" :value="d">{{f(d)}}</option></select></label></div>
    <p v-if="!report.calendar.days.includes(day)" class="warning">روز تعطیل یا خارج از بازه برنامه است؛ هدف تعیین نشده، گزارش واقعی در صورت وجود جدا نمایش داده می‌شود.</p>
@@ -223,11 +224,12 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
     </details>
     <details v-if="!readOnly">
      <summary>سفارش‌، ذخیره برش و ظرفیت این کالا</summary>
-     <p v-if="r.demand.prior">سفارش تولید ماه قبل {{f(r.demand.prior.raw)}}؛ {{r.demand.prior.source}}<template v-if="r.demand.prior.records">، {{f(r.demand.prior.records)}} سفارش؛ تا {{f(r.demand.prior.asOf)}}</template></p>
-     <div v-else class="line"><label>تعداد سفارش تولید ماه قبل (مستند)<input v-model="r.row.priorManual" inputmode="numeric"></label><label>منبع سند / دوره<input v-model="r.row.priorSource" maxlength="160"></label></div>
+     <p v-if="r.demand.prior">برآورد سفارش {{f(r.demand.prior.raw)}}؛ {{r.demand.prior.source}}<template v-if="r.demand.prior.monthCount"> ({{r.demand.prior.months.map(f).join('، ')}})</template><template v-if="r.demand.prior.records">، {{f(r.demand.prior.records)}} سفارش؛ تا {{f(r.demand.prior.asOf)}}</template></p>
+     <div v-else class="line"><label>برآورد سفارش تولید (مستند)<input v-model="r.row.priorManual" inputmode="numeric"></label><label>منبع سند / دوره<input v-model="r.row.priorSource" maxlength="160"></label></div>
      <label><input type="checkbox" v-model="r.row.submitted" @change="plan.allocationsConfirmed=false">بازرگانی هر دو مقدار را اعلام و تأیید کرده است</label>
      <div class="grid"><label v-for="[key,title] in rowFields" :key="key">{{title}}<input v-model="r.row[key]" inputmode="numeric" @input="r.row.capacityConfirmed=false;plan.allocationsConfirmed=false"></label></div>
      <p>حداقل پیشنهادی {{f(r.buffer.suggestionMin)}}؛ حداکثر پیشنهادی {{f(r.buffer.suggestionMax)}}. {{r.buffer.reason}}</p>
+     <p v-if="r.range?.monthCount">حداقل پیشنهادی {{f(r.range.minimum)}}؛ حداکثر برآوردی {{f(r.range.maximum)}} {{r.unit}} · {{f(r.range.monthCount)}} ماه دارای رسید تولید مرتبط، میانگین {{f(r.range.dailyMean)}} در روز کاری. اختلاف تقاضا تا سقف برآوردی {{f(r.forecastGap)}}. برآورد هر کالا مستقل است و ظرفیت مشترک یا تأمین مواد را تضمین نمی‌کند.</p>
      <p v-if="observed(r.row)">میانگین تولید نهایی ثبت‌شده {{observed(r.row).source}}: {{f(observed(r.row).mean)}} در {{f(observed(r.row).days)}} روز دارای گزارش. برآورد اولیه، ظرفیت تأییدشده نیست.</p>
      <label><input type="checkbox" v-model="r.row.capacityConfirmed">ظرفیت برش و نهایی این کالا در سهم منابع واقعی/برآورد سرپرست تأیید شد</label>
      <button type="button" class="secondary" @click="remove(r.row)">حذف مدل از پیش‌نویس</button>
@@ -247,8 +249,8 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
   </details>
   <details v-if="!readOnly" class="add-box" :open="settingsMode">
    <summary>تنظیم کالا، سفارش و ظرفیت (اختیاری)</summary>
-   <p>اگر بازرگانی اعلام نکرده، برنامه موقت از سفارش تولید ماه قبل تهیه می‌شود. در صورت اعلام سفارش صفر، هر دو مقدار را صفر ثبت کنید.</p>
-   <div class="line"><label>جستجوی کالا<input v-model="search" placeholder="نام یا کد"></label><label>انتخاب کالا<select v-model="pick"><option value="">انتخاب کنید</option><option v-for="g in options" :key="g.code" :value="g.code">{{g.code}} · {{g.name}}</option></select></label><button type="button" :disabled="!pick" @click="add(pick)">افزودن</button><button type="button" class="secondary" :disabled="!history.length" @click="addHistory">انتخاب کالاهای سفارش تولید ماه قبل</button></div>
+   <p>اگر بازرگانی اعلام نکرده، برنامه موقت از میانگین سفارش‌های موجود در سه ماه قبل با روزهای کاری ماه تهیه می‌شود. در صورت اعلام سفارش صفر، هر دو مقدار را صفر ثبت کنید.</p>
+   <div class="line"><label>جستجوی کالا<input v-model="search" placeholder="نام یا کد"></label><label>انتخاب کالا<select v-model="pick"><option value="">انتخاب کنید</option><option v-for="g in options" :key="g.code" :value="g.code">{{g.code}} · {{g.name}}</option></select></label><button type="button" :disabled="!pick" @click="add(pick)">افزودن</button><button type="button" class="secondary" :disabled="!history.length" @click="addHistory">انتخاب کالاهای دارای سفارش قبلی</button></div>
    <label class="shared"><input type="checkbox" v-model="plan.allocationsConfirmed">تخصیص منابع مشترک بین این کالاها را تأیید کردم؛ نرخ‌های هر کالا ظرفیت مستقل کل کارگاه نیستند.</label>
   </details>
   <details v-if="!settingsMode&&(unplanned.length||componentItems.length)" class="unplanned"><summary>کالاهای بدون برنامه ({{f(unplanned.length)}})</summary><div v-for="g in unplanned" :key="g.code" class="unplanned-row"><span>{{g.name}} · {{g.code}}</span><span>{{g.basis}} · هدف تعیین نشده</span></div><template v-if="componentItems.length"><h4>اجزای برش و ست (جدا از محصول نهایی)</h4><div v-for="g in componentItems" :key="g.code" class="unplanned-row"><span>{{g.name}} · {{g.code}}</span><span>جزء ست · در جمع نهایی مستقل محاسبه نمی‌شود</span></div></template></details>

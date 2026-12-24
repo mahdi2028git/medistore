@@ -11,7 +11,7 @@ export function calendarDayMetrics(date,result,rows){
   const days=products.map(r=>r.byDay.find(d=>d.date===date))
   const records=products.map(r=>rows.find(x=>same(x,r))?.actual?.[date])
   return {unit,products:products.length,
-   finalTarget:sum(days.map(d=>d?.finish??null)),cutTarget:sum(days.map(d=>d?.cut??null)),
+   finalTarget:sum(days.map(d=>d?.finish??null)),cutTarget:sum(days.map(d=>d?.cut??d?.cutSuggested??null)),cutProvisional:days.some(d=>d&&d.cut==null&&d.cutSuggested!=null),
    finalActual:sum(records.map(r=>quantity(r?.finish))),cutActual:sum(records.map(r=>quantity(r?.cut)))}
  }).filter(Boolean)
 }
@@ -25,7 +25,7 @@ export function planningCalendarGrid(start,calendar,extra,rows,result,actualRepo
   const n=Number(date.slice(-2)),week=sabaWeekday(month,n),official=isOfficialHoliday(month,n),weekly=isSabaClosedDay(month,n),company=extra.includes(date)
   const metrics=calendarDayMetrics(date,result,rows)
   const count=metrics.reduce((a,m)=>a+m.cutActual.known,0)
-  const expected=result.filter(r=>(r.byDay.find(d=>d.date===date)?.cut??0)>0)
+  const expected=result.filter(r=>(r.byDay.find(d=>d.date===date)?.cut??r.byDay.find(d=>d.date===date)?.cutSuggested??0)>0)
   const knownExpected=expected.filter(r=>quantity(rows.find(x=>same(x,r))?.actual?.[date]?.cut)!==null).length
   const stageCount=actualReports.filter(r=>r.date===date).length
   const closure=[official?'تعطیل رسمی':'',weekly?'تعطیل هفتگی':'',company?'تعطیل شرکت':''].filter(Boolean).join(' · ')
