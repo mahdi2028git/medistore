@@ -75,7 +75,7 @@ async function persist(){
 watch([data,step],()=>{
  if(!editing.value)return
  dirty=true
- if(!handle){saving.value='تغییرات در حافظه است. پیش از بستن صفحه فایل رمزدار بگیرید.';return}
+ if(!handle){saving.value=props.standalone?'تغییرات این برنامه به صورت موقت در حافظه است.':'تغییرات در حافظه است. پیش از بستن صفحه فایل رمزدار بگیرید.';return}
  clearTimeout(timer);seq++;saving.value='در انتظار ذخیره…';timer=setTimeout(persist,280)
 },{deep:true,flush:'sync'})
 function validate(d){
@@ -97,7 +97,7 @@ async function begin(auto=false,file=null){
   data.value=d?{...d,days:d.days.filter(day=>!isSabaHoliday(day))}:{...initial(),start:start.value,monthlyScope:scope.value,days:monthDates(start.value).filter(day=>!isSabaHoliday(day))}
   step.value=d?.monthlyStep||0;selected.value=0
   autoMode.value=auto;advanced.value=false;editing.value=true
-  saving.value=d?'پیش‌نویس باز شد.':auto?'ذخیرهٔ خودکار روشن است.':'برای نگهداری، فایل رمزدار بگیرید.'
+  saving.value=d?'پیش‌نویس باز شد.':auto?'ذخیرهٔ خودکار روشن است.':props.standalone?'برنامه باز شد.':'برای نگهداری، فایل رمزدار بگیرید.'
   if(auto&&!d)await persist()
  }catch{handle?.close();handle=null;note.value='باز نشد. رمز، حساب، کارگاه، ماه، فهرست کالا و فضای مرورگر را بررسی کنید.'}
  finally{pass.value='';busy.value=false}
@@ -178,12 +178,21 @@ function printPlan(){window.print()}
     <div class="grid"><label>کارگاه<select v-model="shop" :disabled="editing"><option value="">انتخاب کنید</option><option value="1">کارگاه ۱</option><option value="2">کارگاه ۲</option></select></label>
     <label>ماه شمسی<input :disabled="editing" v-model="month" placeholder="۱۴۰۵/۰۱"></label></div>
     <template v-if="!editing">
+     <button v-if="standalone" :disabled="!scope" @click="begin()">مشاهده برنامه و تقویم ماه</button>
+     <p v-if="standalone">اطلاعات ویرایش‌شده در این صفحه تا زمان بستن صفحه در حافظه است؛ گزارش‌های واقعی از منبع ثبت‌شده بارگذاری می‌شوند.</p>
+     <details v-if="standalone"><summary>بازیابی پیش‌نویس یا پشتیبان اختیاری</summary>
+      <label>رمز فایل پشتیبان<input type="password" autocomplete="off" maxlength="256" v-model="pass"></label>
+      <label>باز کردن فایل ماه<input :disabled="!scope||pass.length<12" type="file" accept=".saba" @change="begin(false,$event.target.files[0]);$event.target.value=''"></label>
+      <button v-if="account" :disabled="!scope||pass.length<12" @click="begin(true)">بازگشایی پیش‌نویس رمزدار قبلی</button>
+     </details>
+     <template v-else>
      <p>پیش‌نویس خصوصی است. رمز حداقل ۱۲ نویسه دارد و بازیابی نمی‌شود. همگام‌سازی بین دستگاه‌ها انجام نمی‌شود.</p>
      <label>رمز برای بازگشایی یا ذخیرهٔ خودکار<input type="password" autocomplete="off" maxlength="256" v-model="pass"></label>
      <button v-if="account" :disabled="!scope||pass.length<12" @click="begin(true)">باز کردن یا ایجاد پیش‌نویس رمزدار در مرورگر</button>
      <p v-else>شناسهٔ حساب تأیید نشده است. ذخیرهٔ خودکار مرورگر خاموش است. برای ادامه بعد از بستن صفحه فایل رمزدار بگیرید.</p>
      <button :disabled="!scope" @click="begin()">شروع برنامه با ذخیرهٔ فایل</button>
      <label>باز کردن فایل ماه با رمز<input :disabled="!scope||pass.length<12" type="file" accept=".saba" @change="begin(false,$event.target.files[0]);$event.target.value=''"></label>
+     </template>
     </template>
     <template v-else>
      <p>{{fa(data.days.length)}} روز کاری انتخاب شده؛ تقویم داخلی تعطیلی رسمی و پنجشنبه و جمعه را حذف می‌کند. تعطیلی‌های اضافه را در بخش برنامه تولید تنظیم کنید.</p>
