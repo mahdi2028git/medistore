@@ -18,7 +18,7 @@ const safeName=x=>typeof x==='string'&&x.trim().length>0&&x.length<=160&&!x.incl
 export function validatePlanningContext(c,{shop,asOf}={}){
  if(!c||!validDate(asOf)||c.shop!==shop||c.asOf!==asOf||c.stockAsOf!==asOf||c.actualAsOf!==asOf||c.coverageConfirmed!==true||c.stockConfirmed!==true||c.bomConfirmed!==true||c.capacityConfirmed!==true||c.fulfillmentConfirmed!==true||!safeName(c.stockSource)||!safeName(c.bomSource)||!safeName(c.capacitySource)||!safeName(c.fulfillmentSource)||!Array.isArray(c.stock)||!Array.isArray(c.recipes)||!Array.isArray(c.fulfilled)||!Array.isArray(c.buffer)||!Array.isArray(c.closed)||c.stock.length>3000||c.recipes.length>1000||c.fulfilled.length>2000||c.buffer.length>1000)return false
  if(!unique(c.stock,s=>key(s.warehouse,s.code,s.unit))||!c.stock.every(s=>safeName(s.warehouse)&&validCode(s.code)&&units.has(s.unit)&&finite(s.free)&&(!whole(s.unit)||qty(s.free))))return false
- if(!unique(c.recipes,r=>key(r.warehouse,r.code,r.unit))||!c.recipes.every(r=>safeName(r.warehouse)&&validCode(r.code)&&safeName(r.name)&&units.has(r.unit)&&whole(r.unit)&&qty(r.output)&&r.output>0&&safeName(r.formulaKey)&&safeName(r.resource)&&qty(r.minimum)&&qty(r.maximum)&&qty(r.dailyTarget)&&r.minimum>0&&r.minimum<=r.dailyTarget&&r.dailyTarget<=r.maximum&&['برش','محصول نیمه‌ساخته','ست','محصول تکی'].includes(r.stage)&&Array.isArray(r.materials)&&r.materials.length>0&&r.materials.length<=60&&unique(r.materials,m=>key(m.warehouse,m.code,m.unit))&&r.materials.every(m=>safeName(m.warehouse)&&validCode(m.code)&&units.has(m.unit)&&finite(m.quantity)&&m.quantity>0)))return false
+ if(!unique(c.recipes,r=>key(r.warehouse,r.code,r.unit))||!c.recipes.every(r=>safeName(r.warehouse)&&validCode(r.code)&&safeName(r.name)&&units.has(r.unit)&&whole(r.unit)&&qty(r.output)&&r.output>0&&typeof r.formulaKey==='string'&&r.formulaKey.length>0&&r.formulaKey.length<=250&&safeName(r.resource)&&qty(r.minimum)&&qty(r.maximum)&&qty(r.dailyTarget)&&r.minimum>0&&r.minimum<=r.dailyTarget&&r.dailyTarget<=r.maximum&&['برش','محصول نیمه‌ساخته','ست','محصول تکی'].includes(r.stage)&&Array.isArray(r.materials)&&r.materials.length>0&&r.materials.length<=60&&unique(r.materials,m=>key(m.warehouse,m.code,m.unit))&&r.materials.every(m=>safeName(m.warehouse)&&validCode(m.code)&&units.has(m.unit)&&finite(m.quantity)&&m.quantity>0)))return false
  if(!unique(c.fulfilled,r=>r.id)||!c.fulfilled.every(r=>safeName(r.id)&&qty(r.quantity)))return false
  if(!unique(c.buffer,r=>key(r.warehouse,r.code,r.unit))||!c.buffer.every(r=>safeName(r.warehouse)&&validCode(r.code)&&units.has(r.unit)&&whole(r.unit)&&qty(r.quantity)&&c.recipes.some(x=>x.warehouse===r.warehouse&&x.code===r.code&&x.unit===r.unit&&x.stage==='برش')))return false
  return c.closed.every(validDate)&&unique(c.closed,x=>x)
@@ -43,7 +43,7 @@ function aggregate(rows,fn){
 }
 export function periodRows(assignments,month){
  const rows=assignments.map(a=>({...a,name:a.name||a.code}))
- const grouped=xs=>aggregate(xs,r=>[r.code,r.unit,r.stage].join('|')).map(r=>({...r,stage:xs.find(x=>x.code===r.code&&x.unit===r.unit)?.stage}))
+ const grouped=xs=>{const out=new Map();for(const r of xs){const k=[r.code,r.unit,r.stage].join('|'),v=out.get(k)||{code:r.code,name:r.name,unit:r.unit,stage:r.stage,quantity:0};v.quantity+=r.quantity;out.set(k,v)}return [...out.values()]}
  const days=monthDates(month+'/01').map(date=>({date,rows:rows.filter(r=>r.date===date)}))
  return {days,decades:[1,2,3].map(decade=>({decade,rows:grouped(rows.filter(r=>Math.min(3,Math.ceil(Number(r.date.slice(-2))/10))===decade))})),month:grouped(rows)}
 }
@@ -90,7 +90,7 @@ export function computeCommercialCapacity({shop,month,asOf,orders,context,previo
   tasks.push({id,shop,code:r.code,name:r.name,unit:r.unit,stage:r.stage,remaining:count,resource:r.resource,dailyCapacity:conservative?r.minimum:r.dailyTarget,capacityConfirmed:true,dependencies:[...new Set(deps)],dueDate,purpose})
   return {deps:[id],ok:true,stock:spent.used}
  }
- const active=candidate?[...confirmed,candidate]:confirmed
+ const active=(candidate?[...confirmed,candidate]:confirmed).sort((a,b)=>a.dueDate.localeCompare(b.dueDate)||Number(b.urgent===true)-Number(a.urgent===true)||a.id.localeCompare(b.id))
  for(const o of active){
   const remaining=o.quantity-(fulfil.get(o.id)||0)
   const choices=context.recipes.filter(r=>r.code===o.code&&r.unit===o.unit&&r.stage!=='برش')
@@ -113,7 +113,7 @@ export function computeCommercialCapacity({shop,month,asOf,orders,context,previo
  const late=assignments.filter(a=>a.late)
  const commitShortages=shortages.filter(s=>!String(s.purpose).startsWith('buffer:'))
  const commitUnallocated=block.unallocated.filter(s=>!String(names.get(s.id)?.purpose).startsWith('buffer:'))
- const finishable=block.ready&&!commitShortages.length&&!commitUnallocated.length&&!late.some(a=>!String(a.purpose).startsWith('buffer:'))
+ const finishable=block.ready&&!shortages.length&&!block.unallocated.length&&!late.length
  return {...base,ready:block.ready,reason:block.reason||'',targets,backlog,lineResults,shortages,reservations,reserves,assignments,frozen,periods:periodRows([...frozen,...assignments],month),unallocated:block.unallocated,late,finishable,stockSource:context.stockSource,bomSource:context.bomSource,capacitySource:context.capacitySource,requireManagerReview:true}
 }
 export function capacityToPromise(input,candidate){
