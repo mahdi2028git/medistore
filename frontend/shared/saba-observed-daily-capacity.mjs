@@ -9,7 +9,7 @@ export function previousCapacityMonths(month){
 }
 export function capacityBusinessStage(workshop,center,final,unit){
  center=String(center)
- if(['1002','1007','1010'].includes(center)&&final===0)return 'cut'
+ if(['1002','1007','1010'].includes(center)&&final===0)return ['عدد','قطعه','برش'].includes(unit)?'cut':null
  if(String(workshop)==='1'&&center==='1005'&&unit==='عدد')return 'intermediate'
  if(center==='1011'&&final===0)return 'intermediate'
  if(final===1&&unit==='ست')return 'set'
@@ -17,7 +17,7 @@ export function capacityBusinessStage(workshop,center,final,unit){
  return null
 }
 export function observedCapacityAt(range,date,today){
- if(!range||solar(date)!==date||solar(today)!==today)return null
+ if(!range||typeof date!=='string'||typeof today!=='string'||solar(date)!==date||solar(today)!==today)return null
  const firstMonth=previousCapacityMonths(date.slice(0,7))[0]
  if(!firstMonth)return null
  const start=firstMonth+'/'+String(Math.min(Number(date.slice(-2)),monthDays(firstMonth.replace('/','-')))).padStart(2,'0')
