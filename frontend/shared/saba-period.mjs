@@ -14,6 +14,18 @@ export function monthDays(month){
 
 // Persian date, evaluated in the same calendar as Tehran's report date.
 const newYearWeekdays=new Map()
+// Calendar Center, University of Tehran: official Iranian calendar editions.
+// https://calendar.ut.ac.ir/ . These lists include national holidays even if
+// they coincide with the regular Saba Thursday/Friday closure. Do not treat
+// an unsupported year as if its official calendar were fully known.
+const officialHolidays={
+ 1405:{1:[1,2,3,4,12,13,25],2:[],3:[6,14,15],4:[3,4],5:[13,21,22,30],6:[8],7:[],8:[22],9:[],10:[2,16],11:[4,22],12:[9,19,20,29]},
+ 1406:{1:[1,2,3,4,12,13,14],2:[27],3:[4,14,15,24,25],4:[],5:[3,11,12,20,29],6:[],7:[],8:[11],9:[21],10:[5,23],11:[22,28],12:[8,9,29]}
+}
+export const officialCalendarKnown=month=>monthOK(month)&&Object.hasOwn(officialHolidays,Number(month.slice(0,4)))
+export function isOfficialHoliday(month,day){
+ return !!officialHolidays[Number(String(month).slice(0,4))]?.[Number(String(month).slice(-2))]?.includes(day)
+}
 export function isSabaClosedDay(month,day){
  if(!monthOK(month)||!Number.isInteger(day)||day<1||day>monthDays(month))return false
  const year=Number(month.slice(0,4)),m=Number(month.slice(-2))
@@ -28,6 +40,7 @@ export function isSabaClosedDay(month,day){
  const weekday=(newYearWeekdays.get(year)+(m<=7?(m-1)*31:186+(m-7)*30)+day-1)%7
  return weekday===4||weekday===5
 }
+export function isSabaPlanningClosedDay(month,day){return isOfficialHoliday(month,day)||isSabaClosedDay(month,day)}
 
 // Each slot belongs to a physical resource, never to a workshop or product.
 export function periodPlan({month,start,end,slots,jobs,confirmed}){
@@ -37,7 +50,7 @@ export function periodPlan({month,start,end,slots,jobs,confirmed}){
  for(const s of slots){
   if(!valid(s.day,end)||s.day<start||![1,2].includes(s.shift)||!key(s.id)||
     !valid(s.minutes,1440)||!valid(s.loss,s.minutes)) return fail('تقویم و غیبت یا توقف منبع را کامل کنید')
-  if(isSabaClosedDay(month,s.day))return fail('پنجشنبه و جمعه تعطیل‌اند؛ شیفت برنامه‌ریزی را حذف کنید.')
+  if(isSabaPlanningClosedDay(month,s.day))return fail('روز تعطیل رسمی یا پنجشنبه و جمعه است؛ شیفت برنامه‌ریزی را حذف کنید.')
   const k=[s.day,s.shift,key(s.id)].join('/')
   if(ledger.has(k))return fail('منبع تکراری در یک شیفت')
   ledger.set(k,{...s,left:s.minutes-s.loss})
