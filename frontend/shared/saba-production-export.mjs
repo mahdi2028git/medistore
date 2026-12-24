@@ -1,35 +1,74 @@
 import {zipSync,strToU8} from 'fflate'
 import {monthDates,solar} from './saba-survey.mjs'
-import {quantity,progressAsOf,isPlanningHoliday} from './saba-order-plan.mjs'
+import {quantity,isPlanningHoliday} from './saba-order-plan.mjs'
+import {capacityBusinessStage,observedCapacityAt,observedPeriodCapacityAt} from './saba-observed-daily-capacity.mjs'
+import {actualOnlyStageProducts} from './saba-production-period-summary.mjs'
 const same=(a,b)=>String(a.code)===String(b.code)&&a.unit===b.unit
 const show=v=>v===null||v===undefined?'ثبت نشده':v
 const total=xs=>{const values=xs.filter(x=>x!==null);return {value:values.length?values.reduce((a,b)=>a+b,0):null,complete:values.length>0&&values.length===xs.length,known:values.length}}
 const state=(actual,target,complete)=>!complete||actual===null||target===null?'نامعلوم':actual<target?'عقب':actual>target?'جلو':'طبق برنامه'
 const esc=x=>String(x??'').replace(/[<>&"']/g,k=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&apos;'}[k]))
-export function productionExport({shop,month,start,calendar,closed=[],rows,result,asOf}){
+const stageLabel={cut:'برش',intermediate:'محصول نیمه‌ساخته',set:'ست',finished:'محصول ساخته‌شده',other:'سایر'}
+const stages=Object.keys(stageLabel)
+const planStage=(shop,unit)=>unit==='ست'?'set':String(shop)==='1'?'intermediate':'finished'
+const numberKnown=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0
+const addKnown=(a,b)=>numberKnown(b)?(a??0)+b:a
+export function productionExport({shop,month,start,calendar,closed=[],rows,result,asOf,today=asOf,timeline=null,historyMonth=false}){
  const dates=monthDates(start),through=solar(asOf),dateNow=through&&dates.includes(through)?through:null
- const monthRows=[['کارگاه','ماه','کد کالا','نام کالا','واحد','مبنای سفارش','هدف نهایی ماه','هدف برش آماده','وضعیت هدف برش','ذخیره برش ماه آینده','هدف سپری‌شده','تولید نهایی ثبت‌شده','اختلاف هدف سپری‌شده','وضعیت','روزهای ثبت‌شده','روزهای سپری‌شده','نرخ لازم تا پایان','ظرفیت نهایی','کسری ظرفیت','حداقل پیشنهادی','حداکثر برآوردی','شکاف تقاضا تا حداکثر','ماه دارای رسید']]
- const daily=[['تاریخ شمسی','وضعیت روز','کد کالا','نام کالا','واحد','هدف نهایی','نهایی تأییدشده','مانده هدف روز','هدف برش آماده','وضعیت هدف برش','برش ثبت‌شده','وضعیت نهایی']]
- const decade=[['دهه','کد کالا','نام کالا','واحد','روز برنامه','هدف نهایی دهه','هدف برش دهه','وضعیت هدف برش','هدف نهایی سپری‌شده','واقعی ثبت‌شده','اختلاف سپری‌شده','وضعیت','روز ثبت‌شده','روز سپری‌شده']]
- const notes=[['عنوان','اطلاعات'],['کارگاه',shop],['ماه',month],['گزارش تا',dateNow??'پیش از شروع ماه یا بدون تاریخ بررسی'],['تعداد روز کاری ماه',calendar.known?calendar.all.length:'نامعلوم'],['روزهای برنامه',calendar.known?calendar.days.length:'نامعلوم'],['مبنا','هدف موقت از میانگین ماه‌های دارای سفارش تولید در سه ماه قبل؛ ظرفیت برآوردی از رسید تولید مرتبط، نه تعهد قطعی.'],['واقعی','فقط شمارش نهایی تأییدشده سایت یا سرپرست در پیش‌نویس؛ روز بدون گزارش صفر نیست.'],['برش','معادل واحد کامل؛ اگر موجودی برش یا ذخیره نامعلوم است، هدف برش پیشنهادی برابر نیاز ناخالص تولید است. قطعات میانی مستقل‌اند.'],['واحد','عدد و ست جداگانه؛ اقلام داخل ست دوباره شمرده نمی‌شوند.'],['اختلاف','واقعی منهای هدف سپری‌شده؛ فقط در صورت کامل بودن اطلاعات.'],['صفر','فقط عدد ۰ ثبت‌شده به‌معنی تولید صفر است؛ ثبت نشده یعنی نامعلوم.']]
- for(const r of result){
-  const row=rows.find(x=>same(x,r)),p=progressAsOf(r,dateNow)
-  monthRows.push([shop,month,r.code,r.name,r.unit,r.demand.source,show(r.demand.target),show(r.cut??r.suggestedCut),r.cut!==null?'محاسبه‌شده':r.suggestedCut!==null?'پیشنهادی':'نامعلوم',show(r.buffer.carry),show(p.target),show(p.actual),show(p.variance),state(p.actual,p.target,p.complete),p.knownDays,p.elapsedDays,show(p.remainingRate),show(r.finishCapacity),show(r.finishShortfall),show(r.range?.minimum),show(r.range?.maximum),show(r.forecastGap),show(r.range?.monthCount)])
-  for(const date of dates){
-   const rec=r.byDay.find(d=>d.date===date),actual=dateNow&&date<=dateNow?quantity(row?.actual?.[date]?.finish):null,cut=dateNow&&date<=dateNow?quantity(row?.actual?.[date]?.cut):null,target=rec?.finish??null
-   const label=isPlanningHoliday(date)?'تعطیل رسمی/هفتگی':closed.includes(date)?'تعطیل شرکت':calendar.days.includes(date)?'روز برنامه':'خارج از برنامه'
-   daily.push([date,label,r.code,r.name,r.unit,show(target),show(actual),show(actual!==null&&target!==null?Math.max(0,target-actual):null),show(rec?.cut??rec?.cutSuggested),rec?.cut!=null?'محاسبه‌شده':rec?.cutSuggested!=null?'پیشنهادی':'نامعلوم',show(cut),state(actual,target,actual!==null&&target!==null)])
-  }
-  for(const d of r.decade){
-   const elapsed=r.byDay.filter(x=>dateNow&&x.date<=dateNow&&Math.min(3,Math.ceil(Number(x.date.slice(-2))/10))===d.decade)
-   const acts=total(elapsed.map(x=>x.actualFinish)),targets=total(elapsed.map(x=>x.finish)),complete=acts.complete&&targets.complete
-   decade.push([d.decade,r.code,r.name,r.unit,d.days,show(d.finish),show(d.cut??d.cutSuggested),d.cut!==null?'محاسبه‌شده':d.cutSuggested!==null?'پیشنهادی':'نامعلوم',show(targets.value),show(acts.value),show(complete?acts.value-targets.value:null),state(acts.value,targets.value,complete),acts.known,elapsed.length])
+ const actualToday=solar(today)||dateNow
+ const workingDays=calendar.known?dates.filter(date=>calendar.all?.includes(date)&&!isPlanningHoliday(date)&&!closed.includes(date)):[]
+ const byDay=new Map(),key=(date,code,stage,unit)=>[date,String(code),stage,unit].join('|')
+ const get=(date,code,name,stage,unit)=>{
+  const k=key(date,code,stage,unit)
+  if(!byDay.has(k))byDay.set(k,{date,code:String(code),name:name||String(code),stage,unit,goal:null,requested:null,actual:null,orders:new Set(),provisional:false})
+  return byDay.get(k)
+ }
+ // Do not turn reconstructed historical forecasts into past goals.
+ if(!historyMonth)for(const r of result)for(const date of workingDays){
+  const rec=r.byDay.find(d=>d.date===date),stage=planStage(shop,r.unit),x=get(date,r.code,r.name,stage,r.unit)
+  x.goal=rec?.finish??null;x.provisional=r.demand?.netConfirmed===false
+  if(dateNow&&date<=dateNow){const row=rows.find(y=>same(y,r));x.actual=quantity(row?.actual?.[date]?.finish)}
+ }
+ const seen=new Set()
+ for(const o of timeline?.historical?.orders??[]){
+  if(!workingDays.includes(o.order_date)||!numberKnown(o.requested_quantity)||!o.event_id||seen.has(o.event_id))continue
+  seen.add(o.event_id)
+  const unit=o.final_equivalent===1?o.display_unit:o.source_unit,stage=capacityBusinessStage(shop,o.center_code,o.final_equivalent,unit)||'other'
+  const x=get(o.order_date,o.product_code,o.product_name,stage,unit);x.requested=addKnown(x.requested,o.requested_quantity)
+  if(o.order_number)x.orders.add(String(o.order_number))
+ }
+ for(const date of workingDays)if(dateNow&&date<=dateNow)for(const stage of stages){
+  for(const a of actualOnlyStageProducts(timeline?.productionReports?.rows,stage,date,date,date)){
+   const x=get(date,a.code,a.name,stage,a.unit);x.actual=a.quantity
   }
  }
- // The daily export is sorted by date then product rather than one long product block.
- daily.splice(1,daily.length-1,...daily.slice(1).sort((a,b)=>a[0].localeCompare(b[0])||String(a[2]).localeCompare(String(b[2]))))
+ const data=[...byDay.values()].sort((a,b)=>a.date.localeCompare(b.date)||stages.indexOf(a.stage)-stages.indexOf(b.stage)||a.code.localeCompare(b.code))
+ function rangeAt(r,date,scope=null){
+  const model=(timeline?.observedCapacity?.ranges??[]).find(x=>x.code===r.code&&x.stage===r.stage&&x.unit===r.unit)
+  return actualToday?(scope?observedPeriodCapacityAt(model,date,actualToday,month,scope):observedCapacityAt(model,date,actualToday)):null
+ }
+ const notes=[['عنوان','اطلاعات'],['کارگاه',shop],['ماه',month],['گزارش تا',dateNow??'بدون گزارش'],['روزهای کاری ماه',calendar.known?workingDays.length:'نامعلوم'],['روزهای برنامه',calendar.known?calendar.days.length:'نامعلوم'],['هدف',historyMonth?'هدف تاریخی ثبت نشده است.':'برنامه تأییدشده یا پیشنهادی، طبق وضعیت هر ردیف.'],['سفارش','مقدار درخواستی سفارش جدا از تولید ثبت‌شده نمایش داده می‌شود.'],['ظرفیت','کمترین و بیشترین تولید ثبت‌شده در سوابق قبل از تاریخ ردیف؛ ظرفیت ماه/دهه از مجموع دوره‌های قبلی دارای سابقه. پوشش داده ممکن است ناقص باشد.'],['تقویم','پنجشنبه، جمعه، تعطیلی رسمی و تعطیلی شرکت از برنامه حذف شده‌اند.'],['ثبت','عدد صفر فقط برای مقدار ثبت‌شده؛ ثبت نشده یعنی نامعلوم.']]
+ const daily=[['تاریخ شمسی','مرحله','کد کالا','نام کالا','واحد','هدف روز','سفارش روز','تعداد ثبت‌شده','باقی‌مانده','حداقل ظرفیت','حداکثر ظرفیت','شماره سفارش','وضعیت هدف']]
+ for(const r of data){
+  const cap=rangeAt(r,r.date)
+  daily.push([r.date,stageLabel[r.stage],r.code,r.name,r.unit,show(r.goal),show(r.requested),show(r.actual),show(numberKnown(r.goal)&&numberKnown(r.actual)?Math.max(0,r.goal-r.actual):null),show(cap?.minimum),show(cap?.maximum),[...r.orders].join('، '),r.goal===null?'هدف ثبت نشده':r.provisional?'پیشنهادی':'برنامه'])
+ }
+ function summarize(part,heading,date,scope){
+  const groups=new Map()
+  for(const r of part){
+   const k=[r.stage,r.code,r.unit].join('|'),g=groups.get(k)||{stage:r.stage,code:r.code,name:r.name,unit:r.unit,goal:null,requested:null,actual:null,known:0,planned:0,covered:0,provisional:false}
+   g.goal=addKnown(g.goal,r.goal);g.requested=addKnown(g.requested,r.requested);g.actual=addKnown(g.actual,r.actual);if(numberKnown(r.actual))g.known++;if(numberKnown(r.goal)){g.planned++;if(numberKnown(r.actual))g.covered++}
+   g.provisional||=r.provisional;groups.set(k,g)
+  }
+  return [...groups.values()].map(g=>{const cap=rangeAt(g,date,scope);return [heading,stageLabel[g.stage],g.code,g.name,g.unit,show(g.goal),show(g.requested),show(g.actual),show(g.goal!==null&&g.actual!==null&&g.planned===g.covered?Math.max(0,g.goal-g.actual):null),show(cap?.minimum),show(cap?.maximum),g.goal===null?'هدف ثبت نشده':g.provisional?'پیشنهادی':'برنامه']})
+ }
+ const headings=['مرحله','کد کالا','نام کالا','واحد','هدف','سفارش','تعداد ثبت‌شده','باقی‌مانده','حداقل ظرفیت','حداکثر ظرفیت','وضعیت هدف']
+ const monthRows=[['ماه',...headings],...summarize(data,month,dateNow||dates.at(-1),'month')]
+ const decade=[['دهه',...headings]]
+ for(let n=1;n<=3;n++){const part=data.filter(r=>Math.min(3,Math.ceil(Number(r.date.slice(-2))/10))===n),last=dates.filter(d=>Math.min(3,Math.ceil(Number(d.slice(-2))/10))===n).at(-1);decade.push(...summarize(part,n,dateNow&&dateNow<last?dateNow:last,String(n)))}
  return [{name:'راهنما',rows:notes},{name:'ماهانه',rows:monthRows},{name:'دهه ها',rows:decade},{name:'روزانه',rows:daily}]
 }
+
 const ns='http://schemas.openxmlformats.org/spreadsheetml/2006/main',rel='http://schemas.openxmlformats.org/officeDocument/2006/relationships'
 const col=n=>{let s='';for(let i=n+1;i>0;i=Math.floor((i-1)/26))s=String.fromCharCode(65+(i-1)%26)+s;return s}
 function sheetXML(rows){

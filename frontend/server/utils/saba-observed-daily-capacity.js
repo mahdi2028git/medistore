@@ -1,7 +1,7 @@
 import {solar,tehranToday} from '../../shared/saba-survey.mjs'
 import {officialCalendarKnown,isSabaPlanningClosedDay} from '../../shared/saba-period.mjs'
 
-import {previousCapacityMonths,capacityBusinessStage} from '../../shared/saba-observed-daily-capacity.mjs'
+import {capacityBusinessStage} from '../../shared/saba-observed-daily-capacity.mjs'
 export function observedDailyCapacity(rows,months,workshop){
  const groups=new Map(),seen=new Set(),allowed=new Set(months)
  let invalid=false
@@ -24,9 +24,9 @@ export function observedDailyCapacity(rows,months,workshop){
  return {months,ranges,invalid,truncated:false}
 }
 export async function historicalCapacityRanges(db,names,month,workshop){
- const months=[...previousCapacityMonths(month),month]
- if(!months.length||!names.has('saba_sepidar_daily_receipts'))return {months,ranges:[],invalid:false,truncated:false}
- const {results}=await db.prepare("SELECT event_id,workshop,receipt_date,source_as_of,product_code,center_code,final_equivalent,source_unit,display_unit,receipt_quantity FROM saba_sepidar_daily_receipts WHERE workshop=? AND receipt_date>=? AND receipt_date<=? AND substr(receipt_date,1,7)<=? ORDER BY receipt_date,event_id LIMIT 5001").bind(workshop,months[0]+'/01',tehranToday(),month).all()
+ if(!names.has('saba_sepidar_daily_receipts'))return {months:[],ranges:[],invalid:false,truncated:false}
+ const {results}=await db.prepare("SELECT event_id,workshop,receipt_date,source_as_of,product_code,center_code,final_equivalent,source_unit,display_unit,receipt_quantity FROM saba_sepidar_daily_receipts WHERE workshop=? AND receipt_date<=? AND substr(receipt_date,1,7)<=? ORDER BY receipt_date,event_id LIMIT 5001").bind(workshop,tehranToday(),month).all()
+ const months=[...new Set(results.map(r=>String(r.receipt_date).slice(0,7)))].sort()
  if(results.length>5000)return {months,ranges:[],invalid:false,truncated:true}
  return observedDailyCapacity(results,months,workshop)
 }
