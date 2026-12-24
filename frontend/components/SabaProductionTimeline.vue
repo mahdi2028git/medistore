@@ -24,7 +24,7 @@ const sourceName={history:'سوابق تولید',website:'سایت',inbox:'فر
      <div v-for="r in visible" :key="r.id" class="report-line" role="row">
       <span role="cell"><bdi dir="ltr">{{format(r.date)}}</bdi></span>
       <span role="cell"><strong>{{r.name||r.code}}</strong><small>کد {{format(r.code)}}</small></span>
-      <span role="cell">{{stageName[r.stage]||stageName.other}}<small v-if="r.stage==='other'&&r.stageLabel">{{r.stageLabel}}</small></span>
+      <span role="cell">{{stageName[r.businessStage||r.stage]||stageName.other}}<small v-if="r.stage==='other'&&r.stageLabel">{{r.stageLabel}}</small></span>
       <span role="cell"><strong>{{format(r.quantity)}} {{r.unit}}</strong></span>
       <span role="cell"><span :class="['badge',r.status]">{{stateName[r.status]||stateName.unknown}}</span><small v-if="r.requiresReconciliation">نیازمند تطبیق؛ جمع نشده</small></span>
       <details role="cell"><summary>جزئیات</summary><div class="detail-body"><p>منبع ثبت: {{sourceName[r.source]||'گزارش تولید'}}</p><p v-if="r.sourceUnit&&r.sourceUnit!==r.unit">واحد ثبت اولیه: {{r.sourceUnit}}</p><p v-if="r.orderNumber">شماره سفارش: {{format(r.orderNumber)}}</p><p v-if="r.receiptNumber">شماره رسید: {{format(r.receiptNumber)}}</p><p v-if="r.netMeters!==null">مصرف بدون ضایعات: {{format(r.netMeters)}} متر</p><p v-if="r.wasteMeters!==null">ضایعات: {{format(r.wasteMeters)}} متر</p><p v-if="r.cutLengthMeters!==null">طول قد: {{format(r.cutLengthMeters)}} متر</p><p v-if="r.cutLengths!==null">تعداد قد: {{format(r.cutLengths)}}</p><p v-if="r.rollCount!==null">تعداد طاقه: {{format(r.rollCount)}}</p></div></details>
