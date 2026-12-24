@@ -97,7 +97,14 @@ const monthLabel=computed(()=>monthNames[Number(month.value.slice(-2))-1]+' '+f(
 const weekdays=['شنبه','یکشنبه','دوشنبه','سه‌شنبه','چهارشنبه','پنجشنبه','جمعه']
 const shortWeekdays=['ش','ی','د','س','چ','پ','ج']
 const calendarEl=ref(null),exportBusy=ref(false),exportNote=ref('')
-function calendarOrderModelCount(date){const orders=timeline.value?.historical?.orders??[],eligible=new Set([...catalogItems.value.map(g=>String(g.code)),...(timeline.value?.historical?.orderModelCodes??orders.map(r=>String(r.product_code)))]);const rows=orders.filter(r=>r.order_date===date&&Number.isFinite(r.requested_quantity)&&r.requested_quantity>0);return {known:rows.length>0,count:new Set(rows.map(r=>String(r.product_code))).size,total:String(props.shop)==='1'?54:eligible.size,declared:String(props.shop)==='1'}}
+function calendarOrderModelCount(date){
+ const h=timeline.value?.historical,orders=h?.orders??[],eligible=new Set([...catalogItems.value.map(g=>String(g.code)),...(h?.orderModelCodes??orders.map(r=>String(r.product_code)))])
+ const rows=orders.filter(r=>r.order_date===date&&Number.isFinite(r.requested_quantity)&&r.requested_quantity>0),dayCodes=new Set(rows.map(r=>String(r.product_code)))
+ const closedMonth=month.value<today.slice(0,7)
+ const produced=new Set((h?.receipts??[]).filter(r=>r.receipt_quantity>0).map(r=>String(r.product_code)))
+ const declared=!closedMonth&&String(props.shop)==='1'
+ return {known:rows.length>0,count:dayCodes.size,total:closedMonth?(produced.size||null):declared?54:eligible.size,declared,closedMonth,unmatched:closedMonth?[...dayCodes].filter(code=>!produced.has(code)).length:0}
+}
 const calendarGrid=computed(()=>planningCalendarGrid(start.value,report.value.calendar,plan.value.closed,withActual.value.rows,report.value.result,actual.value,today).map(c=>c.blank?c:{...c,ordered:calendarOrderModelCount(c.date),historicalEvents:(timeline.value?.historical?.orders??[]).filter(r=>r.order_date===c.date).length+(timeline.value?.historical?.receipts??[]).filter(r=>r.receipt_date===c.date).length,newReports:(timeline.value?.received?.reports??[]).filter(r=>r.date===c.date).length}))
 const selectedCell=computed(()=>calendarGrid.value.find(c=>c.date===day.value))
 const selectedMetrics=computed(()=>calendarDayMetrics(day.value,report.value.result,withActual.value.rows))
@@ -223,12 +230,12 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
       <span v-if="c.closure" class="day-state">{{c.official?'رسمی':c.company?'شرکت':'هفتگی'}}</span>
       <span v-else class="day-state">{{c.scheduled?'کاری':c.knownCalendar?'خارج برنامه':'نامعلوم'}}</span>
       <span class="day-report"><i></i><span>{{statusText(c)}}</span></span>
-      <small v-if="c.ordered?.total" class="day-models"  :aria-label="c.ordered.declared?'محصول دارای سفارش از تعداد اعلام‌شده کارگاه':'محصول دارای سفارش از فهرست مدل‌های شناخته‌شده کارگاه'">{{c.ordered.known?f(c.ordered.count):"—"}} از {{f(c.ordered.total)}} {{c.ordered.declared?'محصول':'مدل شناخته‌شده'}}</small>
+      <small v-if="c.ordered?.closedMonth" class="day-models" :title="c.ordered.unmatched?f(c.ordered.unmatched)+' مدل سفارش در ثبت‌های تولید ماه دیده نشده است.':'سفارش روز و تولید ماه دو شمارش مستقل‌اند.'">{{c.ordered.known?f(c.ordered.count):"—"}} سفارش / {{c.ordered.total===null?"—":f(c.ordered.total)}} مدل تولید ماه</small><small v-else-if="c.ordered?.total" class="day-models" :aria-label="c.ordered.declared?'محصول دارای سفارش از تعداد اعلام‌شده کارگاه':'محصول دارای سفارش از فهرست مدل‌های شناخته‌شده کارگاه'">{{c.ordered.known?f(c.ordered.count):"—"}} از {{f(c.ordered.total)}} {{c.ordered.declared?'محصول':'مدل شناخته‌شده'}}</small>
       <span v-for="m in c.metrics.filter(x=>x.cutTarget.total!==null||x.cutActual.total!==null)" :key="m.unit" class="day-qty">{{m.unit}} · هدف {{selectedNumber(m.cutTarget.total)}} | ثبت {{m.cutActual.total===null?"ثبت نشده":f(m.cutActual.total)}}</span>
      </button>
     </template>
    </div>
-   <p class="calendar-hint">روز موردنظر را انتخاب کنید. تعداد مدل‌های دارای سفارش از سفارش‌های واقعی محاسبه می‌شود. کل محصولات کارگاه ۱ طبق اعلام مدیریت ۵۴ است؛ کارگاه ۲ بر اساس مدل‌های شناخته‌شده. نبود سفارش ثبت‌شده به معنی صفر نیست.</p>
+   <p class="calendar-hint">روز موردنظر را انتخاب کنید. <template v-if="month<today.slice(0,7)">تعداد سفارش روز (مدل یکتا) در کنار مدل‌های دارای رسید تولید در همین ماه نمایش داده می‌شود؛ دو شمارش مستقل‌اند. <template v-if="timeline?.historical?.receiptsAsOf">سوابق ثبت‌شده تا {{f(timeline.historical.receiptsAsOf)}}.</template> نبود ثبت به معنی صفر نیست.</template><template v-else>تعداد مدل‌های دارای سفارش از سفارش‌های واقعی محاسبه می‌شود. کل محصولات کارگاه ۱ طبق اعلام مدیریت ۵۴ است؛ کارگاه ۲ بر اساس مدل‌های شناخته‌شده. نبود سفارش ثبت‌شده به معنی صفر نیست.</template></p>
   </section>
   <section v-if="!settingsMode" class="selected-day" aria-live="polite">
    <div class="selected-head"><div><span>نمای روز انتخابی</span><h3><bdi dir="ltr">{{f(day)}}</bdi> <small v-if="selectedCell?.closure">{{selectedCell.closure}}</small></h3></div><span class="selection-badge">{{selectedCell?.scheduled?'روز برنامه':selectedCell?.closure||'خارج از برنامه'}}</span></div>
