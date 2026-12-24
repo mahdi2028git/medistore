@@ -74,7 +74,9 @@ const sbLinkGroups=[
  {title:'تولید و کارگاه',items:[
   {text:'تولیدیار صبا',href:'/dashboard/saba-production-planner/',icon:'⌘'},
   {text:'پرسشنامه‌ها',href:'/surveys',icon:'▤'},
-  {text:'دریافت برنامهٔ ماهانه',href:'/dashboard/saba-capacity-survey?monthly=1',icon:'▦'},
+  {text:'برنامه تولید',href:'/production',icon:'▦'},
+  {text:'تنظیمات برنامه تولید',href:'/dashboard/saba-production-settings',icon:'⚙'},
+  {text:'دریافت برنامهٔ ماهانه (تفصیلی)',href:'/dashboard/saba-capacity-survey?monthly=1',icon:'▦'},
   {text:'ثبت روزانهٔ تولید',href:'/dashboard/saba-capacity-survey',icon:'▤'},
   {text:'برآورد مشتری و مسیر ساخت',href:'/dashboard/saba-production-planner/#estimate',icon:'↗'},
   {text:'گزارش ظرفیت کارگاه‌ها',href:'/dashboard/saba-capacity-report',icon:'▥'},
