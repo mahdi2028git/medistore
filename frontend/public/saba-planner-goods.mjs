@@ -1,3 +1,4 @@
+import {rankProducts} from './product-name-search.mjs'
 import {cutBook,describeCut,cutResult} from './saba-cut.mjs'
 import {scenarios} from './saba-scenarios.mjs'
 import {detailView} from './saba-details.mjs'
@@ -44,7 +45,7 @@ function start(root){
  <div id="inside" hidden>
  <div class="bar"><button id="all">همهٔ کالاها</button><button class="pale" id="made">محصولات تولیدی</button></div>
  <div class="grid">
- <label>جستجوی کد، عنوان یا GTIN<input id="q" type="search"></label>
+ <label>جستجوی نام، مدل یا مشخصات<input id="q" type="search"></label>
  <label>کارگاه<select id="shop"><option value="">همه</option><option value="1">کارگاه ۱</option><option value="2">کارگاه ۲</option><option value="0">نامشخص</option></select></label>
  <label>گروه بررسی<select id="kind"><option value="">همهٔ گروه‌ها</option></select></label>
  <label>منبع<select id="source"><option value="">همهٔ منابع</option></select></label>
@@ -137,9 +138,8 @@ function start(root){
  const form=$('form'), template=form.innerHTML
  const pageSize=12
  function render(){
-  const q=norm($('q').value),shop=$('shop').value,kind=$('kind').value,source=$('source').value
-  const found=rows.filter(x=>(!shop||String(x.shop||0)===shop)&&(!kind||x.kind===kind)&&(!source||x.source===source)&&
-   (!q||[x.name,x.code,x.group,x.alternate,x.gtin,x.model].some(t=>norm(t).includes(q))))
+  const q=$('q').value,shop=$('shop').value,kind=$('kind').value,source=$('source').value
+  const found=rankProducts(rows.filter(x=>(!shop||String(x.shop||0)===shop)&&(!kind||x.kind===kind)&&(!source||x.source===source)),q)
   const options=found.filter(x=>x.shop)
   $('pick').replaceChildren(new Option('انتخاب برای برآورد · '+fa(options.length)+' محصول',''))
   for(const x of options)$('pick').add(new Option('کارگاه '+fa(x.shop)+' · '+x.code+' · '+x.name,x.code))
