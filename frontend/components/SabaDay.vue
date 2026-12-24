@@ -111,7 +111,7 @@ onMounted(()=>{
      <p v-if="current.rows.some(eligible)">فقط برای لباس راحتی بیمار «دوخت و دکمه‌زنی» را انتخاب کنید. زمان کل و تعداد سالم را یک بار بنویسید. برای بقیه «دوخت» کافی است.</p>
      <p>اگر چند نفر یا چند مدل هم‌زمان منتظر بودند، دقیقه‌های مشترک را یک بار ثبت کنید. برای توقف هم‌زمان چند علت، علت اصلی را انتخاب کنید. چرخ معیوب را از کار خارج کنید و به مسئول تعمیر اطلاع دهید.</p>
      <p>برای ثبت اختیاری زمان آماده‌سازی، علت تعویض مدل، نخ، ماسوره یا تنظیم چرخ را بزنید و دقیقه را در توقف غیربرقی بنویسید. این زمان از سالم واقعی دوباره کم نمی‌شود.</p>
-     <p>زمان اثر برق را فقط یک بار در ستون برق وارد کنید. اگر فقط برق بوده، برای توقف غیربرقی «بدون توقف» و صفر بزنید. خالی یعنی ثبت نشده.</p>
+     <p>زمان اثر برق را فقط یک بار در ستون برق وارد کنید. اگر فقط برق بوده، برای توقف غیربرقی «بدون توقف» و صفر بزنید. در گزارش همین روز، اگر برق قطع نشده صفر بزنید؛ خالی هم صفر ذخیره می‌شود.</p>
      <section v-for="(l,i) in current.logs" :key="i">
       <b>تاریخ شیفت {{fa(date)}}</b>
       <label>کالای شیفت<select v-model="l.key" @change="l.stage=undefined"><option v-for="r in current.rows" :value="r.key">{{r.name}} {{r.variant}} · {{r.code}}</option></select></label>
@@ -120,7 +120,7 @@ onMounted(()=>{
       <SabaFields :row="l" :fields="[['peopleCount','نفر حاضر در این شیفت','n'],['machineCount','چرخ فعال در این شیفت','n'],['handoff','سالم تحویل‌شده به ایستگاه بعد، جدا از محصول نهایی','n'],['handoffUnit','واحد تحویل',['قطعه','عدد','ست']],['handoffTo','ایستگاه مقصد (اختیاری)']]"/>
       <button @click="current.logs.splice(i,1)">حذف توقف</button>
      </section>
-     <button :disabled="!current.rows.length" @click="current.logs.push({key:current.rows[0].key})">افزودن شیفت یا توقف</button>
+     <button :disabled="!current.rows.length" @click="current.logs.push({key:current.rows[0].key,powerLost:0})">افزودن شیفت یا توقف</button>
      </div>
      <div v-if="part===3">
       <p v-for="r in current.rows">{{r.name}} {{r.variant}} · {{fa(r.good)}} {{r.unit}} سالم · ضایعات {{fa(r.waste)}} · دوباره‌کاری {{fa(r.rework)}}</p>
@@ -151,3 +151,4 @@ onMounted(()=>{
 .daily label{display:flex;gap:5px;flex-wrap:wrap}
 .daily article{overflow-wrap:anywhere}
 </style>
+
