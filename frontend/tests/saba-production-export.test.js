@@ -10,11 +10,11 @@ test('actual zero remains numeric, missing remains unknown, date and source pres
  const daily=sheets.find(x=>x.name==='روزانه').rows
  assert.equal(daily.length,31)
  const actual=daily.find(x=>x[0]===date),unknown=daily.find(x=>x[0]==='1405/10/06'),holiday=daily.find(x=>x[0]==='1405/10/16')
- assert.equal(actual[5],1);assert.equal(actual[6],0);assert.equal(actual[7],1);assert.equal(actual[10],'عقب')
+ assert.equal(actual[5],1);assert.equal(actual[6],0);assert.equal(actual[7],1);assert.equal(actual[11],'عقب')
  assert.equal(unknown[6],'ثبت نشده');assert.equal(unknown[7],'ثبت نشده')
  assert.equal(holiday[5],'ثبت نشده')
  const month=sheets.find(x=>x.name==='ماهانه').rows[1]
- assert.equal(month[9],1);assert.equal(month[10],0);assert.equal(month[11],-1);assert.equal(month[12],'عقب')
+ assert.equal(month[10],1);assert.equal(month[11],0);assert.equal(month[12],-1);assert.equal(month[13],'عقب')
 })
 test('xlsx is real OOXML ZIP with RTL sheets and safe text',()=>{
  const x=productionWorkbook(sheets),files=unzipSync(x)
