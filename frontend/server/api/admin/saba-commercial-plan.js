@@ -15,7 +15,7 @@ function selectedBomIsVerified(context,snapshot){
  if(!snapshot||snapshot.schema!==1||snapshot.sourceSha256!==context.bomSource||!Array.isArray(snapshot.variants)||!Array.isArray(snapshot.catalog))return false
  for(const r of context.recipes){
   const original=snapshot.variants.find(f=>f.key===r.formulaKey),good=snapshot.catalog.find(g=>g.code===r.code)
-  if(!original||!good||good.active!==true||original.productCode!==r.code||Number(original.outputQuantity)!==r.output||good.name!==r.name||(!['ست','عدد','قطعه','برش'].includes(r.unit))||r.unit==='ست'&&!/^40[12]/.test(r.code)||r.unit!=='ست'&&original.outputUnit!==r.unit||r.stage==='برش'&&(original.scope!=='cut-station'||original.workshop!==context.shop)||r.stage!=='برش'&&original.scope!=='whole-product'||r.materials.length!==original.materials.length)return false
+  if(!original||!good||good.active!==true||original.productCode!==r.code||Number(original.outputQuantity)!==r.output||good.name!==r.name||(!['ست','عدد','قطعه','برش'].includes(r.unit))||r.unit==='ست'&&!/^40[12]/.test(r.code)||r.unit!=='ست'&&original.outputUnit!==r.unit||r.stage==='برش'&&!/^2\d{6}$/.test(r.code)||r.stage!=='برش'&&/^2\d{6}$/.test(r.code)||r.stage==='برش'&&(original.scope!=='cut-station'||original.workshop!==context.shop)||r.stage!=='برش'&&original.scope!=='whole-product'||r.materials.length!==original.materials.length)return false
   for(const m of r.materials){const exact=original.materials.find(x=>x.code===m.code);if(!exact||Number(exact.quantity)!==m.quantity||exact.unit!==m.unit)return false}
  }
  return true
@@ -59,6 +59,7 @@ export default defineEventHandler(async event=>{
  // No write on GET, no inference from a stale or missing snapshot. Preserve
  // frozen history in the state; current plan is a proposal until saved again.
  if(context?.asOf!==today)context=null
+ else if(context){try{const source=await db.prepare('SELECT payload FROM saba_operator_bom_snapshot WHERE id=1').first();if(!selectedBomIsVerified(context,JSON.parse(source?.payload||'null')))context=null}catch{context=null}}
  const plan=computeCommercialCapacity({shop,month,asOf:today,orders,context,previousAssignments:saved.assignments})
  return {shop,month,asOf:today,revision:saved.revision,plan,frozen:saved.assignments.filter(r=>r.date<=today),stateAvailable:!!row}
 })
