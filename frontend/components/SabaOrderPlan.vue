@@ -187,14 +187,20 @@ const displayedCapacity=v=>v===null||v===undefined?'—':f(Math.round(v))
 function remaining(target,actual){return target.complete&&actual.complete?Math.max(0,target.total-actual.total):null}
 function aheadBehind(gap){return gap===null?'وضعیت نامعلوم':gap<0?'عقب از هدف '+f(-gap):gap>0?'جلوتر از هدف '+f(gap):'طبق برنامه'}
 function exportInput(){const last=dates.value.at(-1),asOf=today<start.value?null:today>last?last:today;return {shop:props.shop,month:month.value,start:start.value,calendar:report.value.calendar,closed:plan.value.closed,rows:withActual.value.rows,result:report.value.result,asOf,today,timeline:timeline.value,historyMonth:historicalDay.value}}
+async function selectedExportSheets(m){
+ if(!props.publicSnapshot)return m.productionExport(exportInput())
+ const {publicProductionPlan}=await import('../shared/saba-public-production-export.mjs')
+ return publicProductionPlan({snapshot:props.publicSnapshot,shop:props.shop,month:month.value,today,workingDays:report.value.calendar.all})
+}
+const exportAvailable=computed(()=>props.publicSnapshot?report.value.calendar.known&&report.value.calendar.all.length>0:visible.value.length>0)
 async function exportExcel(){
  if(exportBusy.value)return;exportBusy.value=true;exportNote.value=''
- try{const m=await import('../shared/saba-production-export.mjs'),bytes=m.productionWorkbook(m.productionExport(exportInput())),link=document.createElement('a'),url=URL.createObjectURL(new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));link.href=url;link.download='saba-production-'+props.shop+'-'+month.value.replace('/','-')+'.xlsx';link.click();setTimeout(()=>URL.revokeObjectURL(url),2000);exportNote.value='فایل Excel آماده دریافت است.'}catch{exportNote.value='خروجی Excel تهیه نشد؛ دوباره تلاش کنید.'}finally{exportBusy.value=false}
+ try{const m=await import('../shared/saba-production-export.mjs'),bytes=m.productionWorkbook(await selectedExportSheets(m)),link=document.createElement('a'),url=URL.createObjectURL(new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));link.href=url;link.download='saba-production-'+props.shop+'-'+month.value.replace('/','-')+'.xlsx';link.click();setTimeout(()=>URL.revokeObjectURL(url),2000);exportNote.value='فایل Excel آماده دریافت است.'}catch{exportNote.value='خروجی Excel تهیه نشد؛ دوباره تلاش کنید.'}finally{exportBusy.value=false}
 }
 async function exportPDF(){
  if(exportBusy.value)return
  const win=window.open('','_blank');if(!win){exportNote.value='اجازه باز شدن پنجره چاپ را فعال کنید.';return}win.opener=null;exportBusy.value=true;exportNote.value=''
- try{const m=await import('../shared/saba-production-export.mjs');win.document.open();win.document.write(m.printableProduction(m.productionExport(exportInput()),props.shop,month.value));win.document.close();win.focus();setTimeout(()=>win.print(),350);exportNote.value='در پنجره چاپ، گزینه ذخیره به‌صورت PDF را انتخاب کنید.'}catch{win.close();exportNote.value='نسخه چاپ تهیه نشد؛ دوباره تلاش کنید.'}finally{exportBusy.value=false}
+ try{const m=await import('../shared/saba-production-export.mjs');win.document.open();win.document.write(m.printableProduction(await selectedExportSheets(m),props.shop,month.value));win.document.close();win.focus();setTimeout(()=>win.print(),350);exportNote.value='در پنجره چاپ، گزینه ذخیره به‌صورت PDF را انتخاب کنید.'}catch{win.close();exportNote.value='نسخه چاپ تهیه نشد؛ دوباره تلاش کنید.'}finally{exportBusy.value=false}
 }
 function dayActual(r){const x=actualReport(r.row,day.value);if(x.length)return x.reduce((n,a)=>n+a.quantity,0);return r.row.actual?.[day.value]?.finishVerified===true?quantity(r.row.actual?.[day.value]?.finish):null}
 
@@ -391,7 +397,7 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
    <label class="shared"><input type="checkbox" v-model="plan.allocationsConfirmed">تخصیص منابع مشترک بین این کالاها را تأیید کردم؛ نرخ‌های هر کالا ظرفیت مستقل کل کارگاه نیستند.</label>
   </details>
   <details v-if="!settingsMode&&(unplanned.length||componentItems.length)" class="unplanned"><summary>کالاهای بدون برنامه ({{f(unplanned.length)}})</summary><div v-for="g in unplanned" :key="g.code" class="unplanned-row"><span>{{g.name}} · {{g.code}}</span><span>{{g.basis}} · هدف تعیین نشده</span></div><template v-if="componentItems.length"><h4>اجزای برش و ست (جدا از محصول نهایی)</h4><div v-for="g in componentItems" :key="g.code" class="unplanned-row"><span>{{g.name}} · {{g.code}}</span><span>جزء ست · در جمع نهایی مستقل محاسبه نمی‌شود</span></div></template></details>
-  <footer v-if="!settingsMode&&!publicSnapshot" class="export-panel"><div><h3>دریافت برنامه تولید ماه</h3><p>هدف‌ها، تولید ثبت‌شده، مانده روز، دهه و ماه با تفکیک عدد و ست.</p></div><div class="export-actions"><button type="button" @click="exportExcel" :disabled="exportBusy||!visible.length">دانلود Excel</button><button type="button" class="secondary" @click="exportPDF" :disabled="exportBusy||!visible.length">چاپ / ذخیره PDF</button></div><p v-if="exportNote" role="status">{{exportNote}}</p></footer>
+  <footer v-if="!settingsMode" class="export-panel"><div><h3>دریافت برنامه تولید</h3><p v-if="publicSnapshot">هدف پیشنهادی، ظرفیت و تولید ثبت‌شده؛ فقط روزهای کاری.</p><p v-else>هدف‌ها، تولید ثبت‌شده، مانده روز، دهه و ماه با تفکیک عدد و ست.</p></div><div class="export-actions"><button type="button" @click="exportExcel" :disabled="exportBusy||!exportAvailable">دانلود Excel</button><button type="button" class="secondary" @click="exportPDF" :disabled="exportBusy||!exportAvailable">چاپ / ذخیره PDF</button></div><p v-if="exportNote" role="status">{{exportNote}}</p></footer>
  </section>
 </template>
 <style scoped>
