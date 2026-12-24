@@ -25,7 +25,7 @@ async function loadTimeline(){
  if(props.settingsMode)return
  timelineBusy.value=true;timelineError.value='';timeline.value=null
  try{const d=await $fetch('/api/admin/saba-production-timeline',{query:{month:month.value,workshop:String(props.shop)},cache:'no-store',retry:0});if(d.month!==month.value||d.workshop!==String(props.shop))throw Error('scope');timeline.value=d}
- catch{timelineError.value='رویدادهای روزانه دریافت نشد؛ نبود داده صفر نیست.'}
+ catch{timelineError.value='سوابق تولید روزانه دریافت نشد؛ نبود داده صفر نیست.'}
  finally{timelineBusy.value=false}
 }
 const historySkuCount=computed(()=>new Set(history.value.map(x=>String(x.code))).size)
@@ -103,7 +103,7 @@ const selectedCell=computed(()=>calendarGrid.value.find(c=>c.date===day.value))
 const selectedMetrics=computed(()=>calendarDayMetrics(day.value,report.value.result,withActual.value.rows))
 const selectedRawCuts=computed(()=>{
  const groups=new Map(),add=(source,unit,quantity)=>{if(!['عدد','قطعه','برش'].includes(unit)||!Number.isFinite(quantity)||quantity<0)return;const key=source+'|'+unit,g=groups.get(key)||{source,unit,quantity:0,records:0};g.quantity+=quantity;g.records++;groups.set(key,g)}
- for(const r of timeline.value?.historical?.receipts??[])if(r.receipt_date===day.value&&r.final_equivalent===0&&['1002','1007','1010'].includes(r.center_code))add('سپیدار',r.source_unit,r.receipt_quantity)
+ for(const r of timeline.value?.historical?.receipts??[])if(r.receipt_date===day.value&&r.final_equivalent===0&&['1002','1007','1010'].includes(r.center_code))add('رسید تولید',r.source_unit,r.receipt_quantity)
  for(const r of timeline.value?.received?.reports??[])if(r.date===day.value&&r.source==='website'&&r.kind==='stage'&&r.status==='registered')for(const x of r.rows??[])if(['11','21','31'].includes(x.station))add('سایت',x.unit,x.quantity)
  return [...groups.values()]
 })
@@ -111,7 +111,7 @@ const selectedRawCuts=computed(()=>{
 const selectedFinalRecords=computed(()=>{
  const dt=day.value;if(!dt||dt>today)return []
  const value=(code,name,unit,quantity,source)=>({code,name,unit,quantity,source})
- if(month.value<today.slice(0,7)&&historicalFinal.value.size)return (timeline.value?.historical?.receipts??[]).filter(r=>r.receipt_date===dt&&r.final_equivalent===1&&['عدد','ست'].includes(r.display_unit)).map(r=>value(r.product_code,r.product_name,r.display_unit,r.receipt_quantity,'رسید نهایی سپیدار'))
+ if(month.value<today.slice(0,7)&&historicalFinal.value.size)return (timeline.value?.historical?.receipts??[]).filter(r=>r.receipt_date===dt&&r.final_equivalent===1&&['عدد','ست'].includes(r.display_unit)).map(r=>value(r.product_code,r.product_name,r.display_unit,r.receipt_quantity,'رسید نهایی تولید'))
  if(!siteHasActual.value&&googleFinal.value.size)return (timeline.value?.received?.reports??[]).filter(r=>r.date===dt&&r.source==='google'&&r.status==='approved').flatMap(r=>(r.rows??[]).filter(x=>['عدد','ست'].includes(x.unit)&&x.quantity!==null).map(x=>value(x.code,x.name,x.unit,x.quantity,'گوگل تأییدشده')))
  const records=actual.value.filter(r=>r.date===dt&&r.recordType==='packing-approval'&&['عدد','ست'].includes(r.unit)).map(r=>value(r.code,r.name,r.unit,r.quantity,'تأیید نهایی سایت'))
  for(const r of withActual.value.rows){const q=quantity(r.actual?.[dt]?.finish);if(q!==null&&!records.some(x=>same(x,r)))records.push(value(r.code,r.name,r.unit,q,'ثبت تأییدشده سرپرست'))}
@@ -120,7 +120,7 @@ const selectedFinalRecords=computed(()=>{
 const selectedIntermediateRecords=computed(()=>{
  const dt=day.value;if(!dt||dt>today)return []
  const prior=(timeline.value?.historical?.receipts??[]).filter(r=>r.receipt_date===dt&&r.center_code==='1011'&&r.final_equivalent===0)
- if(month.value<today.slice(0,7)&&prior.length)return prior.map(r=>({code:r.product_code,name:r.product_name,unit:r.source_unit,quantity:r.receipt_quantity,source:'رسید مرحله میانی سپیدار'}))
+ if(month.value<today.slice(0,7)&&prior.length)return prior.map(r=>({code:r.product_code,name:r.product_name,unit:r.source_unit,quantity:r.receipt_quantity,source:'رسید مرحله میانی تولید'}))
  return (timeline.value?.received?.reports??[]).filter(r=>r.date===dt&&r.source==='website'&&r.status==='registered'&&r.kind==='stage').flatMap(r=>(r.rows??[]).filter(x=>['12','32'].includes(x.station)&&x.quantity!==null).map(x=>({...x,source:'ثبت مرحله میانی سایت'})))
 })
 const selectedStageCards=computed(()=>{
@@ -131,7 +131,7 @@ const selectedStageCards=computed(()=>{
 })
 function recordedStageTotal(card,unit){const values=card.records.filter(r=>r.unit===unit&&typeof r.quantity==='number'&&Number.isFinite(r.quantity)&&r.quantity>=0);return values.length?values.reduce((n,r)=>n+r.quantity,0):null}
 function dayStageUnits(card){return [...new Set([...(card.unit?[card.unit]:[]),...card.targets.map(m=>m.unit),...card.records.map(r=>r.unit).filter(Boolean)])]}
-const statusText=c=>c.status==='complete'?'هدف‌دارها ثبت شدند':c.status==='partial'||c.newReports?'دارای گزارش':c.historicalEvents?'سابقه سپیدار':c.status==='unknown'?'بدون گزارش':'آینده'
+const statusText=c=>c.status==='complete'?'هدف‌دارها ثبت شدند':c.status==='partial'||c.newReports?'دارای گزارش':c.historicalEvents?'سوابق تولید':c.status==='unknown'?'بدون گزارش':'آینده'
 function moveDay(event,delta){const i=dates.value.indexOf(day.value),d=dates.value[i+delta];if(!d)return;event.preventDefault();selectedDay.value=d;nextTick(()=>calendarEl.value?.querySelector('[data-day="'+d+'"]')?.focus())}
 function metricText(m){return f(m.total)+(m.known&& !m.complete?' (ناقص)':'')}
 const selectedNumber=v=>v===null||v===undefined?'—':f(v)
@@ -156,11 +156,11 @@ const bounds=computed(()=>periodBounds(dates.value,statusScope.value==='month'?d
 const historicalFinal=computed(()=>finalReceiptMap(timeline.value?.historical?.receipts??[]))
 const googleFinal=computed(()=>googleApprovedMap(timeline.value?.received?.reports??[]))
 const siteHasActual=computed(()=>report.value.result.some(r=>r.byDay.some(d=>d.actualFinish!==null)))
-const finishedSource=computed(()=>month.value<today.slice(0,7)&&historicalFinal.value.size?{map:historicalFinal.value,label:'رسید نهایی سپیدار · کالاهای برنامه'}:!siteHasActual.value&&googleFinal.value.size?{map:googleFinal.value,label:'گزارش تأییدشده گوگل'}:{map:null,label:'گزارش تأییدشده سایت/سرپرست'})
+const finishedSource=computed(()=>month.value<today.slice(0,7)&&historicalFinal.value.size?{map:historicalFinal.value,label:'رسید نهایی تولید · کالاهای برنامه'}:!siteHasActual.value&&googleFinal.value.size?{map:googleFinal.value,label:'گزارش تأییدشده گوگل'}:{map:null,label:'گزارش تأییدشده سایت/سرپرست'})
 const activePeriod=computed(()=>{const b=bounds.value;if(!b)return null;const isMonth=statusScope.value==='month',from=isMonth?b.first:b.decadeFrom,to=isMonth?b.last:b.decadeTo,cutoff=day.value?[day.value,today,to].sort()[0]:null;return {from,to,asOf:cutoff&&cutoff>=from?cutoff:null,title:isMonth?'وضعیت ماه تا روز انتخابی':'وضعیت دهه '+['اول','دوم','سوم'][b.decade-1]+' تا روز انتخابی'}})
 const periodEvents=computed(()=>{
  const value=(date,code,name,unit,quantity,source)=>({date,code,name,unit,quantity,source})
- if(month.value<today.slice(0,7)&&historicalFinal.value.size)return (timeline.value?.historical?.receipts??[]).filter(r=>r.final_equivalent===1&&['عدد','ست'].includes(r.display_unit)).map(r=>value(r.receipt_date,r.product_code,r.product_name,r.display_unit,r.receipt_quantity,'رسید نهایی سپیدار'))
+ if(month.value<today.slice(0,7)&&historicalFinal.value.size)return (timeline.value?.historical?.receipts??[]).filter(r=>r.final_equivalent===1&&['عدد','ست'].includes(r.display_unit)).map(r=>value(r.receipt_date,r.product_code,r.product_name,r.display_unit,r.receipt_quantity,'رسید نهایی تولید'))
  if(!siteHasActual.value&&googleFinal.value.size)return (timeline.value?.received?.reports??[]).filter(r=>r.source==='google'&&r.status==='approved').flatMap(r=>(r.rows??[]).filter(x=>['عدد','ست'].includes(x.unit)&&x.quantity!==null).map(x=>value(r.date,x.code,x.name,x.unit,x.quantity,'گوگل تأییدشده')))
  const events=actual.value.filter(r=>r.recordType==='packing-approval'&&['عدد','ست'].includes(r.unit)).map(r=>value(r.date,r.code,r.name,r.unit,r.quantity,'تأیید نهایی سایت'))
  for(const row of withActual.value.rows)for(const [date,a] of Object.entries(row.actual??{})){const q=quantity(a.finish);if(q!==null&&!events.some(x=>x.date===date&&same(x,row)))events.push(value(date,row.code,row.name,row.unit,q,'ثبت تأییدشده سرپرست'))}
