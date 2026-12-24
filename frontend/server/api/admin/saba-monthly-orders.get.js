@@ -1,0 +1,35 @@
+import {requireCatalogAdmin} from '../../utils/catalog-admin'
+import {priorMonth} from '../../../shared/saba-order-plan.mjs'
+import {monthStart} from '../../../shared/saba-monthly.mjs'
+
+// Private history aggregates, not customer orders or stock postings.
+// The snapshot is populated only from real Sepidar production-order requested
+// quantities, with exact fiscal period+order ID and final SKU/unit deduplication.
+export default defineEventHandler(async event=>{
+ await requireCatalogAdmin(event)
+ if(getMethod(event)!=='GET')throw createError({statusCode:405})
+ const q=getQuery(event),month=typeof q.month==='string'?q.month:'',workshop=q.workshop
+ const start=monthStart(month),previous=priorMonth(month)
+ if(!start||start.slice(0,7)!==month||!previous||!['1','2'].includes(workshop))throw createError({statusCode:400,statusMessage:'ماه و کارگاه معتبر لازم است.'})
+ const db=event.context.cloudflare?.env?.DB
+ if(!db)throw createError({statusCode:503})
+ const {results:tables}=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('saba_production_order_history','saba_cutting_daily')").all()
+ const names=new Set(tables.map(t=>t.name))
+ let history=[],actual=[],truncated=false
+ if(names.has('saba_production_order_history')){
+  const {results}=await db.prepare("SELECT product_code AS code,unit,ordered_quantity AS quantity,order_count AS orderCount,source_as_of AS asOf FROM saba_production_order_history WHERE month=? AND workshop=? ORDER BY product_code LIMIT 1001").bind(previous,workshop).all()
+  truncated=results.length>1000;history=truncated?[]:results.filter(x=>['عدد','ست'].includes(x.unit)&&Number.isFinite(x.quantity)&&x.quantity>=0&&Number.isSafeInteger(x.orderCount)&&x.orderCount>0)
+ }
+ if(names.has('saba_cutting_daily')){
+  const e=k=>"json_extract(payload,'$."+k+"')"
+  const group=['day',e('productCode'),e('station'),e('recordType'),e('unit')]
+  // Keep actual cut/assembly/packing rows separate. Only final packing approvals
+  // are finished production; stage handoffs are not ready-to-sew set equivalents.
+  const amount="CASE "+e('recordType')+" WHEN 'packing-approval' THEN "+e('approvedCount')+" WHEN 'packing-report' THEN "+e('packedQuantity')+" WHEN 'handoff' THEN "+e('deliveredCount')+" END"
+  const sql="SELECT day AS date, "+e('productCode')+" AS code, MAX("+e('productName')+") AS name, "+e('station')+" AS station, "+e('recordType')+" AS recordType, "+e('unit')+" AS unit, SUM("+amount+") AS quantity FROM saba_cutting_daily WHERE "+e('workshop')+"=? AND substr(day,1,7)=? AND "+e('recordType')+" IN ('packing-approval','packing-report','handoff') GROUP BY "+group.join(',')+" ORDER BY day,code,station LIMIT 5001"
+  const {results}=await db.prepare(sql).bind(workshop,month).all()
+  if(results.length>5000)truncated=true
+  else actual=results.filter(r=>Number.isSafeInteger(r.quantity)&&r.quantity>=0)
+ }
+ return {month,workshop,historyMonth:previous,history,actual,historyAvailable:history.length>0,actualAvailable:actual.length>0,truncated}
+})
