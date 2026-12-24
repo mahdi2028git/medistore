@@ -1,0 +1,34 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {periodBounds,stagePeriodMetrics,finalReceiptMap,googleApprovedMap,eventKey,intermediatePeriodMetrics} from '../shared/saba-production-period-summary.mjs'
+const dates=Array.from({length:30},(_,i)=>'1405/10/'+String(i+1).padStart(2,'0'))
+const row={code:'4010001',unit:'ست',byDay:[{date:'1405/10/05',cut:5,finish:4,actualCut:3,actualFinish:2},{date:'1405/10/06',cut:5,finish:4,actualCut:0,actualFinish:null},{date:'1405/10/07',cut:5,finish:4,actualCut:null,actualFinish:null},{date:'1405/10/11',cut:5,finish:4,actualCut:null,actualFinish:null}]}
+test('month uses today independently of clicked date, selected decade uses end of block',()=>{
+ const b=periodBounds(dates,'1405/10/18','1405/10/06')
+ assert.equal(b.monthAsOf,'1405/10/06');assert.equal(b.decade,2);assert.equal(b.decadeTo,'1405/10/20');assert.equal(b.decadeAsOf,null)
+ const m=stagePeriodMetrics([row],b.first,b.last,b.monthAsOf,'cut')[0]
+ assert.equal(m.target.total,20);assert.equal(m.targetElapsed.total,10);assert.equal(m.actual.total,3);assert.equal(m.variance,-7)
+ const future=stagePeriodMetrics([row],b.decadeFrom,b.decadeTo,b.decadeAsOf,'cut')[0]
+ assert.equal(future.target.total,5);assert.equal(future.actual.total,null);assert.equal(future.remaining,null)
+ assert.equal(periodBounds(dates,'1405/10/01','1405/11/01').monthAsOf,'1405/10/30')
+ assert.equal(periodBounds(dates,'1405/10/01','1405/09/29').monthAsOf,null)
+})
+test('elapsed missing report stays unknown; full decade goal is separate from target so far',()=>{
+ const m=stagePeriodMetrics([row],'1405/10/01','1405/10/10','1405/10/06','cut')[0]
+ assert.equal(m.target.total,15);assert.equal(m.targetElapsed.total,10);assert.equal(m.actual.total,3);assert.equal(m.remaining,12)
+ const missing=stagePeriodMetrics([row],'1405/10/01','1405/10/10','1405/10/07','cut')[0]
+ assert.equal(missing.actual.total,3);assert.equal(missing.variance,null);assert.equal(missing.remaining,null)
+ const finished=stagePeriodMetrics([row],'1405/10/01','1405/10/10','1405/10/06','finished')[0]
+ assert.equal(finished.targetElapsed.total,8);assert.equal(finished.actual.total,2);assert.equal(finished.remaining,null)
+})
+test('receipt final map excludes raw cuts, duplicates and mismatched units; Google distinct source',()=>{
+ const events=[{event_id:'1',final_equivalent:1,product_code:'4010001',display_unit:'ست',receipt_date:'1405/10/05',receipt_quantity:7},{event_id:'1',final_equivalent:1,product_code:'4010001',display_unit:'ست',receipt_date:'1405/10/05',receipt_quantity:7},{event_id:'2',final_equivalent:0,product_code:'4010001',display_unit:'ست',receipt_date:'1405/10/05',receipt_quantity:100}]
+ const map=finalReceiptMap(events)
+ assert.equal(map.get(eventKey('4010001','ست','1405/10/05')),7)
+ const actual=stagePeriodMetrics([row],'1405/10/01','1405/10/10','1405/10/05','finished',map)[0]
+ assert.equal(actual.actual.total,7)
+ const google=googleApprovedMap([{source:'google',status:'approved',date:'1405/10/05',rows:[{code:'4010001',unit:'ست',quantity:7}]},{source:'website',status:'approved',date:'1405/10/05',rows:[{code:'4010001',unit:'ست',quantity:7}]}])
+ assert.equal(google.get(eventKey('4010001','ست','1405/10/05')),7)
+})
+
+test('intermediate receipts never count as completed sets or invented target',()=>{const r=intermediatePeriodMetrics([{center_code:'1011',final_equivalent:0,receipt_date:'1405/09/20',source_unit:'عدد',receipt_quantity:12},{center_code:'1005',final_equivalent:1,receipt_date:'1405/09/20',source_unit:'عدد',receipt_quantity:60}],[],'1405/09/01','1405/09/30','1405/09/29',true)[0];assert.equal(r.actual.total,12);assert.equal(r.target.total,null);assert.equal(r.remaining,null);assert.equal(r.source,'رسید مرحله میانی سپیدار')})
