@@ -11,9 +11,10 @@ function memory(){
  }},tables}
 }
 const actor={company:'saba',role:'admin',id:'manager',workshops:['1']}
+const policy={isOpen:()=>true,canOrderLine:()=>true,canReportLine:()=>true}
 const line={code:'4010001',unit:'ست',stage:'set',quantity:10}
 test('intended order create/update/cancel are scoped and revision safe, no hard delete',async()=>{
- const db=memory(),repo=createProductionRepository(db,actor,()=> '2026-12-24T00:00:00Z')
+ const db=memory(),repo=createProductionRepository(db,actor,()=> '2026-12-24T00:00:00Z',policy)
  const saved=await repo.saveIntendedOrder('1','1405/10/05',[line],0)
  assert.equal(saved.revision,1);assert.equal(saved.status,'planned')
  assert.equal(await repo.saveIntendedOrder('1','1405/10/05',[line],0),null)
@@ -26,10 +27,12 @@ test('intended order create/update/cancel are scoped and revision safe, no hard 
  await assert.rejects(repo.saveIntendedOrder('2','1405/10/05',[line],0),/forbidden/)
  await assert.rejects(createProductionRepository(db,{...actor,company:'mihan'}).getIntendedOrder('1','1405/10/05'),/forbidden/)
  await assert.rejects(repo.saveIntendedOrder('1','1405/10/06',[line,line],0),/duplicate/)
+ await assert.rejects(repo.saveIntendedOrder('1','1405/10/04',[line],0),/closed_or_past/)
  assert.ok(!db.tables.has('inventory'))
 })
 test('actual reports remain pending until scoped review; exact duplicate is idempotent and conflicting source rejected',async()=>{
- const db=memory(),repo=createProductionRepository(db,actor)
+ const db=memory(),repo=createProductionRepository(db,actor,()=> '2026-12-26T12:00:00Z',policy)
+ await assert.rejects(repo.createPendingReport('1','1405/10/06',{source:'website',sourceId:'future',rows:[line]}),/future_actual_report/)
  const report={source:'website',sourceId:'r1',rows:[{...line,quantity:0}]}
  const a=await repo.createPendingReport('1','1405/10/05',report)
  assert.equal(a.status,'pending');assert.equal(a.rows[0].quantity,0)
