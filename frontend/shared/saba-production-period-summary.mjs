@@ -46,3 +46,27 @@ export function periodProductProgress(result,events,from,to,asOf){
  }
  return [...grouped.values()].map(g=>{const r=result.find(x=>String(x.code)===g.code&&x.unit===g.unit),m=r?stagePeriodMetrics([r],from,to,asOf,'finished',actualMap)[0]:null;return {...g,sources:[...g.sources],target:m?.target.complete?m.target.total:null,remaining:m?.remaining??null,targetKnown:!!m?.target.complete,provisional:!!m?.provisional,complete:!!m?.actual.complete}}).sort((a,b)=>a.name.localeCompare(b.name,'fa'))
 }
+
+function actualStageRows(records,stage,from,to,asOf){
+ if(!asOf)return []
+ const rows=(records??[]).filter(r=>(r.businessStage||r.stage)===stage&&r.date>=from&&r.date<=to&&r.date<=asOf&&['recorded','registered','approved'].includes(r.status)&&Number.isFinite(r.quantity)&&r.quantity>=0&&(stage!=='cut'||['عدد','قطعه','برش'].includes(r.unit)))
+ // Never combine overlapping sources for one stage. The report ledger retains them independently.
+ const source=rows.some(r=>r.source==='history')?'history':rows.some(r=>r.source==='website')?'website':rows.some(r=>r.source==='google')?'google':'inbox'
+ return rows.filter(r=>r.source===source)
+}
+export function actualOnlyStageMetrics(records,stage,from,to,asOf){
+ const accepted=actualStageRows(records,stage,from,to,asOf),groups=new Map()
+ for(const r of accepted){if(!groups.has(r.unit))groups.set(r.unit,[]);groups.get(r.unit).push(r.quantity)}
+ const missing=()=>({total:null,known:0,complete:false})
+ return [...groups].map(([unit,amounts])=>({unit,target:missing(),targetElapsed:missing(),actual:{total:amounts.reduce((sum,n)=>sum+n,0),known:amounts.length,complete:false},provisional:false,complete:false,variance:null,remaining:null}))
+}
+
+export function actualOnlyStageProducts(records,stage,from,to,asOf){
+ const groups=new Map()
+ for(const r of actualStageRows(records,stage,from,to,asOf)){
+  const key=String(r.code)+'|'+r.unit
+  const g=groups.get(key)||{code:String(r.code),name:r.name||String(r.code),unit:r.unit,quantity:0}
+  g.quantity+=r.quantity;groups.set(key,g)
+ }
+ return [...groups.values()].sort((a,b)=>a.name.localeCompare(b.name,'fa'))
+}
