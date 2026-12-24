@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {periodBounds,stagePeriodMetrics,finalReceiptMap,googleApprovedMap,eventKey,intermediatePeriodMetrics,periodProductProgress} from '../shared/saba-production-period-summary.mjs'
+import {periodBounds,stagePeriodMetrics,finalReceiptMap,googleApprovedMap,eventKey,intermediatePeriodMetrics,periodProductProgress,actualOnlyStageMetrics} from '../shared/saba-production-period-summary.mjs'
 const dates=Array.from({length:30},(_,i)=>'1405/10/'+String(i+1).padStart(2,'0'))
 const row={code:'4010001',unit:'ست',byDay:[{date:'1405/10/05',cut:5,finish:4,actualCut:3,actualFinish:2},{date:'1405/10/06',cut:5,finish:4,actualCut:0,actualFinish:null},{date:'1405/10/07',cut:5,finish:4,actualCut:null,actualFinish:null},{date:'1405/10/11',cut:5,finish:4,actualCut:null,actualFinish:null}]}
 test('month uses today independently of clicked date, selected decade uses end of block',()=>{
@@ -34,3 +34,12 @@ test('receipt final map excludes raw cuts, duplicates and mismatched units; Goog
 test('intermediate receipts never count as completed sets or invented target',()=>{const r=intermediatePeriodMetrics([{center_code:'1011',final_equivalent:0,receipt_date:'1405/09/20',source_unit:'عدد',receipt_quantity:12},{center_code:'1005',final_equivalent:1,receipt_date:'1405/09/20',source_unit:'عدد',receipt_quantity:60}],[],'1405/09/01','1405/09/30','1405/09/29',true)[0];assert.equal(r.actual.total,12);assert.equal(r.target.total,null);assert.equal(r.remaining,null);assert.equal(r.source,'رسید مرحله میانی تولید')})
 
 test('period product rows match exact SKU/unit, retain unplanned actual without fabricated goal',()=>{const events=[{date:'1405/10/05',code:'4010001',name:'ست',unit:'ست',quantity:2,source:'رسید'},{date:'1405/10/05',code:'3010002',name:'تک',unit:'عدد',quantity:4,source:'رسید'},{date:'1405/10/11',code:'4010001',unit:'ست',quantity:99,source:'رسید'}];const products=periodProductProgress([row],events,'1405/10/01','1405/10/10','1405/10/05');const planned=products.find(x=>x.code==='4010001'),unplanned=products.find(x=>x.code==='3010002');assert.equal(planned.target,12);assert.equal(planned.actual,2);assert.equal(planned.remaining,10);assert.equal(unplanned.actual,4);assert.equal(unplanned.target,null);assert.equal(unplanned.remaining,null);assert.equal(unplanned.targetKnown,false)})
+
+test('actual-only period raw cut and set totals align to selected day, no inferred target or mixed units',()=>{
+ const mk=(date,stage,quantity,unit='عدد',source='history',status='recorded')=>({date,stage,businessStage:stage,quantity,unit,source,status})
+ const rows=[mk('1405/09/01','cut',3),mk('1405/09/01','cut',7),mk('1405/09/01','set',4,'ست'),mk('1405/09/02','cut',99),mk('1405/09/01','cut',100,'ست'),mk('1405/09/01','cut',3,'عدد','website','registered'),mk('1405/09/01','intermediate',8,'عدد','inbox','pending')]
+ const cut=actualOnlyStageMetrics(rows,'cut','1405/09/01','1405/09/30','1405/09/01')
+ assert.equal(cut.length,1);assert.equal(cut[0].actual.total,10);assert.equal(cut[0].target.total,null);assert.equal(cut[0].remaining,null)
+ assert.equal(actualOnlyStageMetrics(rows,'set','1405/09/01','1405/09/30','1405/09/01')[0].actual.total,4)
+ assert.deepEqual(actualOnlyStageMetrics(rows,'intermediate','1405/09/01','1405/09/30','1405/09/01'),[])
+})
