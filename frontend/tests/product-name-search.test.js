@@ -1,0 +1,20 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {rankProducts} from '../shared/product-name-search.mjs'
+const rows=[
+ {code:'2040022',name:'برش گان بیمار (اطفال) آبی نفتی 38گرم',model:'اسلیو'},
+ {code:'2050010',name:'برش شلوار بیمار (MRI) آبی نفتی 25 گرم',gtin:'62600000000001',irc_code:'6430990262525945'},
+ {code:'2050003',name:'برش شلوار بیمار (MRI) آبی نفتی 38 گرم'},
+ {code:'2130007',name:'برش شان 60*60آبی نفتی دو لایه 38گرم'},
+ {code:'2130006',name:'برش شان 150*160آبی نفتی دو لایه 38گرم'},
+ {code:'2500002',name:'برش کیف چرمی عرفان و نیایش مردانه کرم'},
+ {code:'1120003',name:'شرانگ عرض 140 کرم',description:'ماده مصرفی'},
+ {code:'9000000',name:'نمونه',specs:[{label:'IRC',value:'6430990262525946'},{label:'مدل',value:'خصوصی'}],description:'کد نمونه 9000000'},
+]
+const ids=(q,a=rows)=>rankProducts(a,q).map(r=>r.code)
+test('product names only; known SKU and registry codes are not search terms',()=>{for(const r of rows)assert.deepEqual(ids(r.code),[]);assert.deepEqual(ids('۲۰۵۰۰۱۰'),[]);assert.deepEqual(ids('62600000000001'),[]);assert.deepEqual(ids('6430990262525945'),[]);assert.deepEqual(ids('6430990262525946'),[]);assert.deepEqual(ids('نمونه 9000000'),[]);assert.deepEqual(ids('خصوصی'),['9000000']);})
+test('Persian Arabic variants synonym and exact real attributes',()=>{assert.equal(ids('گان بيمار کودک ۳۸ گرم')[0],'2040022');assert.deepEqual(ids('شلوار ام آر آی ۲۵ گرم'),['2050010']);assert.deepEqual(ids('شان ۶۰×۶۰ نفتی ۳۸گرم'),['2130007']);assert.equal(ids('برش شرانگ نسكافه‌ای')[0],'2500002');assert.equal(ids('شرانگ نسکافه ای')[0],'1120003');})
+test('bounded typo, full-text scoring, exact dimensions, no raw regex',()=>{assert.equal(ids('برش شلوار بیما ۲۵ گرم')[0],'2050010');assert.equal(ids('گان بیمار')[0],'2040022');assert.deepEqual(ids('شان 60×60 25 گرم'),[]);assert.deepEqual(ids('.* (a+)+'),[]);})
+test('keep preexisting selection separately; never offer unrelated entries',()=>{assert.deepEqual(rankProducts(rows,'نام ناموجود',{retain:r=>r.code==='2040022'}).map(x=>x.code),['2040022']);assert.deepEqual(rankProducts(rows.slice(0,1),'شلوار'),[]);assert.equal(ids('').length,8);})
+test('public planner and offline shell share engine bytes, offline uses no additional request',()=>{const engine=readFileSync(new URL('../shared/product-name-search.mjs',import.meta.url),'utf8'),publicEngine=readFileSync(new URL('../public/product-name-search.mjs',import.meta.url),'utf8'),offline=readFileSync(new URL('../public/offline.html',import.meta.url),'utf8');assert.equal(publicEngine,engine);assert.equal(offline.split('/* BEGIN PRODUCT NAME SEARCH MIRROR */\n')[1].split('/* END PRODUCT NAME SEARCH MIRROR */')[0],engine.replaceAll('export ',''));assert.match(offline,/rankProducts\(goods,query\)/);})
