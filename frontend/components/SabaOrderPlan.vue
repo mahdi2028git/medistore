@@ -165,6 +165,7 @@ const periodEvents=computed(()=>{
  for(const row of withActual.value.rows)for(const [date,a] of Object.entries(row.actual??{})){const q=quantity(a.finish);if(q!==null&&!events.some(x=>x.date===date&&same(x,row)))events.push(value(date,row.code,row.name,row.unit,q,'ثبت تأییدشده سرپرست'))}
  return events
 })
+const producedModelCount=computed(()=>{const entries=periodEvents.value.filter(e=>e.date?.slice(0,7)===month.value&&e.date<=today&&Number.isFinite(e.quantity)&&e.quantity>=0);return entries.length?new Set(entries.filter(e=>e.quantity>0).map(e=>String(e.code)+'|'+e.unit)).size:null})
 const periodProducts=computed(()=>{const p=activePeriod.value;return p?periodProductProgress(report.value.result,periodEvents.value,p.from,p.to,p.asOf):[]})
 const periodGoalLabel=computed(()=>statusScope.value==='month'?'هدف ماه':'هدف دهه '+['اول','دوم','سوم'][Number(statusScope.value)-1])
 const stageCards=computed(()=>{
@@ -270,7 +271,7 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
   <div v-if="!settingsMode" class="kpis">
    <article><span>روز کاری</span><strong>{{report.calendar.known?f(report.calendar.all.length):'نامعلوم'}}</strong></article>
    <article><span>روزهای کاری هر دهه</span><strong class="decade-workdays"><template v-if="report.calendar.known"><span>دهه اول: {{f(decadeDays[0])}} روز کاری</span><span>دهه دوم: {{f(decadeDays[1])}} روز کاری</span><span>دهه سوم: {{f(decadeDays[2])}} روز کاری</span></template><template v-else>نامعلوم</template></strong></article>
-   <article><span>کالاهای برنامه</span><strong>{{f(visible.length)}}</strong></article>
+   <article><span>تعداد محصولات تولیدی</span><strong>{{selectedNumber(producedModelCount)}} <small v-if="producedModelCount!==null">مدل</small></strong></article>
   </div>
   <p v-if="report.calendar.reason" class="warning" role="alert">{{report.calendar.reason}}</p>
   <p v-if="error" class="warning" role="alert">{{error}}</p>
