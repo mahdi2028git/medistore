@@ -232,7 +232,7 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
   </section>
   <section v-if="!settingsMode" class="selected-day" aria-live="polite">
    <div class="selected-head"><div><span>نمای روز انتخابی</span><h3><bdi dir="ltr">{{f(day)}}</bdi> <small v-if="selectedCell?.closure">{{selectedCell.closure}}</small></h3></div><span class="selection-badge">{{selectedCell?.scheduled?'روز برنامه':selectedCell?.closure||'خارج از برنامه'}}</span></div>
-   <div class="selected-action"><a v-if="day===today" :href="'/surveys?workshop='+shop" class="day-entry">ثبت تولید روزانه · فرم گوگل کارگاه {{f(shop)}}</a><p v-else>برای این تاریخ، جزئیات ثبت‌های قبلی یا برنامه آینده را می‌بینید. ثبت فرم روزانه فقط در روز جاری است.</p></div>
+   <div class="selected-action"><a v-if="day===today&&loaded&&!busy&&!error&&selectedCell?.knownCalendar&&!selectedCell?.closure" :href="'/surveys?workshop='+shop" class="day-entry">ثبت تولید روزانه · فرم گوگل کارگاه {{f(shop)}}</a><p v-else-if="selectedCell?.closure">تعطیل · {{selectedCell.closure}}</p><p v-else-if="day===today">پس از دریافت تقویم کارگاه، امکان ثبت روز کاری مشخص می‌شود.</p><p v-else>برای این تاریخ، جزئیات ثبت‌های قبلی یا برنامه آینده را می‌بینید. ثبت فرم روزانه فقط در روز کاری جاری است.</p></div>
    <p v-if="!selectedMetrics.length">برای این ماه هنوز کالای برنامه انتخاب نشده است.</p>
    <h4 class="cut-title">محصولات تولیدی</h4>
    <div class="daily-stage-cards">
