@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {periodBounds,stagePeriodMetrics,finalReceiptMap,googleApprovedMap,eventKey,intermediatePeriodMetrics,periodProductProgress,actualOnlyStageMetrics} from '../shared/saba-production-period-summary.mjs'
+import {periodBounds,stagePeriodMetrics,finalReceiptMap,googleApprovedMap,eventKey,intermediatePeriodMetrics,periodProductProgress,actualOnlyStageMetrics,actualOnlyStageProducts} from '../shared/saba-production-period-summary.mjs'
 const dates=Array.from({length:30},(_,i)=>'1405/10/'+String(i+1).padStart(2,'0'))
 const row={code:'4010001',unit:'ست',byDay:[{date:'1405/10/05',cut:5,finish:4,actualCut:3,actualFinish:2},{date:'1405/10/06',cut:5,finish:4,actualCut:0,actualFinish:null},{date:'1405/10/07',cut:5,finish:4,actualCut:null,actualFinish:null},{date:'1405/10/11',cut:5,finish:4,actualCut:null,actualFinish:null}]}
 test('month uses today independently of clicked date, selected decade uses end of block',()=>{
@@ -42,4 +42,10 @@ test('actual-only period raw cut and set totals align to selected day, no inferr
  assert.equal(cut.length,1);assert.equal(cut[0].actual.total,10);assert.equal(cut[0].target.total,null);assert.equal(cut[0].remaining,null)
  assert.equal(actualOnlyStageMetrics(rows,'set','1405/09/01','1405/09/30','1405/09/01')[0].actual.total,4)
  assert.deepEqual(actualOnlyStageMetrics(rows,'intermediate','1405/09/01','1405/09/30','1405/09/01'),[])
+})
+
+test('stage period product list agrees with exact actual-only summary',()=>{
+ const rows=[{code:'a',name:'A',date:'1405/09/01',businessStage:'cut',quantity:3,unit:'عدد',source:'history',status:'recorded'},{code:'b',name:'B',date:'1405/09/01',businessStage:'cut',quantity:7,unit:'عدد',source:'history',status:'recorded'},{code:'a',date:'1405/09/01',businessStage:'cut',quantity:3,unit:'عدد',source:'website',status:'registered'}]
+ const products=actualOnlyStageProducts(rows,'cut','1405/09/01','1405/09/30','1405/09/01')
+ assert.deepEqual(products.map(r=>r.quantity),[3,7]);assert.equal(products.reduce((n,r)=>n+r.quantity,0),actualOnlyStageMetrics(rows,'cut','1405/09/01','1405/09/30','1405/09/01')[0].actual.total)
 })
