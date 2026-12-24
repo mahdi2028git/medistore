@@ -2,6 +2,7 @@ import {requireCatalogAdmin} from '../../utils/catalog-admin'
 import {validPlanScope} from '../../../shared/saba-production-settings.mjs'
 import {historicalWorkshopTimeline} from '../../utils/saba-production-history.js'
 import {receivedWorkshopReports} from '../../utils/saba-received-reports.js'
+import {unifiedProductionReports} from '../../utils/saba-unified-production-reports.js'
 export default defineEventHandler(async event=>{
  await requireCatalogAdmin(event)
  if(getMethod(event)!=='GET')throw createError({statusCode:405})
@@ -13,5 +14,5 @@ export default defineEventHandler(async event=>{
  const names=new Set(results.map(r=>r.name))
  const historical=await historicalWorkshopTimeline(db,names,month,workshop)
  const received=await receivedWorkshopReports(db,names,month,workshop)
- return {month,workshop,historical,received,googleSyncEnabled:!!env.SABA_GOOGLE_SYNC_TOKEN}
+ return {month,workshop,historical,received,productionReports:unifiedProductionReports(historical,received,month,workshop),googleSyncEnabled:!!env.SABA_GOOGLE_SYNC_TOKEN}
 })

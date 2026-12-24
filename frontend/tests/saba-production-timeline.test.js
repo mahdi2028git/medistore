@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {DatabaseSync} from 'node:sqlite'
 import {historicalWorkshopTimeline} from '../server/utils/saba-production-history.js'
 import {receivedWorkshopReports} from '../server/utils/saba-received-reports.js'
+import {unifiedProductionReports} from '../server/utils/saba-unified-production-reports.js'
 import {validPlanScope} from '../shared/saba-production-settings.mjs'
 import {readFileSync} from 'node:fs'
 const dbWrapper=sql=>({prepare(statement){const prepared=sql.prepare(statement);let args=[];const q={bind(...v){args=v;return q},async all(){return {results:prepared.all(...args)}},async first(){return prepared.get(...args)}};return q}})
@@ -47,4 +48,18 @@ test('timeline API denies anonymous before any data access',async()=>{
  const handler=new Function('defineEventHandler','requireCatalogAdmin','getMethod','getQuery','createError','validPlanScope',raw.replace(/^import .*$/gm,'').replace('export default','return'))(f=>f,async e=>{if(!e.admin)throw Error('forbidden')},()=> 'GET',e=>e.query,e=>Object.assign(Error('http'),e),validPlanScope)
  await assert.rejects(handler({admin:false,query:{month:'1405/09',workshop:'1'}}),/forbidden/)
  await assert.rejects(handler({admin:true,query:{month:'1405/09',workshop:'3'}}),{statusCode:400})
+})
+
+test('unified table separates confirmed, pending and cross-source overlaps; never turns orders into output',()=>{
+ const h={orders:[{product_code:'9000',requested_quantity:999}],receipts:[{event_id:'r1',receipt_date:'1405/09/01',workshop:'1',product_code:'4010001',product_name:'ست',receipt_quantity:10,display_unit:'ست',source_unit:'ست',final_equivalent:1,center_code:'1005'},{event_id:'r2',receipt_date:'1405/09/01',workshop:'1',product_code:'2040001',product_name:'برش',receipt_quantity:44,display_unit:'عدد',source_unit:'عدد',final_equivalent:0,center_code:'1002'}]}
+ const r={reports:[{recordId:'g1',date:'1405/09/01',source:'google',kind:'packing',status:'approved',rows:[{recordId:'g1:1',code:'4010001',station:'13',unit:'ست',quantity:10}]},{recordId:'i1',date:'1405/09/01',source:'inbox',kind:'survey',status:'pending',rows:[{code:'4010001',unit:'ست',quantity:12}]},{recordId:'w1',date:'1405/09/02',source:'website',kind:'stage',status:'registered',rows:[{code:'2040001',station:'11',unit:'عدد',quantity:0}]}]}
+ const p=unifiedProductionReports(h,r,'1405/09','1')
+ assert.equal(p.rows.length,5);assert.equal(p.aggregation,'source-separated')
+ assert.equal(p.rows.filter(x=>x.requiresReconciliation).length,2)
+ assert.equal(p.rows.find(x=>x.status==='pending').quantity,12)
+ assert.equal(p.rows.find(x=>x.date==='1405/09/02').quantity,0)
+ assert.equal(p.rows.find(x=>x.id==='history:r2').stage,'cut')
+ assert.ok(!p.rows.some(x=>x.code==='9000'))
+ assert.equal(unifiedProductionReports(h,r,'1405/10','1').rows.length,0)
+ assert.deepEqual(unifiedProductionReports(h,r,'1405/09','1'),p)
 })
