@@ -16,6 +16,15 @@ export function capacityBusinessStage(workshop,center,final,unit){
  if(final===1&&unit==='عدد')return 'finished'
  return null
 }
+// Two observed half-means are less sensitive to an isolated record than extrema.
+// Ignore the central observation for odd sample sizes; no estimate for one day.
+export function observedHalfMeans(values){
+ const sorted=values.filter(v=>typeof v==='number'&&Number.isFinite(v)&&v>=0).sort((a,b)=>a-b)
+ const n=Math.floor(sorted.length/2)
+ if(!n)return {minimum:null,maximum:null}
+ const mean=xs=>xs.reduce((s,v)=>s+v,0)/xs.length
+ return {minimum:mean(sorted.slice(0,n)),maximum:mean(sorted.slice(sorted.length-n))}
+}
 export function observedCapacityAt(range,date,today){
  if(!range||typeof date!=='string'||typeof today!=='string'||solar(date)!==date||solar(today)!==today)return null
  const day=Number(date.slice(-2)),priorMonth=previousCapacityMonths(date.slice(0,7)).at(-1)
@@ -24,7 +33,7 @@ export function observedCapacityAt(range,date,today){
  const known=(range.days??[]).filter(d=>d.date<=end&&typeof d.quantity==='number'&&Number.isFinite(d.quantity)&&d.quantity>=0)
  const start=known.map(d=>d.date).sort()[0]??null
  const quantities=known.map(d=>d.quantity)
- return {start,end,observations:known.length,observedMonths:[...new Set(known.map(d=>d.date.slice(0,7)))],minimum:quantities.length>=2?Math.min(...quantities):null,maximum:quantities.length>=2?Math.max(...quantities):null}
+ return {start,end,observations:known.length,observedMonths:[...new Set(known.map(d=>d.date.slice(0,7)))],...observedHalfMeans(quantities)}
 }
 
 export function aggregateObservedCapacity(ranges,stage,date,today){
@@ -47,7 +56,7 @@ export function observedPeriodCapacityAt(range,date,today,month,scope='month'){
   const key=d.date.slice(0,7);groups.set(key,(groups.get(key)||0)+d.quantity)
  }
  const values=[...groups.values()]
- return {observations:values.length,observedMonths:[...groups.keys()].sort(),minimum:values.length>=2?Math.min(...values):null,maximum:values.length>=2?Math.max(...values):null,limited:true}
+ return {observations:values.length,observedMonths:[...groups.keys()].sort(),...observedHalfMeans(values),limited:true}
 }
 export function aggregateObservedPeriodCapacity(ranges,stage,date,today,month,scope='month'){
  const units=new Map()
