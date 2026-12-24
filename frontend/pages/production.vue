@@ -1,5 +1,7 @@
 <script setup>
 import SabaMonthly from '../components/SabaMonthly.vue'
+import {solar} from '../shared/saba-survey.mjs'
+const route=useRoute(),preselectedDate=solar(typeof route.query.date==='string'?route.query.date:'')
 useHead({ title: 'تولیدیار صبا | تولید و برنامه ماهانه', meta: [{ name: 'robots', content: 'noindex,nofollow' }] })
 
 const plannerState=ref('checking'),plannerAccount=ref(null),plannerGoods=ref([]),view=ref('daily')
@@ -17,7 +19,7 @@ async function loadPlanner(){
 }
 onMounted(loadPlanner)
 
-const workshop = ref('1')
+const workshop = ref(['1','2'].includes(route.query.workshop)?route.query.workshop:'1')
 const date = ref(new Date().toLocaleDateString('fa-IR'))
 const productName = ref('')
 const goodCount = ref('')
@@ -88,7 +90,7 @@ onMounted(loadHistory)
   <p v-if="plannerState==='checking'" role="status">بررسی دسترسی برنامه خصوصی…</p>
   <p v-if="plannerState==='error'" role="alert">فهرست تولید دریافت نشد؛ <button type="button" @click="loadPlanner">تلاش دوباره</button></p>
   <section v-if="plannerState==='ready'" v-show="view==='planner'">
-    <SabaMonthly :catalog="plannerGoods" :snapshot="{jobs:[]}" :account="plannerAccount" :initial-shop="workshop" :standalone="true" @back="view='planner'"/>
+    <SabaMonthly :catalog="plannerGoods" :snapshot="{jobs:[]}" :account="plannerAccount" :initial-shop="workshop" :initial-date="preselectedDate" :standalone="true" @back="view='planner'"/>
   </section>
   <div v-show="view==='daily'||plannerState!=='ready'">
   <header>
