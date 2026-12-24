@@ -40,9 +40,9 @@ export function aggregateObservedCapacity(ranges,stage,date,today){
 
 export function observedPeriodCapacityAt(range,date,today,month,scope='month'){
  if(!range||typeof date!=='string'||typeof today!=='string'||solar(date)!==date||solar(today)!==today||!previousCapacityMonths(month).length)return null
- const cutoff=date<today?date:today,groups=new Map()
+ const groups=new Map()
  for(const d of range.days??[]){
-  if(typeof d.date!=='string'||d.date.slice(0,7)>=month||d.date>=cutoff||typeof d.quantity!=='number'||!Number.isFinite(d.quantity)||d.quantity<0)continue
+  if(typeof d.date!=='string'||d.date.slice(0,7)>=month||d.date>=date||d.date>today||typeof d.quantity!=='number'||!Number.isFinite(d.quantity)||d.quantity<0)continue
   if(scope!=='month'&&Math.min(3,Math.ceil(Number(d.date.slice(-2))/10))!==Number(scope))continue
   const key=d.date.slice(0,7);groups.set(key,(groups.get(key)||0)+d.quantity)
  }
