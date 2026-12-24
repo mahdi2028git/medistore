@@ -60,9 +60,9 @@ export function productionExport({shop,month,start,calendar,closed=[],rows,resul
    g.goal=addKnown(g.goal,r.goal);g.requested=addKnown(g.requested,r.requested);g.actual=addKnown(g.actual,r.actual);if(numberKnown(r.actual))g.known++;if(numberKnown(r.goal)){g.planned++;if(numberKnown(r.actual))g.covered++}
    g.provisional||=r.provisional;groups.set(k,g)
   }
-  return [...groups.values()].map(g=>{const cap=rangeAt(g,date,scope);return [heading,stageLabel[g.stage],g.code,g.name,g.unit,show(g.goal),show(g.requested),show(g.actual),show(g.goal!==null&&g.actual!==null&&g.planned===g.covered?Math.max(0,g.goal-g.actual):null),show(cap?.minimum),show(cap?.maximum),g.known,g.goal===null?'هدف ثبت نشده':g.provisional?'پیشنهادی':'برنامه']})
+  return [...groups.values()].map(g=>{const cap=rangeAt(g,date,scope);return [heading,stageLabel[g.stage],g.code,g.name,g.unit,show(g.goal),show(g.requested),show(g.actual),show(g.goal!==null&&g.actual!==null&&g.planned===g.covered?Math.max(0,g.goal-g.actual):null),show(cap?.minimum),show(cap?.maximum),g.goal===null?'هدف ثبت نشده':g.provisional?'پیشنهادی':'برنامه']})
  }
- const headings=['مرحله','کد کالا','نام کالا','واحد','هدف','سفارش','تعداد ثبت‌شده','باقی‌مانده','حداقل ظرفیت','حداکثر ظرفیت','روز ثبت‌شده','وضعیت هدف']
+ const headings=['مرحله','کد کالا','نام کالا','واحد','هدف','سفارش','تعداد ثبت‌شده','باقی‌مانده','حداقل ظرفیت','حداکثر ظرفیت','وضعیت هدف']
  const monthRows=[['ماه',...headings],...summarize(data,month,dateNow||dates.at(-1),'month')]
  const decade=[['دهه',...headings]]
  for(let n=1;n<=3;n++){const part=data.filter(r=>Math.min(3,Math.ceil(Number(r.date.slice(-2))/10))===n),last=dates.filter(d=>Math.min(3,Math.ceil(Number(d.slice(-2))/10))===n).at(-1);decade.push(...summarize(part,n,dateNow&&dateNow<last?dateNow:last,String(n)))}
