@@ -37,3 +37,25 @@ export function aggregateObservedCapacity(ranges,stage,date,today){
  }
  return [...groups].map(([unit,days])=>({unit,...observedCapacityAt({days:[...days].map(([date,quantity])=>({date,quantity}))},date,today)})).filter(r=>r.observations>0)
 }
+
+export function observedPeriodCapacityAt(range,date,today,month,scope='month'){
+ if(!range||typeof date!=='string'||typeof today!=='string'||solar(date)!==date||solar(today)!==today||!previousCapacityMonths(month).length)return null
+ const cutoff=date<today?date:today,groups=new Map()
+ for(const d of range.days??[]){
+  if(typeof d.date!=='string'||d.date.slice(0,7)>=month||d.date>=cutoff||typeof d.quantity!=='number'||!Number.isFinite(d.quantity)||d.quantity<0)continue
+  if(scope!=='month'&&Math.min(3,Math.ceil(Number(d.date.slice(-2))/10))!==Number(scope))continue
+  const key=d.date.slice(0,7);groups.set(key,(groups.get(key)||0)+d.quantity)
+ }
+ const values=[...groups.values()]
+ return {observations:values.length,observedMonths:[...groups.keys()].sort(),minimum:values.length>=2?Math.min(...values):null,maximum:values.length>=2?Math.max(...values):null,limited:true}
+}
+export function aggregateObservedPeriodCapacity(ranges,stage,date,today,month,scope='month'){
+ const units=new Map()
+ for(const row of ranges??[]){
+  if(row.stage!==stage||!row.unit)continue
+  if(!units.has(row.unit))units.set(row.unit,new Map())
+  const days=units.get(row.unit)
+  for(const d of row.days??[])if(typeof d.quantity==='number'&&Number.isFinite(d.quantity)&&d.quantity>=0)days.set(d.date,(days.get(d.date)||0)+d.quantity)
+ }
+ return [...units].map(([unit,days])=>({unit,...observedPeriodCapacityAt({days:[...days].map(([date,quantity])=>({date,quantity}))},date,today,month,scope)})).filter(r=>r.observations>0)
+}
