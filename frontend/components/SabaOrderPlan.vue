@@ -3,8 +3,10 @@ import {computed,ref,onMounted,watch,nextTick} from 'vue'
 import {digits,solar,tehranToday,monthDates} from '../shared/saba-survey.mjs'
 import {computeOrderPlan,progressAsOf,quantity,monthCalendar} from '../shared/saba-order-plan.mjs'
 import {planningCalendarGrid,calendarDayMetrics} from '../shared/saba-planning-calendar.mjs'
+import {finalPlannerGoods,isSetComponent} from '../shared/saba-production-settings.mjs'
 
-const props=defineProps({data:{type:Object,required:true},catalog:{type:Array,required:true},shop:{type:String,required:true}})
+const props=defineProps({data:{type:Object,required:true},catalog:{type:Array,required:true},shop:{type:String,required:true},readOnly:Boolean,settingsMode:Boolean})
+const emit=defineEmits(['saved'])
 const today=tehranToday()
 const start=computed(()=>props.data.start)
 const month=computed(()=>start.value.slice(0,7))
@@ -15,27 +17,43 @@ if(!props.data.orderPlan){
  if(!props.data.jobs.length&&!props.data.checked)props.data.days=monthCalendar(start.value,[],props.data.orderPlan.from).days
 }
 const plan=computed(()=>props.data.orderPlan)
-const history=ref([]),actual=ref([]),historyMonth=ref(''),loaded=ref(false),busy=ref(false),error=ref(''),selectedDay=ref(today.slice(0,7)===month.value?today:start.value),search=ref(''),pick=ref(''),closure=ref('')
+const history=ref([]),actual=ref([]),actualHistory=ref([]),historyMonth=ref(''),loaded=ref(false),busy=ref(false),saveBusy=ref(false),saveNote=ref(''),error=ref(''),selectedDay=ref(today.slice(0,7)===month.value?today:start.value),search=ref(''),pick=ref(''),closure=ref('')
 const same=(a,b)=>String(a.code)===String(b.code)&&a.unit===b.unit
-const items=computed(()=>props.catalog.filter(g=>String(g.shop)===String(props.shop)&&['عدد','ست'].includes(g.basis)))
+const catalogItems=computed(()=>props.catalog.filter(g=>String(g.shop)===String(props.shop)&&['عدد','ست'].includes(g.basis)))
+const items=computed(()=>finalPlannerGoods(props.catalog,props.shop))
+const unplanned=computed(()=>items.value.filter(g=>!plan.value.rows.some(r=>String(r.code)===String(g.code))))
+const componentItems=computed(()=>catalogItems.value.filter(g=>isSetComponent(props.shop,g.code)))
 const options=computed(()=>items.value.filter(g=>!plan.value.rows.some(r=>String(r.code)===String(g.code))&&digits(g.code+' '+g.name).toLowerCase().includes(digits(search.value).toLowerCase())))
 const f=n=>n===null||n===undefined||n===''?'ثبت نشده':typeof n==='number'?new Intl.NumberFormat('fa-IR',{maximumFractionDigits:2}).format(n):String(n).replace(/\d/g,d=>'۰۱۲۳۴۵۶۷۸۹'[d])
 const stage={11:'برش کارگاه ۱',12:'چرخ‌کار کارگاه ۱',13:'دوخت و بسته‌بندی کارگاه ۱',21:'برش کیف',22:'دوخت کیف',31:'برش و گلدوزی',32:'دوخت و دکمه',33:'اتو و بسته‌بندی',41:'برش/بسته‌بندی رول','13-W2':'دوخت و بسته‌بندی کارگاه ۲'}
 const stageLabel=r=>stage[r.station]||r.station
 const actualType=r=>r.recordType==='packing-approval'?'تأیید نهایی':r.recordType==='packing-report'?'بسته‌بندی گزارش‌شده':'تحویل مرحله'
 
-async function load(){
- busy.value=true;error.value='';history.value=[];actual.value=[];loaded.value=false
+async function load(force=false){
+ busy.value=true;error.value='';history.value=[];actual.value=[];actualHistory.value=[];loaded.value=false
  try{
   const d=await $fetch('/api/admin/saba-monthly-orders',{query:{month:month.value,workshop:String(props.shop)},cache:'no-store',retry:0})
   if(d.month!==month.value||d.workshop!==String(props.shop)||d.truncated)throw Error('scope')
   history.value=d.history.filter(r=>items.value.some(g=>String(g.code)===String(r.code)&&g.basis===r.unit))
-  actual.value=d.actual;historyMonth.value=d.historyMonth;loaded.value=true
+  actual.value=d.actual;actualHistory.value=d.actualHistory??[];historyMonth.value=d.historyMonth;loaded.value=true
+  const saved=d.savedPlan
+  if(saved&&(!Number.isSafeInteger(saved.revision)||!saved.plan||!Array.isArray(saved.plan.rows)||!Array.isArray(saved.plan.closed)))throw Error('plan')
+  if(saved&&(!props.settingsMode||force===true||plan.value.managerRevision==null)){props.data.orderPlan=JSON.parse(JSON.stringify(saved.plan));if(props.settingsMode){plan.value.managerRevision=saved.revision;emit('saved')}}
+  else if(props.settingsMode&&saved&&plan.value.managerRevision!==saved.revision){saveNote.value='نسخه ذخیره‌شده تغییر کرده؛ برای جایگزینی ویرایش فعلی، نسخه ذخیره‌شده را بارگیری کنید.'}
+  else if(props.settingsMode&&plan.value.managerRevision==null)plan.value.managerRevision=saved?.revision??0
   if(!plan.value.historyInitialized&&!plan.value.rows.length&&history.value.length){addHistory();plan.value.historyInitialized=true}
+  if(props.settingsMode&&saved&&force===true)saveNote.value='نسخه ذخیره‌شده بارگیری شد.'
  }catch{error.value='داده خصوصی سفارش یا گزارش زنده دریافت نشد؛ نبود داده صفر نیست.'}
  finally{busy.value=false}
 }
-onMounted(load)
+onMounted(()=>load())
+async function saveSettings(){
+ if(!props.settingsMode||!loaded.value||saveBusy.value)return
+ saveBusy.value=true;saveNote.value=''
+ try{const response=await $fetch('/api/admin/saba-production-settings',{method:'PUT',body:{month:month.value,workshop:props.shop,expectedRevision:plan.value.managerRevision??0,plan:plan.value},retry:0});if(response.month!==month.value||response.workshop!==props.shop||!response.savedPlan?.plan)throw Error('scope');props.data.orderPlan=response.savedPlan.plan;plan.value.managerRevision=response.savedPlan.revision;saveNote.value='تنظیمات این ماه و کارگاه ذخیره شد.';emit('saved')}
+ catch(e){saveNote.value=e?.data?.statusMessage||'تنظیمات ذخیره نشد؛ اتصال و مقادیر را بررسی کنید.'}
+ finally{saveBusy.value=false}
+}
 function add(code){
  const g=items.value.find(g=>String(g.code)===String(code));if(!g||plan.value.rows.some(r=>String(r.code)===String(code)))return
  plan.value.rows.push({code:String(g.code),name:g.name,unit:g.basis,actual:{}});plan.value.allocationsConfirmed=false;pick.value='';search.value=''
@@ -102,10 +120,11 @@ function setActual(row,field,value){
 function confirmFinish(row,checked){if(!day.value||day.value>today||quantity(row.actual?.[day.value]?.finish)===null)return;row.actual[day.value].finishVerified=checked}
 function observed(row){
  const grouped=new Map()
- for(const r of actual.value.filter(x=>same(x,row)&&x.recordType==='packing-approval'&&x.date<=today)){
+ const prior=actualHistory.value.filter(x=>same(x,row)),source=prior.length?'ماه قبل':'ماه جاری'
+ for(const r of (prior.length?prior:actual.value.filter(x=>same(x,row)&&x.recordType==='packing-approval'&&x.date<=today))){
   grouped.set(r.date,(grouped.get(r.date)||0)+r.quantity)
  }
- return grouped.size?{days:grouped.size,mean:[...grouped.values()].reduce((s,n)=>s+n,0)/grouped.size}:null
+ return grouped.size?{source,days:grouped.size,mean:[...grouped.values()].reduce((s,n)=>s+n,0)/grouped.size}:null
 }
 const rowFields=[
  ['regular','سفارش مستمر'],['special','سفارش ویژه'],['freeFinished','موجودی آزاد محصول نهایی (تأییدشده)'],
@@ -121,11 +140,11 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
 })
 </script>
 <template>
- <section class="order-plan" dir="rtl">
-  <div class="hero">
+ <section class="order-plan" :class="{'manager-mode':settingsMode}" dir="rtl">
+  <div class="hero" v-if="!settingsMode">
    <div><p>توسعه تجهیز صبا</p><h2>برنامه تولید کارگاه {{f(shop)}} | {{f(month)}}</h2><p>سفارش، برش آماده، تولید نهایی و پیشرفت در یک صفحه</p></div>
   </div>
-  <section class="calendar-panel" aria-labelledby="calendar-title">
+  <section v-if="!settingsMode" class="calendar-panel" aria-labelledby="calendar-title">
    <header class="calendar-head"><div><p>تقویم برنامه تولید</p><h3 id="calendar-title">{{monthLabel}}</h3></div><div class="calendar-legend"><span><i class="legend-work"></i>روز کاری</span><span><i class="legend-off"></i>تعطیل</span><span><i class="legend-report"></i>دارای گزارش</span><span><i class="legend-unknown"></i>گزارش نامعلوم</span></div></header>
    <div ref="calendarEl" class="calendar-grid" role="group" :aria-label="'انتخاب روز '+monthLabel">
     <div v-for="(w,i) in weekdays" :key="w" class="weekday"><span class="week-long">{{w}}</span><span class="week-short" :aria-label="w">{{shortWeekdays[i]}}</span></div>
@@ -143,7 +162,7 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
    </div>
    <p class="calendar-hint">روز موردنظر را انتخاب کنید. روز بدون گزارش به معنای تولید صفر نیست.</p>
   </section>
-  <section class="selected-day" aria-live="polite">
+  <section v-if="!settingsMode" class="selected-day" aria-live="polite">
    <div class="selected-head"><div><span>نمای روز انتخابی</span><h3>{{f(day)}} <small v-if="selectedCell?.closure">{{selectedCell.closure}}</small></h3></div><span class="selection-badge">{{selectedCell?.scheduled?'روز برنامه':selectedCell?.closure||'خارج از برنامه'}}</span></div>
    <div class="selected-action"><a v-if="day===today" :href="'/surveys?workshop='+shop" class="day-entry">ثبت تولید روزانه · فرم گوگل کارگاه {{f(shop)}}</a><p v-else>برای این تاریخ، جزئیات ثبت‌های قبلی یا برنامه آینده را می‌بینید. ثبت فرم روزانه فقط در روز جاری است.</p></div>
    <p v-if="!selectedMetrics.length">برای این ماه هنوز کالای برنامه انتخاب نشده است.</p>
@@ -158,11 +177,12 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
    </section>
    <p v-if="selectedMetrics.length&&!selectedMetrics.some(m=>m.cutActual.known)" class="calendar-hint">هنوز گزارش نداریم.</p><p v-else-if="selectedMetrics.some(m=>!m.cutActual.complete)" class="calendar-hint">گزارش برش همه کالاها هنوز نرسیده است.</p>
   </section>
-  <section v-if="monthMetrics.length" class="monthly-overview" aria-label="پیشرفت ماه و دهه">
+  <section v-if="!settingsMode&&monthMetrics.length" class="monthly-overview" aria-label="پیشرفت ماه و دهه">
    <h3>وضعیت ماه و دهه تا روز بررسی</h3>
    <div v-for="m in monthMetrics" :key="m.unit" class="month-line"><b>{{m.unit}}</b><span>ماه: هدف {{metricText(m.month)}} · ثبت {{metricText(m.recorded)}}<small v-if="!m.complete"> (ناقص)</small></span><span>{{aheadBehind(m.monthGap.complete?m.monthGap.total:null)}} تا روز بررسی</span><span>دهه: هدف {{metricText(m.decadeTarget)}} · ثبت {{metricText(m.decadeActual)}} · اختلاف {{f(m.decadeGap.complete?m.decadeGap.total:null)}}</span></div>
   </section>
-  <div class="kpis">
+  <section v-if="settingsMode" class="manager-save" aria-label="ذخیره تنظیمات مدیر"><div><h3>تنظیمات کارگاه {{f(shop)}} · {{f(month)}}</h3><p>تغییرات فقط پس از ذخیره در برنامه روزانه نمایش داده می‌شوند.</p></div><div class="line"><button type="button" :disabled="!loaded||saveBusy" @click="saveSettings">{{saveBusy?'در حال ذخیره…':'ذخیره تنظیمات برنامه'}}</button><button type="button" class="secondary" :disabled="busy||saveBusy" @click="load(true)">بارگیری نسخه ذخیره‌شده</button></div><p v-if="saveNote" role="status">{{saveNote}}</p></section>
+  <div v-if="!settingsMode" class="kpis">
    <article><span>روز کاری ماه</span><strong>{{report.calendar.known?f(report.calendar.all.length):'نامعلوم'}}</strong></article>
    <article><span>روز کاری برنامه</span><strong>{{report.calendar.known?f(report.calendar.days.length):'نامعلوم'}}</strong></article>
    <article><span>دهه اول / دوم / سوم</span><strong>{{report.calendar.known?decadeDays.map(f).join(' / '):'نامعلوم'}}</strong></article>
@@ -172,7 +192,7 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
   <p v-if="error" class="warning" role="alert">{{error}}</p>
   <p v-else-if="loaded&&!history.length" class="warning">سفارش تولید ماه قبل در منبع خصوصی ثبت نشده یا برای این کالاها موجود نیست.</p>
   <p v-else-if="loaded" class="status">سابقه سفارش تولید {{f(historyMonth)}}: {{f(history.length)}} کالا. مقدار درخواستی سفارش تولید، نه فروش یا تولید انجام‌شده.</p>
-  <details v-if="visible.length" class="results"><summary>گزارش تکمیلی تولید و برنامه</summary>
+  <details v-if="visible.length" class="results" :open="settingsMode"><summary>گزارش تکمیلی تولید و برنامه</summary>
    <div class="datebar" id="day-product-detail"><h3>جزئیات روز و پیشرفت</h3><label>تاریخ انتخابی<select v-model="selectedDay"><option v-for="d in dates" :key="d" :value="d">{{f(d)}}</option></select></label></div>
    <p v-if="!report.calendar.days.includes(day)" class="warning">روز تعطیل یا خارج از بازه برنامه است؛ هدف تعیین نشده، گزارش واقعی در صورت وجود جدا نمایش داده می‌شود.</p>
    <p>هدف و پیشرفت به تفکیک کالا و واحد است؛ ست و عدد جمع نمی‌شوند. درصد جبران فقط با ثبت تمام روزهای گذشته محاسبه می‌شود.</p>
@@ -195,43 +215,44 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
      <p>دهه جاری: هدف سپری‌شده {{f(r.progress.decadeTarget)}}، واقعی {{f(r.progress.decadeActual)}}، اختلاف {{f(r.progress.decadeVariance)}}</p>
      <p>نرخ واقعی روزهای کامل {{f(r.progress.currentRate)}}؛ لازم تا پایان {{f(r.progress.remainingRate)}} در روز؛ تغییر لازم {{r.progress.requiredIncrease===null?'نامعلوم':f(r.progress.requiredIncrease)+'٪'}}</p>
     </div>
-    <details>
+    <details v-if="!readOnly">
      <summary>ثبت/اصلاح واقعی روز انتخابی در پیش‌نویس</summary>
      <p>ثبت سایت تغییر نمی‌کند؛ ۰ فقط وقتی کار انجام نشده و شمارش تأیید شده است.</p>
      <div class="line"><label>برش آماده واقعی<input inputmode="numeric" :disabled="day>today" :value="r.row.actual?.[day]?.cut??''" @input="setActual(r.row,'cut',$event.target.value)"></label><label>نهایی واقعی (سرپرست)<input inputmode="numeric" :disabled="day>today||actualReport(r.row,day).length>0" :value="actualReport(r.row,day).length?actualReport(r.row,day).reduce((s,a)=>s+a.quantity,0):r.row.actual?.[day]?.finish??''" @input="setActual(r.row,'finish',$event.target.value)"></label></div>
      <label v-if="!actualReport(r.row,day).length"><input type="checkbox" :checked="r.row.actual?.[day]?.finishVerified===true" :disabled="day>today||quantity(r.row.actual?.[day]?.finish)===null" @change="confirmFinish(r.row,$event.target.checked)">شمارش نهایی سرپرست برای این روز تأیید شد؛ در پیشرفت محلی لحاظ شود.</label>
     </details>
-    <details>
+    <details v-if="!readOnly">
      <summary>سفارش‌، ذخیره برش و ظرفیت این کالا</summary>
      <p v-if="r.demand.prior">سفارش تولید ماه قبل {{f(r.demand.prior.raw)}}؛ {{r.demand.prior.source}}<template v-if="r.demand.prior.records">، {{f(r.demand.prior.records)}} سفارش؛ تا {{f(r.demand.prior.asOf)}}</template></p>
      <div v-else class="line"><label>تعداد سفارش تولید ماه قبل (مستند)<input v-model="r.row.priorManual" inputmode="numeric"></label><label>منبع سند / دوره<input v-model="r.row.priorSource" maxlength="160"></label></div>
      <label><input type="checkbox" v-model="r.row.submitted" @change="plan.allocationsConfirmed=false">بازرگانی هر دو مقدار را اعلام و تأیید کرده است</label>
      <div class="grid"><label v-for="[key,title] in rowFields" :key="key">{{title}}<input v-model="r.row[key]" inputmode="numeric" @input="r.row.capacityConfirmed=false;plan.allocationsConfirmed=false"></label></div>
      <p>حداقل پیشنهادی {{f(r.buffer.suggestionMin)}}؛ حداکثر پیشنهادی {{f(r.buffer.suggestionMax)}}. {{r.buffer.reason}}</p>
-     <p v-if="observed(r.row)">میانگین گزارش تأیید نهایی {{f(observed(r.row).mean)}} در {{f(observed(r.row).days)}} روز دارای ثبت؛ نرخ اختصاص‌یافته هنوز تأیید نشده است.</p>
+     <p v-if="observed(r.row)">میانگین تولید نهایی ثبت‌شده {{observed(r.row).source}}: {{f(observed(r.row).mean)}} در {{f(observed(r.row).days)}} روز دارای گزارش. برآورد اولیه، ظرفیت تأییدشده نیست.</p>
      <label><input type="checkbox" v-model="r.row.capacityConfirmed">ظرفیت برش و نهایی این کالا در سهم منابع واقعی/برآورد سرپرست تأیید شد</label>
      <button type="button" class="secondary" @click="remove(r.row)">حذف مدل از پیش‌نویس</button>
     </details>
    </details>
   </details>
-  <section class="stage-details"><div class="stage-report-head"><h3>گزارش واقعی ایستگاه‌ها در روز {{f(day)}}</h3><button type="button" class="secondary" :disabled="busy" @click="load">{{busy?'در حال بررسی…':'به‌روزرسانی داده واقعی'}}</button></div><p v-if="!detail.length">—</p>
+  <section v-if="!settingsMode" class="stage-details"><div class="stage-report-head"><h3>گزارش واقعی ایستگاه‌ها در روز {{f(day)}}</h3><button type="button" class="secondary" :disabled="busy" @click="load()">{{busy?'در حال بررسی…':'به‌روزرسانی داده واقعی'}}</button></div><p v-if="!detail.length">—</p>
    <div v-for="r in detail" :key="[r.code,r.station,r.recordType,r.unit].join('/')" class="stage-row"><span>{{r.name||r.code}} | {{r.code}}</span><small>{{stageLabel(r)}} · {{actualType(r)}}</small><strong>{{f(r.quantity)}} {{r.unit}}</strong></div>
    <p>قطعات برش و تحویل‌های میانی به‌تنهایی تولید نهایی یا ست کامل محسوب نمی‌شوند.</p>
   </section>
-  <details class="settings">
+  <details v-if="!readOnly" class="settings" :open="settingsMode">
    <summary>تنظیمات برنامه</summary>
    <label>روز شروع برنامه (گذشته به‌عنوان کار انجام‌شده فرض نمی‌شود)<select v-model="plan.from" @change="changeStart"><option v-for="d in dates" :value="d" :key="d">{{f(d)}}</option></select></label>
    <p>تعطیلی رسمی و پنجشنبه و جمعه خودکار حذف می‌شود. فقط تعطیلی مازاد شرکت در اینجا اضافه شود.</p>
    <div class="line"><label>شماره روز تعطیل اضافی<input v-model="closure" inputmode="numeric" placeholder="مثلاً ۱۶"></label><button type="button" @click="closeDay">افزودن تعطیلی</button></div>
    <div class="line"><button v-for="d in plan.closed" :key="d" type="button" class="secondary" @click="reopenDay(d)">{{f(d)}} ×</button></div>
   </details>
-  <details class="add-box">
+  <details v-if="!readOnly" class="add-box" :open="settingsMode">
    <summary>تنظیم کالا، سفارش و ظرفیت (اختیاری)</summary>
    <p>اگر بازرگانی اعلام نکرده، برنامه موقت از سفارش تولید ماه قبل تهیه می‌شود. در صورت اعلام سفارش صفر، هر دو مقدار را صفر ثبت کنید.</p>
    <div class="line"><label>جستجوی کالا<input v-model="search" placeholder="نام یا کد"></label><label>انتخاب کالا<select v-model="pick"><option value="">انتخاب کنید</option><option v-for="g in options" :key="g.code" :value="g.code">{{g.code}} · {{g.name}}</option></select></label><button type="button" :disabled="!pick" @click="add(pick)">افزودن</button><button type="button" class="secondary" :disabled="!history.length" @click="addHistory">انتخاب کالاهای سفارش تولید ماه قبل</button></div>
    <label class="shared"><input type="checkbox" v-model="plan.allocationsConfirmed">تخصیص منابع مشترک بین این کالاها را تأیید کردم؛ نرخ‌های هر کالا ظرفیت مستقل کل کارگاه نیستند.</label>
   </details>
-  <footer class="export-panel"><div><h3>دریافت برنامه تولید ماه</h3><p>هدف‌ها، تولید ثبت‌شده، مانده روز، دهه و ماه با تفکیک عدد و ست.</p></div><div class="export-actions"><button type="button" @click="exportExcel" :disabled="exportBusy||!visible.length">دانلود Excel</button><button type="button" class="secondary" @click="exportPDF" :disabled="exportBusy||!visible.length">چاپ / ذخیره PDF</button></div><p v-if="exportNote" role="status">{{exportNote}}</p></footer>
+  <details v-if="!settingsMode&&(unplanned.length||componentItems.length)" class="unplanned"><summary>کالاهای بدون برنامه ({{f(unplanned.length)}})</summary><div v-for="g in unplanned" :key="g.code" class="unplanned-row"><span>{{g.name}} · {{g.code}}</span><span>{{g.basis}} · هدف تعیین نشده</span></div><template v-if="componentItems.length"><h4>اجزای برش و ست (جدا از محصول نهایی)</h4><div v-for="g in componentItems" :key="g.code" class="unplanned-row"><span>{{g.name}} · {{g.code}}</span><span>جزء ست · در جمع نهایی مستقل محاسبه نمی‌شود</span></div></template></details>
+  <footer v-if="!settingsMode" class="export-panel"><div><h3>دریافت برنامه تولید ماه</h3><p>هدف‌ها، تولید ثبت‌شده، مانده روز، دهه و ماه با تفکیک عدد و ست.</p></div><div class="export-actions"><button type="button" @click="exportExcel" :disabled="exportBusy||!visible.length">دانلود Excel</button><button type="button" class="secondary" @click="exportPDF" :disabled="exportBusy||!visible.length">چاپ / ذخیره PDF</button></div><p v-if="exportNote" role="status">{{exportNote}}</p></footer>
  </section>
 </template>
 <style scoped>
@@ -252,4 +273,8 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
 .stage-report-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.stage-report-head h3{margin:0}.stage-report-head button{min-height:44px}@media(max-width:500px){.stage-report-head button{width:100%}}
 
 .cut-title{font-size:1.13rem;margin:10px 0 5px;color:#17574e}.cut-unit{border:1px solid #d5e7e2;background:#fff;border-radius:12px;padding:8px;margin:9px 0}.cut-unit .metric-row{margin:0}.cut-day-detail{margin:7px 0 0!important;padding-top:5px!important}.cut-day-detail summary{font-size:.87rem}.cut-sku{display:grid;grid-template-columns: minmax(0,2fr) minmax(0,1fr) minmax(0,1fr);gap:8px;border-bottom:1px solid #dcebe6;padding:7px 3px;align-items:center;font-size:.81rem}.cut-sku>span{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}.cut-sku small{color:#607773;font-size:.7rem}.cut-sku b{font-size:1rem;color:#17574e}.results{background:#f8fbfa;border-radius:14px;padding:10px}.results>summary{padding:5px}
+
+.manager-save{padding:14px;background:#eaf6f0;border:1px solid #cde2d6;border-radius:16px;margin:12px 0}.manager-save h3{margin:0}.manager-save .line{margin:8px 0}.unplanned{padding:12px;background:#f8fbfa;border-radius:14px;margin:12px 0;border:1px solid #d5e7e2}.unplanned-row{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid #e1ebe8;font-size:.83rem}.unplanned-row span:last-child{color:#607773;flex-shrink:0}@media(max-width:500px){.unplanned-row{display:grid}.unplanned-row span:last-child{font-size:.77rem}}
+
+.manager-mode{display:flex;flex-direction:column}.manager-mode>.manager-save{order:-3}.manager-mode>.settings{order:-2}.manager-mode>.add-box{order:-1}.manager-mode .manager-save{position:sticky;top:8px;z-index:2}
 </style>
