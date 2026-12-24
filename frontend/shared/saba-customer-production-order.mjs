@@ -16,8 +16,20 @@ export function normalizeCustomerOrder(body,today,{allowPast=false}={}){
  }
  return {id:body.id,version:1,customer,phone,deliveryDate:due,note,lines}
 }
+// Exact approved-catalog sales unit crosswalk. A set is one sellable set,
+// not the number of components on its packaging label. Missing/ambiguous
+// unit for an unlisted product is not silently treated as a count.
+const knownSetIds=new Set([2078834,2078884,2078890,2078894,2078895,2078897,2078915,2078923])
+const knownCountIds=new Set([2078033,2078046,2078074,2078084,2078097,2078103,2078107,2078110,2078115,2078798,2078814,2078929,2079100,2079172,2079195])
+export function customerOrderUnit(p){
+ if(!p||p.orderable!==true||!Number.isSafeInteger(p.id)||typeof p.name!=='string'||!p.name)return null
+ const unit=typeof p.unit==='string'?p.unit.trim():''
+ if(knownSetIds.has(p.id))return (!unit||unit==='عدد'||unit==='ست')?'ست':null
+ if(knownCountIds.has(p.id))return (!unit||unit==='عدد')?'عدد':null
+ return ['عدد','ست'].includes(unit)?unit:null
+}
 export function attachCustomerProducts(request,catalog){
- const byId=new Map(catalog.filter(p=>p.orderable===true&&typeof p.name==='string'&&p.name&&typeof p.unit==='string'&&p.unit).map(p=>[p.id,p]))
+ const byId=new Map(catalog.map(p=>({...p,unit:customerOrderUnit(p)})).filter(p=>p.unit).map(p=>[p.id,p]))
  if(request.lines.some(l=>!byId.has(l.productId)))return null
  return {...request,lines:request.lines.map(l=>({...l,name:byId.get(l.productId).name,unit:byId.get(l.productId).unit}))}
 }
@@ -41,7 +53,7 @@ export function commercialDemandLines(request,verifiedMapping,confirmedDueDate,t
  const out=[]
  for(let i=0;i<request.lines.length;i++){
   const l=request.lines[i],m=verifiedMapping.get(l.productId)
-  if(l.color||l.size||l.print||!m||!['1','2'].includes(String(m.shop))||!['عدد','ست'].includes(m.basis)||!m.code||!qty(l.quantity)||l.unit!==m.publicUnit||!(m.publicUnit===m.basis||(m.basis==='ست'&&m.publicUnit==='عدد'&&/^ست(?:\s|‌)/.test(m.publicName))))return null
+  if(l.color||l.size||l.print||!m||!['1','2'].includes(String(m.shop))||!['عدد','ست'].includes(m.basis)||!m.code||!qty(l.quantity)||l.unit!==m.publicUnit||m.publicUnit!==m.basis)return null
   out.push({line:i+1,shop:String(m.shop),code:String(m.code),name:m.name,unit:m.basis,quantity:l.quantity,dueDate:confirmedDueDate,urgent,kind:'customer-order'})
  }
  return out

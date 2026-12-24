@@ -4,7 +4,7 @@ import {readPlannerGoods} from '../../utils/saba-planner-goods.js'
 import {sabaGoods} from '../../utils/saba-goods.js'
 import {registrationSeed} from '../../utils/registration-seed.js'
 import {plannerCatalog,productionCodeForCatalogId} from '../../saba/planner-catalog.mjs'
-import {commercialDemandLines} from '../../../shared/saba-customer-production-order.mjs'
+import {commercialDemandLines,customerOrderUnit} from '../../../shared/saba-customer-production-order.mjs'
 import {insertCommercialDemandSql,approveCustomerOrderSql,rejectCustomerOrderSql,commercialDemandArgs} from '../../utils/saba-customer-commercial-review.mjs'
 import {solar,tehranToday} from '../../../shared/saba-survey.mjs'
 const fail=(statusCode,statusMessage)=>{throw createError({statusCode,statusMessage})}
@@ -36,7 +36,7 @@ export default defineEventHandler(async event=>{
  if(!due||due<today||typeof body.urgent!=='boolean')fail(400,'موعد مورد تأیید بازرگانی لازم است.')
  const request=JSON.parse(r.payload),[rawGoods,rawCatalog]=await Promise.all([readPlannerGoods(db),readCatalog(db)])
  const production=plannerCatalog(rawGoods,sabaGoods,registrationSeed),catalog=new Map(publicCatalog(rawCatalog).filter(p=>p.orderable===true).map(p=>[p.id,p])),mapping=new Map()
- for(const l of request.lines){const p=catalog.get(l.productId),code=productionCodeForCatalogId(l.productId),g=production.find(g=>g.code===code&&g.active&&g.shop&&g.kind==='محصول تولیدی');if(p&&g)mapping.set(l.productId,{...g,publicUnit:p.unit,publicName:p.name})}
+ for(const l of request.lines){const p=catalog.get(l.productId),code=productionCodeForCatalogId(l.productId),g=production.find(g=>g.code===code&&g.active&&g.shop&&g.kind==='محصول تولیدی');if(p&&g)mapping.set(l.productId,{...g,publicUnit:customerOrderUnit(p),publicName:p.name})}
  const lines=commercialDemandLines(request,mapping,due,today,body.urgent)
  if(!lines)fail(409,'محصول یا مشخصات سفارشی نیازمند تطبیق با کالای تولیدی است؛ درخواست همچنان در انتظار بررسی است.')
  const queries=lines.map(l=>db.prepare(insertCommercialDemandSql).bind(...commercialDemandArgs(body.id,l,now,body.revision)))

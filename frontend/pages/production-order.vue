@@ -1,5 +1,6 @@
 <script setup>
 import {computed,ref,onMounted} from 'vue'
+import {customerOrderUnit} from '../shared/saba-customer-production-order.mjs'
 import {rankProducts} from '../shared/product-name-search.mjs'
 import {digits,solar,tehranToday} from '../shared/saba-survey.mjs'
 useHead({title:'ثبت سفارش تولید مدیتوس',meta:[{name:'robots',content:'noindex,follow'},{name:'referrer',content:'no-referrer'}]})
@@ -13,7 +14,7 @@ const picked=computed(()=>choices.value.find(p=>p.id===Number(selected.value)))
 const due=computed(()=>solar(delivery.value))
 const locked=computed(()=>busy.value||!!pending.value||!!receipt.value)
 const valid=computed(()=>!!customer.value.trim()&&!!phone.value.trim()&&due.value&&due.value>=today&&lines.value.length>0&&lines.value.every(l=>qty(l.quantity)!==null))
-async function load(){loading.value=true;catalogError.value='';try{const data=await $fetch('/api/products',{retry:0});if(!Array.isArray(data))throw Error();products.value=data.filter(p=>p.orderable===true&&typeof p.name==='string'&&p.unit);if(!products.value.length)catalogError.value='محصول قابل سفارش در حال حاضر دریافت نشد.'}catch{catalogError.value='فهرست محصولات موقتاً در دسترس نیست.'}finally{loading.value=false}}
+async function load(){loading.value=true;catalogError.value='';try{const data=await $fetch('/api/products',{retry:0});if(!Array.isArray(data))throw Error();products.value=data.map(p=>({...p,unit:customerOrderUnit(p)})).filter(p=>p.unit);if(!products.value.length)catalogError.value='محصول قابل سفارش در حال حاضر دریافت نشد.'}catch{catalogError.value='فهرست محصولات موقتاً در دسترس نیست.'}finally{loading.value=false}}
 onMounted(load)
 function add(){
  if(locked.value||!picked.value||qty(quantity.value)===null||lines.value.length>=50)return
