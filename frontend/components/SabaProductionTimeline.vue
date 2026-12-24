@@ -40,7 +40,6 @@ const summaries=rs=>{const counts={};for(const r of rs)counts[r.status]=(counts[
    <section class="report-history">
     <h3>گزارش‌های دریافتی کارگاه‌ها</h3>
     <p>کارگاه {{format(shop)}} · ماه {{format(month)}} · ثبت‌های سایت و پاسخ‌های گوگل پس از همگام‌سازی معتبر.</p>
-    <p v-if="!timeline.googleSyncEnabled" class="notice">همگام‌سازی جدید گوگل فعال نیست؛ فقط ردیف‌های معتبرِ همگام‌شده قبلی، در صورت وجود، نمایش داده می‌شوند.</p>
     <p v-if="!reports.length" class="notice">هنوز گزارش جدیدی در این ماه دریافت نشده است.</p>
     <p v-if="timeline.received?.truncated||timeline.historical?.truncated||timeline.received?.invalid||timeline.historical?.invalid" class="notice">فهرست کامل نیست؛ بعضی داده‌ها خارج از حد نمایش یا نامعتبر بوده‌اند. نبود ردیف به معنی صفر نیست.</p>
     <div v-for="d in allDates" :key="d.date" :class="['received-day',d.date===day?'chosen':'']">
