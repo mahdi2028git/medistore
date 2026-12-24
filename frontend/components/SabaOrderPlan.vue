@@ -120,7 +120,7 @@ const selectedMetrics=computed(()=>historicalDay.value?[]:calendarDayMetrics(day
 const capacityByStation={'11':'1002','21':'1007','31':'1010','32':'1011','33':'1012','41':'1013','13':'1005'}
 function observedCapacityOf(r){if(!r?.center)return null;const stage=capacityBusinessStage(props.shop,r.center,r.final,r.unit);if(!stage)return null;const row=(timeline.value?.observedCapacity?.ranges??[]).find(x=>x.code===String(r.code)&&x.stage===stage&&x.unit===r.unit);return observedCapacityAt(row,day.value,today)}
 function stageCapacity(stage){return aggregateObservedCapacity(timeline.value?.observedCapacity?.ranges,stage,day.value,today)}
-function capacityText(r){const x=observedCapacityOf(r);return 'ظرفیت تولید · حداقل '+(x?.minimum==null?'—':f(x.minimum))+' · حداکثر '+(x?.maximum==null?'—':f(x.maximum))+(x?.observations?' · '+f(x.observations)+' روز / '+f(x.observedMonths.length)+' ماه':'')}
+function capacityText(r){const x=observedCapacityOf(r);return 'ظرفیت تولید · حداقل '+(x?.minimum==null?'—':f(x.minimum))+' · حداکثر '+(x?.maximum==null?'—':f(x.maximum))}
 const selectedRawCutRecords=computed(()=>{
  const out=[],add=(code,name,unit,quantity,source,center,final=0)=>{if(!['عدد','قطعه','برش'].includes(unit)||!Number.isFinite(quantity)||quantity<0)return;out.push({code,name,unit,quantity,source,center,final})}
  for(const r of timeline.value?.historical?.receipts??[])if(r.receipt_date===day.value&&r.final_equivalent===0&&['1002','1007','1010'].includes(r.center_code))add(r.product_code,r.product_name,r.source_unit,r.receipt_quantity,'رسید تولید',r.center_code,r.final_equivalent)
@@ -173,7 +173,7 @@ function metricText(m){return f(m.total)+(m.known&& !m.complete?' (ناقص)':''
 const selectedNumber=v=>v===null||v===undefined?'—':f(v)
 function remaining(target,actual){return target.complete&&actual.complete?Math.max(0,target.total-actual.total):null}
 function aheadBehind(gap){return gap===null?'وضعیت نامعلوم':gap<0?'عقب از هدف '+f(-gap):gap>0?'جلوتر از هدف '+f(gap):'طبق برنامه'}
-function exportInput(){const last=dates.value.at(-1),asOf=today<start.value?null:today>last?last:today;return {shop:props.shop,month:month.value,start:start.value,calendar:report.value.calendar,closed:plan.value.closed,rows:withActual.value.rows,result:report.value.result,asOf}}
+function exportInput(){const last=dates.value.at(-1),asOf=today<start.value?null:today>last?last:today;return {shop:props.shop,month:month.value,start:start.value,calendar:report.value.calendar,closed:plan.value.closed,rows:withActual.value.rows,result:report.value.result,asOf,today,timeline:timeline.value,historyMonth:historicalDay.value}}
 async function exportExcel(){
  if(exportBusy.value)return;exportBusy.value=true;exportNote.value=''
  try{const m=await import('../shared/saba-production-export.mjs'),bytes=m.productionWorkbook(m.productionExport(exportInput())),link=document.createElement('a'),url=URL.createObjectURL(new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));link.href=url;link.download='saba-production-'+props.shop+'-'+month.value.replace('/','-')+'.xlsx';link.click();setTimeout(()=>URL.revokeObjectURL(url),2000);exportNote.value='فایل Excel آماده دریافت است.'}catch{exportNote.value='خروجی Excel تهیه نشد؛ دوباره تلاش کنید.'}finally{exportBusy.value=false}
@@ -278,7 +278,7 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
    <div class="daily-stage-cards">
     <article v-if="selectedRawCutRecords.length" class="daily-stage cut-stage">
      <h4>برش</h4>
-     <div class="stage-capacity" title="دامنه تولید ثبت‌شده در روزهای کاری سه ماه منتهی به روز انتخابی؛ تضمین ظرفیت نیست"><div v-if="!stageCapacity('cut').length" class="stage-metrics"><span>حداقل ظرفیت <b>—</b></span><span>حداکثر ظرفیت تولید <b>—</b></span></div><div v-for="cap in stageCapacity('cut')" :key="cap.unit" class="stage-metrics"><span>حداقل ظرفیت <b>{{selectedNumber(cap.minimum)}} <small v-if="cap.minimum!==null">{{cap.unit}}</small></b></span><span>حداکثر ظرفیت تولید <b>{{selectedNumber(cap.maximum)}} <small v-if="cap.maximum!==null">{{cap.unit}}</small></b><small>{{f(cap.observations)}} روز ثبت‌شده</small></span></div></div>
+     <div class="stage-capacity" title="دامنه تولید ثبت‌شده در سه ماه منتهی به روز انتخابی؛ تضمین ظرفیت نیست"><div v-if="!stageCapacity('cut').length" class="stage-metrics"><span>حداقل ظرفیت <b>—</b></span><span>حداکثر ظرفیت تولید <b>—</b></span></div><div v-for="cap in stageCapacity('cut')" :key="cap.unit" class="stage-metrics"><span>حداقل ظرفیت <b>{{selectedNumber(cap.minimum)}} <small v-if="cap.minimum!==null">{{cap.unit}}</small></b></span><span>حداکثر ظرفیت تولید <b>{{selectedNumber(cap.maximum)}} <small v-if="cap.maximum!==null">{{cap.unit}}</small></b></span></div></div>
      <div class="stage-metrics"><span>هدف روز <b>—</b></span><span v-if="!selectedRawCuts.length">تعداد ثبت‌شده <b>—</b></span></div>
      <div v-for="r in selectedRawCuts" :key="r.source+r.unit" class="stage-metrics raw-cut-note"><span class="known-actual">تعداد ثبت‌شده <b>{{f(r.quantity)}} {{r.unit}}</b><small>{{r.source}}</small></span></div>
      <p v-if="selectedRawCuts.length" class="calendar-hint">تعداد برش، تعداد ست کامل نیست.</p><p v-else class="calendar-hint">هنوز گزارش نداریم.</p>
