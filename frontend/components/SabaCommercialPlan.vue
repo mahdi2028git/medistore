@@ -39,10 +39,11 @@ async function pdf(){if(!plan.value?.ready)return;const win=window.open('','_bla
    <h4>تقاضای قطعی ماه (قبل از کسر موجودی آزاد)</h4>
    <p v-if="!plan.targets?.length">سفارش تأییدشده با موعد این ماه ثبت نشده است.</p>
    <div v-for="r in plan.targets" :key="r.code+'|'+r.unit" class="entry"><span>{{r.name}}</span><b>{{f(r.quantity)}} {{r.unit}}</b></div>
-   <template v-if="plan.backlog?.length"><h4>تعهد ماه قبل</h4><div v-for="r in plan.backlog" :key="r.code+'|'+r.unit" class="entry"><span>{{r.name}}</span><b>{{f(r.quantity)}} {{r.unit}}</b></div></template>
+   <template v-if="plan.backlog?.length"><h4>اصل سفارش ماه‌های قبل (پیش از کسر تخصیص)</h4><div v-for="r in plan.backlog" :key="r.code+'|'+r.unit" class="entry"><span>{{r.name}}</span><b>{{f(r.quantity)}} {{r.unit}}</b></div></template>
    <p>درخواست‌های در انتظار بررسی روی هدف قطعی اثری ندارند. ظرفیت پیشنهادی روز و تقاضای واقعی یکی نیستند.</p>
    <p v-if="!plan.ready" class="warn">مقدار قابل تولید و سفارش جدید هنوز نامعلوم است؛ موجودی آزادِ انبارها، فرمول، ظرفیت مشترک و تخصیص گزارش واقعی باید برای همین روز تأیید شوند. مانده تجمیعی یا تاریخ نامشخص کاردکس به‌تنهایی موجودی آزاد نیست.</p>
-   <template v-else>
+   <template v-if="!plan.ready&&state.frozen?.length"><h4>برنامه ذخیره‌شده روزهای سپری‌شده</h4><div v-for="(r,i) in state.frozen" :key="i" class="entry"><span>{{r.date}} · {{r.name||r.code}} · {{r.stage}}</span><b>{{f(r.quantity)}} {{r.unit}}</b></div></template>
+   <template v-if="plan.ready">
     <p :class="{warn:!plan.finishable}">{{plan.finishable?'پیشنهاد بر مبنای موجودی و ظرفیت تأییدشده؛ نیازمند تأیید مدیر.':'کسری یا تعهد دیرکرد وجود دارد؛ برنامه قابل وعده نیست.'}}</p>
     <div class="top"><label>بازه<select v-model="scope"><option value="day">روز انتخابی</option><option value="decade1">دهه اول</option><option value="decade2">دهه دوم</option><option value="decade3">دهه سوم</option><option value="month">ماهانه</option></select></label><button type="button" @click="excel">دانلود Excel</button><button type="button" @click="pdf">چاپ / ذخیره PDF</button></div>
     <p v-if="!table.length">در این بازه ردیف تولید تخصیص نیافته است.</p>
