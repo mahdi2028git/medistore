@@ -1,11 +1,13 @@
 import {createHash} from 'node:crypto'
+import {solar,tehranToday} from '../frontend/shared/saba-survey.mjs'
+import {officialCalendarKnown,isSabaPlanningClosedDay} from '../frontend/shared/saba-period.mjs'
 const company='saba'
 const units=new Set(['عدد','ست','قطعه','برش','متر'])
 const allowedStages=new Set(['cut','intermediate','set','finished','other'])
 const actors=a=>a&&a.company===company&&a.role==='admin'&&typeof a.id==='string'&&Array.isArray(a.workshops)
 const text=(v,max)=>typeof v==='string'&&v.length>0&&v.length<=max
 function scope(actor,workshop,date){
- if(!actors(actor)||!['1','2'].includes(workshop)||!actor.workshops.includes(workshop)||!/^\d{4}\/(0[1-9]|1[0-2])\/(0[1-9]|[12]\d|3[01])$/.test(date))throw Error('forbidden_or_invalid_scope')
+ if(!actors(actor)||!['1','2'].includes(workshop)||!actor.workshops.includes(workshop)||typeof date!=='string'||solar(date)!==date)throw Error('forbidden_or_invalid_scope')
 }
 function revision(v){if(!Number.isSafeInteger(v)||v<0||v>=1000000)throw Error('invalid_revision')}
 function lines(input,report=false){
@@ -25,11 +27,14 @@ const reportId=(shop,source,sourceId)=>[company,'report',shop,source,sourceId].j
 // Actor comes ONLY from trusted server authentication, never from browser payload.
 // The caller additionally validates actual Persian calendar dates, closure policy,
 // and current authoritative product catalogue before calling saveIntendedOrder.
-export function createProductionRepository(db,actor,clock=()=>new Date().toISOString()){
+export function createProductionRepository(db,actor,clock=()=>new Date().toISOString(),policy={}){
+ const today=()=>tehranToday(new Date(clock()))
+ function workingOrderDate(workshop,date){const m=date.slice(0,7).replace('/','-');if(date<today()||!officialCalendarKnown(m)||isSabaPlanningClosedDay(m,Number(date.slice(-2)))||typeof policy.isOpen!=='function'||!policy.isOpen(workshop,date))throw Error('closed_or_past_order_date')}
+ function validateLines(items,workshop,report=false){const check=report?policy.canReportLine:policy.canOrderLine;if(typeof check!=='function'||items.some(line=>!check(workshop,line)))throw Error('invalid_catalogue_scope')}
  const orders=db.collection('production_orders'),reports=db.collection('production_reports')
  async function getIntendedOrder(workshop,date){scope(actor,workshop,date);return orders.findOne({_id:orderId(workshop,date),company,workshop,date})}
  async function saveIntendedOrder(workshop,date,input,expectedRevision){
-  scope(actor,workshop,date);revision(expectedRevision);const items=lines(input),id=orderId(workshop,date),now=clock()
+  scope(actor,workshop,date);workingOrderDate(workshop,date);revision(expectedRevision);const items=lines(input);validateLines(items,workshop);const id=orderId(workshop,date),now=clock()
   const prior=await getIntendedOrder(workshop,date)
   if((prior?.revision??0)!==expectedRevision||prior?.status==='cancelled')return null
   const doc={_id:id,company,workshop,date,kind:'intended',status:'planned',revision:expectedRevision+1,lines:items,createdAt:prior?.createdAt??now,updatedAt:now,updatedBy:actor.id}
@@ -38,13 +43,13 @@ export function createProductionRepository(db,actor,clock=()=>new Date().toISOSt
   return result.matchedCount===1?doc:null
  }
  async function cancelIntendedOrder(workshop,date,expectedRevision){
-  scope(actor,workshop,date);revision(expectedRevision)
+  scope(actor,workshop,date);workingOrderDate(workshop,date);revision(expectedRevision)
   const result=await orders.updateOne({_id:orderId(workshop,date),company,workshop,date,revision:expectedRevision,status:'planned'},{$set:{status:'cancelled',updatedAt:clock(),updatedBy:actor.id},$inc:{revision:1}})
   return result.matchedCount===1
  }
  async function createPendingReport(workshop,date,{source,sourceId,rows}){
-  scope(actor,workshop,date);if(!['website','google','manual','import'].includes(source)||!text(sourceId,128))throw Error('invalid_source')
-  const items=lines(rows,true),id=reportId(workshop,source,sourceId),contentHash=hash({date,items}),now=clock()
+  scope(actor,workshop,date);if(date>today())throw Error('future_actual_report');if(!['website','google','manual','import'].includes(source)||!text(sourceId,128))throw Error('invalid_source')
+  const items=lines(rows,true);validateLines(items,workshop,true);const id=reportId(workshop,source,sourceId),contentHash=hash({date,items}),now=clock()
   const prior=await reports.findOne({_id:id,company,workshop})
   if(prior)return prior.contentHash===contentHash?prior:null
   const doc={_id:id,company,workshop,date,source,sourceId,contentHash,status:'pending',revision:1,rows:items,createdAt:now,createdBy:actor.id}
