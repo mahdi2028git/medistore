@@ -4,6 +4,8 @@ import {digits,solar,tehranToday,monthDates} from '../shared/saba-survey.mjs'
 import {computeOrderPlan,progressAsOf,quantity,monthCalendar} from '../shared/saba-order-plan.mjs'
 import {planningCalendarGrid,calendarDayMetrics} from '../shared/saba-planning-calendar.mjs'
 import {finalPlannerGoods,isSetComponent} from '../shared/saba-production-settings.mjs'
+import {stagePeriodMetrics,periodBounds,finalReceiptMap,googleApprovedMap,intermediatePeriodMetrics} from '../shared/saba-production-period-summary.mjs'
+import SabaProductionTimeline from './SabaProductionTimeline.vue'
 
 const props=defineProps({data:{type:Object,required:true},catalog:{type:Array,required:true},shop:{type:String,required:true},readOnly:Boolean,settingsMode:Boolean})
 const emit=defineEmits(['saved'])
@@ -18,6 +20,14 @@ if(!props.data.orderPlan){
 }
 const plan=computed(()=>props.data.orderPlan)
 const history=ref([]),receiptHistory=ref([]),actual=ref([]),actualHistory=ref([]),historyMonth=ref(''),historyMonths=ref([]),loaded=ref(false),busy=ref(false),saveBusy=ref(false),saveNote=ref(''),error=ref(''),selectedDay=ref(today.slice(0,7)===month.value?today:start.value),search=ref(''),pick=ref(''),closure=ref('')
+const timeline=ref(null),timelineBusy=ref(false),timelineError=ref('')
+async function loadTimeline(){
+ if(props.settingsMode)return
+ timelineBusy.value=true;timelineError.value='';timeline.value=null
+ try{const d=await $fetch('/api/admin/saba-production-timeline',{query:{month:month.value,workshop:String(props.shop)},cache:'no-store',retry:0});if(d.month!==month.value||d.workshop!==String(props.shop))throw Error('scope');timeline.value=d}
+ catch{timelineError.value='رویدادهای روزانه دریافت نشد؛ نبود داده صفر نیست.'}
+ finally{timelineBusy.value=false}
+}
 const historySkuCount=computed(()=>new Set(history.value.map(x=>String(x.code))).size)
 const same=(a,b)=>String(a.code)===String(b.code)&&a.unit===b.unit
 const catalogItems=computed(()=>props.catalog.filter(g=>String(g.shop)===String(props.shop)&&['عدد','ست'].includes(g.basis)))
@@ -31,6 +41,7 @@ const stageLabel=r=>stage[r.station]||r.station
 const actualType=r=>r.recordType==='packing-approval'?'تأیید نهایی':r.recordType==='packing-report'?'بسته‌بندی گزارش‌شده':'تحویل مرحله'
 
 async function load(force=false){
+ if(!props.settingsMode)void loadTimeline()
  busy.value=true;error.value='';history.value=[];receiptHistory.value=[];actual.value=[];actualHistory.value=[];loaded.value=false
  try{
   const d=await $fetch('/api/admin/saba-monthly-orders',{query:{month:month.value,workshop:String(props.shop)},cache:'no-store',retry:0})
@@ -86,10 +97,10 @@ const monthLabel=computed(()=>monthNames[Number(month.value.slice(-2))-1]+' '+f(
 const weekdays=['شنبه','یکشنبه','دوشنبه','سه‌شنبه','چهارشنبه','پنجشنبه','جمعه']
 const shortWeekdays=['ش','ی','د','س','چ','پ','ج']
 const calendarEl=ref(null),exportBusy=ref(false),exportNote=ref('')
-const calendarGrid=computed(()=>planningCalendarGrid(start.value,report.value.calendar,plan.value.closed,withActual.value.rows,report.value.result,actual.value,today))
+const calendarGrid=computed(()=>planningCalendarGrid(start.value,report.value.calendar,plan.value.closed,withActual.value.rows,report.value.result,actual.value,today).map(c=>c.blank?c:{...c,historicalEvents:(timeline.value?.historical?.orders??[]).filter(r=>r.order_date===c.date).length+(timeline.value?.historical?.receipts??[]).filter(r=>r.receipt_date===c.date).length,newReports:(timeline.value?.received?.reports??[]).filter(r=>r.date===c.date).length}))
 const selectedCell=computed(()=>calendarGrid.value.find(c=>c.date===day.value))
 const selectedMetrics=computed(()=>calendarDayMetrics(day.value,report.value.result,withActual.value.rows))
-const statusText=c=>c.status==='complete'?'هدف‌دارها ثبت شدند':c.status==='partial'?'دارای گزارش':c.status==='unknown'?'بدون گزارش':'آینده'
+const statusText=c=>c.status==='complete'?'هدف‌دارها ثبت شدند':c.status==='partial'||c.newReports?'دارای گزارش':c.historicalEvents?'سابقه سپیدار':c.status==='unknown'?'بدون گزارش':'آینده'
 function moveDay(event,delta){const i=dates.value.indexOf(day.value),d=dates.value[i+delta];if(!d)return;event.preventDefault();selectedDay.value=d;nextTick(()=>calendarEl.value?.querySelector('[data-day="'+d+'"]')?.focus())}
 function metricText(m){return f(m.total)+(m.known&& !m.complete?' (ناقص)':'')}
 const selectedNumber=v=>v===null||v===undefined?'—':f(v)
@@ -108,8 +119,22 @@ async function exportPDF(){
 function dayActual(r){const x=actualReport(r.row,day.value);if(x.length)return x.reduce((n,a)=>n+a.quantity,0);return r.row.actual?.[day.value]?.finishVerified===true?quantity(r.row.actual?.[day.value]?.finish):null}
 
 const visible=computed(()=>report.value.result.map(r=>({...r,progress:progressAsOf(r,progressDate.value),daily:r.byDay.find(d=>d.date===day.value),row:plan.value.rows.find(x=>same(x,r))})))
-const onlyKnown=values=>{const known=values.filter(x=>x!==null&&x!==undefined);return {total:known.length?known.reduce((a,b)=>a+b,0):null,known:known.length,complete:known.length>0&&known.length===values.length}}
-const monthMetrics=computed(()=>['عدد','ست'].map(unit=>{const rows=visible.value.filter(r=>r.unit===unit);if(!rows.length)return null;return {unit,month:onlyKnown(rows.map(r=>r.demand.target)),recorded:onlyKnown(rows.map(r=>r.progress.actual)),monthGap:onlyKnown(rows.map(r=>r.progress.variance)),decadeTarget:onlyKnown(rows.map(r=>r.progress.decadeTarget)),decadeActual:onlyKnown(rows.map(r=>r.progress.decadeActual)),decadeGap:onlyKnown(rows.map(r=>r.progress.decadeVariance)),complete:rows.every(r=>r.progress.complete)}}).filter(Boolean))
+const statusScope=ref('month')
+const scopeOptions=[{key:'month',label:'ماه'},{key:'1',label:'دهه اول'},{key:'2',label:'دهه دوم'},{key:'3',label:'دهه سوم'}]
+const bounds=computed(()=>periodBounds(dates.value,statusScope.value==='month'?dates.value[0]:dates.value[(Number(statusScope.value)-1)*10],today))
+const historicalFinal=computed(()=>finalReceiptMap(timeline.value?.historical?.receipts??[]))
+const googleFinal=computed(()=>googleApprovedMap(timeline.value?.received?.reports??[]))
+const siteHasActual=computed(()=>report.value.result.some(r=>r.byDay.some(d=>d.actualFinish!==null)))
+const finishedSource=computed(()=>month.value<today.slice(0,7)&&historicalFinal.value.size?{map:historicalFinal.value,label:'رسید نهایی سپیدار · کالاهای برنامه'}:!siteHasActual.value&&googleFinal.value.size?{map:googleFinal.value,label:'گزارش تأییدشده گوگل'}:{map:null,label:'گزارش تأییدشده سایت/سرپرست'})
+const activePeriod=computed(()=>{const b=bounds.value;if(!b)return null;return statusScope.value==='month'?{from:b.first,to:b.last,asOf:b.monthAsOf,title:'وضعیت ماه تا امروز'}:{from:b.decadeFrom,to:b.decadeTo,asOf:b.decadeAsOf,title:'وضعیت تا آخر دهه '+['اول','دوم','سوم'][b.decade-1]}})
+const stageCards=computed(()=>{
+ const p=activePeriod.value;if(!p)return []
+ const result=report.value.result
+ const intermediate=intermediatePeriodMetrics(timeline.value?.historical?.receipts??[],timeline.value?.received?.reports??[],p.from,p.to,p.asOf,month.value<today.slice(0,7))
+ return [{stage:'cut',label:'برش',source:'برش معادل واحد کامل',metrics:stagePeriodMetrics(result,p.from,p.to,p.asOf,'cut')},
+ {stage:'intermediate',label:'محصول نیمه‌ساخته',source:intermediate[0]?.source||'هدف مرحله میانی تعیین نشده',metrics:intermediate},
+ {stage:'set',label:'ست',source:finishedSource.value.label,metrics:stagePeriodMetrics(result.filter(r=>r.unit==='ست'),p.from,p.to,p.asOf,'finished',finishedSource.value.map),otherFinished:stagePeriodMetrics(result.filter(r=>r.unit==='عدد'),p.from,p.to,p.asOf,'finished',finishedSource.value.map)}]
+})
 const decadeDays=computed(()=>[1,2,3].map(n=>report.value.calendar.days.filter(d=>Math.min(3,Math.ceil(Number(d.slice(-2))/10))===n).length))
 function setActual(row,field,value){
  if(!day.value||day.value>today||!dates.value.includes(day.value))return
@@ -151,12 +176,12 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
     <div v-for="(w,i) in weekdays" :key="w" class="weekday"><span class="week-long">{{w}}</span><span class="week-short" :aria-label="w">{{shortWeekdays[i]}}</span></div>
     <template v-for="c in calendarGrid" :key="c.key">
      <span v-if="c.blank" class="day-blank" aria-hidden="true"></span>
-     <button v-else type="button" class="calendar-day" :class="{selected:c.date===day,closed:!!c.closure,scheduled:c.scheduled,partial:c.status==='partial',complete:c.status==='complete',unknown:c.status==='unknown'}" :data-day="c.date" :aria-pressed="c.date===day" :aria-current="c.today?'date':undefined" :aria-label="f(c.date)+'، '+(c.closure|| (c.scheduled?'روز برنامه':'خارج از برنامه'))+'، '+statusText(c)" @click="selectedDay=c.date" @keydown.left="moveDay($event,1)" @keydown.right="moveDay($event,-1)" @keydown.up="moveDay($event,-7)" @keydown.down="moveDay($event,7)">
+     <button v-else type="button" class="calendar-day" :class="{selected:c.date===day,closed:!!c.closure,scheduled:c.scheduled,partial:c.status==='partial',complete:c.status==='complete',unknown:c.status==='unknown'&&!c.historicalEvents&&!c.newReports,historical:!!c.historicalEvents}" :data-day="c.date" :aria-pressed="c.date===day" :aria-current="c.today?'date':undefined" :aria-label="f(c.date)+'، '+(c.closure|| (c.scheduled?'روز برنامه':'خارج از برنامه'))+'، '+statusText(c)" @click="selectedDay=c.date" @keydown.left="moveDay($event,1)" @keydown.right="moveDay($event,-1)" @keydown.up="moveDay($event,-7)" @keydown.down="moveDay($event,7)">
       <span class="day-top"><b>{{f(c.n)}}</b><small v-if="c.today">امروز</small></span>
       <span v-if="c.closure" class="day-state">{{c.official?'رسمی':c.company?'شرکت':'هفتگی'}}</span>
       <span v-else class="day-state">{{c.scheduled?'کاری':c.knownCalendar?'خارج برنامه':'نامعلوم'}}</span>
       <span class="day-report"><i></i><span>{{statusText(c)}}</span></span>
-      <small v-if="c.expected" class="day-models">{{f(c.knownExpected)}} / {{f(c.expected)}} کالا</small>
+      <small v-if="c.expected" class="day-models">{{f(c.knownExpected)}} / {{f(c.expected)}} کالا</small><small v-if="c.historicalEvents" class="day-models">{{f(c.historicalEvents)}} رویداد سپیدار</small>
       <span v-for="m in c.metrics.filter(x=>x.cutTarget.total!==null||x.cutActual.total!==null)" :key="m.unit" class="day-qty">{{m.unit}} · هدف {{selectedNumber(m.cutTarget.total)}} | ثبت {{selectedNumber(m.cutActual.total)}}</span>
      </button>
     </template>
@@ -178,13 +203,23 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
    </section>
    <p v-if="selectedMetrics.length&&!selectedMetrics.some(m=>m.cutActual.known)" class="calendar-hint">هنوز گزارش نداریم.</p><p v-else-if="selectedMetrics.some(m=>!m.cutActual.complete)" class="calendar-hint">گزارش برش همه کالاها هنوز نرسیده است.</p>
   </section>
-  <section v-if="!settingsMode&&monthMetrics.length" class="monthly-overview" aria-label="پیشرفت ماه و دهه">
-   <h3>وضعیت ماه و دهه تا روز بررسی</h3>
-   <div v-for="m in monthMetrics" :key="m.unit" class="month-line"><b>{{m.unit}}</b><span>ماه: هدف {{metricText(m.month)}} · ثبت {{metricText(m.recorded)}}<small v-if="!m.complete"> (ناقص)</small></span><span>{{aheadBehind(m.monthGap.complete?m.monthGap.total:null)}} تا روز بررسی</span><span>دهه: هدف {{metricText(m.decadeTarget)}} · ثبت {{metricText(m.decadeActual)}} · اختلاف {{f(m.decadeGap.complete?m.decadeGap.total:null)}}</span></div>
+  <section v-if="!settingsMode&&activePeriod" class="monthly-overview" :aria-label="activePeriod.title">
+   <div class="scope-select"><span>وضعیت بر اساس</span><div class="scope-options" role="group" aria-label="وضعیت بر اساس"><button v-for="o in scopeOptions" :key="o.key" type="button" :aria-pressed="statusScope===o.key" :class="{active:statusScope===o.key}" @click="statusScope=o.key">{{o.label}}</button></div></div>
+   <h3>{{activePeriod.title}}</h3>
+   <div class="stage-overview">
+    <article v-for="card in stageCards" :key="card.stage"><h4>{{card.label}}</h4><p class="source-caption">{{card.source}}</p>
+     <div v-if="!card.metrics.length" class="stage-metrics"><span>{{statusScope==='month'?'هدف ماه':'هدف دهه'}} <b>—</b></span><span>تعداد ثبت‌شده تا امروز <b>—</b></span><span>باقی‌مانده <b>—</b></span></div>
+     <div v-for="m in card.metrics" :key="m.unit" class="stage-metrics"><span>{{statusScope==='month'?'هدف ماه':'هدف دهه'}} <b>{{selectedNumber(statusScope==='month'&&!activePeriod.asOf?null:m.target.total)}} <small v-if="m.target.total!==null">{{m.unit}} <template v-if="m.provisional">· پیشنهادی</template><template v-if="!m.target.complete">· ناقص</template></small></b></span><span>تعداد ثبت‌شده تا امروز <b>{{selectedNumber(m.actual.total)}} <small v-if="m.actual.total!==null">{{m.unit}} <template v-if="!m.actual.complete">· ثبت‌های موجود</template></small></b></span><span>باقی‌مانده <b>{{selectedNumber(m.remaining)}} <small v-if="m.remaining!==null">{{m.unit}}</small></b></span></div>
+     <details v-if="card.metrics.length||card.otherFinished?.length"><summary>جزئیات</summary><div v-for="m in card.metrics" :key="m.unit" class="period-note">هدف سپری‌شده {{selectedNumber(m.targetElapsed.total)}} {{m.unit}} · {{aheadBehind(m.variance)}}<template v-if="!m.complete"> · گزارش کامل نیست</template></div>
+      <template v-if="card.otherFinished?.length"><h5>سایر محصولات ساخته‌شده (جدا از ست)</h5><div v-for="m in card.otherFinished" :key="m.unit" class="period-note">هدف {{selectedNumber(m.target.total)}} {{m.unit}} · ثبت {{selectedNumber(m.actual.total)}} · باقی‌مانده {{selectedNumber(m.remaining)}}</div></template>
+     </details>
+    </article>
+   </div>
+   <p v-if="!activePeriod.asOf" class="calendar-hint">این بازه هنوز شروع نشده است.</p>
   </section>
-  <section v-if="settingsMode" class="manager-save" aria-label="ذخیره تنظیمات مدیر"><div><h3>تنظیمات کارگاه {{f(shop)}} · {{f(month)}}</h3><p>تغییرات فقط پس از ذخیره در برنامه روزانه نمایش داده می‌شوند.</p></div><div class="line"><button type="button" :disabled="!loaded||saveBusy" @click="saveSettings">{{saveBusy?'در حال ذخیره…':'ذخیره تنظیمات برنامه'}}</button><button type="button" class="secondary" :disabled="busy||saveBusy" @click="load(true)">بارگیری نسخه ذخیره‌شده</button></div><p v-if="saveNote" role="status">{{saveNote}}</p></section>
+  <SabaProductionTimeline v-if="!settingsMode" :timeline="timeline" :month="month" :shop="shop" :day="day" :busy="timelineBusy" :error="timelineError"/>
   <div v-if="!settingsMode" class="kpis">
-   <article><span>روز کاری ماه</span><strong>{{report.calendar.known?f(report.calendar.all.length):'نامعلوم'}}</strong></article>
+   <article><span>روز کاری</span><strong>{{report.calendar.known?f(report.calendar.all.length):'نامعلوم'}}</strong></article>
    <article><span>روز کاری برنامه</span><strong>{{report.calendar.known?f(report.calendar.days.length):'نامعلوم'}}</strong></article>
    <article><span>دهه اول / دوم / سوم</span><strong>{{report.calendar.known?decadeDays.map(f).join(' / '):'نامعلوم'}}</strong></article>
    <article><span>کالاهای برنامه</span><strong>{{f(visible.length)}}</strong></article>
@@ -279,4 +314,8 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
 .manager-save{padding:14px;background:#eaf6f0;border:1px solid #cde2d6;border-radius:16px;margin:12px 0}.manager-save h3{margin:0}.manager-save .line{margin:8px 0}.unplanned{padding:12px;background:#f8fbfa;border-radius:14px;margin:12px 0;border:1px solid #d5e7e2}.unplanned-row{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid #e1ebe8;font-size:.83rem}.unplanned-row span:last-child{color:#607773;flex-shrink:0}@media(max-width:500px){.unplanned-row{display:grid}.unplanned-row span:last-child{font-size:.77rem}}
 
 .manager-mode{display:flex;flex-direction:column}.manager-mode>.manager-save{order:-3}.manager-mode>.settings{order:-2}.manager-mode>.add-box{order:-1}.manager-mode .manager-save{position:sticky;top:8px;z-index:2}
+
+.stage-overview{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.stage-overview article{background:#f5faf8;border:1px solid #d5e7e2;border-radius:14px;padding:12px;min-width:0}.stage-overview h4{margin:0;color:#165c52;font-size:1.04rem}.source-caption{font-size:.72rem;color:#64817b}.stage-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:6px 0}.stage-metrics>span{display:grid;gap:3px;background:white;border-radius:9px;padding:7px;font-size:.73rem;color:#597770}.stage-metrics b{font-size:1.12rem;color:#175d53;overflow-wrap:anywhere}.stage-metrics small{font-size:.68rem;font-weight:600}.period-note{font-size:.76rem;color:#607874;padding:4px}.monthly-overview h3 small{font-size:.75rem;color:#617e76}.historical .day-report i{background:#3c77a4}@media(max-width:600px){.stage-overview{grid-template-columns:1fr}.stage-overview article{padding:9px}}
+
+.scope-select{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px}.scope-select>span{font-size:.9rem;font-weight:700;color:#205d54}.scope-options{display:flex;flex-wrap:wrap;gap:4px;background:#e8f4ef;padding:4px;border-radius:12px}.order-plan .scope-options button{background:transparent;color:#24655b;min-height:44px;padding:5px 12px}.order-plan .scope-options button.active{background:#176b61;color:white}.stage-overview h5{margin:5px 0;color:#436d66}@media(max-width:900px){.stage-overview{grid-template-columns:1fr}.scope-options{width:100%;display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}.order-plan .scope-options button{padding:5px;font-size:.81rem}}
 </style>
