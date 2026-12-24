@@ -63,3 +63,5 @@ test('unified table separates confirmed, pending and cross-source overlaps; neve
  assert.equal(unifiedProductionReports(h,r,'1405/10','1').rows.length,0)
  assert.deepEqual(unifiedProductionReports(h,r,'1405/09','1'),p)
 })
+
+test('W1 business semi-made label is distinct from verified technical final single stage, W2 stays final',()=>{const r={event_id:'single',receipt_date:'1405/09/01',workshop:'1',product_code:'3010002',product_name:'single',receipt_quantity:5,display_unit:'عدد',source_unit:'عدد',final_equivalent:1,center_code:'1005'};const a=unifiedProductionReports({receipts:[r]},null,'1405/09','1').rows[0];assert.equal(a.stage,'finished');assert.equal(a.businessStage,'intermediate');const b=unifiedProductionReports({receipts:[{...r,workshop:'2',center_code:'1012'}]},null,'1405/09','2').rows[0];assert.equal(b.stage,'finished');assert.equal(b.businessStage,'finished')})
