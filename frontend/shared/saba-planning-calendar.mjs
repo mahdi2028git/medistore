@@ -24,9 +24,9 @@ export function planningCalendarGrid(start,calendar,extra,rows,result,actualRepo
  for(const date of dates){
   const n=Number(date.slice(-2)),week=sabaWeekday(month,n),official=isOfficialHoliday(month,n),weekly=isSabaClosedDay(month,n),company=extra.includes(date)
   const metrics=calendarDayMetrics(date,result,rows)
-  const count=metrics.reduce((a,m)=>a+m.finalActual.known,0)
-  const expected=result.filter(r=>(r.byDay.find(d=>d.date===date)?.finish??0)>0)
-  const knownExpected=expected.filter(r=>quantity(rows.find(x=>same(x,r))?.actual?.[date]?.finish)!==null).length
+  const count=metrics.reduce((a,m)=>a+m.cutActual.known,0)
+  const expected=result.filter(r=>(r.byDay.find(d=>d.date===date)?.cut??0)>0)
+  const knownExpected=expected.filter(r=>quantity(rows.find(x=>same(x,r))?.actual?.[date]?.cut)!==null).length
   const stageCount=actualReports.filter(r=>r.date===date).length
   const closure=[official?'تعطیل رسمی':'',weekly?'تعطیل هفتگی':'',company?'تعطیل شرکت':''].filter(Boolean).join(' · ')
   const scheduled=calendar.days.includes(date),past=date<=today
