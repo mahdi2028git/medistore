@@ -30,7 +30,7 @@ export function intermediatePeriodMetrics(receipts=[],reports=[],from,to,asOf,hi
  if(!asOf)return []
  const prior=receipts.filter(e=>e.center_code==='1011'&&e.final_equivalent===0&&e.receipt_date>=from&&e.receipt_date<=to&&e.receipt_date<=asOf&&Number.isFinite(e.receipt_quantity)&&e.receipt_quantity>=0)
  const site=reports.filter(r=>r.source==='website'&&r.kind==='stage'&&r.status==='registered'&&r.date>=from&&r.date<=to&&r.date<=asOf).flatMap(r=>(r.rows??[]).filter(x=>['12','32'].includes(x.station)&&Number.isSafeInteger(x.quantity)&&x.quantity>=0))
- const source=historyMode&&prior.length?'رسید مرحله میانی سپیدار':'ثبت مرحله میانی سایت',values=historyMode&&prior.length?prior.map(e=>({unit:e.source_unit,quantity:e.receipt_quantity})):site
+ const source=historyMode&&prior.length?'رسید مرحله میانی تولید':'ثبت مرحله میانی سایت',values=historyMode&&prior.length?prior.map(e=>({unit:e.source_unit,quantity:e.receipt_quantity})):site
  const result=[]
  for(const unit of new Set(values.map(x=>x.unit))){if(!unit)continue;const amounts=values.filter(x=>x.unit===unit).map(x=>x.quantity);result.push({unit,target:{total:null,complete:false,known:0},targetElapsed:{total:null,complete:false,known:0},actual:{total:amounts.reduce((a,b)=>a+b,0),known:amounts.length,complete:false},provisional:false,complete:false,variance:null,remaining:null,source})}
  return result
