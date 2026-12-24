@@ -31,7 +31,7 @@ test('actual on closure remains a report, never a new target',()=>{
 test('standalone dashboard opens calendar without wizard and provides accessible calendar day buttons',()=>{
  const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8')
  const monthly=read('components/SabaMonthly.vue'),plan=read('components/SabaOrderPlan.vue')
- assert.ok(monthly.includes('if(props.standalone&&scope.value)await begin()'))
+ assert.ok(monthly.includes('if(props.standalone&&scope.value&&!editing.value)await begin()'))
  assert.ok(monthly.includes('const sessionDrafts=new Map()'))
  assert.ok(plan.includes('v-for="c in calendarGrid"'))
  assert.ok(plan.includes(':aria-pressed="c.date===day"'))
