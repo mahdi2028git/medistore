@@ -54,6 +54,7 @@ jobs:
           def verify():
               _, page = get('/')
               assert Meta(page).canonical == origin + '/', 'Homepage canonical missing'
+              assert 'tel:+982191015246' in page and '02191015246' in page, 'Public phone missing on homepage'
               assert '.apk' not in page, 'APK reference present in homepage HTML'
               _, robots = get('/robots.txt')
               assert 'Sitemap: ' + origin + '/sitemap.xml' in robots, 'Sitemap reference missing'
@@ -68,6 +69,8 @@ jobs:
                   _, info = get(path)
                   info_meta = Meta(info)
                   assert info_meta.canonical == origin + path and info_meta.meta.get('description'), 'Business page metadata missing: ' + path
+                  if path == '/contact-us':
+                      assert 'tel:+982191015246' in info and '02191015246' in info, 'Public phone missing from contact page'
               products = [url.removeprefix(origin) for url in locs if url not in {origin + p for p in ['/', *business]}]
               assert products and all(re.fullmatch(r'/products/[0-9]+', p) for p in products), 'Missing public products or invalid URL'
               for path in products[:2]:
