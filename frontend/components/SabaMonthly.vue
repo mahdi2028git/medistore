@@ -186,7 +186,7 @@ function printPlan(){window.print()}
   <h2>{{settingsMode?'تنظیمات برنامه تولید':standalone?'تقویم و برنامه تولید':'دریافت برنامهٔ ماهانه'}}</h2>
   <div v-if="standalone" class="grid standalone-selectors" aria-label="انتخاب ماه و کارگاه">
    <label>کارگاه<select v-model="selectShop" @change="switchScope" :disabled="busy"><option value="1">کارگاه ۱</option><option value="2">کارگاه ۲</option></select></label>
-   <label>ماه شمسی<input v-model="selectMonth" inputmode="numeric" placeholder="۱۴۰۵/۱۰" @change="switchScope" :disabled="busy"></label>
+   <label>ماه شمسی<input v-model="selectMonth" dir="ltr" inputmode="text" placeholder="۱۴۰۵/۱۰" @change="switchScope" :disabled="busy"><small v-if="!selectScope" role="status">ماه را مانند ۱۴۰۵/۱۰ وارد کنید.</small></label>
    <div class="buttons"><button type="button" class="back" @click="changeMonth(-1)" :disabled="busy">ماه قبل</button><button type="button" class="back" @click="changeMonth(1)" :disabled="busy">ماه بعد</button></div>
   </div>
   <template v-if="advanced&&!standalone"><b>گام {{fa(step+1)}} از ۶ · {{steps[step]}}</b>
@@ -331,4 +331,6 @@ article{padding:12px;border:1px solid #cee2dc;border-radius:12px;margin-block:12
 summary{cursor:pointer;color:#155a52;padding:8px;font-weight:bold}
 @media print{.controls{display:none!important}.monthly{padding:0;border:0}.days{grid-template-columns:repeat(4,1fr)}p,h3{break-inside:avoid}h3{break-after:avoid}.paper p{font-size:10pt;margin:3px}}
 .standalone-selectors{background:#edf6f3;border:1px solid #d5e7e2;border-radius:15px;padding:12px;align-items:end;grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:14px}.standalone-selectors label{font-weight:700;color:#25564f;margin:0}.standalone-selectors .buttons{margin:0}.standalone-selectors input,.standalone-selectors select{border:1px solid #bdd6ce;border-radius:9px;padding:8px;min-height:44px;background:white}.standalone-selectors button{min-height:44px;margin:0;border-radius:9px}@media(max-width:600px){.standalone-selectors{grid-template-columns:1fr 1fr;padding:8px}.standalone-selectors .buttons{grid-column:1/-1}}
+
+.standalone-selectors label,.standalone-selectors input,.standalone-selectors select{min-width:0;box-sizing:border-box}.standalone-selectors input[dir=ltr]{text-align:center;direction:ltr;unicode-bidi:isolate}.standalone-selectors small{font-size:.72rem;color:#90651c;font-weight:500;overflow-wrap:anywhere}@media(max-width:600px){.standalone-selectors{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
