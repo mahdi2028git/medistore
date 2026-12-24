@@ -35,3 +35,14 @@ export function intermediatePeriodMetrics(receipts=[],reports=[],from,to,asOf,hi
  for(const unit of new Set(values.map(x=>x.unit))){if(!unit)continue;const amounts=values.filter(x=>x.unit===unit).map(x=>x.quantity);result.push({unit,target:{total:null,complete:false,known:0},targetElapsed:{total:null,complete:false,known:0},actual:{total:amounts.reduce((a,b)=>a+b,0),known:amounts.length,complete:false},provisional:false,complete:false,variance:null,remaining:null,source})}
  return result
 }
+
+export function periodProductProgress(result,events,from,to,asOf){
+ if(!asOf)return []
+ const grouped=new Map(),actualMap=new Map()
+ for(const e of events){if(e.date<from||e.date>to||e.date>asOf||!['عدد','ست'].includes(e.unit)||!Number.isSafeInteger(e.quantity)||e.quantity<0||!e.code)continue
+  const key=eventKey(e.code,e.unit,e.date);actualMap.set(key,(actualMap.get(key)??0)+e.quantity)
+  const product=String(e.code)+'|'+e.unit,g=grouped.get(product)||{code:String(e.code),name:e.name||String(e.code),unit:e.unit,actual:0,sources:new Set()}
+  g.actual+=e.quantity;if(e.source)g.sources.add(e.source);grouped.set(product,g)
+ }
+ return [...grouped.values()].map(g=>{const r=result.find(x=>String(x.code)===g.code&&x.unit===g.unit),m=r?stagePeriodMetrics([r],from,to,asOf,'finished',actualMap)[0]:null;return {...g,sources:[...g.sources],target:m?.target.complete?m.target.total:null,remaining:m?.remaining??null,targetKnown:!!m?.target.complete,provisional:!!m?.provisional,complete:!!m?.actual.complete}}).sort((a,b)=>a.name.localeCompare(b.name,'fa'))
+}
