@@ -137,7 +137,7 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
       <span v-else class="day-state">{{c.scheduled?'کاری':c.knownCalendar?'خارج برنامه':'نامعلوم'}}</span>
       <span class="day-report"><i></i><span>{{statusText(c)}}</span></span>
       <small v-if="c.expected" class="day-models">{{f(c.knownExpected)}} / {{f(c.expected)}} کالا</small>
-      <span v-for="m in c.metrics.filter(x=>x.finalTarget.total!==null||x.finalActual.total!==null)" :key="m.unit" class="day-qty">{{m.unit}} · هدف {{f(m.finalTarget.total)}} | ثبت {{f(m.finalActual.total)}}</span>
+      <span v-for="m in c.metrics.filter(x=>x.cutTarget.total!==null||x.cutActual.total!==null)" :key="m.unit" class="day-qty">{{m.unit}} · هدف {{selectedNumber(m.cutTarget.total)}} | ثبت {{selectedNumber(m.cutActual.total)}}</span>
      </button>
     </template>
    </div>
@@ -147,13 +147,16 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
    <div class="selected-head"><div><span>نمای روز انتخابی</span><h3>{{f(day)}} <small v-if="selectedCell?.closure">{{selectedCell.closure}}</small></h3></div><span class="selection-badge">{{selectedCell?.scheduled?'روز برنامه':selectedCell?.closure||'خارج از برنامه'}}</span></div>
    <div class="selected-action"><a v-if="day===today" :href="'/surveys?workshop='+shop" class="day-entry">ثبت تولید روزانه · فرم گوگل کارگاه {{f(shop)}}</a><p v-else>برای این تاریخ، جزئیات ثبت‌های قبلی یا برنامه آینده را می‌بینید. ثبت فرم روزانه فقط در روز جاری است.</p></div>
    <p v-if="!selectedMetrics.length">برای این ماه هنوز کالای برنامه انتخاب نشده است.</p>
-   <div v-for="m in selectedMetrics" :key="m.unit" class="metric-row">
+   <h4 v-if="selectedMetrics.length" class="cut-title">برش</h4>
+   <section v-for="m in selectedMetrics" :key="m.unit" class="cut-unit">
+   <div class="metric-row">
     <span class="unit-label">{{m.unit}}</span>
     <div class="metric-card"><span>هدف روز</span><b>{{selectedNumber(m.cutTarget.total)}}</b><small v-if="m.cutTarget.total!==null">معادل {{m.unit}} محصول آماده</small></div>
     <div class="metric-card actual"><span>تعداد برش ثبت‌شده</span><b>{{selectedNumber(m.cutActual.total)}}</b><small v-if="m.cutActual.total!==null">معادل {{m.unit}} محصول آماده</small></div>
    </div>
+   <details class="cut-day-detail"><summary>دیدن جزئیات</summary><div class="cut-detail-list"><div v-for="r in visible.filter(x=>x.unit===m.unit)" :key="r.code" class="cut-sku"><span><strong>{{r.name}}</strong><small>{{r.code}} · {{r.unit}}</small></span><span>هدف روز <b>{{selectedNumber(r.daily?.cut)}}</b></span><span>برش ثبت‌شده <b>{{selectedNumber(quantity(r.row.actual?.[day]?.cut))}}</b></span></div></div></details>
+   </section>
    <p v-if="selectedMetrics.length&&!selectedMetrics.some(m=>m.cutActual.known)" class="calendar-hint">هنوز گزارش نداریم.</p><p v-else-if="selectedMetrics.some(m=>!m.cutActual.complete)" class="calendar-hint">گزارش برش همه کالاها هنوز نرسیده است.</p>
-   <a v-if="visible.length" href="#day-product-detail" class="detail-jump">مشاهده جزئیات کالاهای همین روز ↓</a>
   </section>
   <section v-if="monthMetrics.length" class="monthly-overview" aria-label="پیشرفت ماه و دهه">
    <h3>وضعیت ماه و دهه تا روز بررسی</h3>
@@ -182,7 +185,7 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
    <div class="line"><label>جستجوی کالا<input v-model="search" placeholder="نام یا کد"></label><label>انتخاب کالا<select v-model="pick"><option value="">انتخاب کنید</option><option v-for="g in options" :key="g.code" :value="g.code">{{g.code}} · {{g.name}}</option></select></label><button type="button" :disabled="!pick" @click="add(pick)">افزودن</button><button type="button" class="secondary" :disabled="!history.length" @click="addHistory">انتخاب کالاهای سفارش تولید ماه قبل</button></div>
    <label class="shared"><input type="checkbox" v-model="plan.allocationsConfirmed">تخصیص منابع مشترک بین این کالاها را تأیید کردم؛ نرخ‌های هر کالا ظرفیت مستقل کل کارگاه نیستند.</label>
   </details>
-  <div v-if="visible.length" class="results">
+  <details v-if="visible.length" class="results"><summary>گزارش تکمیلی تولید و برنامه</summary>
    <div class="datebar" id="day-product-detail"><h3>جزئیات روز و پیشرفت</h3><label>تاریخ انتخابی<select v-model="selectedDay"><option v-for="d in dates" :key="d" :value="d">{{f(d)}}</option></select></label></div>
    <p v-if="!report.calendar.days.includes(day)" class="warning">روز تعطیل یا خارج از بازه برنامه است؛ هدف تعیین نشده، گزارش واقعی در صورت وجود جدا نمایش داده می‌شود.</p>
    <p>هدف و پیشرفت به تفکیک کالا و واحد است؛ ست و عدد جمع نمی‌شوند. درصد جبران فقط با ثبت تمام روزهای گذشته محاسبه می‌شود.</p>
@@ -223,7 +226,7 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
      <button type="button" class="secondary" @click="remove(r.row)">حذف مدل از پیش‌نویس</button>
     </details>
    </details>
-  </div>
+  </details>
   <section class="stage-details"><div class="stage-report-head"><h3>گزارش واقعی ایستگاه‌ها در روز {{f(day)}}</h3><button type="button" class="secondary" :disabled="busy" @click="load">{{busy?'در حال بررسی…':'به‌روزرسانی داده واقعی'}}</button></div><p v-if="!detail.length">—</p>
    <div v-for="r in detail" :key="[r.code,r.station,r.recordType,r.unit].join('/')" class="stage-row"><span>{{r.name||r.code}} | {{r.code}}</span><small>{{stageLabel(r)}} · {{actualType(r)}}</small><strong>{{f(r.quantity)}} {{r.unit}}</strong></div>
    <p>قطعات برش و تحویل‌های میانی به‌تنهایی تولید نهایی یا ست کامل محسوب نمی‌شوند.</p>
@@ -247,4 +250,6 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
 .selected-action{margin:8px 0 12px}.selected-action p{font-size:.77rem;color:#607874}.day-entry{display:inline-flex;align-items:center;min-height:44px;background:#126c66;color:white;padding:8px 14px;border-radius:10px;font-weight:700;text-decoration:none}.export-panel{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border:1px solid #cfe4df;background:#f0f8f5;border-radius:18px;padding:14px;margin:18px 0}.export-panel h3,.export-panel p{margin:0}.export-panel p{font-size:.8rem;color:#53716c}.export-actions{display:flex;gap:8px;flex-wrap:wrap}.export-actions button{min-height:44px}.metric-card small{font-size:.7rem;color:#805b09}@media(max-width:500px){.export-actions{width:100%}.export-actions button{flex:1}.day-entry{justify-content:center;width:100%;box-sizing:border-box}}
 
 .stage-report-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.stage-report-head h3{margin:0}.stage-report-head button{min-height:44px}@media(max-width:500px){.stage-report-head button{width:100%}}
+
+.cut-title{font-size:1.13rem;margin:10px 0 5px;color:#17574e}.cut-unit{border:1px solid #d5e7e2;background:#fff;border-radius:12px;padding:8px;margin:9px 0}.cut-unit .metric-row{margin:0}.cut-day-detail{margin:7px 0 0!important;padding-top:5px!important}.cut-day-detail summary{font-size:.87rem}.cut-sku{display:grid;grid-template-columns: minmax(0,2fr) minmax(0,1fr) minmax(0,1fr);gap:8px;border-bottom:1px solid #dcebe6;padding:7px 3px;align-items:center;font-size:.81rem}.cut-sku>span{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}.cut-sku small{color:#607773;font-size:.7rem}.cut-sku b{font-size:1rem;color:#17574e}.results{background:#f8fbfa;border-radius:14px;padding:10px}.results>summary{padding:5px}
 </style>
