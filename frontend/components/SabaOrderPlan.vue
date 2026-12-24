@@ -9,7 +9,7 @@ import {finalPlannerGoods,isSetComponent} from '../shared/saba-production-settin
 import {stagePeriodMetrics,periodBounds,finalReceiptMap,googleApprovedMap,intermediatePeriodMetrics,periodProductProgress,actualOnlyStageMetrics,actualOnlyStageProducts} from '../shared/saba-production-period-summary.mjs'
 import SabaProductionTimeline from './SabaProductionTimeline.vue'
 
-const props=defineProps({data:{type:Object,required:true},catalog:{type:Array,required:true},shop:{type:String,required:true},readOnly:Boolean,settingsMode:Boolean})
+const props=defineProps({data:{type:Object,required:true},catalog:{type:Array,required:true},shop:{type:String,required:true},initialDate:String,readOnly:Boolean,settingsMode:Boolean})
 const emit=defineEmits(['saved'])
 const today=tehranToday()
 const start=computed(()=>props.data.start)
@@ -21,7 +21,7 @@ if(!props.data.orderPlan){
  if(!props.data.jobs.length&&!props.data.checked)props.data.days=monthCalendar(start.value,[],props.data.orderPlan.from).days
 }
 const plan=computed(()=>props.data.orderPlan)
-const history=ref([]),receiptHistory=ref([]),actual=ref([]),actualHistory=ref([]),historyMonth=ref(''),historyMonths=ref([]),loaded=ref(false),busy=ref(false),saveBusy=ref(false),saveNote=ref(''),error=ref(''),selectedDay=ref(today.slice(0,7)===month.value?today:start.value),search=ref(''),pick=ref(''),closure=ref('')
+const history=ref([]),receiptHistory=ref([]),actual=ref([]),actualHistory=ref([]),historyMonth=ref(''),historyMonths=ref([]),loaded=ref(false),busy=ref(false),saveBusy=ref(false),saveNote=ref(''),error=ref(''),selectedDay=ref(solar(props.initialDate)?.slice(0,7)===month.value?solar(props.initialDate):today.slice(0,7)===month.value?today:start.value),search=ref(''),pick=ref(''),closure=ref('')
 const timeline=ref(null),timelineBusy=ref(false),timelineError=ref('')
 async function loadTimeline(){
  if(props.settingsMode)return
@@ -275,7 +275,7 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
   </section>
   <section v-if="!settingsMode" class="selected-day" aria-live="polite">
    <div class="selected-head"><div><span>روز انتخابی</span><h3><bdi dir="ltr">{{f(day)}}</bdi> <small v-if="selectedCell?.closure">{{selectedCell.closure}}</small></h3></div><span class="selection-badge">{{historicalDay?(selectedCell?.closure||'روز کاری'):selectedCell?.scheduled?'روز برنامه':selectedCell?.closure||'خارج از برنامه'}}</span></div>
-   <div class="selected-action"><a v-if="day===today&&loaded&&!busy&&!error&&selectedCell?.knownCalendar&&!selectedCell?.closure" :href="'/surveys?workshop='+shop" class="day-entry">ثبت گزارش تولید · کارگاه {{f(shop)}}</a><p v-else-if="selectedCell?.closure">تعطیل · {{selectedCell.closure}}</p><p v-else-if="day===today">در حال بررسی روز کاری</p><p v-else>ثبت گزارش فقط در روز کاری جاری</p></div>
+   <div class="selected-action"><a v-if="day>=today&&loaded&&!busy&&!error&&selectedCell?.knownCalendar&&!selectedCell?.closure" :href="'/dashboard/saba-daily-production-orders?workshop='+encodeURIComponent(shop)+'&date='+encodeURIComponent(day)" class="day-entry order-entry">ثبت سفارش تولید</a><a v-if="day===today&&loaded&&!busy&&!error&&selectedCell?.knownCalendar&&!selectedCell?.closure" :href="'/surveys?workshop='+shop" class="day-entry">ثبت گزارش تولید · کارگاه {{f(shop)}}</a><p v-else-if="selectedCell?.closure">تعطیل · {{selectedCell.closure}}</p><p v-else-if="day===today">در حال بررسی روز کاری</p><p v-else>ثبت گزارش فقط در روز کاری جاری</p></div>
    <p v-if="!selectedRawCutRecords.length&&!selectedStageCards.length">هنوز گزارش نداریم.</p>
    <h4 class="cut-title">محصولات تولیدی</h4>
    <div class="daily-stage-cards">
@@ -439,4 +439,6 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
 .stage-metrics>span.known-actual,.raw-cut-note>span.known-actual{background:#e5f4e9;border:1px solid #cde7d3;color:#235d43}.known-actual b{color:#17643e!important}
 
 .order-plan:not(.manager-mode) .calendar-day.closed.selected{background:#fff0ee;border-color:#a64747;color:#833d3d;outline:2px solid #a64747}.order-plan:not(.manager-mode) .calendar-day.closed.selected .day-state,.order-plan:not(.manager-mode) .calendar-day.closed.selected .day-report,.order-plan:not(.manager-mode) .calendar-day.closed.selected small,.order-plan:not(.manager-mode) .calendar-day.closed.selected .day-top b{color:#833d3d}
+
+.selected-action{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.selected-action .order-entry{background:#166b54}.selected-action .order-entry:hover{background:#125440}
 </style>
