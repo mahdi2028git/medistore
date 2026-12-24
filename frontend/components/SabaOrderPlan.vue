@@ -152,7 +152,7 @@ const selectedStageCards=computed(()=>{
 })
 function recordedStageTotal(card,unit){const values=card.records.filter(r=>r.unit===unit&&typeof r.quantity==='number'&&Number.isFinite(r.quantity)&&r.quantity>=0);return values.length?values.reduce((n,r)=>n+r.quantity,0):null}
 function dayStageUnits(card){return [...new Set([...(card.unit?[card.unit]:[]),...card.targets.map(m=>m.unit),...card.records.map(r=>r.unit).filter(Boolean)])]}
-const statusText=c=>c.status==='complete'?'هدف‌دارها ثبت شدند':c.status==='partial'||c.newReports?'دارای گزارش':c.historicalEvents?'سوابق تولید':c.status==='unknown'?'بدون گزارش':'آینده'
+const statusText=c=>historicalDay.value?(c.historicalEvents||c.newReports?'سوابق تولید':'بدون گزارش'):c.status==='complete'?'هدف‌دارها ثبت شدند':c.status==='partial'||c.newReports?'دارای گزارش':c.historicalEvents?'سوابق تولید':c.status==='unknown'?'بدون گزارش':'آینده'
 function moveDay(event,delta){const i=dates.value.indexOf(day.value),d=dates.value[i+delta];if(!d)return;event.preventDefault();selectedDay.value=d;nextTick(()=>calendarEl.value?.querySelector('[data-day="'+d+'"]')?.focus())}
 function metricText(m){return f(m.total)+(m.known&& !m.complete?' (ناقص)':'')}
 const selectedNumber=v=>v===null||v===undefined?'—':f(v)
@@ -245,14 +245,14 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
       <span v-else class="day-state">{{c.scheduled?'کاری':c.knownCalendar?'خارج برنامه':'نامعلوم'}}</span>
       <span class="day-report"><i></i><span>{{statusText(c)}}</span></span>
       <small v-if="c.ordered?.closedMonth" class="day-models" :title="c.ordered.unmatched?f(c.ordered.unmatched)+' مدل سفارش در ثبت‌های تولید ماه دیده نشده است.':'سفارش روز و تولید ماه دو شمارش مستقل‌اند.'">{{c.ordered.known?f(c.ordered.count):"—"}} سفارش / {{c.ordered.total===null?"—":f(c.ordered.total)}} مدل تولید ماه</small><small v-else-if="c.ordered?.total" class="day-models" :aria-label="c.ordered.covered?'مدل‌های سفارش روز از برنامه کامل ماه':c.ordered.declared?'محصول دارای سفارش از تعداد اعلام‌شده کارگاه':'محصول دارای سفارش از فهرست مدل‌های شناخته‌شده کارگاه'">{{c.ordered.known?f(c.ordered.count):"—"}} از {{f(c.ordered.total)}} {{c.ordered.covered?'مدل برنامه':c.ordered.declared?'محصول':'مدل شناخته‌شده'}}</small>
-      <span v-for="m in c.metrics.filter(x=>x.cutTarget.total!==null||x.cutActual.total!==null)" :key="m.unit" class="day-qty">{{m.unit}} · هدف {{selectedNumber(m.cutTarget.total)}} | ثبت {{m.cutActual.total===null?"ثبت نشده":f(m.cutActual.total)}}</span>
+      <span v-for="m in (historicalDay?[]:c.metrics.filter(x=>x.cutTarget.total!==null||x.cutActual.total!==null))" :key="m.unit" class="day-qty">{{m.unit}} · هدف {{selectedNumber(m.cutTarget.total)}} | ثبت {{m.cutActual.total===null?"ثبت نشده":f(m.cutActual.total)}}</span>
      </button>
     </template>
    </div>
    <p v-if="month<today.slice(0,7)&&timeline?.historical?.receiptsAsOf" class="calendar-hint">سوابق ثبت‌شده تا {{f(timeline.historical.receiptsAsOf)}}</p>
   </section>
   <section v-if="!settingsMode" class="selected-day" aria-live="polite">
-   <div class="selected-head"><div><span>روز انتخابی</span><h3><bdi dir="ltr">{{f(day)}}</bdi> <small v-if="selectedCell?.closure">{{selectedCell.closure}}</small></h3></div><span class="selection-badge">{{selectedCell?.scheduled?'روز برنامه':selectedCell?.closure||'خارج از برنامه'}}</span></div>
+   <div class="selected-head"><div><span>روز انتخابی</span><h3><bdi dir="ltr">{{f(day)}}</bdi> <small v-if="selectedCell?.closure">{{selectedCell.closure}}</small></h3></div><span class="selection-badge">{{historicalDay?(selectedCell?.closure||'روز کاری'):selectedCell?.scheduled?'روز برنامه':selectedCell?.closure||'خارج از برنامه'}}</span></div>
    <div class="selected-action"><a v-if="day===today&&loaded&&!busy&&!error&&selectedCell?.knownCalendar&&!selectedCell?.closure" :href="'/surveys?workshop='+shop" class="day-entry">ثبت گزارش تولید · کارگاه {{f(shop)}}</a><p v-else-if="selectedCell?.closure">تعطیل · {{selectedCell.closure}}</p><p v-else-if="day===today">در حال بررسی روز کاری</p><p v-else>ثبت گزارش فقط در روز کاری جاری</p></div>
    <p v-if="historicalDay&&!selectedRawCutRecords.length&&!selectedStageCards.length">هنوز گزارش نداریم.</p><p v-else-if="!historicalDay&&!selectedMetrics.length">هنوز برنامه نداریم.</p>
    <h4 class="cut-title">محصولات تولیدی</h4>
