@@ -447,4 +447,12 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
 .stage-metrics>span.known-actual,.raw-cut-note>span.known-actual{background:#e5f4e9;border:1px solid #cde7d3;color:#235d43}.known-actual b{color:#17643e!important}
 
 .order-plan:not(.manager-mode) .calendar-day.closed.selected{background:#fff0ee;border-color:#a64747;color:#833d3d;outline:2px solid #a64747}.order-plan:not(.manager-mode) .calendar-day.closed.selected .day-state,.order-plan:not(.manager-mode) .calendar-day.closed.selected .day-report,.order-plan:not(.manager-mode) .calendar-day.closed.selected small,.order-plan:not(.manager-mode) .calendar-day.closed.selected .day-top b{color:#833d3d}
+
+/* Calendar tile readability, without changing layout or semantic colors. */
+.order-plan:not(.manager-mode) .calendar-day{font-weight:600}
+.order-plan:not(.manager-mode) .calendar-day .day-top b{font-weight:800}
+.order-plan:not(.manager-mode) .calendar-day .day-state,.order-plan:not(.manager-mode) .calendar-day .day-report,.order-plan:not(.manager-mode) .calendar-day .day-models{font-weight:700;color:#315d4d}
+.order-plan:not(.manager-mode) .calendar-day:hover:not(.selected):not(.closed){background:#e8f5ed;color:#174c3d}
+.order-plan:not(.manager-mode) .calendar-day.selected:not(.closed),.order-plan:not(.manager-mode) .calendar-day.selected:not(.closed) .day-top b,.order-plan:not(.manager-mode) .calendar-day.selected:not(.closed) .day-state,.order-plan:not(.manager-mode) .calendar-day.selected:not(.closed) .day-report,.order-plan:not(.manager-mode) .calendar-day.selected:not(.closed) small{color:#fff}
+.order-plan:not(.manager-mode) .calendar-day.closed .day-state,.order-plan:not(.manager-mode) .calendar-day.closed .day-report,.order-plan:not(.manager-mode) .calendar-day.closed small{color:#833d3d}
 </style>
