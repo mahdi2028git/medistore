@@ -99,9 +99,8 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
   </div>
   <div class="line report-links">
    <a :href="'/surveys?workshop='+shop">ثبت گزارش هر روز · فرم گوگل کارگاه {{f(shop)}}</a>
-   <a :href="'/dashboard/saba-daily-report?workshop='+shop">ثبت گزارش در سایت</a>
   </div>
-  <p>برای هر گزارش فقط یکی از فرم‌ها را استفاده کنید. پاسخ گوگل تا تطبیق و ثبت در سایت خودکار در آمار تأییدشده حساب نمی‌شود.</p>
+  <p>ثبت گزارش روزانه از طریق فرم گوگل است. پاسخ گوگل تا همگام‌سازی و تطبیق در آمار تأییدشده حساب نمی‌شود.</p>
   <div class="kpis">
    <article><span>روز کاری ماه</span><strong>{{report.calendar.known?f(report.calendar.all.length):'نامعلوم'}}</strong></article>
    <article><span>روز کاری برنامه</span><strong>{{report.calendar.known?f(report.calendar.days.length):'نامعلوم'}}</strong></article>
