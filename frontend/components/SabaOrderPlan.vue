@@ -102,8 +102,15 @@ function calendarOrderModelCount(date){
  const rows=orders.filter(r=>r.order_date===date&&Number.isFinite(r.requested_quantity)&&r.requested_quantity>0),dayCodes=new Set(rows.map(r=>String(r.product_code)))
  const closedMonth=month.value<today.slice(0,7)
  const produced=new Set((h?.receipts??[]).filter(r=>r.receipt_quantity>0).map(r=>String(r.product_code)))
- const declared=!closedMonth&&String(props.shop)==='1'
- return {known:rows.length>0,count:dayCodes.size,total:closedMonth?(produced.size||null):declared?54:eligible.size,declared,closedMonth,unmatched:closedMonth?[...dayCodes].filter(code=>!produced.has(code)).length:0}
+ const declared=!closedMonth&&String(props.shop)==='1',baseline=declared?54:eligible.size
+ // Only a genuinely complete, confirmed product plan may narrow the capability.
+ // Missing models, unknown demand, or partial allocation never reduce the denominator.
+ const planCodes=new Set(plan.value.rows.filter(r=>quantity(r.regular)!==null&&quantity(r.special)!==null).map(r=>String(r.code)))
+ const covered=!closedMonth&&plan.value.allocationsConfirmed===true&&planCodes.size>=baseline&&baseline>0
+ const observed=new Set([...(h?.receipts??[]).filter(r=>r.receipt_date<=date&&r.receipt_quantity>0).map(r=>String(r.product_code)),...orders.filter(r=>r.order_date<=date&&r.requested_quantity>0).map(r=>String(r.product_code))])
+ for(const row of report.value.result)if(row.byDay.some(d=>d.date>date&&((d.finish??0)>0||(d.cut??d.cutSuggested??0)>0)))observed.add(String(row.code))
+ const total=closedMonth?(produced.size||null):covered?(observed.size||baseline):baseline
+ return {known:rows.length>0,count:dayCodes.size,total,declared,closedMonth,covered,unmatched:closedMonth?[...dayCodes].filter(code=>!produced.has(code)).length:0}
 }
 const calendarGrid=computed(()=>planningCalendarGrid(start.value,report.value.calendar,plan.value.closed,withActual.value.rows,report.value.result,actual.value,today).map(c=>c.blank?c:{...c,ordered:calendarOrderModelCount(c.date),historicalEvents:(timeline.value?.historical?.orders??[]).filter(r=>r.order_date===c.date).length+(timeline.value?.historical?.receipts??[]).filter(r=>r.receipt_date===c.date).length,newReports:(timeline.value?.received?.reports??[]).filter(r=>r.date===c.date).length}))
 const selectedCell=computed(()=>calendarGrid.value.find(c=>c.date===day.value))
@@ -235,7 +242,7 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
      </button>
     </template>
    </div>
-   <p class="calendar-hint">روز موردنظر را انتخاب کنید. <template v-if="month<today.slice(0,7)">تعداد سفارش روز (مدل یکتا) در کنار مدل‌های دارای رسید تولید در همین ماه نمایش داده می‌شود؛ دو شمارش مستقل‌اند. <template v-if="timeline?.historical?.receiptsAsOf">سوابق ثبت‌شده تا {{f(timeline.historical.receiptsAsOf)}}.</template> نبود ثبت به معنی صفر نیست.</template><template v-else>تعداد مدل‌های دارای سفارش از سفارش‌های واقعی محاسبه می‌شود. کل محصولات کارگاه ۱ طبق اعلام مدیریت ۵۴ است؛ کارگاه ۲ بر اساس مدل‌های شناخته‌شده. نبود سفارش ثبت‌شده به معنی صفر نیست.</template></p>
+   <p class="calendar-hint">روز موردنظر را انتخاب کنید. <template v-if="month<today.slice(0,7)">تعداد سفارش روز (مدل یکتا) در کنار مدل‌های دارای رسید تولید در همین ماه نمایش داده می‌شود؛ دو شمارش مستقل‌اند. <template v-if="timeline?.historical?.receiptsAsOf">سوابق ثبت‌شده تا {{f(timeline.historical.receiptsAsOf)}}.</template> نبود ثبت به معنی صفر نیست.</template><template v-else>تعداد مدل‌های دارای سفارش از سفارش‌های واقعی محاسبه می‌شود. کل محصولات کارگاه ۱ طبق اعلام مدیریت ۵۴ است؛ کارگاه ۲ بر اساس مدل‌های شناخته‌شده. تا تکمیل برنامه معتبر، این تعداد کاهش نمی‌یابد. نبود سفارش ثبت‌شده به معنی صفر نیست.</template></p>
   </section>
   <section v-if="!settingsMode" class="selected-day" aria-live="polite">
    <div class="selected-head"><div><span>نمای روز انتخابی</span><h3><bdi dir="ltr">{{f(day)}}</bdi> <small v-if="selectedCell?.closure">{{selectedCell.closure}}</small></h3></div><span class="selection-badge">{{selectedCell?.scheduled?'روز برنامه':selectedCell?.closure||'خارج از برنامه'}}</span></div>
