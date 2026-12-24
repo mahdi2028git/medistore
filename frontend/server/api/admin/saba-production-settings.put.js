@@ -2,6 +2,7 @@ import {requireCatalogAdmin} from '../../utils/catalog-admin'
 import {sabaGoods} from '../../utils/saba-goods.js'
 import {registrationSeed} from '../../utils/registration-seed.js'
 import {plannerCatalog} from '../../saba/planner-catalog.mjs'
+import {readPlannerGoods} from '../../utils/saba-planner-goods.js'
 import {normalizeProductionPlan,validPlanScope} from '../../../shared/saba-production-settings.mjs'
 import {saveProductionPlan} from '../../utils/saba-production-settings.js'
 export default defineEventHandler(async event=>{
@@ -12,7 +13,7 @@ export default defineEventHandler(async event=>{
  if(JSON.stringify(body).length>300000)throw createError({statusCode:413})
  const db=event.context.cloudflare?.env?.DB
  if(!db)throw createError({statusCode:503})
- const {results}=await db.prepare(`SELECT g.code,g.name,g.group_name,g.unit,g.active,g.saleable,EXISTS(SELECT 1 FROM saba_sepidar_goods_snapshot s WHERE s.code=g.code) AS snapshot FROM goods_master g ORDER BY g.code`).all()
+ const results=await readPlannerGoods(db)
  if(!results?.length)throw createError({statusCode:503})
  let plan
  try{plan=normalizeProductionPlan(body.plan,body.month,body.workshop,plannerCatalog(results,sabaGoods,registrationSeed))}catch(e){throw createError({statusCode:400,statusMessage:e.message})}
