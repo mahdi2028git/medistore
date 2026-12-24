@@ -8,7 +8,7 @@ for(const path of pages){
  const bytes=Buffer.from(await res.arrayBuffer())
  const endMs=Math.round(performance.now()-start)
  const type=res.headers.get('content-type')||''
- console.log(JSON.stringify({path,status:res.status,headersMs,totalMs:endMs,bytes:bytes.length,type,cache:res.headers.get('cf-cache-status')}))
+ console.log(JSON.stringify({path,status:res.status,headersMs,totalMs:endMs,bytes:bytes.length,type,cache:res.headers.get('cf-cache-status'),cacheControl:res.headers.get('cache-control'),age:res.headers.get('age'),etag:res.headers.get('etag')}))
  assert.equal(res.status,200,path)
  if(path.endsWith('.webp')){
   assert.match(type,/image\/webp/i,path)
