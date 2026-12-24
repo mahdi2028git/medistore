@@ -16,23 +16,23 @@ const rowName=r=>r.name||r.code
 const summaries=rs=>{const counts={};for(const r of rs)counts[r.status]=(counts[r.status]??0)+1;return Object.entries(counts).map(([k,n])=>format(n)+' '+(statusName[k]||statusName.unknown)).join(' · ')}
 </script>
 <template>
- <section class="timeline" dir="rtl" aria-label="رویدادهای واقعی تولید">
-  <header><div><h3>رویدادهای روز {{format(day)}}</h3><p>کارگاه {{format(shop)}} · سفارش و رسید سپیدار، گزارش‌های جدید</p></div></header>
-  <p v-if="busy" role="status">در حال دریافت رویدادها…</p>
+ <section class="timeline" dir="rtl" aria-label="سوابق واقعی تولید">
+  <header><div><h3>سوابق تولید روز {{format(day)}}</h3><p>کارگاه {{format(shop)}} · سفارش و رسید تولید، گزارش‌های جدید</p></div></header>
+  <p v-if="busy" role="status">در حال دریافت سوابق تولید…</p>
   <p v-else-if="error" class="notice" role="alert">{{error}}</p>
   <template v-else-if="timeline">
-   <div class="history-note" v-if="current.ordersAsOf||current.receiptsAsOf">آخرین مقطع منبع سپیدار: {{format(current.receiptsAsOf||current.ordersAsOf)}}. نبود رویداد بعد از این تاریخ به معنی تولید صفر نیست.</div>
+   <div class="history-note" v-if="current.ordersAsOf||current.receiptsAsOf">آخرین تاریخ سوابق تولید: {{format(current.receiptsAsOf||current.ordersAsOf)}}. نبود سابقه تولید بعد از این تاریخ به معنی تولید صفر نیست.</div>
    <div class="groups">
     <article>
-     <h4>سفارش‌های تولید سپیدار <span>{{orders.length?format(orders.length):'—'}}</span></h4>
+     <h4>سفارش‌های تولید <span>{{orders.length?format(orders.length):'—'}}</span></h4>
      <p>مقدار درخواستی سفارش، نه تولید انجام‌شده.</p>
-     <p v-if="!orders.length">{{current.orderSourceAvailable?'سفارشی برای این روز در منبع دریافت نشده است.':'داده روزانه سفارش سپیدار هنوز بارگذاری نشده است.'}}</p>
+     <p v-if="!orders.length">{{current.orderSourceAvailable?'سفارشی برای این روز در منبع دریافت نشده است.':'داده روزانه سفارش تولید هنوز بارگذاری نشده است.'}}</p>
      <details v-for="r in orders" :key="r.event_id"><summary><span>{{r.product_name||r.product_code}}</span><b>{{format(r.requested_quantity)}} {{r.display_unit}}</b></summary><dl><div><dt>شماره سفارش</dt><dd>{{format(r.order_number)}}</dd></div><div><dt>کد کالا</dt><dd>{{format(r.product_code)}}</dd></div><div><dt>مرحله</dt><dd>{{r.stage}}</dd></div><div><dt>منبع</dt><dd>{{r.source_file}} · ردیف {{format(r.source_row)}}</dd></div></dl></details>
     </article>
     <article>
-     <h4>رسیدهای تولید سپیدار <span>{{receipts.length?format(receipts.length):'—'}}</span></h4>
+     <h4>رسیدهای تولید <span>{{receipts.length?format(receipts.length):'—'}}</span></h4>
      <p>مقدار رسید در همان مرحله؛ برش خام، اجزای ست و محصول نهایی جدا هستند.</p>
-     <p v-if="!receipts.length">{{current.receiptSourceAvailable?'رسیدی برای این روز در منبع دریافت نشده است.':'داده روزانه رسید سپیدار هنوز بارگذاری نشده است.'}}</p>
+     <p v-if="!receipts.length">{{current.receiptSourceAvailable?'رسیدی برای این روز در منبع دریافت نشده است.':'داده روزانه رسید تولید هنوز بارگذاری نشده است.'}}</p>
      <details v-for="r in receipts" :key="r.event_id"><summary><span>{{r.product_name||r.product_code}}</span><b>{{format(r.receipt_quantity)}} {{r.display_unit}}</b></summary><dl><div><dt>شماره رسید</dt><dd>{{format(r.receipt_number)}}</dd></div><div><dt>سفارش مرتبط</dt><dd>{{format(r.order_number)}}</dd></div><div><dt>مرحله</dt><dd>{{r.stage}} {{r.final_equivalent===1?'· محصول نهایی':''}}</dd></div><div><dt>انبار</dt><dd>{{r.warehouse}}</dd></div><div><dt>واحد منبع</dt><dd>{{r.source_unit}}</dd></div><div><dt>منبع</dt><dd>{{r.source_file}} · ردیف {{format(r.source_row)}}</dd></div></dl></details>
     </article>
    </div>
@@ -50,7 +50,7 @@ const summaries=rs=>{const counts={};for(const r of rs)counts[r.status]=(counts[
      </details>
      <div v-else class="empty"><b>{{format(d.date)}}</b><span>—</span></div>
     </div>
-    <p>گزارش‌های گوگل و سایت جدا نمایش داده می‌شوند؛ تا تطبیق، دو بار در تولید جمع نمی‌شوند. رسید سپیدار هم گزارش تأیید نهایی بسته‌بندی محسوب نمی‌شود.</p>
+    <p>گزارش‌های گوگل و سایت جدا نمایش داده می‌شوند؛ تا تطبیق، دو بار در تولید جمع نمی‌شوند. رسید تولید هم گزارش تأیید نهایی بسته‌بندی محسوب نمی‌شود.</p>
    </section>
   </template>
  </section>

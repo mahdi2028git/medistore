@@ -38,9 +38,9 @@ const present=x=>x!=null&&digits(x).trim()!==''
 function historyQty(row,history,days){
  const matches=history.filter(x=>String(x.code)===String(row.code)&&x.unit===row.unit&&Number.isFinite(x.quantity)&&x.quantity>=0&&x.quantity<=1000000)
  const seen=new Set(),available=matches.filter(x=>typeof x.month==='string'&&Number.isInteger(x.workdays)&&x.workdays>0&&x.workdays<=31&&!seen.has(x.month)&&seen.add(x.month))
- if(available.length){const rates=available.map(x=>x.quantity/x.workdays),mean=rates.reduce((a,b)=>a+b,0)/rates.length,raw=Number.isInteger(days)&&days>0?mean*days:null;return {raw,value:raw===null?null:Math.floor(raw),source:'برآورد '+available.length+' ماه دارای سفارش (سپیدار)',monthCount:available.length,months:available.map(x=>x.month),dailyMean:mean,records:available.reduce((a,x)=>a+(x.orderCount||0),0),asOf:available.map(x=>x.asOf).filter(Boolean).sort().at(-1)}}
+ if(available.length){const rates=available.map(x=>x.quantity/x.workdays),mean=rates.reduce((a,b)=>a+b,0)/rates.length,raw=Number.isInteger(days)&&days>0?mean*days:null;return {raw,value:raw===null?null:Math.floor(raw),source:'برآورد '+available.length+' ماه دارای سفارش',monthCount:available.length,months:available.map(x=>x.month),dailyMean:mean,records:available.reduce((a,x)=>a+(x.orderCount||0),0),asOf:available.map(x=>x.asOf).filter(Boolean).sort().at(-1)}}
  const found=matches.find(x=>!x.month)
- if(found)return {raw:found.quantity,value:Math.floor(found.quantity),source:'سفارش تولید ماه قبل (سپیدار)',records:found.orderCount,asOf:found.asOf}
+ if(found)return {raw:found.quantity,value:Math.floor(found.quantity),source:'سفارش تولید ماه قبل',records:found.orderCount,asOf:found.asOf}
  const manual=quantity(row.priorManual)
  return manual!==null&&String(row.priorSource||'').trim()?{raw:manual,value:manual,source:'سفارش تولید ماه قبل (ورودی مدیر)'}:null
 }
@@ -78,7 +78,7 @@ export function receiptCapacityRange(row,receipts,days,confirmedCapacity=null){
  const rates=observed.map(x=>x.quantity/x.workdays),monthCount=rates.length
  if(!monthCount||!days)return {monthCount,minimum:null,maximum:null,dailyMean:null,months:[]}
  const mean=rates.reduce((a,b)=>a+b,0)/monthCount,cap=n=>confirmedCapacity===null?n:Math.min(n,confirmedCapacity)
- return {monthCount,months:observed.map(x=>x.month),dailyMean:mean,minimum:monthCount>=2?cap(Math.floor(Math.min(...rates)*days)):null,maximum:monthCount>=2?cap(Math.floor(Math.max(...rates)*days)):null,source:'رسید تولید مرتبط سپیدار',provisional:true}
+ return {monthCount,months:observed.map(x=>x.month),dailyMean:mean,minimum:monthCount>=2?cap(Math.floor(Math.min(...rates)*days)):null,maximum:monthCount>=2?cap(Math.floor(Math.max(...rates)*days)):null,source:'رسید تولید مرتبط',provisional:true}
 }
 export function computeOrderPlan(plan,start,history=[],receipts=[]){
  const cal=monthCalendar(start,plan.closed||[],plan.from||start),days=cal.days
