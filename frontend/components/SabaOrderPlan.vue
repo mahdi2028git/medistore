@@ -126,7 +126,7 @@ const selectedStageCards=computed(()=>{
  const dt=day.value,asOf=dt&&dt<=today?dt:null
  const intermediate=intermediatePeriodMetrics(timeline.value?.historical?.receipts??[],timeline.value?.received?.reports??[],dt,dt,asOf,month.value<today.slice(0,7))
  return [{label:'محصول نیمه‌ساخته',key:'intermediate',targets:intermediate,records:selectedIntermediateRecords.value,unit:null},
- ...['ست','عدد'].map(unit=>({label:unit==='ست'?'ست':'محصول تکی',key:unit,unit,targets:stagePeriodMetrics(report.value.result.filter(r=>r.unit===unit),dt,dt,asOf,'finished',finishedSource.value.map),records:selectedFinalRecords.value.filter(r=>r.unit===unit)}))]
+ ...['عدد','ست'].map(unit=>({label:unit==='ست'?'ست':'محصول تکی',key:unit,unit,targets:stagePeriodMetrics(report.value.result.filter(r=>r.unit===unit),dt,dt,asOf,'finished',finishedSource.value.map),records:selectedFinalRecords.value.filter(r=>r.unit===unit)}))]
 })
 function recordedStageTotal(card,unit){const values=card.records.filter(r=>r.unit===unit&&typeof r.quantity==='number'&&Number.isFinite(r.quantity)&&r.quantity>=0);return values.length?values.reduce((n,r)=>n+r.quantity,0):null}
 function dayStageUnits(card){return [...new Set([...(card.unit?[card.unit]:[]),...card.targets.map(m=>m.unit),...card.records.map(r=>r.unit).filter(Boolean)])]}
@@ -233,18 +233,19 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
    <div class="selected-head"><div><span>نمای روز انتخابی</span><h3><bdi dir="ltr">{{f(day)}}</bdi> <small v-if="selectedCell?.closure">{{selectedCell.closure}}</small></h3></div><span class="selection-badge">{{selectedCell?.scheduled?'روز برنامه':selectedCell?.closure||'خارج از برنامه'}}</span></div>
    <div class="selected-action"><a v-if="day===today" :href="'/surveys?workshop='+shop" class="day-entry">ثبت تولید روزانه · فرم گوگل کارگاه {{f(shop)}}</a><p v-else>برای این تاریخ، جزئیات ثبت‌های قبلی یا برنامه آینده را می‌بینید. ثبت فرم روزانه فقط در روز جاری است.</p></div>
    <p v-if="!selectedMetrics.length">برای این ماه هنوز کالای برنامه انتخاب نشده است.</p>
-   <h4 class="cut-title">برش</h4><div v-if="!selectedMetrics.length" class="stage-metrics"><span>هدف روز <b>—</b></span><span>تعداد برش ثبت‌شده <b>—</b></span></div>
-   <section v-for="m in selectedMetrics" :key="m.unit" class="cut-unit">
-   <div class="metric-row">
-    <span class="unit-label">{{m.unit==='عدد'?'محصول تکی':'ست'}}</span>
-    <div class="metric-card"><span>هدف روز</span><b>{{selectedNumber(m.cutTarget.total)}}</b><small v-if="m.cutTarget.total!==null">معادل {{m.unit}} محصول آماده <template v-if="m.cutProvisional">· پیشنهادی</template></small></div>
-    <div class="metric-card actual"><span>تعداد برش ثبت‌شده</span><b>{{selectedNumber(m.cutActual.total)}}</b><small v-if="m.cutActual.total!==null">معادل {{m.unit}} محصول آماده</small></div>
-   </div>
-   <details class="cut-day-detail"><summary>دیدن جزئیات</summary><div class="cut-detail-list"><div v-for="r in visible.filter(x=>x.unit===m.unit)" :key="r.code" class="cut-sku"><span><strong>{{r.name}}</strong><small>{{r.code}} · {{r.unit}}</small><small v-if="r.range?.minimum!==null&&r.range?.minimum!==undefined">حداقل پیشنهادی {{f(r.range.minimum)}} · حداکثر برآوردی {{f(r.range.maximum)}} {{r.unit}} · {{f(r.range.monthCount)}} ماه دارای رسید</small></span><span>هدف روز <b>{{selectedNumber(r.daily?.cut??r.daily?.cutSuggested)}}</b><small v-if="r.daily?.cut==null&&r.daily?.cutSuggested!=null">پیشنهادی</small></span><span>برش ثبت‌شده <b>{{selectedNumber(quantity(r.row.actual?.[day]?.cut))}}</b></span></div></div></details>
-   </section>
-   <div v-if="selectedRawCuts.length" class="raw-cut-note"><div v-for="r in selectedRawCuts" :key="r.source+r.unit"><b>برش قطعه ثبت‌شده · {{r.source}}</b><strong>{{f(r.quantity)}} {{r.unit}}</strong><small>شمارش خام {{f(r.records)}} رسید/گزارش؛ معادل محصول تکی یا ست قطعی نیست.</small></div></div>
-   <p v-if="selectedMetrics.length&&!selectedMetrics.some(m=>m.cutActual.known)&&!selectedRawCuts.length" class="calendar-hint">هنوز گزارش نداریم.</p><p v-else-if="selectedMetrics.some(m=>!m.cutActual.complete)&&!selectedRawCuts.length" class="calendar-hint">گزارش برش همه کالاها هنوز نرسیده است.</p>
+   <h4 class="cut-title">محصولات تولیدی</h4>
    <div class="daily-stage-cards">
+    <article class="daily-stage cut-stage">
+     <h4>برش‌ها</h4>
+     <div v-if="!selectedMetrics.length" class="stage-metrics"><span>هدف روز <b>—</b></span></div>
+     <section v-for="m in selectedMetrics" :key="m.unit" class="cut-unit">
+      <div class="stage-metrics"><span>هدف روز <b>{{selectedNumber(m.cutTarget.total)}}</b><small v-if="m.cutTarget.total!==null">معادل {{m.unit}} محصول آماده <template v-if="m.cutProvisional">· پیشنهادی</template></small></span><span v-if="m.cutActual.total!==null||!selectedRawCuts.length">تعداد برش ثبت‌شده <b>{{selectedNumber(m.cutActual.total)}}</b><small v-if="m.cutActual.total!==null">معادل {{m.unit}} محصول آماده</small></span></div>
+      <details class="cut-day-detail"><summary>دیدن جزئیات</summary><div class="cut-detail-list"><div v-for="r in visible.filter(x=>x.unit===m.unit)" :key="r.code" class="cut-sku"><span><strong>{{r.name}}</strong><small>{{r.code}} · {{r.unit}}</small></span><span>هدف روز <b>{{selectedNumber(r.daily?.cut??r.daily?.cutSuggested)}}</b><small v-if="r.daily?.cut==null&&r.daily?.cutSuggested!=null">پیشنهادی</small></span><span>برش ثبت‌شده <b>{{selectedNumber(quantity(r.row.actual?.[day]?.cut))}}</b></span></div></div></details>
+     </section>
+     <div v-if="selectedRawCuts.length" class="raw-cut-note"><div v-for="r in selectedRawCuts" :key="r.source+r.unit"><b>تعداد برش ثبت‌شده · {{r.source}}</b><strong>{{f(r.quantity)}} {{r.unit}}</strong><small>شمارش قطعات برش‌خورده؛ معادل محصول آماده یا ست نیست.</small></div></div>
+     <p v-else-if="!selectedMetrics.some(m=>m.cutActual.known)" class="calendar-hint">هنوز گزارش نداریم.</p>
+     <p v-else-if="selectedMetrics.some(m=>!m.cutActual.complete)" class="calendar-hint">گزارش برش همه کالاها هنوز نرسیده است.</p>
+    </article>
     <article v-for="card in selectedStageCards" :key="card.key" class="daily-stage"><h4>{{card.label}}</h4>
      <div v-if="!dayStageUnits(card).length" class="stage-metrics"><span>هدف روز <b>—</b></span><span>تعداد ثبت‌شده <b>—</b></span></div>
      <div v-for="unit in dayStageUnits(card)" :key="unit" class="stage-metrics"><span>هدف روز <b>{{selectedNumber(card.targets.find(m=>m.unit===unit)?.target.total)}} <small v-if="card.targets.find(m=>m.unit===unit)?.target.total!=null">{{unit}}</small></b></span><span>تعداد ثبت‌شده <b>{{selectedNumber(recordedStageTotal(card,unit))}} <small v-if="recordedStageTotal(card,unit)!==null">{{unit}}</small></b></span></div>
@@ -372,7 +373,7 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
 
 .raw-cut-note{display:grid;gap:7px;margin:12px 0}.raw-cut-note>div{display:grid;grid-template-columns:1fr auto;gap:4px;padding:8px 10px;background:#eef5fb;border:1px solid #d5e5f1;border-radius:10px;font-size:.81rem}.raw-cut-note strong{color:#2e628c;font-size:1.04rem}.raw-cut-note small{grid-column:1/-1;color:#536f81;font-size:.74rem}
 
-.daily-stage-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}.daily-stage{background:#fff;border:1px solid #d5e7e2;border-radius:12px;padding:9px;min-width:0}.daily-stage h4{margin:0 0 6px;color:#17574e}.daily-stage .stage-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}@media(max-width:900px){.daily-stage-cards{grid-template-columns:1fr}}
+.daily-stage-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}.daily-stage{background:#fff;border:1px solid #d5e7e2;border-radius:12px;padding:9px;min-width:0}.daily-stage h4{margin:0 0 6px;color:#17574e}.daily-stage .stage-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}@media(max-width:900px){.daily-stage-cards{grid-template-columns:1fr}}
 
 .period-products{margin-top:12px!important}.period-product{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:center;padding:8px 4px;border-bottom:1px solid #e1ece8;font-size:.79rem}.period-product>span{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}.period-product small{font-size:.68rem;color:#64817b}.period-product b{color:#175d53}@media(max-width:600px){.period-product{grid-template-columns:repeat(2,minmax(0,1fr))}.period-product>span:first-child{grid-column:1/-1}}
 
