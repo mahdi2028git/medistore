@@ -164,7 +164,7 @@ const selectedStageCards=computed(()=>{
  const semiTargets=String(props.shop)==='1'?stagePeriodMetrics(report.value.result.filter(r=>r.unit==='عدد'),dt,dt,asOf,'finished',finishedSource.value.map):intermediate
  const cards=[{label:'محصول نیمه‌ساخته',key:'intermediate',targets:semiTargets,records:selectedSemiRecords.value,unit:null},
  {label:'ست',key:'set',unit:'ست',targets:stagePeriodMetrics(report.value.result.filter(r=>r.unit==='ست'),dt,dt,asOf,'finished',finishedSource.value.map),records:selectedFinalRecords.value.filter(r=>r.unit==='ست')}]
- return historicalDay.value?cards.filter(card=>card.records.length>0).map(card=>({...card,targets:[]})):cards.filter(card=>card.records.length>0||card.targets.some(m=>m.target.total!==null))
+ return historicalDay.value?cards.filter(card=>card.records.length>0).map(card=>({...card,targets:[]})):cards.filter(card=>card.records.length>0||card.targets.some(m=>m.target.total!==null)||stageCapacity(card.key).some(m=>m.minimum!==null))
 })
 function recordedStageTotal(card,unit){const values=card.records.filter(r=>r.unit===unit&&typeof r.quantity==='number'&&Number.isFinite(r.quantity)&&r.quantity>=0);return values.length?values.reduce((n,r)=>n+r.quantity,0):null}
 function dayStageUnits(card){return [...new Set([...(card.unit?[card.unit]:[]),...card.targets.map(m=>m.unit),...card.records.map(r=>r.unit).filter(Boolean)])]}
@@ -218,7 +218,7 @@ const stageCards=computed(()=>{
  const cards=[{stage:'cut',label:'برش',source:'',metrics:actualOnlyPeriodMetrics('cut',p)},
  {stage:'intermediate',label:'محصول نیمه‌ساخته',source:'',metrics:isHistoric?intermediate:proposedSemi},
  {stage:'set',label:'ست',source:'',metrics:isHistoric?actualOnlyPeriodMetrics('set',p):stagePeriodMetrics(result.filter(r=>r.unit==='ست'),p.from,p.to,p.asOf,'finished',finishedSource.value.map)}]
- return cards.filter(card=>card.metrics.some(m=>m.actual.total!==null||(!isHistoric&&m.target.total!==null))).map(card=>({...card,products:actualOnlyStageProducts(timeline.value?.productionReports?.rows,card.stage,p.from,p.to,p.asOf)}))
+ return cards.filter(card=>card.metrics.some(m=>m.actual.total!==null||(!isHistoric&&m.target.total!==null))||(!isHistoric&&periodCapacity(card.stage).some(m=>m.minimum!==null))).map(card=>({...card,products:actualOnlyStageProducts(timeline.value?.productionReports?.rows,card.stage,p.from,p.to,p.asOf)}))
 })
 
 const decadeDays=computed(()=>[1,2,3].map(n=>(report.value.calendar.all||[]).filter(d=>Math.min(3,Math.ceil(Number(d.slice(-2))/10))===n).length))
@@ -279,7 +279,7 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
    <p v-if="!selectedRawCutRecords.length&&!selectedStageCards.length">هنوز گزارش نداریم.</p>
    <h4 class="cut-title">محصولات تولیدی</h4>
    <div class="daily-stage-cards">
-    <article v-if="selectedRawCutRecords.length" class="daily-stage cut-stage">
+    <article v-if="selectedRawCutRecords.length||(!historicalDay&&stageCapacity('cut').some(m=>m.minimum!==null))" class="daily-stage cut-stage">
      <h4>برش</h4>
      <div class="stage-capacity" title="دامنه تولید ثبت‌شده در روزهای کاری پیش از تاریخ انتخابی؛ تضمین ظرفیت نیست"><div v-if="!stageCapacity('cut').length" class="stage-metrics"><span>حداقل ظرفیت <b>—</b></span><span>حداکثر ظرفیت تولید <b>—</b></span></div><div v-for="cap in stageCapacity('cut')" :key="cap.unit" class="stage-metrics"><span>حداقل ظرفیت <b>{{selectedNumber(cap.minimum)}} <small v-if="cap.minimum!==null">{{cap.unit}}</small></b></span><span>حداکثر ظرفیت تولید <b>{{selectedNumber(cap.maximum)}} <small v-if="cap.maximum!==null">{{cap.unit}}</small></b></span></div></div>
      <div class="stage-metrics"><span>هدف روز <b>—</b></span><span v-if="!selectedRawCuts.length">تعداد ثبت‌شده <b>—</b></span></div>
