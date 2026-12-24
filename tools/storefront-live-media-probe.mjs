@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 const base='https://meditoos.ir'
-const pages=['/','/login','/api/products','/media/products/2078097-drape.webp','/media/products/2078834-set.webp','/media/products/package.webp']
+const pages=['/','/?fresh=1','/login','/api/products','/media/products/2078097-drape.webp','/media/products/2078834-set.webp','/media/products/package.webp']
 for(const path of pages){
  const start=performance.now()
  const res=await fetch(base+path,{signal:AbortSignal.timeout(15000),redirect:'manual'})
