@@ -16,7 +16,7 @@ export async function historicalWorkshopTimeline(db,names,month,workshop){
  }
  const result={orders:[],receipts:[],orderModelCodes:[],orderSourceAvailable:names.has('saba_sepidar_daily_orders'),receiptSourceAvailable:names.has('saba_sepidar_daily_receipts'),ordersAsOf:null,receiptsAsOf:null}
  if(result.orderSourceAvailable){
-  const {results}=await db.prepare("SELECT "+orderFields.join(',')+" FROM saba_sepidar_daily_orders WHERE workshop=? AND substr(order_date,1,7)=? ORDER BY order_date,event_id LIMIT 1501").bind(workshop,month).all()
+  const {results}=await db.prepare("SELECT "+orderFields.join(',')+" FROM saba_sepidar_daily_orders WHERE workshop=? AND order_date>=? AND order_date<=? ORDER BY order_date,event_id LIMIT 1501").bind(workshop,month+'/01',month+'/31').all()
   result.orders=safe(results,'order_date','requested_quantity',orderFields)
   const codes=await db.prepare("SELECT DISTINCT product_code FROM saba_sepidar_daily_orders WHERE workshop=? AND requested_quantity>0 ORDER BY product_code LIMIT 2001").bind(workshop).all()
   if(codes.results.length>2000)truncated=true
@@ -24,7 +24,7 @@ export async function historicalWorkshopTimeline(db,names,month,workshop){
   result.ordersAsOf=(await db.prepare("SELECT MAX(source_as_of) AS asof FROM saba_sepidar_daily_orders WHERE workshop=?").bind(workshop).first())?.asof??null
  }
  if(result.receiptSourceAvailable){
-  const {results}=await db.prepare("SELECT "+receiptFields.join(',')+" FROM saba_sepidar_daily_receipts WHERE workshop=? AND substr(receipt_date,1,7)=? ORDER BY receipt_date,event_id LIMIT 1501").bind(workshop,month).all()
+  const {results}=await db.prepare("SELECT "+receiptFields.join(',')+" FROM saba_sepidar_daily_receipts WHERE workshop=? AND receipt_date>=? AND receipt_date<=? ORDER BY receipt_date,event_id LIMIT 1501").bind(workshop,month+'/01',month+'/31').all()
   result.receipts=safe(results,'receipt_date','receipt_quantity',receiptFields)
   result.receiptsAsOf=(await db.prepare("SELECT MAX(source_as_of) AS asof FROM saba_sepidar_daily_receipts WHERE workshop=?").bind(workshop).first())?.asof??null
  }
