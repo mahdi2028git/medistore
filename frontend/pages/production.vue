@@ -83,14 +83,12 @@ onMounted(loadHistory)
 <main class="prod" :class="{wide:view==='planner'}" dir="rtl">
   <nav class="tabs" aria-label="تولید و برنامه">
     <button v-if="plannerState==='ready'" type="button" :class="{chosen:view==='planner'}" @click="view='planner'">برنامه ماهانه و پیشرفت</button>
-    <a v-else href="/dashboard/saba-capacity-survey?monthly=1">ورود به برنامه خصوصی تولید</a>
-    <button type="button" :class="{chosen:view==='daily'}" @click="view='daily'">فرم روزانه قبلی</button>
     <a href="/surveys">فرم گزارش کارگاه‌ها</a>
   </nav>
   <p v-if="plannerState==='checking'" role="status">بررسی دسترسی برنامه خصوصی…</p>
   <p v-if="plannerState==='error'" role="alert">فهرست تولید دریافت نشد؛ <button type="button" @click="loadPlanner">تلاش دوباره</button></p>
   <section v-if="plannerState==='ready'" v-show="view==='planner'">
-    <SabaMonthly :catalog="plannerGoods" :snapshot="{jobs:[]}" :account="plannerAccount" :initial-shop="workshop" @back="view='daily'"/>
+    <SabaMonthly :catalog="plannerGoods" :snapshot="{jobs:[]}" :account="plannerAccount" :initial-shop="workshop" :standalone="true" @back="view='planner'"/>
   </section>
   <div v-show="view==='daily'||plannerState!=='ready'">
   <header>
