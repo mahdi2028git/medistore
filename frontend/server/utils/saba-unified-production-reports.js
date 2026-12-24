@@ -29,7 +29,7 @@ export function unifiedProductionReports(historical,received,month,workshop){
   ids.add(row.id);rows.push(row)
  }
  for(const r of historical?.receipts??[]){
-  add({id:'history:'+r.event_id,date:r.receipt_date,workshop:String(r.workshop),code:text(r.product_code,32),name:text(r.product_name),stage:historyStage(r),stageLabel:text(r.stage),quantity:r.receipt_quantity,unit:text(r.display_unit||r.source_unit,16),source:'history',status:'recorded',sourceRef:text(r.event_id),sourceFile:text(r.source_file),sourceRow:r.source_row??null,sourceUnit:text(r.source_unit,16),orderNumber:text(r.order_number,32),receiptNumber:text(r.receipt_number,32),netMeters:null,wasteMeters:null,cutLengthMeters:null,cutLengths:null,rollCount:null})
+  add({id:'history:'+r.event_id,date:r.receipt_date,workshop:String(r.workshop),code:text(r.product_code,32),name:text(r.product_name),stage:historyStage(r),businessStage:String(r.workshop)==='1'&&String(r.center_code)==='1005'&&(r.display_unit||r.source_unit)==='عدد'?'intermediate':historyStage(r),stageLabel:text(r.stage),quantity:r.receipt_quantity,unit:text(r.display_unit||r.source_unit,16),source:'history',status:'recorded',sourceRef:text(r.event_id),sourceFile:text(r.source_file),sourceRow:r.source_row??null,sourceUnit:text(r.source_unit,16),orderNumber:text(r.order_number,32),receiptNumber:text(r.receipt_number,32),netMeters:null,wasteMeters:null,cutLengthMeters:null,cutLengths:null,rollCount:null})
  }
  for(const r of received?.reports??[]){
   const state=['approved','registered','pending','rejected'].includes(r.status)?r.status:'unknown'
@@ -37,7 +37,7 @@ export function unifiedProductionReports(historical,received,month,workshop){
    const id=x.recordId||[r.recordId,i].join(':')
    // Records without a stable identity are not promoted to confirmed quantities.
    if(!r.recordId&&!x.recordId){invalid=true;continue}
-   add({id:r.source+':'+id,date:r.date,workshop,code:text(x.code,32),name:text(x.name),stage:registeredStage(r,x),stageLabel:text(x.station,16),quantity:x.quantity,unit:text(x.unit,16),source:r.source,status:state,sourceRef:text(id),sourceFile:'',sourceRow:null,sourceUnit:text(x.unit,16),orderNumber:'',receiptNumber:'',netMeters:x.netMeters??null,wasteMeters:x.wasteMeters??null,cutLengthMeters:x.cutLengthMeters??null,cutLengths:x.cutLengths??null,rollCount:x.rollCount??null})
+   add({id:r.source+':'+id,date:r.date,workshop,code:text(x.code,32),name:text(x.name),stage:registeredStage(r,x),businessStage:workshop==='1'&&registeredStage(r,x)==='finished'&&x.unit==='عدد'?'intermediate':registeredStage(r,x),stageLabel:text(x.station,16),quantity:x.quantity,unit:text(x.unit,16),source:r.source,status:state,sourceRef:text(id),sourceFile:'',sourceRow:null,sourceUnit:text(x.unit,16),orderNumber:'',receiptNumber:'',netMeters:x.netMeters??null,wasteMeters:x.wasteMeters??null,cutLengthMeters:x.cutLengthMeters??null,cutLengths:x.cutLengths??null,rollCount:x.rollCount??null})
   }
  }
  // Matching quantities from different sources may describe one physical output.
