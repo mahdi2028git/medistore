@@ -5,7 +5,7 @@ import {computeOrderPlan,progressAsOf,quantity,monthCalendar} from '../shared/sa
 import {planningCalendarGrid,calendarDayMetrics} from '../shared/saba-planning-calendar.mjs'
 import {capacityBusinessStage,observedCapacityAt,aggregateObservedCapacity} from '../shared/saba-observed-daily-capacity.mjs'
 import {finalPlannerGoods,isSetComponent} from '../shared/saba-production-settings.mjs'
-import {stagePeriodMetrics,periodBounds,finalReceiptMap,googleApprovedMap,intermediatePeriodMetrics,periodProductProgress} from '../shared/saba-production-period-summary.mjs'
+import {stagePeriodMetrics,periodBounds,finalReceiptMap,googleApprovedMap,intermediatePeriodMetrics,periodProductProgress,actualOnlyStageMetrics} from '../shared/saba-production-period-summary.mjs'
 import SabaProductionTimeline from './SabaProductionTimeline.vue'
 
 const props=defineProps({data:{type:Object,required:true},catalog:{type:Array,required:true},shop:{type:String,required:true},readOnly:Boolean,settingsMode:Boolean})
@@ -205,17 +205,7 @@ const periodEvents=computed(()=>{
 const producedModelCount=computed(()=>{const entries=periodEvents.value.filter(e=>e.date?.slice(0,7)===month.value&&e.date<=today&&Number.isFinite(e.quantity)&&e.quantity>=0);return entries.length?new Set(entries.filter(e=>e.quantity>0).map(e=>String(e.code)+'|'+e.unit)).size:null})
 const periodProducts=computed(()=>{const p=activePeriod.value;return p?periodProductProgress(historicalDay.value?[]:report.value.result,periodEvents.value,p.from,p.to,p.asOf):[]})
 const periodGoalLabel=computed(()=>statusScope.value==='month'?'هدف ماه':'هدف دهه '+['اول','دوم','سوم'][Number(statusScope.value)-1])
-function actualOnlyPeriodMetrics(stage,p){
- if(!p.asOf)return []
- const rows=(timeline.value?.productionReports?.rows??[]).filter(r=>(r.businessStage||r.stage)===stage&&r.date>=p.from&&r.date<=p.to&&r.date<=p.asOf&&['recorded','registered','approved'].includes(r.status)&&Number.isFinite(r.quantity)&&r.quantity>=0)
- // A historical receipt and a new report might describe the same output;
- // use one source for aggregate, retain all rows independently in reports.
- const source=rows.some(r=>r.source==='history')?'history':rows.some(r=>r.source==='website')?'website':rows.some(r=>r.source==='google')?'google':'inbox'
- const accepted=rows.filter(r=>r.source===source),groups=new Map()
- for(const r of accepted){if(!groups.has(r.unit))groups.set(r.unit,[]);groups.get(r.unit).push(r.quantity)}
- const missing=()=>({total:null,known:0,complete:false})
- return [...groups].map(([unit,amounts])=>({unit,target:missing(),targetElapsed:missing(),actual:{total:amounts.reduce((sum,n)=>sum+n,0),known:amounts.length,complete:false},provisional:false,complete:false,variance:null,remaining:null}))
-}
+function actualOnlyPeriodMetrics(stage,p){return actualOnlyStageMetrics(timeline.value?.productionReports?.rows,stage,p.from,p.to,p.asOf)}
 const stageCards=computed(()=>{
  const p=activePeriod.value;if(!p)return []
  const result=report.value.result
