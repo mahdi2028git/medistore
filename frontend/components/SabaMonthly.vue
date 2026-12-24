@@ -64,11 +64,11 @@ const stages=computed(()=>['آماده‌سازی مواد','برش','دوخت',
 let handle=null,timer,seq=0,dirty=false
 onMounted(async()=>{
  if(props.standalone&&scope.value)await begin()
- try{const url=new URL('/saba-cut.mjs',location.origin).href;profile.value=await import(/* @vite-ignore */ url)}catch{note.value='محاسبهٔ برش بارگیری نشد. اتصال را بررسی کنید.'}
+ if(!props.standalone)try{const url=new URL('/saba-cut.mjs',location.origin).href;profile.value=await import(/* @vite-ignore */ url)}catch{note.value='محاسبهٔ برش بارگیری نشد. اتصال را بررسی کنید.'}
  window.addEventListener('beforeunload',protect)
 })
 function protect(e){if(dirty){e.preventDefault();e.returnValue=''}}
-function onPlanSaved(){dirty=false;saving.value='تنظیمات برنامه ذخیره شد.'}
+async function onPlanSaved(){await nextTick();dirty=false;saving.value='تنظیمات برنامه ذخیره شد.'}
 onBeforeUnmount(()=>{window.removeEventListener('beforeunload',protect);clearTimeout(timer);handle?.close()})
 function reset(){autoMode.value=false;advanced.value=false;clearTimeout(timer);seq++;handle?.close();handle=null;editing.value=false;data.value=initial();step.value=selected.value=0;dirty=false;pass.value='';saving.value=''}
 function leave(){
