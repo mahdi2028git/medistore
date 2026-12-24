@@ -242,7 +242,7 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
      </button>
     </template>
    </div>
-   <p class="calendar-hint">روز را انتخاب کنید. <template v-if="month<today.slice(0,7)">سفارش روز / مدل‌های تولید ماه. <template v-if="timeline?.historical?.receiptsAsOf">سوابق ثبت‌شده تا {{f(timeline.historical.receiptsAsOf)}}.</template></template><template v-else>تعداد کل کارگاه ۱ طبق اعلام مدیریت ۵۴.</template></p>
+   <p v-if="month<today.slice(0,7)&&timeline?.historical?.receiptsAsOf" class="calendar-hint">سوابق ثبت‌شده تا {{f(timeline.historical.receiptsAsOf)}}</p>
   </section>
   <section v-if="!settingsMode" class="selected-day" aria-live="polite">
    <div class="selected-head"><div><span>روز انتخابی</span><h3><bdi dir="ltr">{{f(day)}}</bdi> <small v-if="selectedCell?.closure">{{selectedCell.closure}}</small></h3></div><span class="selection-badge">{{selectedCell?.scheduled?'روز برنامه':selectedCell?.closure||'خارج از برنامه'}}</span></div>
