@@ -13,7 +13,7 @@ export function stagePeriodMetrics(result,from,to,asOf,stage='cut',actualMap=nul
   const actualCount=d=>stage==='cut'?d.actualCut:actualMap?actualMap.get(eventKey(d.code,d.unit,d.date))??null:d.actualFinish
   const elapsed=asOf?days.filter(d=>d.date<=asOf):[]
   const target=sum(days.map(goal)),targetElapsed=sum(elapsed.map(goal)),actual=sum(elapsed.map(actualCount))
-  const provisional=stage==='cut'&&days.some(d=>d.cut==null&&d.cutSuggested!=null),complete=targetElapsed.complete&&actual.complete
+  const provisional=rows.some(r=>r.demand?.netConfirmed===false)||(stage==='cut'&&days.some(d=>d.cut==null&&d.cutSuggested!=null)),complete=targetElapsed.complete&&actual.complete
   return {unit,target,targetElapsed,actual,provisional,elapsedDays:new Set(elapsed.map(d=>d.date)).size,complete,
    variance:complete?actual.total-targetElapsed.total:null,
    remaining:complete&&target.complete?Math.max(0,target.total-actual.total):null}
