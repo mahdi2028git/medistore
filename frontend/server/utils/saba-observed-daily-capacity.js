@@ -1,13 +1,7 @@
-import {solar} from '../../shared/saba-survey.mjs'
+import {solar,tehranToday} from '../../shared/saba-survey.mjs'
 import {officialCalendarKnown,isSabaPlanningClosedDay} from '../../shared/saba-period.mjs'
 
-export function previousCapacityMonths(month){
- const parts=String(month).match(/^(\d{4})\/(0[1-9]|1[0-2])$/)
- if(!parts)return []
- let year=Number(parts[1]),m=Number(parts[2]),out=[]
- for(let i=0;i<3;i++){m--;if(m===0){year--;m=12}out.unshift(year+'/'+String(m).padStart(2,'0'))}
- return out
-}
+import {previousCapacityMonths,capacityBusinessStage} from '../../shared/saba-observed-daily-capacity.mjs'
 export function observedDailyCapacity(rows,months,workshop){
  const groups=new Map(),seen=new Set(),allowed=new Set(months)
  let invalid=false
@@ -18,21 +12,21 @@ export function observedDailyCapacity(rows,months,workshop){
   if(!officialCalendarKnown(month)||isSabaPlanningClosedDay(month,day))continue
   const code=String(r.product_code??''),center=String(r.center_code??''),final=r.final_equivalent===1?1:0,unit=final===1?r.display_unit:r.source_unit
   if(!/^\d{1,32}$/.test(code)||!/^\d{1,8}$/.test(center)||!['عدد','ست','قطعه','برش','متر'].includes(unit)){invalid=true;continue}
-  const key=[code,center,final,unit].join('|')
-  if(!groups.has(key))groups.set(key,{code,center,final,unit,days:new Map()})
+  const stage=capacityBusinessStage(workshop,center,final,unit);if(!stage)continue
+  const key=[code,stage,unit].join('|')
+  if(!groups.has(key))groups.set(key,{code,stage,unit,days:new Map()})
   const g=groups.get(key);g.days.set(date,(g.days.get(date)||0)+r.receipt_quantity)
  }
  const ranges=[]
  for(const {days,...g} of groups.values()){
-  const quantities=[...days.values()],observedMonths=[...new Set([...days.keys()].map(d=>d.slice(0,7)))].sort()
-  ranges.push({...g,observations:quantities.length,observedMonths,minimum:quantities.length>=2?Math.min(...quantities):null,maximum:quantities.length>=2?Math.max(...quantities):null})
+  ranges.push({...g,days:[...days].sort(([a],[b])=>a.localeCompare(b)).map(([date,quantity])=>({date,quantity}))})
  }
  return {months,ranges,invalid,truncated:false}
 }
 export async function historicalCapacityRanges(db,names,month,workshop){
- const months=previousCapacityMonths(month)
+ const months=[...previousCapacityMonths(month),month]
  if(!months.length||!names.has('saba_sepidar_daily_receipts'))return {months,ranges:[],invalid:false,truncated:false}
- const {results}=await db.prepare("SELECT event_id,workshop,receipt_date,source_as_of,product_code,center_code,final_equivalent,source_unit,display_unit,receipt_quantity FROM saba_sepidar_daily_receipts WHERE workshop=? AND receipt_date>=? AND receipt_date<? ORDER BY receipt_date,event_id LIMIT 5001").bind(workshop,months[0]+'/01',month+'/01').all()
+ const {results}=await db.prepare("SELECT event_id,workshop,receipt_date,source_as_of,product_code,center_code,final_equivalent,source_unit,display_unit,receipt_quantity FROM saba_sepidar_daily_receipts WHERE workshop=? AND receipt_date>=? AND receipt_date<=? AND substr(receipt_date,1,7)<=? ORDER BY receipt_date,event_id LIMIT 5001").bind(workshop,months[0]+'/01',tehranToday(),month).all()
  if(results.length>5000)return {months,ranges:[],invalid:false,truncated:true}
  return observedDailyCapacity(results,months,workshop)
 }
