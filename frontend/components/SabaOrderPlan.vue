@@ -123,7 +123,6 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
  <section class="order-plan" dir="rtl">
   <div class="hero">
    <div><p>توسعه تجهیز صبا</p><h2>برنامه تولید کارگاه {{f(shop)}} | {{f(month)}}</h2><p>سفارش، برش آماده، تولید نهایی و پیشرفت در یک صفحه</p></div>
-   <button type="button" class="secondary" :disabled="busy" @click="load">{{busy?'در حال بررسی…':'به‌روزرسانی داده واقعی'}}</button>
   </div>
   <section class="calendar-panel" aria-labelledby="calendar-title">
    <header class="calendar-head"><div><p>تقویم برنامه تولید</p><h3 id="calendar-title">{{monthLabel}}</h3></div><div class="calendar-legend"><span><i class="legend-work"></i>روز کاری</span><span><i class="legend-off"></i>تعطیل</span><span><i class="legend-report"></i>دارای گزارش</span><span><i class="legend-unknown"></i>گزارش نامعلوم</span></div></header>
@@ -227,7 +226,7 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
     </details>
    </details>
   </div>
-  <section class="stage-details"><h3>گزارش واقعی ایستگاه‌ها در روز {{f(day)}}</h3><p v-if="!detail.length">گزارش واقعی این روز در داده سایت دریافت نشده است؛ نتیجه واقعی نامعلوم است.</p>
+  <section class="stage-details"><div class="stage-report-head"><h3>گزارش واقعی ایستگاه‌ها در روز {{f(day)}}</h3><button type="button" class="secondary" :disabled="busy" @click="load">{{busy?'در حال بررسی…':'به‌روزرسانی داده واقعی'}}</button></div><p v-if="!detail.length">گزارش واقعی این روز در داده سایت دریافت نشده است؛ نتیجه واقعی نامعلوم است.</p>
    <div v-for="r in detail" :key="[r.code,r.station,r.recordType,r.unit].join('/')" class="stage-row"><span>{{r.name||r.code}} | {{r.code}}</span><small>{{stageLabel(r)}} · {{actualType(r)}}</small><strong>{{f(r.quantity)}} {{r.unit}}</strong></div>
    <p>قطعات برش و تحویل‌های میانی به‌تنهایی تولید نهایی یا ست کامل محسوب نمی‌شوند.</p>
   </section>
@@ -248,4 +247,6 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
 .monthly-overview{padding:12px 15px;border:1px solid #d5e7e3;border-radius:16px;background:#fff;margin:12px 0}.monthly-overview h3{margin:0 0 7px;font-size:1.04rem;color:#255c55}.month-line{display:grid;grid-template-columns:35px repeat(3,minmax(0,1fr));gap:7px;align-items:center;margin:5px 0}.month-line>span{padding:7px;background:#f1f7f5;border-radius:7px;font-size:.81rem}.month-line small{color:#946319}@media(max-width:600px){.month-line{grid-template-columns:repeat(2,minmax(0,1fr))}.month-line>b{grid-column:1/-1}}
 
 .selected-action{margin:8px 0 12px}.selected-action p{font-size:.77rem;color:#607874}.day-entry{display:inline-flex;align-items:center;min-height:44px;background:#126c66;color:white;padding:8px 14px;border-radius:10px;font-weight:700;text-decoration:none}.export-panel{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border:1px solid #cfe4df;background:#f0f8f5;border-radius:18px;padding:14px;margin:18px 0}.export-panel h3,.export-panel p{margin:0}.export-panel p{font-size:.8rem;color:#53716c}.export-actions{display:flex;gap:8px;flex-wrap:wrap}.export-actions button{min-height:44px}.metric-card small{font-size:.7rem;color:#805b09}@media(max-width:500px){.export-actions{width:100%}.export-actions button{flex:1}.day-entry{justify-content:center;width:100%;box-sizing:border-box}}
+
+.stage-report-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.stage-report-head h3{margin:0}.stage-report-head button{min-height:44px}@media(max-width:500px){.stage-report-head button{width:100%}}
 </style>
