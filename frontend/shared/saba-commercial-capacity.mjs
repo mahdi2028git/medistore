@@ -96,7 +96,7 @@ export function computeCommercialCapacity({shop,month,asOf,orders,context,previo
   const choices=context.recipes.filter(r=>r.code===o.code&&r.unit===o.unit&&r.stage!=='برش')
   if(choices.length!==1){shortages.push({code:o.code,quantity:remaining,purpose:o.id,reason:'finished-route-unknown'});lineResults.push({id:o.id,code:o.code,quantity:o.quantity,remaining,ok:false});continue}
   const r=choices[0],result=produce(r,remaining,o.dueDate,o.id)
-  lineResults.push({id:o.id,code:o.code,name:o.name,unit:o.unit,quantity:o.quantity,remaining,readyStock:result.stock||0,ok:result.ok,tasks:result.deps})
+  lineResults.push({id:o.id,code:o.code,name:o.name,unit:o.unit,quantity:o.quantity,remaining,fulfilled:fulfil.get(o.id)||0,readyStock:result.stock||0,openToProduce:Math.max(0,remaining-(result.stock||0)),ok:result.ok,tasks:result.deps})
  }
  // The cut reserve is separate stock, not commercial demand. Protect existing
  // reserve stock first; replenish only after commercial commitments are assigned.
@@ -109,10 +109,8 @@ export function computeCommercialCapacity({shop,month,asOf,orders,context,previo
  const block=allocateProductionBlocks({asOf,workingDays:cal.all,tasks,previousAssignments,coverageConfirmed:true})
  const names=new Map(tasks.map(t=>[t.id,t]))
  const assignments=block.assignments.map(a=>({...a,name:names.get(a.id)?.name,purpose:names.get(a.id)?.purpose}))
- const frozen=block.frozen||[]
+ const frozen=(block.frozen||[]).filter(a=>a.date.startsWith(month+'/'))
  const late=assignments.filter(a=>a.late)
- const commitShortages=shortages.filter(s=>!String(s.purpose).startsWith('buffer:'))
- const commitUnallocated=block.unallocated.filter(s=>!String(names.get(s.id)?.purpose).startsWith('buffer:'))
  const finishable=block.ready&&!shortages.length&&!block.unallocated.length&&!late.length
  return {...base,ready:block.ready,reason:block.reason||'',targets,backlog,lineResults,shortages,reservations,reserves,assignments,frozen,periods:periodRows([...frozen,...assignments],month),unallocated:block.unallocated,late,finishable,stockSource:context.stockSource,bomSource:context.bomSource,capacitySource:context.capacitySource,requireManagerReview:true}
 }
