@@ -7,7 +7,7 @@ const sw=readFileSync(new URL('../public/meditoos-sw.js',import.meta.url),'utf8'
 function sandbox(online,{network=()=>{throw new Error('Offline')}, hasCache=true, expires=false}={}){
   const origin='https://meditoos.ir', events={}
   const fallback=new Response('offline page',{status:200})
-  runInNewContext(sw,{URL,Response,AbortController,setTimeout:expires?(fn,ms)=>{assert.equal(ms,3500);queueMicrotask(fn);return 1}:setTimeout,clearTimeout,caches:{match:path=>Promise.resolve(hasCache&&path==='/offline'?fallback:undefined)},
+  runInNewContext(sw,{URL,Response,AbortController,setTimeout:expires?()=>{throw new Error('Navigation must not impose an artificial deadline')}:setTimeout,clearTimeout,caches:{match:path=>Promise.resolve(hasCache&&path==='/offline'?fallback:undefined)},
     self:{location:{origin},navigator:{onLine:online},addEventListener:(type,fn)=>{events[type]=fn}},
     fetch:network})
   return (path,mode='navigate',method='GET')=>{
@@ -110,10 +110,17 @@ test('a stale offline flag cannot block a recovered homepage connection',async()
  const fresh=await sandbox(false,{network:async()=>new Response('fresh page')})('/')
  assert.equal(await fresh.text(),'fresh page')
 })
-test('unreachable connection is bounded and keeps the local fallback',async()=>{
- let signal
- const fallback=await sandbox(false,{network:(_,options)=>{signal=options.signal;return new Promise(()=>{})},expires:true})('/')
- assert.equal(signal.aborted,true)
+test('a slow recovered homepage is not aborted when Android reports offline',async()=>{
+ let resolveNetwork, options;
+ const pending=sandbox(false,{network:(_,opts)=>{options=opts;return new Promise(resolve=>{resolveNetwork=resolve})},expires:true})('/')
+ await Promise.resolve();
+ assert.equal(options.cache,'no-store');
+ assert.equal(options.signal,undefined);
+ resolveNetwork(new Response('recovered after a long network delay'));
+ assert.equal(await (await pending).text(),'recovered after a long network delay');
+})
+test('genuine navigation network failure still opens the local fallback',async()=>{
+ const fallback=await sandbox(false,{network:()=>Promise.reject(new TypeError('Failed to fetch'))})('/')
  assert.equal(await fallback.text(),'offline page')
 })
 test('no cached offline document still yields a readable retry page',async()=>{

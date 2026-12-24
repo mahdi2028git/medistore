@@ -56,14 +56,11 @@ self.addEventListener('fetch',event=>{const r=event.request,u=new URL(r.url);if(
  // flag can briefly be stale after switching between Wi-Fi and mobile data.
  if(r.mode==='navigate'&&u.pathname==='/'&&!u.search&&self.navigator.onLine===false){
   event.respondWith((async()=>{
-   const controller=new AbortController();
-   let timer;
-   try{
-    const network=Promise.resolve().then(()=>fetch(r,{signal:controller.signal})).catch(()=>undefined);
-    const deadline=new Promise(resolve=>{timer=setTimeout(()=>{controller.abort();resolve(undefined)},3500)});
-    const live=await Promise.race([network,deadline]);
-    if(live)return live;
-   }finally{clearTimeout(timer)}
+   // Do not impose a separate navigation deadline. Android can report a stale
+   // offline flag during a working but slow connection. A genuine browser
+   // network failure, not elapsed time, is the signal to open the offline page.
+   const live=await Promise.resolve().then(()=>fetch(r,{cache:'no-store'})).catch(()=>undefined);
+   if(live)return live;
    const cached=await Promise.resolve().then(()=>caches.match(FALLBACK)).catch(()=>undefined);
    return cached||new Response('<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>مدیتوس | اتصال قطع است</title><h1>اتصال به مدیتوس برقرار نشد</h1><p>اینترنت را بررسی کنید و دوباره صفحه را باز کنید.</p><a href="/">تلاش دوباره</a></html>',{status:503,headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}});
   })());

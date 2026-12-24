@@ -38,6 +38,8 @@ jobs:
               if result['status'] != 200:
                   print(f"{path} HTTP {result['status']}", flush=True)
                   raise urllib.error.HTTPError(origin + path, result['status'], 'Unexpected status', result['headers'], None)
+              if path in ('/', '/?fresh=1'):
+                  assert 'no-store' in result['headers'].get('cache-control', ''), 'Homepage browser cache must be disabled: ' + path
               return result['headers'].get('content-type', ''), result['text']
           class Meta(html.parser.HTMLParser):
               def __init__(self, source):
@@ -53,6 +55,8 @@ jobs:
                       self.meta[a['name']] = a.get('content', '')
           def verify():
               _, page = get('/')
+              _, fresh = get('/?fresh=1')
+              assert Meta(fresh).canonical == origin + '/', 'Fresh URL canonical missing'
               assert Meta(page).canonical == origin + '/', 'Homepage canonical missing'
               assert 'tel:+982191015246' in page and '02191015246' in page, 'Public phone missing on homepage'
               assert '.apk' not in page, 'APK reference present in homepage HTML'

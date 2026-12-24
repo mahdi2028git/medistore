@@ -51,7 +51,7 @@ onMounted(()=>{customerApp.value=navigator.userAgent.includes('MeditoosCustomer/
 async function installApp(){if(installPrompt.value){const p=installPrompt.value;installPrompt.value=null;try{await p.prompt();await p.userChoice}catch{installMessage.value='از منوی مرورگر نصب برنامه را انتخاب کنید.'}}else installMessage.value='در Chrome از منوی سه نقطه نصب برنامه و در Safari از Share سپس Add to Home Screen استفاده کنید.'}
 
 const restored=ref(false), online=ref(true), localWarning=ref('')
-onMounted(()=>{online.value=navigator.onLine;window.addEventListener('online',()=>{online.value=true});window.addEventListener('offline',()=>{online.value=false});if('serviceWorker' in navigator)navigator.serviceWorker.register('/meditoos-sw.js').catch(()=>{localWarning.value='فعال‌سازی دسترسی آفلاین ممکن نشد؛ سبد محلی همچنان حفظ می‌شود.'})})
+onMounted(()=>{online.value=navigator.onLine;window.addEventListener('online',()=>{online.value=true});window.addEventListener('offline',()=>{online.value=false});if('serviceWorker' in navigator)navigator.serviceWorker.register('/meditoos-sw.js',{updateViaCache:'none'}).then(registration=>registration.update().catch(()=>{})).catch(()=>{localWarning.value='فعال‌سازی دسترسی آفلاین ممکن نشد؛ سبد محلی همچنان حفظ می‌شود.'})})
 const orders = ref([]), busy = ref(false), showPassword = ref(false)
 const historyLoading=ref(false), historyLoaded=ref(false), historyError=ref('')
 const confirmedOrderId=ref('')
