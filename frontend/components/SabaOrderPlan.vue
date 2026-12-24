@@ -3,6 +3,7 @@ import {computed,ref,onMounted,watch,nextTick} from 'vue'
 import {digits,solar,tehranToday,monthDates} from '../shared/saba-survey.mjs'
 import {computeOrderPlan,progressAsOf,quantity,monthCalendar} from '../shared/saba-order-plan.mjs'
 import {planningCalendarGrid,calendarDayMetrics} from '../shared/saba-planning-calendar.mjs'
+import {capacityBusinessStage,observedCapacityAt} from '../shared/saba-observed-daily-capacity.mjs'
 import {finalPlannerGoods,isSetComponent} from '../shared/saba-production-settings.mjs'
 import {stagePeriodMetrics,periodBounds,finalReceiptMap,googleApprovedMap,intermediatePeriodMetrics,periodProductProgress} from '../shared/saba-production-period-summary.mjs'
 import SabaProductionTimeline from './SabaProductionTimeline.vue'
@@ -117,7 +118,7 @@ const selectedCell=computed(()=>calendarGrid.value.find(c=>c.date===day.value))
 const historicalDay=computed(()=>month.value<today.slice(0,7))
 const selectedMetrics=computed(()=>historicalDay.value?[]:calendarDayMetrics(day.value,report.value.result,withActual.value.rows))
 const capacityByStation={'11':'1002','21':'1007','31':'1010','32':'1011','33':'1012','41':'1013','13':'1005'}
-function observedCapacityOf(r){if(!r?.center)return null;return (timeline.value?.observedCapacity?.ranges??[]).find(x=>x.code===String(r.code)&&x.center===String(r.center)&&x.final===r.final&&x.unit===r.unit)??null}
+function observedCapacityOf(r){if(!r?.center)return null;const stage=capacityBusinessStage(props.shop,r.center,r.final,r.unit);if(!stage)return null;const row=(timeline.value?.observedCapacity?.ranges??[]).find(x=>x.code===String(r.code)&&x.stage===stage&&x.unit===r.unit);return observedCapacityAt(row,day.value,today)}
 function capacityText(r){const x=observedCapacityOf(r);return 'ظرفیت تولید · حداقل '+(x?.minimum==null?'—':f(x.minimum))+' · حداکثر '+(x?.maximum==null?'—':f(x.maximum))+(x?.observations?' · '+f(x.observations)+' روز / '+f(x.observedMonths.length)+' ماه':'')}
 const selectedRawCutRecords=computed(()=>{
  const out=[],add=(code,name,unit,quantity,source,center,final=0)=>{if(!['عدد','قطعه','برش'].includes(unit)||!Number.isFinite(quantity)||quantity<0)return;out.push({code,name,unit,quantity,source,center,final})}
@@ -280,7 +281,7 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
      <div v-if="selectedRawCuts.length" class="raw-cut-note"><div v-for="r in selectedRawCuts" :key="r.source+r.unit"><b>تعداد ثبت‌شده · {{r.source}}</b><strong>{{f(r.quantity)}} {{r.unit}}</strong><small>شمارش قطعات برش‌خورده؛ معادل محصول آماده یا ست نیست.</small></div></div>
      <p v-else-if="!selectedMetrics.some(m=>m.cutActual.known)" class="calendar-hint">هنوز گزارش نداریم.</p>
      <p v-else-if="selectedMetrics.some(m=>!m.cutActual.complete)" class="calendar-hint">گزارش برش همه کالاها هنوز نرسیده است.</p>
-     <div v-if="selectedRawCutRecords.length" class="cut-actual-list"><div v-for="(r,i) in selectedRawCutRecords" :key="i" class="stage-row"><span><strong>{{r.name||r.code}}</strong><small> {{r.code}}</small><small class="capacity-inline" title="دامنه ثبت روزهای کاری دارای رسید در سه ماه قبل؛ تضمین ظرفیت نیست">{{capacityText(r)}}</small></span><strong>{{f(r.quantity)}} {{r.unit}}</strong></div></div>
+     <div v-if="selectedRawCutRecords.length" class="cut-actual-list"><div v-for="(r,i) in selectedRawCutRecords" :key="i" class="stage-row"><span><strong>{{r.name||r.code}}</strong><small> {{r.code}}</small><small class="capacity-inline" title="دامنه ثبت روزهای کاری دارای رسید در سه ماه منتهی به روز انتخابی؛ تضمین ظرفیت نیست">{{capacityText(r)}}</small></span><strong>{{f(r.quantity)}} {{r.unit}}</strong></div></div>
     </article>
     <article v-for="card in selectedStageCards" :key="card.key" class="daily-stage"><h4>{{card.label}}</h4>
      <div v-if="!dayStageUnits(card).length" class="stage-metrics"><span>هدف روز <b>—</b></span><span>تعداد ثبت‌شده <b>ثبت نشده</b></span></div>
