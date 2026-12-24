@@ -1,4 +1,5 @@
 <script setup>
+import {rankProducts} from '../shared/product-name-search.mjs'
 import {ref,computed,watch,onMounted,onBeforeUnmount,nextTick} from 'vue'
 import SabaFields from './SabaFields.vue'
 import SabaOrderPlan from './SabaOrderPlan.vue'
@@ -50,6 +51,7 @@ async function switchScope(){
 function changeMonth(offset){const date=monthStart(selectMonth.value);if(!date)return;let [y,m]=date.split('/').map(Number);m+=offset;if(m===0){m=12;y--}if(m===13){m=1;y++}selectMonth.value=y+'/'+String(m).padStart(2,'0');switchScope()}
 const dates=computed(()=>monthDates(data.value.start))
 const options=computed(()=>props.catalog.filter(g=>String(g.shop)===shop.value))
+const productQuery=ref(''),productOptions=computed(()=>rankProducts(options.value,productQuery.value))
 const account=computed(()=>typeof props.account==='string'&&/^[a-zA-Z0-9_-]{16,120}$/.test(props.account)?props.account:null)
 const model=computed(()=>options.value.find(g=>String(g.code)===job.value?.code))
 const fa=n=>n==null||n===''?'ثبت نشده':String(n).replace(/\d/g,d=>'۰۱۲۳۴۵۶۷۸۹'[d])
@@ -219,7 +221,7 @@ function printPlan(){window.print()}
     <SabaOrderPlan v-if="standalone||!advanced" :key="scope" :data="data" :catalog="catalog" :shop="String(shop)" :read-only="readOnly" :settings-mode="settingsMode" @saved="onPlanSaved"/>
     <template v-else>
     <p>کارگاه {{fa(shop)}} · {{fa(month)}} · {{fa(data.days.length)}} روز کار</p>
-    <label v-if="step===1">افزودن مدل تولیدی<select id="monthlyProduct" @change="add($event.target.value);$event.target.value=''"><option value="">کد و نام کالا</option><option v-for="g in options" :value="g.code">{{g.code}} · {{g.name}} · {{g.basis}}</option></select></label>
+    <label v-if="step===1">جستجوی نام یا مدل کالا<input v-model="productQuery" type="search" placeholder="نام، مدل یا مشخصات"></label><label v-if="step===1">افزودن مدل تولیدی<select id="monthlyProduct" @change="add($event.target.value);$event.target.value=''"><option value="">انتخاب کالا</option><option v-for="g in productOptions" :value="g.code">{{g.code}} · {{g.name}} · {{g.basis}}</option></select></label>
     <p v-if="step===1&&!options.length">فهرست کارگاه در دسترس نیست. دسترسی و اتصال را بررسی کنید.</p>
     <label v-if="step>=1&&step<5&&job">مدل در حال ویرایش<select v-model="selected"><option v-for="(item,k) in data.jobs" :value="k">{{item.code}} · {{item.name}} · {{item.unit}}</option></select></label>
     <div v-if="step===1&&job">

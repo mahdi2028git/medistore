@@ -1,4 +1,5 @@
 <script setup>
+import {rankProducts} from '../shared/product-name-search.mjs'
 import ProductPhotoPreview from '../components/ProductPhotoPreview.vue'
 import {parseRegistrationSheets} from '../utils/registration-import'
 // Operational dashboard by default. Demo mode is explicit and never authorizes private APIs.
@@ -95,7 +96,7 @@ const total=computed(()=>Object.values(counts.value).reduce((a,b)=>a+b,0))
 const stats=computed(()=>[{label:'کل سفارش‌ها',value:report.value?num(total.value):'—',hint:'مشاهده همه سفارش‌ها',target:'orders',icon:'▤'},{label:'در انتظار بررسی',value:report.value?num(counts.value.pending):'—',hint:'نیازمند اقدام مدیر',target:'orders',filter:'pending',icon:'◷'},{label:'محصولات',value:productError.value?'—':num(products.value.filter(p=>p.kind==='goods').length),hint:'کالاهای فعال سپیدار',target:'products',icon:'◇'},{label:'مشتریان',value:report.value?num(report.value.customers):'—',hint:'حساب‌های ثبت‌شده',target:'customers',icon:'◎'}])
 const filtered=computed(()=>(report.value?.orders||[]).filter(o=>(statusFilter.value==='all'||o.status===statusFilter.value)&&[o.id,o.name,o.email,...o.items.map(i=>i.name)].join(' ').toLowerCase().includes(search.value.trim().toLowerCase())))
 const catalogFilter=ref('all')
-const productList=computed(()=>products.value.filter(p=>(catalogFilter.value==='all'||p.kind===catalogFilter.value)&&[p.customer?.name||p.name,p.customer?.group||p.group,...(p.customer?.specs||[]).map(s=>s.value)].filter(Boolean).join(' ').replaceAll('ي','ی').replaceAll('ك','ک').toLowerCase().includes(search.value.trim().replaceAll('ي','ی').replaceAll('ك','ک').toLowerCase())))
+const productList=computed(()=>rankProducts(products.value.filter(p=>catalogFilter.value==='all'||p.kind===catalogFilter.value),search.value))
 function choose(t){tab.value=t;search.value='';statusFilter.value='all';closeMenu(true)}
 async function load(){if(loading.value)return;loading.value=true;message.value='';const results=await Promise.allSettled([requestApi('/api/admin/orders'),requestApi('/api/admin/catalog')]);if(results[0].status==='fulfilled')report.value=results[0].value;else message.value='دریافت سفارش‌ها انجام نشد. نشست مدیر یا ارتباط را بررسی کنید.';productError.value=results[1].status==='rejected';if(!productError.value)products.value=results[1].value;loading.value=false}
 const featureAreas=['فروشگاه مدیتوس','تولیدیار صبا','پنل مدیریت','لیبل و ثبت کالا','سایر بخش‌ها']

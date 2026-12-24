@@ -1,3 +1,4 @@
+// Refresh the improved inline name-search offline shell on install, preserving existing cache data.
 const CACHE='meditoos-public-offline-v1';
 const FALLBACK='/offline';
 // A failed or slow public asset must not pin existing browsers to the old worker.

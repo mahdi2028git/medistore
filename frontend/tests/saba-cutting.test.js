@@ -81,7 +81,9 @@ test('two product rows in one workshop can independently use different verified 
  assert.equal(validateStationRow({...base,station:'31'},'1405/10/01',access),null)
  const view=readFileSync(new URL('../pages/saba-cutting-daily.vue',import.meta.url),'utf8')
  assert.ok(view.indexOf('۲. ردیف محصول')<view.indexOf('ایستگاه کاری این ردیف محصول'))
- assert.ok(view.indexOf('ایستگاه کاری این ردیف محصول')<view.indexOf('جستجوی نام یا کد کالا'))
+ assert.ok(view.indexOf('جستجوی نام یا مدل کالا')>=0)
+ assert.ok(view.indexOf('ایستگاه کاری این ردیف محصول')<view.indexOf('جستجوی نام یا مدل کالا'))
+ assert.doesNotMatch(view,/جستجوی نام یا کد کالا/)
  assert.match(view,/draft.value=\{\.\.\.blank\(\),workshop:draft.value.workshop\}/)
 })
 

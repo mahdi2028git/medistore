@@ -1,4 +1,5 @@
 <script setup>
+import {rankProducts} from '../shared/product-name-search.mjs'
 import {production,lost,patientWear} from '../shared/saba-pack.mjs'
 import {computed,ref,onMounted} from 'vue'
 import {solar,tehranToday} from '../shared/saba-survey.mjs'
@@ -6,7 +7,8 @@ import {shops,dayState,openDay,addProduct,finalizeDay,sku} from '../shared/saba-
 import SabaFields from './SabaFields.vue'
 const props=defineProps(['form','logFields','actualFields','locked','initial','catalog'])
 const emit=defineEmits(['store','setup','select','capacity'])
-const part=ref(1)
+const part=ref(1),productQuery=ref('')
+const productOptions=computed(()=>rankProducts(props.catalog.filter(g=>String(g.shop)===shop.value),productQuery.value))
 const eligible=r=>r&&patientWear({...r,shop:shop.value})&&props.catalog.some(g=>patientWear(g)&&String(g.code)===r.code)
 const shiftFields=l=>props.logFields.slice(1).map(([key,name,type])=>[
  key,name,key==='stage'&&!eligible(current.value.rows.find(r=>r.key===l.key))?type.filter(t=>t!=='دوخت و دکمه‌زنی'):type
@@ -79,10 +81,11 @@ onMounted(()=>{
     <template v-if="!current.holiday">
      <div v-show="part===1">
      <p>برای هر کالا یک ردیف خروجی سالم بزنید. محصول اصلاح‌شده فقط یک بار شمرده شود. ردیف‌های شیفت برای تحلیل‌اند و به خروجی روز جمع نمی‌شوند.</p>
+     <label>جستجوی نام یا مدل کالا<input v-model="productQuery" type="search" placeholder="نام، مدل یا مشخصات"></label>
      <label>انتخاب از محصولات تولیدی
       <select @change="pick($event.target.value);$event.target.value=''">
-       <option value="">کد و مدل</option>
-       <option v-for="g in catalog.filter(g=>String(g.shop)===shop)" :value="g.code">{{g.code}} · {{g.name}} · {{g.basis}}</option>
+       <option value="">انتخاب کالا</option>
+       <option v-for="g in productOptions" :value="g.code">{{g.code}} · {{g.name}} · {{g.basis}}</option>
       </select>
      </label>
      <button @click="emit('setup',shop)">اطلاعات پایهٔ کارگاه {{fa(shop)}}</button>

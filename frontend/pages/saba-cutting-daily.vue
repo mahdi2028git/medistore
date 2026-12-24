@@ -1,4 +1,5 @@
 <script setup>
+import {rankProducts} from '../shared/product-name-search.mjs'
 import {cutCheck,validateStationRow,units,componentNames,stationProductAllowed,rollYield,grossConsumption,quantityBalance} from '../shared/saba-cutting.mjs'
 import {digits,tehranToday,solar,isSabaHoliday} from '../shared/saba-survey.mjs'
 definePageMeta({path:'/dashboard/saba-daily-report',alias:['/dashboard/saba-cutting-daily']})
@@ -22,8 +23,8 @@ function applyPackingMode(){if(isPacking.value){draft.value.unit=isSet.value?'س
 watch(()=>draft.value.productCode,()=>{draft.value.components=componentNames(kind.value).map(name=>({name,perSet:'',good:''}));draft.value.completeSets='';applyPackingMode()})
 watch(isPacking,applyPackingMode)
 const norm=v=>digits(v).normalize('NFKC').replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/[\u200c\s]+/g,' ').trim().toLowerCase()
-const products=computed(()=>catalog.value.filter(g=>stationProductAllowed(selected.value,g.code,g.group,isPacking.value)&&(norm(g.name+' '+g.code).includes(norm(productSearch.value))||g.code===draft.value.productCode)))
-const materials=computed(()=>catalog.value.filter(g=>(!simpleCut.value||!knownMaterials.value.length||knownMaterials.value.includes(g.code))&&(norm(g.name+' '+g.code).includes(norm(materialSearch.value))||g.code===draft.value.materialCode)))
+const products=computed(()=>rankProducts(catalog.value.filter(g=>stationProductAllowed(selected.value,g.code,g.group,isPacking.value)),productSearch.value,{retain:g=>g.code===draft.value.productCode}))
+const materials=computed(()=>rankProducts(catalog.value.filter(g=>!simpleCut.value||!knownMaterials.value.length||knownMaterials.value.includes(g.code)),materialSearch.value,{retain:g=>g.code===draft.value.materialCode}))
 const fmt=n=>n==null?'—':new Intl.NumberFormat('fa-IR',{maximumFractionDigits:3}).format(n)
 const number=v=>{const s=digits(v).trim().replace(/٫/g,'.');return /^\d+(\.\d{1,3})?$/.test(s)?Number(s):null}
 const useCutBalance=computed(()=>!!selected.value?.cut&&!isPacking.value&&(!editing.value||editing.value.hasCutBalance||draft.value.cutLengthMeters.trim()||draft.value.returnedMeters.trim()||draft.value.outsideWasteMeters.trim()||draft.value.extraInputMeters.trim()))
@@ -101,7 +102,7 @@ async function submit(){
 <p>مشخصات کالا و مقدار گزارش</p>
 <div class="grid">
 <label>نوع گزارش<select v-model="draft.recordType" :disabled="!!editing" required><option v-if="selected.rollOnly" value="">مرحله برش یا بسته‌بندی رول را انتخاب کنید</option><option value="handoff">{{selected.cut?'برش / نیمه‌ساخته تحویل‌شده':'مقدار کار تحویل‌شده در ایستگاه'}}</option><option v-if="selected.packing" value="packing-report">بسته‌بندی انجام‌شده (در انتظار تأیید)</option><option v-if="selected.packing&&canApprove" value="packing-approval">تأیید نهایی بسته‌بندی</option></select></label>
-<p v-if="selected.rollOnly" class="hint">برش رول نیمه‌ساخته است. برای بسته‌بندی فقط دو کالای رول ملحفه و تأیید مسئول مجاز معتبرند. مقدار نهایی بر حسب واحد سپیدار (عدد) است؛ عبارت ۱۰ عددی در نام کالا دوباره ضرب نمی‌شود.</p><label v-if="isApproval&&pendingPacking.length">تأیید بسته‌بندی گزارش‌شده (اختیاری)<select @change="linkPacking($event.target.value)"><option value="">تأیید مستقل بر اساس شمارش واقعی</option><option v-for="r in pendingPacking" :key="r.id" :value="r.id">{{r.productName}} · {{fmt(r.packedQuantity)}} {{r.unit}}</option></select></label><label>جستجوی نام یا کد کالا<input v-model="productSearch" placeholder="مثلاً شلوار یا گان"></label><label>کالا<select v-model="draft.productCode" required><option value="">انتخاب کالا</option><option v-for="g in products" :key="g.code" :value="g.code">{{g.name}} · {{g.code}}</option></select></label>
+<p v-if="selected.rollOnly" class="hint">برش رول نیمه‌ساخته است. برای بسته‌بندی فقط دو کالای رول ملحفه و تأیید مسئول مجاز معتبرند. مقدار نهایی بر حسب واحد سپیدار (عدد) است؛ عبارت ۱۰ عددی در نام کالا دوباره ضرب نمی‌شود.</p><label v-if="isApproval&&pendingPacking.length">تأیید بسته‌بندی گزارش‌شده (اختیاری)<select @change="linkPacking($event.target.value)"><option value="">تأیید مستقل بر اساس شمارش واقعی</option><option v-for="r in pendingPacking" :key="r.id" :value="r.id">{{r.productName}} · {{fmt(r.packedQuantity)}} {{r.unit}}</option></select></label><label>جستجوی نام یا مدل کالا<input v-model="productSearch" placeholder="مثلاً شلوار یا گان"></label><label>کالا<select v-model="draft.productCode" required><option value="">انتخاب کالا</option><option v-for="g in products" :key="g.code" :value="g.code">{{g.name}} · {{g.code}}</option></select></label>
 <label v-if="!simpleCut">واحد<select v-model="draft.unit" :disabled="isPacking&&(isSet||selected.rollOnly)" required><option value="">واحد را تعیین کنید</option><option v-for="u in units" :key="u">{{u}}</option></select></label>
 <label v-if="!isPacking">{{selected.cut?'تعداد نیمه‌ساخته برش‌خورده و تحویل‌شده':'تعداد کار تحویل‌شده در ایستگاه'}}<input v-model="draft.deliveredCount" inputmode="numeric" required></label></div>
 <template v-if="simpleCut"><h3>مصرف پارچه</h3><div class="grid">
