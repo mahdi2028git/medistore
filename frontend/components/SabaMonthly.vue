@@ -1,7 +1,10 @@
 <script setup>
 import {ref,computed,watch,onMounted,onBeforeUnmount,nextTick} from 'vue'
 import SabaFields from './SabaFields.vue'
-import {digits,solar,tehranToday,monthDates,isSabaHoliday} from '../shared/saba-survey.mjs'
+import SabaOrderPlan from './SabaOrderPlan.vue'
+import {officialCalendarKnown} from '../shared/saba-period.mjs'
+import {digits,solar,tehranToday,monthDates} from '../shared/saba-survey.mjs'
+import {isPlanningHoliday as isSabaHoliday} from '../shared/saba-order-plan.mjs'
 import {combined,patientWear} from '../shared/saba-pack.mjs'
 import {openLocal,saveLocal} from '../shared/saba-local.mjs'
 import {withDays} from '../shared/saba-day.mjs'
@@ -11,7 +14,7 @@ const props=defineProps(['catalog','snapshot','account','initialShop'])
 const emit=defineEmits(['back'])
 const steps=['ماه و تقویم','کالا و هدف','ظرفیت و منابع','اجزا و برش','ترتیب و هم‌زمانی','مرور و چاپ']
 const step=ref(0),selected=ref(0),shop=ref(props.initialShop||''),month=ref(tehranToday().slice(0,7)),note=ref(''),pass=ref(''),busy=ref(false),editing=ref(false),saving=ref(''),anchor=ref(null)
-const autoMode=ref(false)
+const autoMode=ref(false),advanced=ref(false)
 function restart(){if(!dirty||confirm('تغییرات ذخیره نشده است. ادامه می‌دهید؟'))reset()}
 function editTarget(event){
  if(!job.value)return
@@ -54,7 +57,7 @@ onMounted(async()=>{
 })
 function protect(e){if(dirty){e.preventDefault();e.returnValue=''}}
 onBeforeUnmount(()=>{window.removeEventListener('beforeunload',protect);clearTimeout(timer);handle?.close()})
-function reset(){autoMode.value=false;clearTimeout(timer);seq++;handle?.close();handle=null;editing.value=false;data.value=initial();step.value=selected.value=0;dirty=false;pass.value='';saving.value=''}
+function reset(){autoMode.value=false;advanced.value=false;clearTimeout(timer);seq++;handle?.close();handle=null;editing.value=false;data.value=initial();step.value=selected.value=0;dirty=false;pass.value='';saving.value=''}
 function leave(){
  if(dirty&&!confirm('آخرین تغییرات هنوز ذخیره نشده‌اند. خارج شوید؟'))return
  reset();emit('back')
@@ -78,6 +81,7 @@ watch([data,step],()=>{
 function validate(d){
  if(monthlyScope(shop.value,d.start)!==scope.value||d.monthlyScope!==scope.value||!Array.isArray(d.days)||!Number.isInteger(d.monthlyStep)||d.monthlyStep<0||d.monthlyStep>5||!Array.isArray(d.jobs)||d.jobs.some(j=>j.shop!==shop.value||!Array.isArray(j.flow)||!Array.isArray(j.cutRows)||!options.value.some(g=>String(g.code)===j.code&&g.basis===j.unit)))throw Error()
  if(d.monthlyAccount&&d.monthlyAccount!==account.value)throw Error()
+ if(d.orderPlan&&(!Array.isArray(d.orderPlan.rows)||d.orderPlan.rows.length>options.value.length||!Array.isArray(d.orderPlan.closed)||d.orderPlan.rows.some(r=>!options.value.some(g=>String(g.code)===String(r.code)&&g.basis===r.unit))))throw Error()
 }
 async function begin(auto=false,file=null){
  if(!scope.value||busy.value)return
@@ -92,7 +96,7 @@ async function begin(auto=false,file=null){
   if(d)validate(d)
   data.value=d?{...d,days:d.days.filter(day=>!isSabaHoliday(day))}:{...initial(),start:start.value,monthlyScope:scope.value,days:monthDates(start.value).filter(day=>!isSabaHoliday(day))}
   step.value=d?.monthlyStep||0;selected.value=0
-  autoMode.value=auto;editing.value=true
+  autoMode.value=auto;advanced.value=false;editing.value=true
   saving.value=d?'پیش‌نویس باز شد.':auto?'ذخیرهٔ خودکار روشن است.':'برای نگهداری، فایل رمزدار بگیرید.'
   if(auto&&!d)await persist()
  }catch{handle?.close();handle=null;note.value='باز نشد. رمز، حساب، کارگاه، ماه، فهرست کالا و فضای مرورگر را بررسی کنید.'}
@@ -166,11 +170,11 @@ function printPlan(){window.print()}
  <div class="controls">
   <button class="back" @click="leave">بازگشت به ثبت روزانه</button>
   <h2>دریافت برنامهٔ ماهانه</h2>
-  <b>گام {{fa(step+1)}} از ۶ · {{steps[step]}}</b>
-  <progress :value="step+1" max="6"></progress>
+  <template v-if="advanced"><b>گام {{fa(step+1)}} از ۶ · {{steps[step]}}</b>
+  <progress :value="step+1" max="6"></progress></template>
   <p v-if="note" role="alert">{{note}}</p>
   <fieldset :disabled="busy">
-   <div v-if="step===0">
+   <div v-if="!editing||(advanced&&step===0)">
     <div class="grid"><label>کارگاه<select v-model="shop" :disabled="editing"><option value="">انتخاب کنید</option><option value="1">کارگاه ۱</option><option value="2">کارگاه ۲</option></select></label>
     <label>ماه شمسی<input :disabled="editing" v-model="month" placeholder="۱۴۰۵/۰۱"></label></div>
     <template v-if="!editing">
@@ -182,14 +186,15 @@ function printPlan(){window.print()}
      <label>باز کردن فایل ماه با رمز<input :disabled="!scope||pass.length<12" type="file" accept=".saba" @change="begin(false,$event.target.files[0]);$event.target.value=''"></label>
     </template>
     <template v-else>
-     <p>روزهای کار را انتخاب کنید. روز بدون تخصیص در برنامه وارد نمی‌شود.</p>
-     <button @click="data.days=dates.filter(d=>!isSabaHoliday(d));data.checked=false">انتخاب روزهای کاری</button>
-     <button class="back" @click="data.days=[];data.checked=false">پاک کردن انتخاب</button>
-     <div class="days"><label v-for="d in dates"><input type="checkbox"  :disabled="isSabaHoliday(d)" :value="d" v-model="data.days" @change="data.checked=false">{{fa(d)}} · {{data.days.includes(d)?'کاری':'تعطیل'}}</label></div>
-     <label><input type="checkbox" v-model="data.checked">تقویم و روزهای تعطیل را تأیید می‌کنم.</label>
+     <p>{{fa(data.days.length)}} روز کاری انتخاب شده؛ تقویم داخلی تعطیلی رسمی و پنجشنبه و جمعه را حذف می‌کند. تعطیلی‌های اضافه را در بخش برنامه تولید تنظیم کنید.</p>
+     <p v-if="!officialCalendarKnown(data.start.slice(0,7).replace('/','-'))" role="alert">تقویم رسمی این سال هنوز تأیید نشده است.</p>
+     <label><input type="checkbox" v-model="data.checked" :disabled="!officialCalendarKnown(data.start.slice(0,7).replace('/','-'))">تقویم و روزهای تعطیل را تأیید می‌کنم.</label>
     </template>
    </div>
    <template v-if="editing">
+    <button type="button" class="back" @click="advanced=!advanced">{{advanced?'بازگشت به نمای برنامه و پیشرفت':'محاسبه تفصیلی ظرفیت و فرمول‌ها'}}</button>
+    <SabaOrderPlan v-if="!advanced" :data="data" :catalog="catalog" :shop="String(shop)"/>
+    <template v-else>
     <p>کارگاه {{fa(shop)}} · {{fa(month)}} · {{fa(data.days.length)}} روز کار</p>
     <label v-if="step===1">افزودن مدل تولیدی<select id="monthlyProduct" @change="add($event.target.value);$event.target.value=''"><option value="">کد و نام کالا</option><option v-for="g in options" :value="g.code">{{g.code}} · {{g.name}} · {{g.basis}}</option></select></label>
     <p v-if="step===1&&!options.length">فهرست کارگاه در دسترس نیست. دسترسی و اتصال را بررسی کنید.</p>
@@ -252,6 +257,7 @@ function printPlan(){window.print()}
      <button v-if="step<5" @click="go(step+1)">بعدی</button>
      <button v-else @click="printPlan">چاپ برنامهٔ ماهانه</button>
     </div>
+    </template>
     <p role="status">{{saving}}</p>
     <details><summary>نگهداری و بازگشایی برنامه</summary>
      <label>رمز فایل خروجی<input type="password" v-model="pass" maxlength="256" autocomplete="off"></label>
@@ -262,7 +268,7 @@ function printPlan(){window.print()}
    </template>
   </fieldset>
  </div>
- <section v-if="step===5" class="paper">
+ <section v-if="advanced&&step===5" class="paper">
   <h2>برنامهٔ تولید کارگاه {{fa(shop)}} · {{fa(month)}}</h2>
   <p>{{fa(data.days.length)}} روز تخصیص · {{fa(data.minutes)}} دقیقه در روز · اتلاف برق {{fa(data.power)}} دقیقه · خالص {{fa(report.net)}} دقیقه</p>
   <p>مدل‌ها به ترتیب موعد و با یک مدل در هر روز برنامه‌ریزی می‌شوند. سقف ماه هر مدل مستقل است. دسته‌ها کامل و هر روز از ابتدا شروع می‌شوند. تأمین مواد و زمان برش طبق تأیید سرپرست است. این گزارش تعهد تحویل نیست.</p>
