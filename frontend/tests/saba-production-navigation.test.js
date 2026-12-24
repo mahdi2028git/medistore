@@ -17,3 +17,5 @@ test('production and survey hubs keep Google reporting link, hide duplicate dail
   assert.ok(surveys.includes('shownGoogleLinks'))
   assert.ok(!surveys.includes('/dashboard/saba-daily-report'))
 })
+
+test('live refresh belongs to the lower station report section, never the top hero',()=>{const plan=source('components/SabaOrderPlan.vue'),stage=plan.indexOf('<section class="stage-details">'),button=plan.indexOf('به‌روزرسانی داده واقعی');assert.ok(stage>0&&button>stage);assert.equal(plan.split('به‌روزرسانی داده واقعی').length,2);assert.ok(plan.slice(stage,button).includes(':disabled="busy" @click="load"'))})
