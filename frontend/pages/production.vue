@@ -83,7 +83,6 @@ onMounted(loadHistory)
 <main class="prod" :class="{wide:view==='planner'}" dir="rtl">
   <nav class="tabs" aria-label="تولید و برنامه">
     <button v-if="plannerState==='ready'" type="button" :class="{chosen:view==='planner'}" @click="view='planner'">برنامه ماهانه و پیشرفت</button>
-    <a v-else href="/dashboard/saba-capacity-survey?monthly=1">ورود به برنامه خصوصی تولید</a>
     <a href="/surveys">فرم گزارش کارگاه‌ها</a>
   </nav>
   <p v-if="plannerState==='checking'" role="status">بررسی دسترسی برنامه خصوصی…</p>
