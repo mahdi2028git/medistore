@@ -6,7 +6,7 @@ import {planningCalendarGrid,calendarDayMetrics} from '../shared/saba-planning-c
 import {readFileSync} from 'node:fs'
 test('Persian month grid starts Saturday, preserves holidays and unknowns',()=>{
  const start='1405/10/01',date='1405/10/05'
- const rows=[{code:'a',unit:'عدد',name:'A',regular:19,special:0,submitted:true,freeFinished:0,openingCut:0,min:0,max:0,carry:0,actual:{[date]:{finish:0,cut:0}}},{code:'b',unit:'ست',name:'B',regular:19,special:0,submitted:true,freeFinished:0,actual:{}}]
+ const rows=[{code:'a',unit:'عدد',name:'A',regular:19,special:0,submitted:true,freeFinished:0,openingCut:0,min:0,max:0,carry:0,actual:{[date]:{finish:0,cut:0}}},{code:'b',unit:'ست',name:'B',regular:19,special:0,submitted:true,freeFinished:0,openingCut:0,min:0,max:0,carry:0,actual:{}}]
  const r=computeOrderPlan({rows,from:date,closed:[]},start)
  assert.equal(r.calendar.days.length,19)
  assert.equal(sabaWeekday('1405-10',1),2)
