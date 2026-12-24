@@ -3,8 +3,9 @@ import {computed,ref,onMounted,watch,nextTick} from 'vue'
 import {digits,solar,tehranToday,monthDates} from '../shared/saba-survey.mjs'
 import {computeOrderPlan,progressAsOf,quantity,monthCalendar} from '../shared/saba-order-plan.mjs'
 import {planningCalendarGrid,calendarDayMetrics} from '../shared/saba-planning-calendar.mjs'
+import {capacityBusinessStage,observedCapacityAt,aggregateObservedCapacity} from '../shared/saba-observed-daily-capacity.mjs'
 import {finalPlannerGoods,isSetComponent} from '../shared/saba-production-settings.mjs'
-import {stagePeriodMetrics,periodBounds,finalReceiptMap,googleApprovedMap,intermediatePeriodMetrics,periodProductProgress} from '../shared/saba-production-period-summary.mjs'
+import {stagePeriodMetrics,periodBounds,finalReceiptMap,googleApprovedMap,intermediatePeriodMetrics,periodProductProgress,actualOnlyStageMetrics,actualOnlyStageProducts} from '../shared/saba-production-period-summary.mjs'
 import SabaProductionTimeline from './SabaProductionTimeline.vue'
 
 const props=defineProps({data:{type:Object,required:true},catalog:{type:Array,required:true},shop:{type:String,required:true},readOnly:Boolean,settingsMode:Boolean})
@@ -116,10 +117,14 @@ const calendarGrid=computed(()=>planningCalendarGrid(start.value,report.value.ca
 const selectedCell=computed(()=>calendarGrid.value.find(c=>c.date===day.value))
 const historicalDay=computed(()=>month.value<today.slice(0,7))
 const selectedMetrics=computed(()=>historicalDay.value?[]:calendarDayMetrics(day.value,report.value.result,withActual.value.rows))
+const capacityByStation={'11':'1002','21':'1007','31':'1010','32':'1011','33':'1012','41':'1013','13':'1005'}
+function observedCapacityOf(r){if(!r?.center)return null;const stage=capacityBusinessStage(props.shop,r.center,r.final,r.unit);if(!stage)return null;const row=(timeline.value?.observedCapacity?.ranges??[]).find(x=>x.code===String(r.code)&&x.stage===stage&&x.unit===r.unit);return observedCapacityAt(row,day.value,today)}
+function stageCapacity(stage){return aggregateObservedCapacity(timeline.value?.observedCapacity?.ranges,stage,day.value,today)}
+function capacityText(r){const x=observedCapacityOf(r);return 'ظرفیت تولید · حداقل '+(x?.minimum==null?'—':f(x.minimum))+' · حداکثر '+(x?.maximum==null?'—':f(x.maximum))+(x?.observations?' · '+f(x.observations)+' روز / '+f(x.observedMonths.length)+' ماه':'')}
 const selectedRawCutRecords=computed(()=>{
- const out=[],add=(code,name,unit,quantity,source)=>{if(!['عدد','قطعه','برش'].includes(unit)||!Number.isFinite(quantity)||quantity<0)return;out.push({code,name,unit,quantity,source})}
- for(const r of timeline.value?.historical?.receipts??[])if(r.receipt_date===day.value&&r.final_equivalent===0&&['1002','1007','1010'].includes(r.center_code))add(r.product_code,r.product_name,r.source_unit,r.receipt_quantity,'رسید تولید')
- for(const r of timeline.value?.received?.reports??[])if(r.date===day.value&&r.source==='website'&&r.kind==='stage'&&r.status==='registered')for(const x of r.rows??[])if(['11','21','31'].includes(x.station))add(x.code,x.name,x.unit,x.quantity,'سایت')
+ const out=[],add=(code,name,unit,quantity,source,center,final=0)=>{if(!['عدد','قطعه','برش'].includes(unit)||!Number.isFinite(quantity)||quantity<0)return;out.push({code,name,unit,quantity,source,center,final})}
+ for(const r of timeline.value?.historical?.receipts??[])if(r.receipt_date===day.value&&r.final_equivalent===0&&['1002','1007','1010'].includes(r.center_code))add(r.product_code,r.product_name,r.source_unit,r.receipt_quantity,'رسید تولید',r.center_code,r.final_equivalent)
+ for(const r of timeline.value?.received?.reports??[])if(r.date===day.value&&r.source==='website'&&r.kind==='stage'&&r.status==='registered')for(const x of r.rows??[])if(['11','21','31'].includes(x.station))add(x.code,x.name,x.unit,x.quantity,'سایت',capacityByStation[x.station])
  return out
 })
 const selectedRawCuts=computed(()=>{
@@ -130,25 +135,25 @@ const selectedRawCuts=computed(()=>{
 
 const selectedFinalRecords=computed(()=>{
  const dt=day.value;if(!dt||dt>today)return []
- const value=(code,name,unit,quantity,source)=>({code,name,unit,quantity,source})
- if(month.value<today.slice(0,7)&&historicalFinal.value.size)return (timeline.value?.historical?.receipts??[]).filter(r=>r.receipt_date===dt&&r.final_equivalent===1&&['عدد','ست'].includes(r.display_unit)).map(r=>value(r.product_code,r.product_name,r.display_unit,r.receipt_quantity,'رسید نهایی تولید'))
- if(!siteHasActual.value&&googleFinal.value.size)return (timeline.value?.received?.reports??[]).filter(r=>r.date===dt&&r.source==='google'&&r.status==='approved').flatMap(r=>(r.rows??[]).filter(x=>['عدد','ست'].includes(x.unit)&&x.quantity!==null).map(x=>value(x.code,x.name,x.unit,x.quantity,'گوگل تأییدشده')))
- const records=actual.value.filter(r=>r.date===dt&&r.recordType==='packing-approval'&&['عدد','ست'].includes(r.unit)).map(r=>value(r.code,r.name,r.unit,r.quantity,'تأیید نهایی سایت'))
+ const value=(code,name,unit,quantity,source,center,final=1)=>({code,name,unit,quantity,source,center,final})
+ if(month.value<today.slice(0,7)&&historicalFinal.value.size)return (timeline.value?.historical?.receipts??[]).filter(r=>r.receipt_date===dt&&r.final_equivalent===1&&['عدد','ست'].includes(r.display_unit)).map(r=>value(r.product_code,r.product_name,r.display_unit,r.receipt_quantity,'رسید نهایی تولید',r.center_code,r.final_equivalent))
+ if(!siteHasActual.value&&googleFinal.value.size)return (timeline.value?.received?.reports??[]).filter(r=>r.date===dt&&r.source==='google'&&r.status==='approved').flatMap(r=>(r.rows??[]).filter(x=>['عدد','ست'].includes(x.unit)&&x.quantity!==null).map(x=>value(x.code,x.name,x.unit,x.quantity,'گوگل تأییدشده',capacityByStation[x.station])))
+ const records=actual.value.filter(r=>r.date===dt&&r.recordType==='packing-approval'&&['عدد','ست'].includes(r.unit)).map(r=>value(r.code,r.name,r.unit,r.quantity,'تأیید نهایی سایت',capacityByStation[r.station]))
  for(const r of withActual.value.rows){const q=quantity(r.actual?.[dt]?.finish);if(q!==null&&!records.some(x=>same(x,r)))records.push(value(r.code,r.name,r.unit,q,'ثبت تأییدشده سرپرست'))}
  return records
 })
 const selectedIntermediateRecords=computed(()=>{
  const dt=day.value;if(!dt||dt>today)return []
  const prior=(timeline.value?.historical?.receipts??[]).filter(r=>r.receipt_date===dt&&r.center_code==='1011'&&r.final_equivalent===0)
- if(month.value<today.slice(0,7)&&prior.length)return prior.map(r=>({code:r.product_code,name:r.product_name,unit:r.source_unit,quantity:r.receipt_quantity,source:'رسید مرحله میانی تولید'}))
- return (timeline.value?.received?.reports??[]).filter(r=>r.date===dt&&r.source==='website'&&r.status==='registered'&&r.kind==='stage').flatMap(r=>(r.rows??[]).filter(x=>['12','32'].includes(x.station)&&x.quantity!==null).map(x=>({...x,source:'ثبت مرحله میانی سایت'})))
+ if(month.value<today.slice(0,7)&&prior.length)return prior.map(r=>({code:r.product_code,name:r.product_name,unit:r.source_unit,quantity:r.receipt_quantity,source:'رسید مرحله میانی تولید',center:r.center_code,final:r.final_equivalent}))
+ return (timeline.value?.received?.reports??[]).filter(r=>r.date===dt&&r.source==='website'&&r.status==='registered'&&r.kind==='stage').flatMap(r=>(r.rows??[]).filter(x=>['12','32'].includes(x.station)&&x.quantity!==null).map(x=>({...x,source:'ثبت مرحله میانی سایت',center:capacityByStation[x.station],final:0})))
 })
 const selectedSemiRecords=computed(()=>{
  if(String(props.shop)!=='1')return selectedIntermediateRecords.value
  // Workshop 1 business reporting classifies separately sewn items as semi-made.
  // Exact finalized single-unit receipts remain final in the underlying source and report ledger.
  const sewn=selectedFinalRecords.value.filter(r=>r.unit==='عدد'&&items.value.some(g=>String(g.code)===String(r.code)&&g.basis==='عدد'))
- const components=(timeline.value?.historical?.receipts??[]).filter(r=>r.receipt_date===day.value&&r.center_code==='1005'&&r.final_equivalent===0&&r.source_unit==='عدد'&&isSetComponent(props.shop,r.product_code)).map(r=>({code:r.product_code,name:r.product_name,unit:r.source_unit,quantity:r.receipt_quantity,source:'رسید دوخت'}))
+ const components=(timeline.value?.historical?.receipts??[]).filter(r=>r.receipt_date===day.value&&r.center_code==='1005'&&r.final_equivalent===0&&r.source_unit==='عدد'&&isSetComponent(props.shop,r.product_code)).map(r=>({code:r.product_code,name:r.product_name,unit:r.source_unit,quantity:r.receipt_quantity,source:'رسید دوخت',center:r.center_code,final:r.final_equivalent}))
  const others=selectedIntermediateRecords.value.filter(r=>![...sewn,...components].some(s=>same(s,r)))
  return [...sewn,...components,...others]
 })
@@ -158,7 +163,7 @@ const selectedStageCards=computed(()=>{
  const semiTargets=String(props.shop)==='1'?stagePeriodMetrics(report.value.result.filter(r=>r.unit==='عدد'),dt,dt,asOf,'finished',finishedSource.value.map):intermediate
  const cards=[{label:'محصول نیمه‌ساخته',key:'intermediate',targets:semiTargets,records:selectedSemiRecords.value,unit:null},
  {label:'ست',key:'set',unit:'ست',targets:stagePeriodMetrics(report.value.result.filter(r=>r.unit==='ست'),dt,dt,asOf,'finished',finishedSource.value.map),records:selectedFinalRecords.value.filter(r=>r.unit==='ست')}]
- return historicalDay.value?cards.filter(card=>card.records.length>0).map(card=>({...card,targets:[]})):cards
+ return historicalDay.value?cards.filter(card=>card.records.length>0).map(card=>({...card,targets:[]})):cards.filter(card=>card.records.length>0||card.targets.some(m=>m.target.total!==null))
 })
 function recordedStageTotal(card,unit){const values=card.records.filter(r=>r.unit===unit&&typeof r.quantity==='number'&&Number.isFinite(r.quantity)&&r.quantity>=0);return values.length?values.reduce((n,r)=>n+r.quantity,0):null}
 function dayStageUnits(card){return [...new Set([...(card.unit?[card.unit]:[]),...card.targets.map(m=>m.unit),...card.records.map(r=>r.unit).filter(Boolean)])]}
@@ -198,16 +203,21 @@ const periodEvents=computed(()=>{
  return events
 })
 const producedModelCount=computed(()=>{const entries=periodEvents.value.filter(e=>e.date?.slice(0,7)===month.value&&e.date<=today&&Number.isFinite(e.quantity)&&e.quantity>=0);return entries.length?new Set(entries.filter(e=>e.quantity>0).map(e=>String(e.code)+'|'+e.unit)).size:null})
-const periodProducts=computed(()=>{const p=activePeriod.value;return p?periodProductProgress(report.value.result,periodEvents.value,p.from,p.to,p.asOf):[]})
+const periodProducts=computed(()=>{const p=activePeriod.value;return p?periodProductProgress(historicalDay.value?[]:report.value.result,periodEvents.value,p.from,p.to,p.asOf):[]})
 const periodGoalLabel=computed(()=>statusScope.value==='month'?'هدف ماه':'هدف دهه '+['اول','دوم','سوم'][Number(statusScope.value)-1])
+function actualOnlyPeriodMetrics(stage,p){return actualOnlyStageMetrics(timeline.value?.productionReports?.rows,stage,p.from,p.to,p.asOf)}
 const stageCards=computed(()=>{
  const p=activePeriod.value;if(!p)return []
  const result=report.value.result
- const intermediate=intermediatePeriodMetrics(timeline.value?.historical?.receipts??[],timeline.value?.received?.reports??[],p.from,p.to,p.asOf,month.value<today.slice(0,7))
- return [{stage:'cut',label:'برش',source:'برش معادل واحد کامل',metrics:stagePeriodMetrics(result,p.from,p.to,p.asOf,'cut')},
- {stage:'intermediate',label:'محصول نیمه‌ساخته',source:intermediate[0]?.source||'هدف مرحله میانی تعیین نشده',metrics:intermediate},
- {stage:'set',label:'ست',source:finishedSource.value.label,metrics:stagePeriodMetrics(result.filter(r=>r.unit==='ست'),p.from,p.to,p.asOf,'finished',finishedSource.value.map),otherFinished:stagePeriodMetrics(result.filter(r=>r.unit==='عدد'),p.from,p.to,p.asOf,'finished',finishedSource.value.map)}]
+ const isHistoric=historicalDay.value
+ const intermediate=actualOnlyPeriodMetrics('intermediate',p)
+ const proposedSemi=String(props.shop)==='1'?stagePeriodMetrics(result.filter(r=>r.unit==='عدد'),p.from,p.to,p.asOf,'finished',finishedSource.value.map):intermediate
+ const cards=[{stage:'cut',label:'برش',source:'',metrics:actualOnlyPeriodMetrics('cut',p)},
+ {stage:'intermediate',label:'محصول نیمه‌ساخته',source:'',metrics:isHistoric?intermediate:proposedSemi},
+ {stage:'set',label:'ست',source:'',metrics:isHistoric?actualOnlyPeriodMetrics('set',p):stagePeriodMetrics(result.filter(r=>r.unit==='ست'),p.from,p.to,p.asOf,'finished',finishedSource.value.map)}]
+ return cards.filter(card=>card.metrics.some(m=>m.actual.total!==null||(!isHistoric&&m.target.total!==null))).map(card=>({...card,products:actualOnlyStageProducts(timeline.value?.productionReports?.rows,card.stage,p.from,p.to,p.asOf)}))
 })
+
 const decadeDays=computed(()=>[1,2,3].map(n=>(report.value.calendar.all||[]).filter(d=>Math.min(3,Math.ceil(Number(d.slice(-2))/10))===n).length))
 function setActual(row,field,value){
  if(!day.value||day.value>today||!dates.value.includes(day.value))return
@@ -227,7 +237,7 @@ function observed(row){
 }
 const rowFields=[
  ['regular','سفارش مستمر'],['special','سفارش ویژه'],['freeFinished','موجودی آزاد محصول نهایی (تأییدشده)'],
- ['openingCut','برش آماده اول برنامه (معادل واحد کامل)'],['lead','زمان تأمین برش (روز کاری)'],['safety','ذخیره اطمینان (روز)'],['review','فاصله بازبینی (روز)'],
+ ['openingCut','برش آماده اول برنامه'],['lead','زمان تأمین برش (روز کاری)'],['safety','ذخیره اطمینان (روز)'],['review','فاصله بازبینی (روز)'],
  ['min','حداقل برش (اختیاری)'],['max','حداکثر برش (اختیاری)'],['carry','ذخیره برش ماه آینده (اختیاری)'],
  ['cutCap','ظرفیت تخصیص‌یافته برش در روز'],['finishCap','ظرفیت تخصیص‌یافته نهایی در روز']
 ]
@@ -255,7 +265,6 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
       <span v-else class="day-state">{{c.scheduled?'کاری':c.knownCalendar?'خارج برنامه':'نامعلوم'}}</span>
       <span class="day-report"><i></i><span>{{statusText(c)}}</span></span>
       <small v-if="c.ordered?.closedMonth" class="day-models" aria-label="مدل‌های سفارش روز و تعداد مدل تولید ماه" :title="c.ordered.unmatched?f(c.ordered.unmatched)+' مدل سفارش در ثبت‌های تولید ماه دیده نشده است.':'سفارش روز و تولید ماه دو شمارش مستقل‌اند.'">{{c.ordered.known?f(c.ordered.count):"—"}} از {{c.ordered.total===null?"—":f(c.ordered.total)}} محصول</small><small v-else-if="c.ordered?.total" class="day-models" :aria-label="c.ordered.covered?'مدل‌های سفارش روز از برنامه کامل ماه':c.ordered.declared?'محصول دارای سفارش از تعداد اعلام‌شده کارگاه':'محصول دارای سفارش از فهرست مدل‌های شناخته‌شده کارگاه'">{{c.ordered.known?f(c.ordered.count):"—"}} از {{f(c.ordered.total)}} {{c.ordered.covered?'مدل برنامه':c.ordered.declared?'محصول':'مدل شناخته‌شده'}}</small>
-      <span v-for="m in (historicalDay?[]:c.metrics.filter(x=>x.cutTarget.total!==null||x.cutActual.total!==null))" :key="m.unit" class="day-qty">{{m.unit}} · هدف {{selectedNumber(m.cutTarget.total)}} | ثبت {{m.cutActual.total===null?"ثبت نشده":f(m.cutActual.total)}}</span>
      </button>
     </template>
    </div>
@@ -264,36 +273,33 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
   <section v-if="!settingsMode" class="selected-day" aria-live="polite">
    <div class="selected-head"><div><span>روز انتخابی</span><h3><bdi dir="ltr">{{f(day)}}</bdi> <small v-if="selectedCell?.closure">{{selectedCell.closure}}</small></h3></div><span class="selection-badge">{{historicalDay?(selectedCell?.closure||'روز کاری'):selectedCell?.scheduled?'روز برنامه':selectedCell?.closure||'خارج از برنامه'}}</span></div>
    <div class="selected-action"><a v-if="day===today&&loaded&&!busy&&!error&&selectedCell?.knownCalendar&&!selectedCell?.closure" :href="'/surveys?workshop='+shop" class="day-entry">ثبت گزارش تولید · کارگاه {{f(shop)}}</a><p v-else-if="selectedCell?.closure">تعطیل · {{selectedCell.closure}}</p><p v-else-if="day===today">در حال بررسی روز کاری</p><p v-else>ثبت گزارش فقط در روز کاری جاری</p></div>
-   <p v-if="historicalDay&&!selectedRawCutRecords.length&&!selectedStageCards.length">هنوز گزارش نداریم.</p><p v-else-if="!historicalDay&&!selectedMetrics.length">هنوز برنامه نداریم.</p>
+   <p v-if="!selectedRawCutRecords.length&&!selectedStageCards.length">هنوز گزارش نداریم.</p>
    <h4 class="cut-title">محصولات تولیدی</h4>
    <div class="daily-stage-cards">
-    <article v-if="!historicalDay||selectedRawCutRecords.length" class="daily-stage cut-stage">
+    <article v-if="selectedRawCutRecords.length" class="daily-stage cut-stage">
      <h4>برش</h4>
-     <div v-if="!selectedMetrics.length" class="stage-metrics"><span>هدف روز <b>—</b></span><span v-if="!selectedRawCuts.length">تعداد ثبت‌شده <b>ثبت نشده</b></span></div>
-     <section v-for="m in selectedMetrics" :key="m.unit" class="cut-unit">
-      <div class="stage-metrics"><span>هدف روز <b>{{selectedNumber(m.cutTarget.total)}}</b><small v-if="m.cutTarget.total!==null">معادل {{m.unit}} محصول آماده <template v-if="m.cutProvisional">· پیشنهادی</template></small></span><span v-if="m.cutActual.total!==null||!selectedRawCuts.length">تعداد ثبت‌شده <b>{{selectedNumber(m.cutActual.total)}}</b><small v-if="m.cutActual.total!==null">معادل {{m.unit}} محصول آماده</small></span></div>
-      <details class="cut-day-detail"><summary>دیدن جزئیات</summary><div class="cut-detail-list"><div v-for="r in visible.filter(x=>x.unit===m.unit)" :key="r.code" class="cut-sku"><span><strong>{{r.name}}</strong><small>{{r.code}} · {{r.unit}}</small></span><span>هدف روز <b>{{selectedNumber(r.daily?.cut??r.daily?.cutSuggested)}}</b><small v-if="r.daily?.cut==null&&r.daily?.cutSuggested!=null">پیشنهادی</small></span><span>برش ثبت‌شده <b>{{selectedNumber(quantity(r.row.actual?.[day]?.cut))}}</b></span></div></div></details>
-     </section>
-     <div v-if="selectedRawCuts.length" class="raw-cut-note"><div v-for="r in selectedRawCuts" :key="r.source+r.unit"><b>تعداد ثبت‌شده · {{r.source}}</b><strong>{{f(r.quantity)}} {{r.unit}}</strong><small>شمارش قطعات برش‌خورده؛ معادل محصول آماده یا ست نیست.</small></div></div>
-     <p v-else-if="!selectedMetrics.some(m=>m.cutActual.known)" class="calendar-hint">هنوز گزارش نداریم.</p>
-     <p v-else-if="selectedMetrics.some(m=>!m.cutActual.complete)" class="calendar-hint">گزارش برش همه کالاها هنوز نرسیده است.</p>
-     <div v-if="selectedRawCutRecords.length" class="cut-actual-list"><div v-for="(r,i) in selectedRawCutRecords" :key="i" class="stage-row"><span><strong>{{r.name||r.code}}</strong><small> {{r.code}}</small></span><strong>{{f(r.quantity)}} {{r.unit}}</strong></div></div>
+     <div class="stage-capacity" title="دامنه تولید ثبت‌شده در روزهای کاری سه ماه منتهی به روز انتخابی؛ تضمین ظرفیت نیست"><div v-if="!stageCapacity('cut').length" class="stage-metrics"><span>حداقل ظرفیت <b>—</b></span><span>حداکثر ظرفیت تولید <b>—</b></span></div><div v-for="cap in stageCapacity('cut')" :key="cap.unit" class="stage-metrics"><span>حداقل ظرفیت <b>{{selectedNumber(cap.minimum)}} <small v-if="cap.minimum!==null">{{cap.unit}}</small></b></span><span>حداکثر ظرفیت تولید <b>{{selectedNumber(cap.maximum)}} <small v-if="cap.maximum!==null">{{cap.unit}}</small></b><small>{{f(cap.observations)}} روز ثبت‌شده</small></span></div></div>
+     <div class="stage-metrics"><span>هدف روز <b>—</b></span><span v-if="!selectedRawCuts.length">تعداد ثبت‌شده <b>—</b></span></div>
+     <div v-for="r in selectedRawCuts" :key="r.source+r.unit" class="stage-metrics raw-cut-note"><span class="known-actual">تعداد ثبت‌شده <b>{{f(r.quantity)}} {{r.unit}}</b><small>{{r.source}}</small></span></div>
+     <p v-if="selectedRawCuts.length" class="calendar-hint">تعداد برش، تعداد ست کامل نیست.</p><p v-else class="calendar-hint">هنوز گزارش نداریم.</p>
+     <div v-if="selectedRawCutRecords.length" class="cut-actual-list"><div v-for="(r,i) in selectedRawCutRecords" :key="i" class="stage-row"><span><strong>{{r.name||r.code}}</strong><small> {{r.code}}</small><small class="capacity-inline" title="دامنه ثبت روزهای کاری دارای رسید در سه ماه منتهی به روز انتخابی؛ تضمین ظرفیت نیست">{{capacityText(r)}}</small></span><strong>{{f(r.quantity)}} {{r.unit}}</strong></div></div>
     </article>
     <article v-for="card in selectedStageCards" :key="card.key" class="daily-stage"><h4>{{card.label}}</h4>
+     <div class="stage-capacity" title="دامنه تولید ثبت‌شده در روزهای کاری سه ماه منتهی به روز انتخابی؛ تضمین ظرفیت نیست"><div v-if="!stageCapacity(card.key).length" class="stage-metrics"><span>حداقل ظرفیت <b>—</b></span><span>حداکثر ظرفیت تولید <b>—</b></span></div><div v-for="cap in stageCapacity(card.key)" :key="cap.unit" class="stage-metrics"><span>حداقل ظرفیت <b>{{selectedNumber(cap.minimum)}} <small v-if="cap.minimum!==null">{{cap.unit}}</small></b></span><span>حداکثر ظرفیت تولید <b>{{selectedNumber(cap.maximum)}} <small v-if="cap.maximum!==null">{{cap.unit}}</small></b><small>{{f(cap.observations)}} روز ثبت‌شده</small></span></div></div>
      <div v-if="!dayStageUnits(card).length" class="stage-metrics"><span>هدف روز <b>—</b></span><span>تعداد ثبت‌شده <b>ثبت نشده</b></span></div>
-     <div v-for="unit in dayStageUnits(card)" :key="unit" class="stage-metrics"><span>هدف روز <b>{{historicalDay?"—":selectedNumber(card.targets.find(m=>m.unit===unit)?.target.total)}} <small v-if="!historicalDay&&card.targets.find(m=>m.unit===unit)?.target.total!=null">{{unit}}</small></b></span><span>تعداد ثبت‌شده <b>{{recordedStageTotal(card,unit)===null?"ثبت نشده":f(recordedStageTotal(card,unit))}} <small v-if="recordedStageTotal(card,unit)!==null">{{unit}}</small></b></span></div>
-     <div v-if="historicalDay" class="cut-actual-list"><div v-for="(r,i) in card.records" :key="i" class="stage-row"><span><strong>{{r.name||r.code}}</strong><small> {{r.code}}</small></span><strong>{{f(r.quantity)}} {{r.unit}}</strong></div></div><details v-else-if="card.records.length||card.targets.length"><summary>دیدن جزئیات</summary><div v-if="card.key!=='intermediate'" class="cut-detail-list"><div v-for="r in visible.filter(x=>x.unit===card.unit)" :key="r.code" class="cut-sku"><span><strong>{{r.name}}</strong><small>{{r.code}}</small></span><span>هدف روز <b>{{selectedNumber(r.daily?.finish)}}</b></span><span>ثبت‌شده <b>{{selectedNumber(recordedStageTotal({...card,records:card.records.filter(x=>x.code===r.code)},r.unit))}}</b></span></div></div><div v-for="(r,i) in card.records" :key="i" class="stage-row"><span>{{r.name||r.code}} · {{r.code}}</span><small>{{r.source}}</small><strong>{{f(r.quantity)}} {{r.unit}}</strong></div><p v-if="card.key==='intermediate'&&!card.targets.some(m=>m.target.total!==null)">هدف این مرحله تعیین نشده است.</p></details>
+     <div v-for="unit in dayStageUnits(card)" :key="unit" class="stage-metrics"><span>هدف روز <b>{{historicalDay?"—":selectedNumber(card.targets.find(m=>m.unit===unit)?.target.total)}} <small v-if="!historicalDay&&card.targets.find(m=>m.unit===unit)?.target.total!=null">{{unit}}<template v-if="card.targets.find(m=>m.unit===unit)?.provisional"> · پیشنهادی</template></small></b></span><span :class="{'known-actual':recordedStageTotal(card,unit)!==null}">تعداد ثبت‌شده <b>{{recordedStageTotal(card,unit)===null?"—":f(recordedStageTotal(card,unit))}} <small v-if="recordedStageTotal(card,unit)!==null">{{unit}}</small></b></span></div>
+     <div v-if="historicalDay" class="cut-actual-list"><div v-for="(r,i) in card.records" :key="i" class="stage-row"><span><strong>{{r.name||r.code}}</strong><small> {{r.code}}</small><small class="capacity-inline" title="دامنه ثبت روزهای کاری دارای رسید در سه ماه قبل؛ تضمین ظرفیت نیست">{{capacityText(r)}}</small></span><strong>{{f(r.quantity)}} {{r.unit}}</strong></div></div><details v-else-if="card.records.length||card.targets.length"><summary>دیدن جزئیات</summary><div v-if="card.key!=='intermediate'" class="cut-detail-list"><div v-for="r in visible.filter(x=>x.unit===card.unit)" :key="r.code" class="cut-sku"><span><strong>{{r.name}}</strong><small>{{r.code}}</small></span><span>هدف روز <b>{{selectedNumber(r.daily?.finish)}}</b></span><span>ثبت‌شده <b>{{selectedNumber(recordedStageTotal({...card,records:card.records.filter(x=>x.code===r.code)},r.unit))}}</b></span></div></div><div v-for="(r,i) in card.records" :key="i" class="stage-row"><span>{{r.name||r.code}} · {{r.code}}<small class="capacity-inline" title="دامنه ثبت روزهای کاری دارای رسید در سه ماه قبل؛ تضمین ظرفیت نیست">{{capacityText(r)}}</small></span><small>{{r.source}}</small><strong>{{f(r.quantity)}} {{r.unit}}</strong></div><p v-if="card.key==='intermediate'&&!card.targets.some(m=>m.target.total!==null)">هدف این مرحله تعیین نشده است.</p></details>
     </article>
    </div>
   </section>
   <section v-if="!settingsMode&&activePeriod" class="monthly-overview" :aria-label="activePeriod.title">
    <label class="scope-select"><span>وضعیت بر اساس</span><select v-model="statusScope" aria-label="وضعیت بر اساس"><option v-for="o in scopeOptions" :key="o.key" :value="o.key">{{o.label}}</option></select></label>
    <h3>{{activePeriod.title}}</h3><p v-if="!activePeriod.asOf" class="calendar-hint">هنوز گزارش نداریم.</p><p v-else-if="day>today" class="calendar-hint">گزارش‌ها تا امروز</p>
-   <div class="stage-overview">
-    <article v-for="card in stageCards" :key="card.stage"><h4>{{card.label}}</h4><p class="source-caption">{{card.source}}</p>
+   <p v-if="!stageCards.length">هنوز گزارش نداریم.</p><div v-else class="stage-overview">
+    <article v-for="card in stageCards" :key="card.stage"><h4>{{card.label}}</h4><p v-if="card.source" class="source-caption">{{card.source}}</p>
      <div v-if="!card.metrics.length" class="stage-metrics"><span>{{statusScope==='month'?'هدف ماه':'هدف دهه'}} <b>—</b></span><span>تعداد ثبت‌شده تا روز انتخابی <b>—</b></span><span>باقی‌مانده <b>—</b></span></div>
-     <div v-for="m in card.metrics" :key="m.unit" class="stage-metrics"><span>{{statusScope==='month'?'هدف ماه':'هدف دهه'}} <b>{{selectedNumber(m.target.total)}} <small v-if="m.target.total!==null">{{m.unit}} <template v-if="m.provisional">· پیشنهادی</template><template v-if="!m.target.complete">· ناقص</template></small></b></span><span>تعداد ثبت‌شده تا روز انتخابی <b>{{selectedNumber(m.actual.total)}} <small v-if="m.actual.total!==null">{{m.unit}} <template v-if="!m.actual.complete">· ثبت‌های موجود</template></small></b></span><span>باقی‌مانده <b>{{selectedNumber(m.remaining)}} <small v-if="m.remaining!==null">{{m.unit}}</small></b></span></div>
-     <details v-if="card.metrics.length||card.otherFinished?.length"><summary>جزئیات</summary><div v-for="m in card.metrics" :key="m.unit" class="period-note">هدف سپری‌شده {{selectedNumber(m.targetElapsed.total)}} {{m.unit}} · {{aheadBehind(m.variance)}}<template v-if="!m.complete"> · گزارش کامل نیست</template></div>
+     <div v-for="m in card.metrics" :key="m.unit" class="stage-metrics"><span>{{statusScope==='month'?'هدف ماه':'هدف دهه'}} <b>{{selectedNumber(m.target.total)}} <small v-if="m.target.total!==null">{{m.unit}} <template v-if="m.provisional">· پیشنهادی</template><template v-if="!m.target.complete">· ناقص</template></small></b></span><span :class="{'known-actual':m.actual.total!==null}">تعداد ثبت‌شده تا روز انتخابی <b>{{selectedNumber(m.actual.total)}} <small v-if="m.actual.total!==null">{{m.unit}} <template v-if="!m.actual.complete">· ثبت‌های موجود</template></small></b></span><span>باقی‌مانده <b>{{selectedNumber(m.remaining)}} <small v-if="m.remaining!==null">{{m.unit}}</small></b></span></div>
+     <details v-if="card.metrics.length||card.products?.length"><summary>جزئیات</summary><div v-for="r in card.products" :key="r.code+'|'+r.unit" class="stage-row"><span><strong>{{r.name}}</strong><small> {{r.code}}</small></span><strong>{{f(r.quantity)}} {{r.unit}}</strong></div><div v-for="m in card.metrics" :key="m.unit" class="period-note">هدف سپری‌شده {{selectedNumber(m.targetElapsed.total)}} {{m.unit}} · {{aheadBehind(m.variance)}}<template v-if="!m.complete"> · گزارش کامل نیست</template></div>
       <template v-if="card.otherFinished?.length"><h5>سایر محصولات ساخته‌شده (جدا از ست)</h5><div v-for="m in card.otherFinished" :key="m.unit" class="period-note">هدف {{selectedNumber(m.target.total)}} {{m.unit}} · ثبت {{selectedNumber(m.actual.total)}} · باقی‌مانده {{selectedNumber(m.remaining)}}</div></template>
      </details>
     </article>
@@ -318,7 +324,7 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
    <details v-for="r in visible" :key="r.code" class="product">
     <summary class="product-summary"><span><strong>{{r.name}}</strong><small>{{r.code}} | {{r.unit}}</small></span><span class="product-preview"><small>هدف روز {{f(r.daily?.finish)}}</small><b>واقعی {{f(dayActual(r))}}</b></span></summary>
     <header><b class="badge">{{r.demand.source}}</b></header>
-    <div class="mini"><div><span>هدف باقیمانده ماه</span><strong>{{f(r.demand.target)}}</strong></div><div><span>برش آماده موردنیاز</span><strong>{{f(r.cut)}}</strong></div><div><span>ذخیره ماه آینده</span><strong>{{f(r.buffer.carry)}}</strong></div><div><span>سقف ظرفیت نهایی</span><strong>{{f(r.finishCapacity)}}</strong></div></div>
+    <div class="mini"><div><span>هدف باقیمانده ماه</span><strong>{{f(r.demand.target)}}</strong></div><div v-if="!readOnly"><span>برش آماده موردنیاز</span><strong>{{f(r.cut)}}</strong></div><div><span>ذخیره ماه آینده</span><strong>{{f(r.buffer.carry)}}</strong></div><div><span>سقف ظرفیت نهایی</span><strong>{{f(r.finishCapacity)}}</strong></div></div>
     <p v-if="r.demand.reason" class="warning">{{r.demand.reason}}</p>
     <p v-if="r.finishShortfall>0||r.cutShortfall>0" class="warning">کسری ظرفیت نهایی {{f(r.finishShortfall)}} · برش {{f(r.cutShortfall)}}</p>
     <p v-else-if="!r.readyForReview" class="warning">آزادسازی سفارش قطعی نیست؛ تقاضا، موجودی آزاد، ذخیره و ظرفیت تخصیص‌یافته را بررسی کنید.</p>
@@ -326,7 +332,7 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
     <div class="periods"><div v-for="d in r.decade" :key="d.decade"><span>دهه {{f(d.decade)}} ({{f(d.days)}} روز)</span><b>نهایی {{f(d.finish)}}</b><small>برش {{f(d.cut)}}</small></div></div>
     <div class="daystrip">
      <div><span>هدف نهایی روز</span><b>{{f(r.daily?.finish)}}</b><span>واقعی {{f(dayActual(r))}}</span><small>{{actualReport(r.row,day).length?'تأیید نهایی سایت':'پیش‌نویس سرپرست یا ثبت‌نشده'}}</small></div>
-     <div><span>هدف برش آماده روز</span><b>{{f(r.daily?.cut)}}</b><span>واقعی {{f(quantity(r.row.actual?.[day]?.cut))}}</span><small>معادل واحد کامل، نه جزء ست</small></div>
+     <div v-if="!readOnly"><span>هدف برش آماده روز</span><b>{{f(r.daily?.cut)}}</b><span>واقعی {{f(quantity(r.row.actual?.[day]?.cut))}}</span><small>برش آماده برای برنامه داخلی</small></div>
      <div><span>پیشرفت ماه</span><b>{{r.progress.percent===null?'ثبت نشده':f(r.progress.percent)+'٪'}}</b><progress v-if="r.progress.percent!==null" :value="Math.min(100,r.progress.percent)" max="100"></progress><small>{{r.progress.complete?'کامل تا روز بررسی':'ثبت‌های موجود؛ روزهای بدون گزارش نامعلوم'}}</small></div>
     </div>
     <div class="progressgrid">
@@ -426,4 +432,10 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
 .order-plan:not(.manager-mode) .day-entry,.order-plan:not(.manager-mode) .export-actions button:not(.secondary){background:var(--prod-accent);color:#fff}
 .order-plan:not(.manager-mode) .day-entry:hover,.order-plan:not(.manager-mode) .export-actions button:not(.secondary):hover{background:var(--prod-accent-dark)}
 .order-plan:not(.manager-mode) .day-entry:focus-visible,.order-plan:not(.manager-mode) .export-actions button:focus-visible{outline:3px solid var(--prod-accent);outline-offset:2px}
+
+.capacity-inline{display:block;color:#50706c;font-size:.73rem;line-height:1.55;overflow-wrap:anywhere}
+
+.stage-capacity .stage-metrics>span{background:#f9eee9;border:1px solid #ecd7d3}.stage-capacity .stage-metrics b{color:#76303b}.stage-capacity .stage-metrics small{font-size:.67rem;color:#765951}
+
+.stage-metrics>span.known-actual,.raw-cut-note>span.known-actual{background:#e5f4e9;border:1px solid #cde7d3;color:#235d43}.known-actual b{color:#17643e!important}
 </style>
