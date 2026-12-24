@@ -77,6 +77,8 @@ function remaining(target,actual){return target.complete&&actual.complete?Math.m
 function dayActual(r){const x=actualReport(r.row,day.value);if(x.length)return x.reduce((n,a)=>n+a.quantity,0);return r.row.actual?.[day.value]?.finishVerified===true?quantity(r.row.actual?.[day.value]?.finish):null}
 
 const visible=computed(()=>report.value.result.map(r=>({...r,progress:progressAsOf(r,progressDate.value),daily:r.byDay.find(d=>d.date===day.value),row:plan.value.rows.find(x=>same(x,r))})))
+const onlyKnown=values=>{const known=values.filter(x=>x!==null&&x!==undefined);return {total:known.length?known.reduce((a,b)=>a+b,0):null,known:known.length,complete:known.length>0&&known.length===values.length}}
+const monthMetrics=computed(()=>['عدد','ست'].map(unit=>{const rows=visible.value.filter(r=>r.unit===unit);if(!rows.length)return null;return {unit,month:onlyKnown(rows.map(r=>r.demand.target)),recorded:onlyKnown(rows.map(r=>r.progress.actual)),monthGap:onlyKnown(rows.map(r=>r.progress.variance)),decadeTarget:onlyKnown(rows.map(r=>r.progress.decadeTarget)),decadeActual:onlyKnown(rows.map(r=>r.progress.decadeActual)),decadeGap:onlyKnown(rows.map(r=>r.progress.decadeVariance)),complete:rows.every(r=>r.progress.complete)}}).filter(Boolean))
 const decadeDays=computed(()=>[1,2,3].map(n=>report.value.calendar.days.filter(d=>Math.min(3,Math.ceil(Number(d.slice(-2))/10))===n).length))
 function setActual(row,field,value){
  if(!day.value||day.value>today||!dates.value.includes(day.value))return
@@ -147,6 +149,10 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
    </div>
    <p v-if="selectedMetrics.length" class="calendar-hint">واحدها جداگانه‌اند؛ مجموع ناقص فقط موارد ثبت‌شده است. مانده با گزارش کامل محاسبه می‌شود.</p>
    <a v-if="visible.length" href="#day-product-detail" class="detail-jump">مشاهده جزئیات کالاهای همین روز ↓</a>
+  </section>
+  <section v-if="monthMetrics.length" class="monthly-overview" aria-label="پیشرفت ماه و دهه">
+   <h3>وضعیت ماه و دهه تا روز بررسی</h3>
+   <div v-for="m in monthMetrics" :key="m.unit" class="month-line"><b>{{m.unit}}</b><span>ماه: هدف {{metricText(m.month)}} · ثبت {{metricText(m.recorded)}}<small v-if="!m.complete"> (ناقص)</small></span><span>اختلاف هدف تا روز بررسی {{f(m.monthGap.complete?m.monthGap.total:null)}}</span><span>دهه: هدف {{metricText(m.decadeTarget)}} · ثبت {{metricText(m.decadeActual)}} · اختلاف {{f(m.decadeGap.complete?m.decadeGap.total:null)}}</span></div>
   </section>
   <div class="kpis">
    <article><span>روز کاری ماه</span><strong>{{report.calendar.known?f(report.calendar.all.length):'نامعلوم'}}</strong></article>
@@ -229,4 +235,6 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
 .day-qty{font-size:.64rem;line-height:1.35;color:#436c67;overflow-wrap:anywhere;border-top:1px solid #e1ece9;padding-top:3px}.calendar-day.selected .day-qty{color:#def6f3;border-color:#76a9a2}.calendar-day.selected .day-top b{color:white}.metric-card progress{height:6px;margin:2px 0}.order-plan .calendar-day{min-height:120px}@media(max-width:600px){.day-qty{display:none}.order-plan .calendar-day{min-height:69px}}
 
 .order-plan .product-summary{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:4px;line-height:1.55}.product-summary>span{display:grid;min-width:0}.product-summary small{font-weight:500;color:#50706c;font-size:.73rem}.product-summary .product-preview{flex-shrink:0;text-align:left;background:#edf6f3;padding:6px 9px;border-radius:10px;font-size:.9rem}.product-summary strong{font-size:.92rem}.product>header{margin-top:8px}.order-plan details.add-box>summary{padding:5px}.order-plan details.add-box:not([open]){background:#f8fbfa}@media(max-width:480px){.product-summary{gap:6px!important}.product-summary .product-preview{padding:4px;max-width:38%;overflow-wrap:anywhere}}
+
+.monthly-overview{padding:12px 15px;border:1px solid #d5e7e3;border-radius:16px;background:#fff;margin:12px 0}.monthly-overview h3{margin:0 0 7px;font-size:1.04rem;color:#255c55}.month-line{display:grid;grid-template-columns:35px repeat(3,minmax(0,1fr));gap:7px;align-items:center;margin:5px 0}.month-line>span{padding:7px;background:#f1f7f5;border-radius:7px;font-size:.81rem}.month-line small{color:#946319}@media(max-width:600px){.month-line{grid-template-columns:repeat(2,minmax(0,1fr))}.month-line>b{grid-column:1/-1}}
 </style>
