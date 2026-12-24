@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {pipeline,computeMonth,observations} from '../shared/saba-monthly.mjs'
 import {withDays,sku,dayProblem} from '../shared/saba-day.mjs'
-const j={name:'گان نمونه',shop:'1',code:'0001',unit:'عدد',target:300,batch:100,due:'1405/01/02',routeConfirmed:true,actual:[],logs:[],estimate:300,present:3,active:3,material:'کافی',cutsOK:true,cutSource:'کارگاه',cuts:[{minutes:45}],flow:['برش','دوخت','بسته‌بندی'].map((name,i)=>({name,before:String(i),time:[15,30,10][i],people:1,machines:1,team:'p'+i,machine:'m'+i}))}
+const j={name:'گان نمونه',shop:'1',code:'0001',unit:'عدد',target:300,batch:100,due:'1405/01/08',routeConfirmed:true,actual:[],logs:[],estimate:300,present:3,active:3,material:'کافی',cutsOK:true,cutSource:'کارگاه',cuts:[{minutes:45}],flow:['برش','دوخت','بسته‌بندی'].map((name,i)=>({name,before:String(i),time:[15,30,10][i],people:1,machines:1,team:'p'+i,machine:'m'+i}))}
 test('independent lots, resource overlap, incomplete dependencies and branches',()=>{
  const a=pipeline(j,450)
  assert.equal(a.total,115);assert.equal(a.serial,165);assert.equal(a.bottleneck,'دوخت')
@@ -18,7 +18,7 @@ test('independent lots, resource overlap, incomplete dependencies and branches',
  assert.ok(pipeline(b,450).reason)
 })
 test('workshop calendar and power, daily zero, actual handoffs do not increase final units',()=>{
- const d={start:'1405/01/01',days:['1405/01/02','1405/01/03'],minutes:145,power:30,checked:true,jobs:[j]}
+ const d={start:'1405/01/01',days:['1405/01/08','1405/01/09'],minutes:145,power:30,checked:true,jobs:[j]}
  const row=computeMonth(d).result[0]
  assert.equal(row.daily,300);assert.equal(row.shortage,0);assert.equal(row.schedule[0].date,j.due)
  assert.equal(computeMonth({...d,power:null}).result[0].daily,null)

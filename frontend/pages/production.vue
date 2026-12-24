@@ -1,5 +1,21 @@
 <script setup>
-useHead({ title: 'ثبت تولید روزانه', meta: [{ name: 'robots', content: 'noindex,nofollow' }] })
+import SabaMonthly from '../components/SabaMonthly.vue'
+useHead({ title: 'تولیدیار صبا | تولید و برنامه ماهانه', meta: [{ name: 'robots', content: 'noindex,nofollow' }] })
+
+const plannerState=ref('checking'),plannerAccount=ref(null),plannerGoods=ref([]),view=ref('daily')
+async function loadPlanner(){
+ plannerState.value='checking'
+ try{
+  const session=await $fetch('/api/admin/session',{cache:'no-store',retry:0})
+  if(session?.role!=='admin'){plannerState.value='denied';return}
+  if(typeof session.sabaDraftId==='string')plannerAccount.value=session.sabaDraftId
+  const data=await $fetch('/api/admin/saba-planner-goods',{cache:'no-store',retry:0})
+  plannerGoods.value=data.rows.filter(g=>[1,2].includes(g.shop))
+  if(!plannerGoods.value.length){plannerState.value='error';return}
+  plannerState.value='ready';view.value='planner'
+ }catch{plannerState.value='denied'}
+}
+onMounted(loadPlanner)
 
 const workshop = ref('1')
 const date = ref(new Date().toLocaleDateString('fa-IR'))
@@ -64,7 +80,19 @@ onMounted(loadHistory)
 </script>
 
 <template>
-<main class="prod" dir="rtl">
+<main class="prod" :class="{wide:view==='planner'}" dir="rtl">
+  <nav class="tabs" aria-label="تولید و برنامه">
+    <button v-if="plannerState==='ready'" type="button" :class="{chosen:view==='planner'}" @click="view='planner'">برنامه ماهانه و پیشرفت</button>
+    <a v-else href="/dashboard/saba-capacity-survey?monthly=1">ورود به برنامه خصوصی تولید</a>
+    <button type="button" :class="{chosen:view==='daily'}" @click="view='daily'">فرم روزانه قبلی</button>
+    <a href="/surveys">فرم گزارش کارگاه‌ها</a>
+  </nav>
+  <p v-if="plannerState==='checking'" role="status">بررسی دسترسی برنامه خصوصی…</p>
+  <p v-if="plannerState==='error'" role="alert">فهرست تولید دریافت نشد؛ <button type="button" @click="loadPlanner">تلاش دوباره</button></p>
+  <section v-if="plannerState==='ready'" v-show="view==='planner'">
+    <SabaMonthly :catalog="plannerGoods" :snapshot="{jobs:[]}" :account="plannerAccount" :initial-shop="workshop" @back="view='daily'"/>
+  </section>
+  <div v-show="view==='daily'||plannerState!=='ready'">
   <header>
     <h1>ثبت تولید روزانه</h1>
     <p>کارگاه‌ها هر روز این فرم را پر کنند · محاسبه خودکار مصرف</p>
@@ -126,6 +154,7 @@ onMounted(loadHistory)
       <div>سالم: {{ r.goodCount }} · مصرف بدون ضایعات: {{ r.consumedWithoutWaste }} · کل: {{ r.totalConsumption }} متر</div>
     </div>
   </section>
+  </div>
 </main>
 </template>
 
@@ -138,6 +167,10 @@ onMounted(loadHistory)
   background: #f7f8fa;
   min-height: 100vh;
 }
+.prod.wide{max-width:1180px}
+.tabs{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+.tabs a,.tabs button{box-sizing:border-box;font:inherit;min-height:44px;background:#e6eeef;color:#15454c;text-decoration:none;padding:9px 13px;border-radius:10px;margin:0}
+.tabs .chosen{background:#125d57;color:white}
 header {
   margin-bottom: 1.5rem;
 }

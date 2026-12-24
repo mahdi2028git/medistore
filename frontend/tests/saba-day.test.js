@@ -47,3 +47,20 @@ test('private survey middleware refuses anonymous traffic and leaves unrelated p
  assert.equal(await run({...event,admin:true}),undefined)
  assert.equal(await run({pathname:'/'}),undefined)
 })
+
+
+test('optional power loss defaults to zero on explicit completed report only',()=>{
+ const j=job('1','A'),data={jobs:[j]},r=openDay(data,'1','1405/10/05')
+ addProduct(r,j);r.rows[0].good=10
+ const l={key:r.rows[0].key,stage:'دوخت',shift:'صبح',cause:'بدون توقف',stop:0}
+ r.logs.push(l)
+ assert.equal(finalizeDay(r),'');assert.equal(l.powerLost,0)
+ const incomplete=openDay(data,'1','1405/10/06');addProduct(incomplete,j)
+ const l2={...l,powerLost:undefined,key:incomplete.rows[0].key}
+ incomplete.logs.push(l2);assert.ok(finalizeDay(incomplete));assert.equal(l2.powerLost,undefined)
+ incomplete.rows[0].good=10;l2.powerLost=-1;assert.ok(finalizeDay(incomplete))
+ l2.powerLost='nonsense';assert.ok(finalizeDay(incomplete))
+ l2.powerLost=12;assert.equal(finalizeDay(incomplete),'');assert.equal(l2.powerLost,12)
+ const old={...r,final:false,logs:[{...l,powerLost:undefined}]}
+ assert.equal(finalizeDay(old,{legacy:true}),'');assert.equal(old.logs[0].powerLost,undefined)
+})

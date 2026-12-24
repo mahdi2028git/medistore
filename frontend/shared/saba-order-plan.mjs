@@ -1,0 +1,129 @@
+import {digits,solar,monthDates} from './saba-survey.mjs'
+import {officialCalendarKnown,isSabaPlanningClosedDay} from './saba-period.mjs'
+export function isPlanningHoliday(value){
+ const date=solar(value)
+ return !!date&&isSabaPlanningClosedDay(date.slice(0,7).replace('/','-'),Number(date.slice(-2)))
+}
+
+// Nullable inputs are distinct from an explicitly entered zero.
+export function quantity(value,max=1000000){
+ if(value==null||digits(value).trim()==='')return null
+ const v=digits(value).trim()
+ if(!/^\d+$/.test(v))return null
+ const n=Number(v)
+ return Number.isSafeInteger(n)&&n>=0&&n<=max?n:null
+}
+export function priorMonth(month){
+ const date=solar(digits(month).trim().replace('-','/')+'/01')
+ if(!date)return null
+ let [y,m]=date.split('/').map(Number)
+ if(--m<1){m=12;y--}
+ return y+'/'+String(m).padStart(2,'0')
+}
+export function monthCalendar(start,closed=[],from=start){
+ const dates=monthDates(start),first=dates[0],openFrom=solar(from)
+ if(!first||!openFrom||!dates.includes(openFrom))return {known:false,days:[],reason:'تاریخ شروع معتبر نیست.'}
+ const known=officialCalendarKnown(first.slice(0,7).replace('/','-'))
+ const extra=new Set()
+ for(const d of closed){const s=solar(d);if(!s||!dates.includes(s))return {known,days:[],reason:'تعطیلی اضافه شرکت باید در همین ماه باشد.'};extra.add(s)}
+ const all=dates.filter(d=>!isPlanningHoliday(d)&&!extra.has(d))
+ return {known,dates,all,days:known?all.filter(d=>d>=openFrom):[],elapsed:all.filter(d=>d<openFrom),reason:known?'':'تقویم تعطیلات رسمی این سال هنوز تأیید نشده است.'}
+}
+export function spread(total,days){
+ if(!Number.isSafeInteger(total)||total<0||!days.length)return null
+ return days.map((date,i)=>({date,qty:Math.floor(total*(i+1)/days.length)-Math.floor(total*i/days.length)}))
+}
+const present=x=>x!=null&&digits(x).trim()!==''
+function historyQty(row,history){
+ const found=history.find(x=>String(x.code)===String(row.code)&&x.unit===row.unit)
+ if(found&&Number.isFinite(found.quantity)&&found.quantity>=0&&found.quantity<=1000000)return {raw:found.quantity,value:Math.floor(found.quantity),source:'سفارش تولید ماه قبل (سپیدار)',records:found.orderCount,asOf:found.asOf}
+ const manual=quantity(row.priorManual)
+ return manual!==null&&String(row.priorSource||'').trim()?{raw:manual,value:manual,source:'سفارش تولید ماه قبل (ورودی مدیر)'}:null
+}
+export function orderTarget(row,history=[]){
+ const prior=historyQty(row,history)
+ const regular=quantity(row.regular),special=quantity(row.special)
+ if(row.submitted===true){
+  if(regular===null||special===null)return {prior,source:'با‌زرگانی ناقص',target:null,reason:'تعداد سفارش مستمر و ویژه را کامل کنید؛ نبود سفارش را صفر بزنید.'}
+  const demand=regular+special,stock=quantity(row.freeFinished)
+  return {prior,source:'سفارش اعلام‌شده بازرگانی',demand,target:stock===null?demand:Math.max(0,demand-stock),netConfirmed:stock!==null,reason:stock===null?'موجودی آزاد محصول نامعلوم؛ هدف ناخالص است.':''}
+ }
+ // Draft or partial commercial entry cannot be silently ignored in favour of
+ // history. A confirmed zero in each field is a legitimate demand of zero.
+ if(present(row.regular)||present(row.special))return {prior,target:null,source:'با‌زرگانی تأیید نشده',reason:'اعداد بازرگانی را تأیید کنید یا هر دو را خالی بگذارید.'}
+ return prior?{prior,source:prior.source,target:prior.value,netConfirmed:false,reason:'برنامه موقت از سفارش تولید ماه قبل؛ سفارش مشتری قطعی نیست.'}:{prior:null,source:'بدون داده',target:null,reason:'سفارش بازرگانی و سفارش تولید ماه قبل موجود نیست.'}
+}
+export function bufferTarget(row,target,days){
+ const daily=target===null||!days?null:target/days
+ const lead=quantity(row.lead,365),safety=quantity(row.safety,365),review=quantity(row.review,365)
+ const suggestionMin=daily===null||lead===null||safety===null?null:Math.ceil(daily*(lead+safety))
+ const suggestionMax=suggestionMin===null||review===null?null:Math.ceil(daily*(lead+safety+review))
+ const min=present(row.min)?quantity(row.min):suggestionMin,max=present(row.max)?quantity(row.max):suggestionMax
+ if(min===null||max===null||min>max)return {suggestionMin,suggestionMax,min,max,carry:null,reason:'حداقل و حداکثر معتبر برش لازم است.'}
+ const carry=present(row.carry)?quantity(row.carry):min
+ if(carry===null||carry<min||carry>max)return {suggestionMin,suggestionMax,min,max,carry:null,reason:'ذخیره پایان ماه باید بین حداقل و حداکثر باشد.'}
+ return {suggestionMin,suggestionMax,min,max,carry,reason:''}
+}
+function measuredProgress(actual,days,field){
+ const values=days.map(d=>quantity(actual?.[d]?.[field]))
+ const reported=values.filter(x=>x!==null)
+ return {known:reported.length,total:reported.length?reported.reduce((n,x)=>n+x,0):null,complete:reported.length===days.length}
+}
+export function computeOrderPlan(plan,start,history=[]){
+ const cal=monthCalendar(start,plan.closed||[],plan.from||start),days=cal.days
+ const seen=new Set()
+ const result=[]
+ for(const row of plan.rows||[]){
+  const code=String(row.code||''),unit=row.unit
+  if(!code||seen.has(code)||!['عدد','ست'].includes(unit))continue
+  seen.add(code)
+  const demand=orderTarget(row,history),buffer=bufferTarget(row,demand.target,days.length)
+  const opening=quantity(row.openingCut)
+  // Cut stock is measured in ready-to-sew equivalent finished units; do not
+  // derive set equivalents from individual components or count WIP twice.
+  const cut=demand.target===null||opening===null||buffer.carry===null?null:Math.max(0,demand.target+buffer.carry-opening)
+  const finishSchedule=spread(demand.target,days),cutSchedule=spread(cut,days)
+  const finishCap=quantity(row.finishCap),cutCap=quantity(row.cutCap)
+  const confirmed=plan.allocationsConfirmed===true&&row.capacityConfirmed===true&&days.length>0
+  const finishCapacity=confirmed&&finishCap!==null?finishCap*days.length:null,cutCapacity=confirmed&&cutCap!==null?cutCap*days.length:null
+  const byDay=days.map((date,i)=>({date,finish:finishSchedule?.[i].qty??null,cut:cutSchedule?.[i].qty??null,actualFinish:quantity(row.actual?.[date]?.finish),actualCut:quantity(row.actual?.[date]?.cut)}))
+  const lead=quantity(row.lead,365)
+  let firstCutShortage=null
+  if(opening!==null&&lead!==null&&finishSchedule&&cutSchedule){
+   let finishedTarget=0,ready=opening
+   for(let i=0;i<days.length;i++){
+    finishedTarget+=finishSchedule[i].qty
+    if(i>=lead)ready+=cutSchedule[i-lead].qty
+    if(finishedTarget>ready){firstCutShortage={date:days[i],qty:finishedTarget-ready};break}
+   }
+  }
+  const finished=measuredProgress(row.actual,days,'finish'),cutDone=measuredProgress(row.actual,days,'cut')
+  const decade=[1,2,3].map(n=>{const part=byDay.filter(d=>Math.min(3,Math.ceil(Number(d.date.slice(-2))/10))===n);return {decade:n,days:part.length,finish:demand.target===null||!days.length?null:part.reduce((s,d)=>s+(d.finish??0),0),cut:cut===null||!days.length?null:part.reduce((s,d)=>s+(d.cut??0),0)}})
+  result.push({code,unit,name:row.name,demand,buffer,opening,cut,byDay,finished,cutDone,decade,finishCapacity,cutCapacity,firstCutShortage,
+   finishShortfall:finishCapacity===null||demand.target===null?null:Math.max(0,demand.target-finishCapacity),
+   cutShortfall:cutCapacity===null||cut===null?null:Math.max(0,cut-cutCapacity),
+   readyForReview:cal.known&&days.length>0&&demand.netConfirmed&&opening!==null&&buffer.carry!==null&&finishCapacity!==null&&cutCapacity!==null})
+ }
+ return {calendar:cal,result}
+}
+export function progressAsOf(row,asOf){
+ const date=solar(asOf)
+ const elapsed=date?row.byDay.filter(d=>d.date<=date):[]
+ const remaining=date?row.byDay.filter(d=>d.date>date):[]
+ const monthTarget=row.demand.target
+ const target=monthTarget===null?null:elapsed.reduce((n,d)=>n+(d.finish??0),0)
+ const recorded=elapsed.filter(d=>d.actualFinish!==null)
+ const actual=recorded.length?recorded.reduce((n,d)=>n+d.actualFinish,0):null
+ const complete=elapsed.length>0&&recorded.length===elapsed.length
+ const currentRate=complete?actual/elapsed.length:null
+ const remainingRate=complete&&remaining.length&&monthTarget!==null?Math.ceil(Math.max(0,monthTarget-actual)/remaining.length):null
+ const period=Number(date?.slice(-2)),activeDecade=Number.isFinite(period)?Math.min(3,Math.ceil(period/10)):null
+ const decade=elapsed.filter(d=>Math.min(3,Math.ceil(Number(d.date.slice(-2))/10))===activeDecade)
+ const dKnown=decade.filter(d=>d.actualFinish!==null)
+ const dActual=dKnown.length?dKnown.reduce((n,d)=>n+d.actualFinish,0):null
+ const dTarget=monthTarget===null?null:decade.reduce((n,d)=>n+(d.finish??0),0)
+ return {target,actual,complete,knownDays:recorded.length,elapsedDays:elapsed.length,remainingDays:remaining.length,variance:complete&&target!==null?actual-target:null,
+  percent:monthTarget>0&&actual!==null?Math.floor(actual*100/monthTarget):null,
+  currentRate,remainingRate,requiredIncrease:remainingRate!==null&&actual>0?Math.ceil((remainingRate*elapsed.length-actual)*100/actual):null,
+  activeDecade,decadeActual:dActual,decadeTarget:dTarget,decadeComplete:decade.length>0&&dKnown.length===decade.length,decadeVariance:decade.length&&dKnown.length===decade.length&&dTarget!==null?dActual-dTarget:null}
+}
