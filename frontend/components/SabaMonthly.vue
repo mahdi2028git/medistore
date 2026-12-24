@@ -10,7 +10,7 @@ import {openLocal,saveLocal} from '../shared/saba-local.mjs'
 import {withDays} from '../shared/saba-day.mjs'
 import {openMonthlyDraft,monthlyScope} from '../shared/saba-monthly-draft.mjs'
 import {monthStart,pipeline,observations,computeMonth,count} from '../shared/saba-monthly.mjs'
-const props=defineProps(['catalog','snapshot','account','initialShop'])
+const props=defineProps(['catalog','snapshot','account','initialShop','standalone'])
 const emit=defineEmits(['back'])
 const steps=['ماه و تقویم','کالا و هدف','ظرفیت و منابع','اجزا و برش','ترتیب و هم‌زمانی','مرور و چاپ']
 const step=ref(0),selected=ref(0),shop=ref(props.initialShop||''),month=ref(tehranToday().slice(0,7)),note=ref(''),pass=ref(''),busy=ref(false),editing=ref(false),saving=ref(''),anchor=ref(null)
@@ -168,7 +168,7 @@ function printPlan(){window.print()}
 <template>
 <section class="monthly" dir="rtl" ref="anchor">
  <div class="controls">
-  <button class="back" @click="leave">بازگشت به ثبت روزانه</button>
+  <button class="back" @click="leave">{{standalone?'بازگشت به انتخاب ماه و کارگاه':'بازگشت به ثبت روزانه'}}</button>
   <h2>دریافت برنامهٔ ماهانه</h2>
   <template v-if="advanced"><b>گام {{fa(step+1)}} از ۶ · {{steps[step]}}</b>
   <progress :value="step+1" max="6"></progress></template>
