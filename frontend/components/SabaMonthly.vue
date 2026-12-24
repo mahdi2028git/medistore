@@ -219,7 +219,7 @@ function printPlan(){window.print()}
     </template>
    </div>
    <template v-if="editing">
-    <button type="button" class="back" @click="advanced=!advanced">{{advanced?'بازگشت به نمای برنامه و پیشرفت':'محاسبه تفصیلی ظرفیت و فرمول‌ها'}}</button>
+    <button v-if="!standalone||advanced" type="button" class="back" @click="advanced=!advanced">{{advanced?'بازگشت به نمای برنامه و پیشرفت':'محاسبه تفصیلی ظرفیت و فرمول‌ها'}}</button>
     <SabaOrderPlan v-if="!advanced" :key="scope" :data="data" :catalog="catalog" :shop="String(shop)"/>
     <template v-else>
     <p>کارگاه {{fa(shop)}} · {{fa(month)}} · {{fa(data.days.length)}} روز کار</p>
@@ -285,6 +285,7 @@ function printPlan(){window.print()}
      <button v-else @click="printPlan">چاپ برنامهٔ ماهانه</button>
     </div>
     </template>
+    <details v-if="standalone&&!advanced"><summary>محاسبات تفصیلی (اختیاری)</summary><button type="button" class="back" @click="advanced=true">باز کردن محاسبات تفصیلی ظرفیت و فرمول‌ها</button></details>
     <p role="status">{{saving}}</p>
     <details><summary>نگهداری و بازگشایی برنامه</summary>
      <label>رمز فایل خروجی<input type="password" v-model="pass" maxlength="256" autocomplete="off"></label>
