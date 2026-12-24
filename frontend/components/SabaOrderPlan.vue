@@ -175,7 +175,7 @@ const stageCards=computed(()=>{
  {stage:'intermediate',label:'محصول نیمه‌ساخته',source:intermediate[0]?.source||'هدف مرحله میانی تعیین نشده',metrics:intermediate},
  {stage:'set',label:'ست',source:finishedSource.value.label,metrics:stagePeriodMetrics(result.filter(r=>r.unit==='ست'),p.from,p.to,p.asOf,'finished',finishedSource.value.map),otherFinished:stagePeriodMetrics(result.filter(r=>r.unit==='عدد'),p.from,p.to,p.asOf,'finished',finishedSource.value.map)}]
 })
-const decadeDays=computed(()=>[1,2,3].map(n=>report.value.calendar.days.filter(d=>Math.min(3,Math.ceil(Number(d.slice(-2))/10))===n).length))
+const decadeDays=computed(()=>[1,2,3].map(n=>(report.value.calendar.all||[]).filter(d=>Math.min(3,Math.ceil(Number(d.slice(-2))/10))===n).length))
 function setActual(row,field,value){
  if(!day.value||day.value>today||!dates.value.includes(day.value))return
  if(!row.actual)row.actual={}
@@ -211,7 +211,7 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
    <div><p>توسعه تجهیز صبا</p><h2>برنامه تولید کارگاه {{f(shop)}} | {{f(month)}}</h2><p>سفارش، برش آماده، تولید نهایی و پیشرفت در یک صفحه</p></div>
   </div>
   <section v-if="!settingsMode" class="calendar-panel" aria-labelledby="calendar-title">
-   <header class="calendar-head"><div><p>تقویم برنامه تولید</p><h3 id="calendar-title">{{monthLabel}}</h3></div><div class="calendar-legend"><span><i class="legend-work"></i>روز کاری</span><span><i class="legend-off"></i>تعطیل</span><span><i class="legend-report"></i>دارای گزارش</span><span><i class="legend-unknown"></i>گزارش نامعلوم</span></div></header>
+   <header class="calendar-head"><div><p>تقویم برنامه تولید</p><h3 id="calendar-title">{{monthLabel}}</h3><span class="calendar-date">روز انتخابی: <bdi dir="ltr">{{f(day)}}</bdi></span></div><div class="calendar-legend"><span><i class="legend-work"></i>روز کاری</span><span><i class="legend-off"></i>تعطیل</span><span><i class="legend-report"></i>دارای گزارش</span><span><i class="legend-unknown"></i>گزارش نامعلوم</span></div></header>
    <div ref="calendarEl" class="calendar-grid" role="group" :aria-label="'انتخاب روز '+monthLabel">
     <div v-for="(w,i) in weekdays" :key="w" class="weekday"><span class="week-long">{{w}}</span><span class="week-short" :aria-label="w">{{shortWeekdays[i]}}</span></div>
     <template v-for="c in calendarGrid" :key="c.key">
@@ -229,7 +229,7 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
    <p class="calendar-hint">روز موردنظر را انتخاب کنید. روز بدون گزارش به معنای تولید صفر نیست.</p>
   </section>
   <section v-if="!settingsMode" class="selected-day" aria-live="polite">
-   <div class="selected-head"><div><span>نمای روز انتخابی</span><h3>{{f(day)}} <small v-if="selectedCell?.closure">{{selectedCell.closure}}</small></h3></div><span class="selection-badge">{{selectedCell?.scheduled?'روز برنامه':selectedCell?.closure||'خارج از برنامه'}}</span></div>
+   <div class="selected-head"><div><span>نمای روز انتخابی</span><h3><bdi dir="ltr">{{f(day)}}</bdi> <small v-if="selectedCell?.closure">{{selectedCell.closure}}</small></h3></div><span class="selection-badge">{{selectedCell?.scheduled?'روز برنامه':selectedCell?.closure||'خارج از برنامه'}}</span></div>
    <div class="selected-action"><a v-if="day===today" :href="'/surveys?workshop='+shop" class="day-entry">ثبت تولید روزانه · فرم گوگل کارگاه {{f(shop)}}</a><p v-else>برای این تاریخ، جزئیات ثبت‌های قبلی یا برنامه آینده را می‌بینید. ثبت فرم روزانه فقط در روز جاری است.</p></div>
    <p v-if="!selectedMetrics.length">برای این ماه هنوز کالای برنامه انتخاب نشده است.</p>
    <h4 class="cut-title">برش</h4><div v-if="!selectedMetrics.length" class="stage-metrics"><span>هدف روز <b>—</b></span><span>تعداد برش ثبت‌شده <b>—</b></span></div>
@@ -269,7 +269,7 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
   <SabaProductionTimeline v-if="!settingsMode" :timeline="timeline" :month="month" :shop="shop" :day="day" :busy="timelineBusy" :error="timelineError"/>
   <div v-if="!settingsMode" class="kpis">
    <article><span>روز کاری</span><strong>{{report.calendar.known?f(report.calendar.all.length):'نامعلوم'}}</strong></article>
-   <article><span>دهه اول / دوم / سوم</span><strong>{{report.calendar.known?decadeDays.map(f).join(' / '):'نامعلوم'}}</strong></article>
+   <article><span>روزهای کاری هر دهه</span><strong class="decade-workdays"><template v-if="report.calendar.known"><span>دهه اول: {{f(decadeDays[0])}} روز کاری</span><span>دهه دوم: {{f(decadeDays[1])}} روز کاری</span><span>دهه سوم: {{f(decadeDays[2])}} روز کاری</span></template><template v-else>نامعلوم</template></strong></article>
    <article><span>کالاهای برنامه</span><strong>{{f(visible.length)}}</strong></article>
   </div>
   <p v-if="report.calendar.reason" class="warning" role="alert">{{report.calendar.reason}}</p>
@@ -374,4 +374,6 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
 .daily-stage-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}.daily-stage{background:#fff;border:1px solid #d5e7e2;border-radius:12px;padding:9px;min-width:0}.daily-stage h4{margin:0 0 6px;color:#17574e}.daily-stage .stage-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}@media(max-width:900px){.daily-stage-cards{grid-template-columns:1fr}}
 
 .period-products{margin-top:12px!important}.period-product{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:center;padding:8px 4px;border-bottom:1px solid #e1ece8;font-size:.79rem}.period-product>span{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}.period-product small{font-size:.68rem;color:#64817b}.period-product b{color:#175d53}@media(max-width:600px){.period-product{grid-template-columns:repeat(2,minmax(0,1fr))}.period-product>span:first-child{grid-column:1/-1}}
+
+.calendar-head>div{min-width:0}.calendar-date{display:inline-flex;align-items:center;gap:6px;color:#527773;font-size:.79rem;max-width:100%;flex-wrap:wrap}.calendar-date bdi,.selected-head h3 bdi{direction:ltr;unicode-bidi:isolate;white-space:nowrap}.decade-workdays{display:grid;gap:3px;font-size:.86rem!important}.decade-workdays span{font-size:.79rem!important;color:#215c55}@media(max-width:600px){.calendar-head h3{font-size:1.35rem}.calendar-date{font-size:.73rem}.calendar-head{align-items:flex-start}.calendar-grid{grid-template-columns:repeat(7,minmax(0,1fr))}}
 </style>
