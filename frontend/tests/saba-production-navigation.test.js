@@ -32,7 +32,7 @@ test('calendar model badge counts distinct ordered models, including stage codes
 
 test('daily report CTA requires today, loaded official/company calendar and no closure',()=>{const p=source('components/SabaOrderPlan.vue');assert.ok(p.includes('day===today&&loaded&&!busy&&!error&&selectedCell?.knownCalendar&&!selectedCell?.closure'));assert.ok(p.includes('v-else-if="selectedCell?.closure">تعطیل'))})
 
-test('declared 54 product denominator applies only to workshop one',()=>{const p=source('components/SabaOrderPlan.vue');assert.ok(p.includes("declared=!closedMonth&&String(props.shop)==='1',baseline=declared?54:eligible.size"));assert.ok(p.includes('طبق اعلام مدیریت ۵۴'))})
+test('declared 54 product denominator applies only to workshop one',()=>{const p=source('components/SabaOrderPlan.vue');assert.ok(p.includes("declared=!closedMonth&&String(props.shop)==='1',baseline=declared?54:eligible.size"));assert.ok(!p.includes('تعداد مدل‌های دارای سفارش از سفارش‌های واقعی محاسبه می‌شود'))})
 
 test('workshop production UI hides technical source branding and event jargon',()=>{for(const p of ['components/SabaOrderPlan.vue','components/SabaProductionTimeline.vue','shared/saba-production-period-summary.mjs','shared/saba-order-plan.mjs'])assert.doesNotMatch(source(p),/سپیدار|رویداد/)})
 
