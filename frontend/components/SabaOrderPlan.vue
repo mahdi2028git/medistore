@@ -320,7 +320,7 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
   <p v-if="error" class="warning" role="alert">{{error}}</p>
   <p v-else-if="loaded&&!history.length" class="warning">سفارش قبلی ثبت نشده است.</p>
   <details v-else-if="loaded" class="status"><summary>سابقه سفارش {{f(historySkuCount)}} کالا</summary>{{historyMonths.map(f).join('، ')}}</details>
-  <details v-if="visible.length" class="results" :open="settingsMode"><summary>جزئیات برنامه تولید</summary>
+  <details v-if="visible.length&&!readOnly" class="results" :open="settingsMode"><summary>جزئیات برنامه تولید</summary>
    <div class="datebar" id="day-product-detail"><h3>جزئیات روز</h3><label>تاریخ انتخابی<select v-model="selectedDay"><option v-for="d in dates" :key="d" :value="d">{{f(d)}}</option></select></label></div>
    <p v-if="!report.calendar.days.includes(day)" class="warning">هدف روز تعیین نشده.</p>
    <p>عدد و ست جدا حساب می‌شوند.</p>
@@ -363,10 +363,6 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
     </details>
    </details>
   </details>
-  <section v-if="!settingsMode" class="stage-details"><div class="stage-report-head"><h3>گزارش واقعی ایستگاه‌ها در روز {{f(day)}}</h3><button type="button" class="secondary" :disabled="busy" @click="load()">{{busy?'در حال بررسی…':'به‌روزرسانی داده واقعی'}}</button></div><p v-if="!detail.length">—</p>
-   <div v-for="r in detail" :key="[r.code,r.station,r.recordType,r.unit].join('/')" class="stage-row"><span>{{r.name||r.code}} | {{r.code}}</span><small>{{stageLabel(r)}} · {{actualType(r)}}</small><strong>{{f(r.quantity)}} {{r.unit}}</strong></div>
-   <p>قطعات برش و تحویل‌های میانی به‌تنهایی تولید نهایی یا ست کامل محسوب نمی‌شوند.</p>
-  </section>
   <details v-if="!readOnly" class="settings" :open="settingsMode">
    <summary>تنظیمات برنامه</summary>
    <label>روز شروع برنامه (گذشته به‌عنوان کار انجام‌شده فرض نمی‌شود)<select v-model="plan.from" @change="changeStart"><option v-for="d in dates" :value="d" :key="d">{{f(d)}}</option></select></label>
