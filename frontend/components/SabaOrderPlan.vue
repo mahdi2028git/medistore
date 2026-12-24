@@ -163,7 +163,7 @@ const selectedStageCards=computed(()=>{
  const semiTargets=String(props.shop)==='1'?stagePeriodMetrics(report.value.result.filter(r=>r.unit==='عدد'),dt,dt,asOf,'finished',finishedSource.value.map):intermediate
  const cards=[{label:'محصول نیمه‌ساخته',key:'intermediate',targets:semiTargets,records:selectedSemiRecords.value,unit:null},
  {label:'ست',key:'set',unit:'ست',targets:stagePeriodMetrics(report.value.result.filter(r=>r.unit==='ست'),dt,dt,asOf,'finished',finishedSource.value.map),records:selectedFinalRecords.value.filter(r=>r.unit==='ست')}]
- return historicalDay.value?cards.filter(card=>card.records.length>0||stageCapacity(card.key).length>0).map(card=>({...card,targets:[]})):cards
+ return historicalDay.value?cards.filter(card=>card.records.length>0).map(card=>({...card,targets:[]})):cards.filter(card=>card.records.length>0||card.targets.some(m=>m.target.total!==null))
 })
 function recordedStageTotal(card,unit){const values=card.records.filter(r=>r.unit===unit&&typeof r.quantity==='number'&&Number.isFinite(r.quantity)&&r.quantity>=0);return values.length?values.reduce((n,r)=>n+r.quantity,0):null}
 function dayStageUnits(card){return [...new Set([...(card.unit?[card.unit]:[]),...card.targets.map(m=>m.unit),...card.records.map(r=>r.unit).filter(Boolean)])]}
@@ -212,9 +212,10 @@ const stageCards=computed(()=>{
  const isHistoric=historicalDay.value
  const intermediate=actualOnlyPeriodMetrics('intermediate',p)
  const proposedSemi=String(props.shop)==='1'?stagePeriodMetrics(result.filter(r=>r.unit==='عدد'),p.from,p.to,p.asOf,'finished',finishedSource.value.map):intermediate
- return [{stage:'cut',label:'برش',source:'',metrics:actualOnlyPeriodMetrics('cut',p)},
+ const cards=[{stage:'cut',label:'برش',source:'',metrics:actualOnlyPeriodMetrics('cut',p)},
  {stage:'intermediate',label:'محصول نیمه‌ساخته',source:'',metrics:isHistoric?intermediate:proposedSemi},
  {stage:'set',label:'ست',source:'',metrics:isHistoric?actualOnlyPeriodMetrics('set',p):stagePeriodMetrics(result.filter(r=>r.unit==='ست'),p.from,p.to,p.asOf,'finished',finishedSource.value.map)}]
+ return cards.filter(card=>card.metrics.some(m=>m.actual.total!==null||(!isHistoric&&m.target.total!==null)))
 })
 
 const decadeDays=computed(()=>[1,2,3].map(n=>(report.value.calendar.all||[]).filter(d=>Math.min(3,Math.ceil(Number(d.slice(-2))/10))===n).length))
@@ -272,10 +273,10 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
   <section v-if="!settingsMode" class="selected-day" aria-live="polite">
    <div class="selected-head"><div><span>روز انتخابی</span><h3><bdi dir="ltr">{{f(day)}}</bdi> <small v-if="selectedCell?.closure">{{selectedCell.closure}}</small></h3></div><span class="selection-badge">{{historicalDay?(selectedCell?.closure||'روز کاری'):selectedCell?.scheduled?'روز برنامه':selectedCell?.closure||'خارج از برنامه'}}</span></div>
    <div class="selected-action"><a v-if="day===today&&loaded&&!busy&&!error&&selectedCell?.knownCalendar&&!selectedCell?.closure" :href="'/surveys?workshop='+shop" class="day-entry">ثبت گزارش تولید · کارگاه {{f(shop)}}</a><p v-else-if="selectedCell?.closure">تعطیل · {{selectedCell.closure}}</p><p v-else-if="day===today">در حال بررسی روز کاری</p><p v-else>ثبت گزارش فقط در روز کاری جاری</p></div>
-   <p v-if="historicalDay&&!selectedRawCutRecords.length&&!stageCapacity('cut').length&&!selectedStageCards.length">هنوز گزارش نداریم.</p><p v-else-if="!historicalDay&&!selectedMetrics.length">هنوز برنامه نداریم.</p>
+   <p v-if="!selectedRawCutRecords.length&&!selectedStageCards.length">هنوز گزارش نداریم.</p>
    <h4 class="cut-title">محصولات تولیدی</h4>
    <div class="daily-stage-cards">
-    <article v-if="!historicalDay||selectedRawCutRecords.length||stageCapacity('cut').length" class="daily-stage cut-stage">
+    <article v-if="selectedRawCutRecords.length" class="daily-stage cut-stage">
      <h4>برش</h4>
      <div class="stage-capacity" title="دامنه تولید ثبت‌شده در روزهای کاری سه ماه منتهی به روز انتخابی؛ تضمین ظرفیت نیست"><div v-if="!stageCapacity('cut').length" class="stage-metrics"><span>حداقل ظرفیت <b>—</b></span><span>حداکثر ظرفیت تولید <b>—</b></span></div><div v-for="cap in stageCapacity('cut')" :key="cap.unit" class="stage-metrics"><span>حداقل ظرفیت <b>{{selectedNumber(cap.minimum)}} <small v-if="cap.minimum!==null">{{cap.unit}}</small></b></span><span>حداکثر ظرفیت تولید <b>{{selectedNumber(cap.maximum)}} <small v-if="cap.maximum!==null">{{cap.unit}}</small></b><small>{{f(cap.observations)}} روز ثبت‌شده</small></span></div></div>
      <div class="stage-metrics"><span>هدف روز <b>—</b></span><span v-if="!selectedRawCuts.length">تعداد ثبت‌شده <b>—</b></span></div>
@@ -294,7 +295,7 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
   <section v-if="!settingsMode&&activePeriod" class="monthly-overview" :aria-label="activePeriod.title">
    <label class="scope-select"><span>وضعیت بر اساس</span><select v-model="statusScope" aria-label="وضعیت بر اساس"><option v-for="o in scopeOptions" :key="o.key" :value="o.key">{{o.label}}</option></select></label>
    <h3>{{activePeriod.title}}</h3><p v-if="!activePeriod.asOf" class="calendar-hint">هنوز گزارش نداریم.</p><p v-else-if="day>today" class="calendar-hint">گزارش‌ها تا امروز</p>
-   <div class="stage-overview">
+   <p v-if="!stageCards.length">هنوز گزارش نداریم.</p><div v-else class="stage-overview">
     <article v-for="card in stageCards" :key="card.stage"><h4>{{card.label}}</h4><p v-if="card.source" class="source-caption">{{card.source}}</p>
      <div v-if="!card.metrics.length" class="stage-metrics"><span>{{statusScope==='month'?'هدف ماه':'هدف دهه'}} <b>—</b></span><span>تعداد ثبت‌شده تا روز انتخابی <b>—</b></span><span>باقی‌مانده <b>—</b></span></div>
      <div v-for="m in card.metrics" :key="m.unit" class="stage-metrics"><span>{{statusScope==='month'?'هدف ماه':'هدف دهه'}} <b>{{selectedNumber(m.target.total)}} <small v-if="m.target.total!==null">{{m.unit}} <template v-if="m.provisional">· پیشنهادی</template><template v-if="!m.target.complete">· ناقص</template></small></b></span><span :class="{'known-actual':m.actual.total!==null}">تعداد ثبت‌شده تا روز انتخابی <b>{{selectedNumber(m.actual.total)}} <small v-if="m.actual.total!==null">{{m.unit}} <template v-if="!m.actual.complete">· ثبت‌های موجود</template></small></b></span><span>باقی‌مانده <b>{{selectedNumber(m.remaining)}} <small v-if="m.remaining!==null">{{m.unit}}</small></b></span></div>
