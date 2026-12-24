@@ -204,7 +204,7 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
    <p v-if="selectedMetrics.length&&!selectedMetrics.some(m=>m.cutActual.known)" class="calendar-hint">هنوز گزارش نداریم.</p><p v-else-if="selectedMetrics.some(m=>!m.cutActual.complete)" class="calendar-hint">گزارش برش همه کالاها هنوز نرسیده است.</p>
   </section>
   <section v-if="!settingsMode&&activePeriod" class="monthly-overview" :aria-label="activePeriod.title">
-   <div class="scope-select"><span>وضعیت بر اساس</span><div class="scope-options" role="group" aria-label="وضعیت بر اساس"><button v-for="o in scopeOptions" :key="o.key" type="button" :aria-pressed="statusScope===o.key" :class="{active:statusScope===o.key}" @click="statusScope=o.key">{{o.label}}</button></div></div>
+   <label class="scope-select"><span>وضعیت بر اساس</span><select v-model="statusScope" aria-label="وضعیت بر اساس"><option v-for="o in scopeOptions" :key="o.key" :value="o.key">{{o.label}}</option></select></label>
    <h3>{{activePeriod.title}}</h3>
    <div class="stage-overview">
     <article v-for="card in stageCards" :key="card.stage"><h4>{{card.label}}</h4><p class="source-caption">{{card.source}}</p>
@@ -318,4 +318,6 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
 .stage-overview{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.stage-overview article{background:#f5faf8;border:1px solid #d5e7e2;border-radius:14px;padding:12px;min-width:0}.stage-overview h4{margin:0;color:#165c52;font-size:1.04rem}.source-caption{font-size:.72rem;color:#64817b}.stage-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:6px 0}.stage-metrics>span{display:grid;gap:3px;background:white;border-radius:9px;padding:7px;font-size:.73rem;color:#597770}.stage-metrics b{font-size:1.12rem;color:#175d53;overflow-wrap:anywhere}.stage-metrics small{font-size:.68rem;font-weight:600}.period-note{font-size:.76rem;color:#607874;padding:4px}.monthly-overview h3 small{font-size:.75rem;color:#617e76}.historical .day-report i{background:#3c77a4}@media(max-width:600px){.stage-overview{grid-template-columns:1fr}.stage-overview article{padding:9px}}
 
 .scope-select{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px}.scope-select>span{font-size:.9rem;font-weight:700;color:#205d54}.scope-options{display:flex;flex-wrap:wrap;gap:4px;background:#e8f4ef;padding:4px;border-radius:12px}.order-plan .scope-options button{background:transparent;color:#24655b;min-height:44px;padding:5px 12px}.order-plan .scope-options button.active{background:#176b61;color:white}.stage-overview h5{margin:5px 0;color:#436d66}@media(max-width:900px){.stage-overview{grid-template-columns:1fr}.scope-options{width:100%;display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}.order-plan .scope-options button{padding:5px;font-size:.81rem}}
+
+.order-plan label.scope-select{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px}.scope-select select{width:auto;min-width:145px;max-width:220px;border-radius:10px;font-weight:700;background:white}
 </style>
