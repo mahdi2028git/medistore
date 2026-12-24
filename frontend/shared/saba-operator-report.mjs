@@ -15,6 +15,13 @@ export const wholeMaterialUnit=unit=>['عدد','جفت','بسته','ست','رو�
 const actualMaterial=(n,unit)=>n===null||(wholeMaterialUnit(unit)?count(n):decimal(n))
 const name=v=>typeof v==='string'&&v.trim()&&v.length<=250
 export const reportVersion='internal-report-v1'
+export function selectedReportDay(value,today=tehranToday()){
+ if(typeof today!=='string'||solar(today)!==today)return null
+ if(value===undefined||value===null||value==='')return {date:today,today,mode:'today'}
+ if(typeof value!=='string'||value.length>10)return null
+ const date=solar(value);if(!date)return null
+ return {date,today,mode:date===today?'today':date>today?'future':'past'}
+}
 export function workingReportDay(date,closed=[]){return typeof date==='string'&&solar(date)===date&&officialCalendarKnown(date.slice(0,7).replace('/','-'))&&!isPlanningHoliday(date)&&!closed.includes(date)}
 export function validateBomSnapshot(x){
  if(x?.schema!==1||!name(x.sourceFile)||!/^[a-f0-9]{64}$/.test(x.sourceSha256)||!solar(x.sourceDate)||!Array.isArray(x.catalog)||x.catalog.length>2000||!x.catalog.length||!Array.isArray(x.variants)||!x.variants.length||x.variants.length>2000)return null
