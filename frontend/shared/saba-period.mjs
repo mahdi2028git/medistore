@@ -26,8 +26,8 @@ export const officialCalendarKnown=month=>monthOK(month)&&Object.hasOwn(official
 export function isOfficialHoliday(month,day){
  return !!officialHolidays[Number(String(month).slice(0,4))]?.[Number(String(month).slice(-2))]?.includes(day)
 }
-export function isSabaClosedDay(month,day){
- if(!monthOK(month)||!Number.isInteger(day)||day<1||day>monthDays(month))return false
+export function sabaWeekday(month,day){
+ if(!monthOK(month)||!Number.isInteger(day)||day<1||day>monthDays(month))return null
  const year=Number(month.slice(0,4)),m=Number(month.slice(-2))
  if(!newYearWeekdays.has(year)){
   const fmt=new Intl.DateTimeFormat('en-US-u-ca-persian',{year:'numeric',month:'numeric',day:'numeric',timeZone:'Asia/Tehran'})
@@ -37,9 +37,10 @@ export function isSabaClosedDay(month,day){
    if(+parts.day===1&&+parts.month===1&&+parts.year===year){newYearWeekdays.set(year,date.getUTCDay());break}
   }
  }
- const weekday=(newYearWeekdays.get(year)+(m<=7?(m-1)*31:186+(m-7)*30)+day-1)%7
- return weekday===4||weekday===5
+ if(!newYearWeekdays.has(year))return null
+ return (newYearWeekdays.get(year)+(m<=7?(m-1)*31:186+(m-7)*30)+day-1)%7
 }
+export function isSabaClosedDay(month,day){const weekday=sabaWeekday(month,day);return weekday===4||weekday===5}
 export function isSabaPlanningClosedDay(month,day){return isOfficialHoliday(month,day)||isSabaClosedDay(month,day)}
 
 // Each slot belongs to a physical resource, never to a workshop or product.
