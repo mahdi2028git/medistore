@@ -11,10 +11,10 @@ import {openLocal,saveLocal} from '../shared/saba-local.mjs'
 import {withDays} from '../shared/saba-day.mjs'
 import {openMonthlyDraft,monthlyScope} from '../shared/saba-monthly-draft.mjs'
 import {monthStart,pipeline,observations,computeMonth,count} from '../shared/saba-monthly.mjs'
-const props=defineProps(['catalog','snapshot','account','initialShop','standalone','settingsMode','publicSnapshot'])
+const props=defineProps(['catalog','snapshot','account','initialShop','standalone','settingsMode','publicSnapshot','initialDate'])
 const emit=defineEmits(['back'])
 const steps=['ماه و تقویم','کالا و هدف','ظرفیت و منابع','اجزا و برش','ترتیب و هم‌زمانی','مرور و چاپ']
-const step=ref(0),selected=ref(0),shop=ref(props.initialShop||''),month=ref(tehranToday().slice(0,7)),note=ref(''),pass=ref(''),busy=ref(false),editing=ref(false),saving=ref(''),anchor=ref(null)
+const step=ref(0),selected=ref(0),shop=ref(props.initialShop||''),month=ref((solar(props.initialDate)||tehranToday()).slice(0,7)),note=ref(''),pass=ref(''),busy=ref(false),editing=ref(false),saving=ref(''),anchor=ref(null)
 const autoMode=ref(false),advanced=ref(false),readOnly=computed(()=>!!props.standalone&&!props.settingsMode)
 function restart(){if(!dirty||confirm('تغییرات ذخیره نشده است. ادامه می‌دهید؟'))reset()}
 function editTarget(event){
@@ -219,7 +219,7 @@ function printPlan(){window.print()}
    </div>
    <template v-if="editing">
     <button v-if="!standalone" type="button" class="back" @click="advanced=!advanced">{{advanced?'بازگشت به نمای برنامه و پیشرفت':'محاسبه تفصیلی ظرفیت و فرمول‌ها'}}</button>
-    <SabaOrderPlan v-if="standalone||!advanced" :key="scope" :data="data" :catalog="catalog" :shop="String(shop)" :public-snapshot="publicSnapshot" :read-only="readOnly" :settings-mode="settingsMode" @saved="onPlanSaved"/>
+    <SabaOrderPlan v-if="standalone||!advanced" :key="scope" :data="data" :catalog="catalog" :shop="String(shop)" :public-snapshot="publicSnapshot" :initial-date="initialDate" :read-only="readOnly" :settings-mode="settingsMode" @saved="onPlanSaved"/>
     <template v-else>
     <p>کارگاه {{fa(shop)}} · {{fa(month)}} · {{fa(data.days.length)}} روز کار</p>
     <label v-if="step===1">جستجوی نام یا مدل کالا<input v-model="productQuery" type="search" placeholder="نام، مدل یا مشخصات"></label><label v-if="step===1">افزودن مدل تولیدی<select id="monthlyProduct" @change="add($event.target.value);$event.target.value=''"><option value="">انتخاب کالا</option><option v-for="g in productOptions" :value="g.code">{{g.code}} · {{g.name}} · {{g.basis}}</option></select></label>
