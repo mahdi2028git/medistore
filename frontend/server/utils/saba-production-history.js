@@ -14,10 +14,13 @@ export async function historicalWorkshopTimeline(db,names,month,workshop){
    seen.add(row.event_id);out.push(select(row,fields))
   }return out
  }
- const result={orders:[],receipts:[],orderSourceAvailable:names.has('saba_sepidar_daily_orders'),receiptSourceAvailable:names.has('saba_sepidar_daily_receipts'),ordersAsOf:null,receiptsAsOf:null}
+ const result={orders:[],receipts:[],orderModelCodes:[],orderSourceAvailable:names.has('saba_sepidar_daily_orders'),receiptSourceAvailable:names.has('saba_sepidar_daily_receipts'),ordersAsOf:null,receiptsAsOf:null}
  if(result.orderSourceAvailable){
   const {results}=await db.prepare("SELECT "+orderFields.join(',')+" FROM saba_sepidar_daily_orders WHERE workshop=? AND substr(order_date,1,7)=? ORDER BY order_date,event_id LIMIT 1501").bind(workshop,month).all()
   result.orders=safe(results,'order_date','requested_quantity',orderFields)
+  const codes=await db.prepare("SELECT DISTINCT product_code FROM saba_sepidar_daily_orders WHERE workshop=? AND requested_quantity>0 ORDER BY product_code LIMIT 2001").bind(workshop).all()
+  if(codes.results.length>2000)truncated=true
+  result.orderModelCodes=codes.results.slice(0,2000).map(r=>String(r.product_code)).filter(code=>/^\d{1,32}$/.test(code))
   result.ordersAsOf=(await db.prepare("SELECT MAX(source_as_of) AS asof FROM saba_sepidar_daily_orders WHERE workshop=?").bind(workshop).first())?.asof??null
  }
  if(result.receiptSourceAvailable){

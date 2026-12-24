@@ -16,11 +16,12 @@ test('immutable historical events stay separate by date, workshop, stage, source
  receipts.run('r2','1','1405/09/29','9','56','89','2','12','102','2050010','برش','عدد','عدد',200,'1002','برش','انبار برش',0,'anbar.xls',5,'1405/09/29')
  const names=new Set(['saba_sepidar_daily_orders','saba_sepidar_daily_receipts'])
  const h=await historicalWorkshopTimeline(dbWrapper(sql),names,'1405/09','1')
+ assert.deepEqual(h.orderModelCodes,['4010001']);
  assert.equal(h.orders.length,1);assert.equal(h.orders[0].requested_quantity,100)
  assert.equal(h.receipts.length,2);assert.equal(h.receipts.find(r=>r.final_equivalent===1).receipt_quantity,70)
  assert.equal(h.receipts.find(r=>r.final_equivalent===0).receipt_quantity,200)
  assert.equal(h.receiptsAsOf,'1405/09/29')
- const d=await historicalWorkshopTimeline(dbWrapper(sql),names,'1405/10','1');assert.equal(d.orders.length,0);assert.equal(d.receipts.length,0);assert.equal(d.receiptsAsOf,'1405/09/29')
+ const d=await historicalWorkshopTimeline(dbWrapper(sql),names,'1405/10','1');assert.equal(d.orders.length,0);assert.deepEqual(d.orderModelCodes,h.orderModelCodes);assert.equal(d.receipts.length,0);assert.equal(d.receiptsAsOf,'1405/09/29')
  assert.throws(()=>receipts.run('r3','1','1405/09/30','10','57','90','2','10','100','4010001','ست','عدد','ست',1,'1005','بسته‌بندی','انبار نهایی',1,'anbar.xls',6,'1405/09/29'))
  sql.close()
 })
