@@ -15,7 +15,7 @@ export default defineEventHandler(async event=>{
   }
   return
  }
- if(path!=='/dashboard/saba-capacity-survey')return
+ if(!['/dashboard/saba-capacity-survey','/dashboard/saba-production-settings'].includes(path))return
  setHeader(event,'cache-control','private, no-store')
  if(!(await currentImedAdmin(event)))return sendRedirect(event,'/dashboard',302)
 })
