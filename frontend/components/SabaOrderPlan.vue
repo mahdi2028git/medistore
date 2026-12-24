@@ -73,6 +73,7 @@ const selectedMetrics=computed(()=>calendarDayMetrics(day.value,report.value.res
 const statusText=c=>c.status==='complete'?'هدف‌دارها ثبت شدند':c.status==='partial'?'دارای گزارش':c.status==='unknown'?'بدون گزارش':'آینده'
 function moveDay(event,delta){const i=dates.value.indexOf(day.value),d=dates.value[i+delta];if(!d)return;event.preventDefault();selectedDay.value=d;nextTick(()=>calendarEl.value?.querySelector('[data-day="'+d+'"]')?.focus())}
 function metricText(m){return f(m.total)+(m.known&& !m.complete?' (ناقص)':'')}
+const selectedNumber=v=>v===null||v===undefined?'—':f(v)
 function remaining(target,actual){return target.complete&&actual.complete?Math.max(0,target.total-actual.total):null}
 function aheadBehind(gap){return gap===null?'وضعیت نامعلوم':gap<0?'عقب از هدف '+f(-gap):gap>0?'جلوتر از هدف '+f(gap):'طبق برنامه'}
 function exportInput(){const last=dates.value.at(-1),asOf=today<start.value?null:today>last?last:today;return {shop:props.shop,month:month.value,start:start.value,calendar:report.value.calendar,closed:plan.value.closed,rows:withActual.value.rows,result:report.value.result,asOf}}
@@ -148,13 +149,13 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
    <p v-if="!selectedMetrics.length">برای این ماه هنوز کالای برنامه انتخاب نشده است.</p>
    <div v-for="m in selectedMetrics" :key="m.unit" class="metric-row">
     <span class="unit-label">{{m.unit}}</span>
-    <div class="metric-card"><span>هدف نهایی روز</span><b>{{metricText(m.finalTarget)}}</b></div>
-    <div class="metric-card actual"><span>نهایی تأییدشده</span><b>{{metricText(m.finalActual)}}</b><progress v-if="m.finalTarget.complete&&m.finalActual.complete&&m.finalTarget.total>0" :value="Math.min(m.finalTarget.total,m.finalActual.total)" :max="m.finalTarget.total" :aria-label="'پیشرفت نهایی '+m.unit"></progress></div>
-    <div class="metric-card remaining"><span>مانده هدف روز</span><b>{{f(remaining(m.finalTarget,m.finalActual))}}</b><small>{{aheadBehind(m.finalTarget.complete&&m.finalActual.complete?m.finalActual.total-m.finalTarget.total:null)}}</small></div>
-    <div class="metric-card"><span>هدف برش آماده</span><b>{{metricText(m.cutTarget)}}</b></div>
-    <div class="metric-card actual"><span>برش ثبت‌شده</span><b>{{metricText(m.cutActual)}}</b></div>
+    <div class="metric-card"><span>{{day===today?'تولید برنامه امروز':'تولید برنامه روز'}}</span><b>{{selectedNumber(m.finalTarget.total)}} <small v-if="m.finalTarget.total!==null">{{m.unit}}</small></b></div>
+    <div class="metric-card actual"><span>تولید انجام‌شده</span><b>{{selectedNumber(m.finalActual.total)}} <small v-if="m.finalActual.total!==null">{{m.unit}}</small></b><progress v-if="m.finalTarget.complete&&m.finalActual.complete&&m.finalTarget.total>0" :value="Math.min(m.finalTarget.total,m.finalActual.total)" :max="m.finalTarget.total" :aria-label="'پیشرفت نهایی '+m.unit"></progress></div>
+    <div class="metric-card remaining"><span>باقی‌مانده تولید</span><b>{{selectedNumber(remaining(m.finalTarget,m.finalActual))}} <small v-if="remaining(m.finalTarget,m.finalActual)!==null">{{m.unit}}</small></b><small v-if="m.finalTarget.complete&&m.finalActual.complete">{{aheadBehind(m.finalActual.total-m.finalTarget.total)}}</small></div>
+    <div class="metric-card"><span>تعداد برش برنامه</span><b>{{selectedNumber(m.cutTarget.total)}}</b><small v-if="m.cutTarget.total!==null">معادل {{m.unit}} محصول آماده</small></div>
+    <div class="metric-card actual"><span>تعداد برش انجام‌شده</span><b>{{selectedNumber(m.cutActual.total)}}</b><small v-if="m.cutActual.total!==null">معادل {{m.unit}} محصول آماده</small></div>
    </div>
-   <p v-if="selectedMetrics.length" class="calendar-hint">واحدها جداگانه‌اند؛ مجموع ناقص فقط موارد ثبت‌شده است. مانده با گزارش کامل محاسبه می‌شود.</p>
+   <p v-if="selectedMetrics.length&&!selectedMetrics.some(m=>m.finalActual.known)" class="calendar-hint">هنوز گزارش تولید نهایی نداریم.</p><p v-else-if="selectedMetrics.some(m=>!m.finalActual.complete)" class="calendar-hint">گزارش همه کالاها هنوز نرسیده است.</p>
    <a v-if="visible.length" href="#day-product-detail" class="detail-jump">مشاهده جزئیات کالاهای همین روز ↓</a>
   </section>
   <section v-if="monthMetrics.length" class="monthly-overview" aria-label="پیشرفت ماه و دهه">
@@ -226,7 +227,7 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
     </details>
    </details>
   </div>
-  <section class="stage-details"><div class="stage-report-head"><h3>گزارش واقعی ایستگاه‌ها در روز {{f(day)}}</h3><button type="button" class="secondary" :disabled="busy" @click="load">{{busy?'در حال بررسی…':'به‌روزرسانی داده واقعی'}}</button></div><p v-if="!detail.length">گزارش واقعی این روز در داده سایت دریافت نشده است؛ نتیجه واقعی نامعلوم است.</p>
+  <section class="stage-details"><div class="stage-report-head"><h3>گزارش واقعی ایستگاه‌ها در روز {{f(day)}}</h3><button type="button" class="secondary" :disabled="busy" @click="load">{{busy?'در حال بررسی…':'به‌روزرسانی داده واقعی'}}</button></div><p v-if="!detail.length">—</p>
    <div v-for="r in detail" :key="[r.code,r.station,r.recordType,r.unit].join('/')" class="stage-row"><span>{{r.name||r.code}} | {{r.code}}</span><small>{{stageLabel(r)}} · {{actualType(r)}}</small><strong>{{f(r.quantity)}} {{r.unit}}</strong></div>
    <p>قطعات برش و تحویل‌های میانی به‌تنهایی تولید نهایی یا ست کامل محسوب نمی‌شوند.</p>
   </section>
