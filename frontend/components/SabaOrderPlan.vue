@@ -254,7 +254,7 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
       <span v-if="c.closure" class="day-state">{{c.official?'رسمی':c.company?'شرکت':'هفتگی'}}</span>
       <span v-else class="day-state">{{c.scheduled?'کاری':c.knownCalendar?'خارج برنامه':'نامعلوم'}}</span>
       <span class="day-report"><i></i><span>{{statusText(c)}}</span></span>
-      <small v-if="c.ordered?.closedMonth" class="day-models" :title="c.ordered.unmatched?f(c.ordered.unmatched)+' مدل سفارش در ثبت‌های تولید ماه دیده نشده است.':'سفارش روز و تولید ماه دو شمارش مستقل‌اند.'">{{c.ordered.known?f(c.ordered.count):"—"}} سفارش / {{c.ordered.total===null?"—":f(c.ordered.total)}} مدل تولید ماه</small><small v-else-if="c.ordered?.total" class="day-models" :aria-label="c.ordered.covered?'مدل‌های سفارش روز از برنامه کامل ماه':c.ordered.declared?'محصول دارای سفارش از تعداد اعلام‌شده کارگاه':'محصول دارای سفارش از فهرست مدل‌های شناخته‌شده کارگاه'">{{c.ordered.known?f(c.ordered.count):"—"}} از {{f(c.ordered.total)}} {{c.ordered.covered?'مدل برنامه':c.ordered.declared?'محصول':'مدل شناخته‌شده'}}</small>
+      <small v-if="c.ordered?.closedMonth" class="day-models" aria-label="مدل‌های سفارش روز و تعداد مدل تولید ماه" :title="c.ordered.unmatched?f(c.ordered.unmatched)+' مدل سفارش در ثبت‌های تولید ماه دیده نشده است.':'سفارش روز و تولید ماه دو شمارش مستقل‌اند.'">{{c.ordered.known?f(c.ordered.count):"—"}} از {{c.ordered.total===null?"—":f(c.ordered.total)}} محصول</small><small v-else-if="c.ordered?.total" class="day-models" :aria-label="c.ordered.covered?'مدل‌های سفارش روز از برنامه کامل ماه':c.ordered.declared?'محصول دارای سفارش از تعداد اعلام‌شده کارگاه':'محصول دارای سفارش از فهرست مدل‌های شناخته‌شده کارگاه'">{{c.ordered.known?f(c.ordered.count):"—"}} از {{f(c.ordered.total)}} {{c.ordered.covered?'مدل برنامه':c.ordered.declared?'محصول':'مدل شناخته‌شده'}}</small>
       <span v-for="m in (historicalDay?[]:c.metrics.filter(x=>x.cutTarget.total!==null||x.cutActual.total!==null))" :key="m.unit" class="day-qty">{{m.unit}} · هدف {{selectedNumber(m.cutTarget.total)}} | ثبت {{m.cutActual.total===null?"ثبت نشده":f(m.cutActual.total)}}</span>
      </button>
     </template>
@@ -412,4 +412,18 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
 
 .calendar-head>div{min-width:0}.calendar-date{display:inline-flex;align-items:center;gap:6px;color:#527773;font-size:.79rem;max-width:100%;flex-wrap:wrap}.calendar-date bdi,.selected-head h3 bdi{direction:ltr;unicode-bidi:isolate;white-space:nowrap}.decade-workdays{display:grid;gap:3px;font-size:.86rem!important}.decade-workdays span{font-size:.79rem!important;color:#215c55}@media(max-width:600px){.calendar-head h3{font-size:1.35rem}.calendar-date{font-size:.73rem}.calendar-head{align-items:flex-start}.calendar-grid{grid-template-columns:repeat(7,minmax(0,1fr))}}
 @media(max-width:600px){.calendar-panel{margin-inline:-6px;padding:5px;box-sizing:border-box;min-width:0}.calendar-grid{gap:2px}.order-plan .calendar-day{padding:3px;overflow-wrap:anywhere;min-width:0}.day-models{font-size:.6rem;line-height:1.35;overflow-wrap:anywhere}}
+
+/* Warm accents for the workshop-facing calendar only. Keep semantic statuses green. */
+.order-plan:not(.manager-mode){--prod-accent:#913b48;--prod-accent-dark:#76303b;--prod-warm:#fdf4f2;--prod-border:#e6c6c7}
+.order-plan:not(.manager-mode) .hero{background:linear-gradient(125deg,#17424a,#17695f 65%,#913b48)}
+.order-plan:not(.manager-mode) .calendar-head h3,.order-plan:not(.manager-mode) .selected-head h3{color:var(--prod-accent-dark)}
+.order-plan:not(.manager-mode) .calendar-day.selected{background:var(--prod-accent);border-color:var(--prod-accent);box-shadow:0 4px 14px #913b4833}
+.order-plan:not(.manager-mode) .calendar-day.selected .day-report,.order-plan:not(.manager-mode) .calendar-day.selected .day-state,.order-plan:not(.manager-mode) .calendar-day.selected small{color:#fff3f1}
+.order-plan:not(.manager-mode) .calendar-day:focus-visible{outline:2px solid var(--prod-accent);outline-offset:1px}
+.order-plan:not(.manager-mode) .selected-day{background:linear-gradient(120deg,var(--prod-warm),#fff);border-color:var(--prod-border)}
+.order-plan:not(.manager-mode) .daily-stage,.order-plan:not(.manager-mode) .stage-overview article{border-color:var(--prod-border);border-top:3px solid #c4777e}
+.order-plan:not(.manager-mode) .daily-stage h4,.order-plan:not(.manager-mode) .stage-overview article h4{color:var(--prod-accent-dark)}
+.order-plan:not(.manager-mode) .day-entry,.order-plan:not(.manager-mode) .export-actions button:not(.secondary){background:var(--prod-accent);color:#fff}
+.order-plan:not(.manager-mode) .day-entry:hover,.order-plan:not(.manager-mode) .export-actions button:not(.secondary):hover{background:var(--prod-accent-dark)}
+.order-plan:not(.manager-mode) .day-entry:focus-visible,.order-plan:not(.manager-mode) .export-actions button:focus-visible{outline:3px solid var(--prod-accent);outline-offset:2px}
 </style>
