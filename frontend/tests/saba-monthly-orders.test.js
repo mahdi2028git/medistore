@@ -1,0 +1,11 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {priorMonth} from '../shared/saba-order-plan.mjs'
+import {monthStart} from '../shared/saba-monthly.mjs'
+const source=readFileSync(new URL('../server/api/admin/saba-monthly-orders.get.js',import.meta.url),'utf8')
+const handler=new Function('defineEventHandler','requireCatalogAdmin','getMethod','getQuery','createError','priorMonth','monthStart',source.replace(/^import .*$/gm,'').replace('export default','return'))(f=>f,async e=>{e.cache='private, no-store';if(!e.admin)throw Error('forbidden')},e=>e.method??'GET',e=>e.query,e=>Object.assign(Error('http'),e),priorMonth,monthStart)
+const event=(admin,query)=>{const calls=[];return {admin,query,calls,context:{cloudflare:{env:{DB:{prepare(sql){assert.match(sql,/^SELECT /);const entry={sql,args:[]};calls.push(entry);const response=sql.includes('sqlite_master')?[{name:'saba_production_order_history'},{name:'saba_cutting_daily'}]:sql.includes('saba_production_order_history')?[{code:'A',unit:'عدد',quantity:0,orderCount:1,asOf:'1405/09/29'}]:[{date:'1405/10/05',code:'A',unit:'عدد',station:'بسته‌بندی',recordType:'packing-approval',quantity:9}];const query={bind(...args){entry.args=args;return query},async all(){return {results:response}}};return query}}}}}}}
+test('anonymous denied before DB read, private/no-store',async()=>{const e=event(false,{month:'1405/10',workshop:'1'});await assert.rejects(handler(e),/forbidden/);assert.equal(e.calls.length,0);assert.equal(e.cache,'private, no-store')})
+test('authorized exact scope, previous requested order month, current site-only actual, no writes',async()=>{const e=event(true,{month:'1405/10',workshop:'2'});const result=await handler(e);assert.equal(result.historyMonth,'1405/09');assert.deepEqual(e.calls[1].args,['1405/09','2']);assert.deepEqual(e.calls[2].args,['2','1405/10']);assert.equal(result.history[0].quantity,0);assert.equal(result.actual[0].quantity,9);assert.equal(e.cache,'private, no-store');assert.equal(result.truncated,false)})
+test('invalid workshop rejected before database use',async()=>{const e=event(true,{month:'1405/10',workshop:'3'});await assert.rejects(handler(e),{statusCode:400});assert.equal(e.calls.length,0)})
