@@ -37,9 +37,9 @@ useHead({link:[{rel:'canonical',href:'https://meditoos.ir'+page.path}]})
         <a class="info-cta" href="/#catalog">رفتن به کاتالوگ</a>
       </template>
       <template v-else>
-        <h2>پشتیبانی و استعلام خرید</h2>
+        <h2>شماره تماس فروشگاه و پشتیبانی</h2>
         <p>برای استعلام قیمت و موجودی، هماهنگی خرید سازمانی یا پیگیری درخواست، با مدیتوس در تماس باشید.</p>
-        <p><a class="info-cta" href="tel:+982191015246"><bdi dir="ltr">۰۲۱ ۹۱۰۱۵۲۴۶</bdi></a></p>
+        <p><a class="info-cta" href="tel:+982191015246"><bdi dir="ltr">02191015246</bdi></a></p>
         <h2>نشانی</h2>
         <address>تهران، احمدآباد مستوفی، حسن‌آباد خالصه، خیابان شقایق، کوچه سایه، پلاک <bdi dir="ltr">۷/۳</bdi><br>کد پستی: ۳۳۱۳۱۹۳۴۱۹</address>
         <p><a href="/contact">فرم تماس با پشتیبانی</a></p>
