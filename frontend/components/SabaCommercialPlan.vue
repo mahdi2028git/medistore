@@ -1,6 +1,7 @@
 <script setup>
 import {computed,ref,onMounted,watch} from 'vue'
-const props=defineProps({month:{type:String,required:true},shop:{type:String,required:true},day:String,settingsMode:Boolean})
+import {actualOnlyStageProducts} from '../shared/saba-production-period-summary.mjs'
+const props=defineProps({month:{type:String,required:true},shop:{type:String,required:true},day:String,settingsMode:Boolean,actualRows:{type:Array,default:()=>[]}})
 const state=ref(null),busy=ref(false),error=ref(''),context=ref(null),review=ref(false),notice=ref(''),scope=ref('day')
 const f=n=>n==null?'نامعلوم':new Intl.NumberFormat('fa-IR',{maximumFractionDigits:0}).format(n)
 const plan=computed(()=>state.value?.plan)
@@ -17,13 +18,15 @@ async function readContext(e){notice.value='';context.value=null;review.value=fa
 async function make(action){if(busy.value||!state.value||!context.value||action==='save'&&!review.value)return;busy.value=true;notice.value=''
  try{const next=await $fetch('/api/admin/saba-commercial-plan',{query:q(),method:'POST',body:{action,revision:state.value.revision,context:context.value,managerConfirmed:review.value},retry:0});if(next.month===props.month&&next.shop===String(props.shop)){state.value=next;notice.value=action==='save'?'نسخه جدید برنامه ذخیره شد.':'پیشنهاد برنامه محاسبه شد؛ هنوز ذخیره نشده است.'}}catch(e){notice.value=e.data?.statusMessage||'محاسبه یا ذخیره انجام نشد.'}finally{busy.value=false}}
 const show=x=>x==null?'نامعلوم':x
-function sheets(){const p=plan.value,columns=['مرحله','کد کالا','نام کالا','واحد','تعداد برنامه']
- const row=r=>[r.stage,r.code,r.name,r.unit,r.quantity]
+const stageKey=r=>r.stage==='برش'?'cut':r.stage==='ست'?'set':r.stage==='محصول نیمه‌ساخته'?'intermediate':'finished'
+function actualFor(r,scope,date=props.day){const from=scope==='day'?date:scope==='month'?props.month+'/01':props.month+'/'+String(1+10*(Number(scope.slice(-1))-1)).padStart(2,'0'), to=scope==='day'?date:scope==='month'?days.value.at(-1)?.date:days.value.filter(d=>Math.min(3,Math.ceil(Number(d.date.slice(-2))/10))===Number(scope.slice(-1))).at(-1)?.date, asOf=state.value?.asOf;if(!from||!to||!asOf||from>asOf)return null;return actualOnlyStageProducts(props.actualRows,stageKey(r),from,to,asOf).find(x=>x.code===r.code&&x.unit===r.unit)?.quantity??null}
+function sheets(){const p=plan.value,columns=['مرحله','کد کالا','نام کالا','واحد','تعداد برنامه','تولید ثبت‌شده (غیرتخصیصی)']
+ const row=(r,scope,date)=>[r.stage,r.code,r.name,r.unit,r.quantity,show(actualFor(r,scope,date))]
  return [{name:'راهنما',rows:[['عنوان','اطلاعات'],['وضعیت','پیشنهاد برنامه؛ ثبت واقعی جداگانه است.'],['موجودی',p.stockSource||'نامعلوم'],['فرمول',p.bomSource||'نامعلوم'],['ظرفیت',p.capacitySource||'نامعلوم']]},
  {name:'تقاضای قطعی',rows:[['کد کالا','نام کالا','واحد','تقاضای ماه'],...p.targets.map(r=>[r.code,r.name,r.unit,r.quantity])]},
- {name:'ماهانه',rows:[columns,...p.periods.month.map(row)]},
- {name:'دهه ها',rows:[['دهه',...columns],...p.periods.decades.flatMap(d=>d.rows.map(r=>[d.decade,...row(r)]))]},
- {name:'روزانه',rows:[['تاریخ',...columns,'وضعیت'],...p.periods.days.flatMap(d=>d.rows.map(r=>[d.date,...row(r),r.purpose?.startsWith('buffer:')?'ذخیره داخلی':'سفارش تأییدشده']))]}]}
+ {name:'ماهانه',rows:[columns,...p.periods.month.map(r=>row(r,'month'))]},
+ {name:'دهه ها',rows:[['دهه',...columns],...p.periods.decades.flatMap(d=>d.rows.map(r=>[d.decade,...row(r,'decade'+d.decade)]))]},
+ {name:'روزانه',rows:[['تاریخ',...columns,'وضعیت'],...p.periods.days.flatMap(d=>d.rows.map(r=>[d.date,...row(r,'day',d.date),r.purpose?.startsWith('buffer:')?'ذخیره داخلی':'سفارش تأییدشده']))]}]}
 async function excel(){if(!plan.value?.ready)return;const m=await import('../shared/saba-production-export.mjs'),url=URL.createObjectURL(new Blob([m.productionWorkbook(sheets())],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})),a=document.createElement('a');a.href=url;a.download='production-plan-'+props.shop+'-'+props.month.replace('/','-')+'.xlsx';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)}
 async function pdf(){if(!plan.value?.ready)return;const win=window.open('','_blank');if(!win)return;try{const m=await import('../shared/saba-production-export.mjs');win.opener=null;win.document.write(m.printableProduction(sheets(),props.shop,props.month));win.document.close();win.focus();setTimeout(()=>win.print(),350)}catch{win.close()}}
 </script>
@@ -43,9 +46,9 @@ async function pdf(){if(!plan.value?.ready)return;const win=window.open('','_bla
     <p :class="{warn:!plan.finishable}">{{plan.finishable?'پیشنهاد بر مبنای موجودی و ظرفیت تأییدشده؛ نیازمند تأیید مدیر.':'کسری یا تعهد دیرکرد وجود دارد؛ برنامه قابل وعده نیست.'}}</p>
     <div class="top"><label>بازه<select v-model="scope"><option value="day">روز انتخابی</option><option value="decade1">دهه اول</option><option value="decade2">دهه دوم</option><option value="decade3">دهه سوم</option><option value="month">ماهانه</option></select></label><button type="button" @click="excel">دانلود Excel</button><button type="button" @click="pdf">چاپ / ذخیره PDF</button></div>
     <p v-if="!table.length">در این بازه ردیف تولید تخصیص نیافته است.</p>
-    <div v-for="(r,i) in table" :key="i" class="entry"><span>{{r.name}} · {{r.stage}}<small v-if="r.purpose?.startsWith('buffer:')">ذخیره داخلی</small></span><b>{{f(r.quantity)}} {{r.unit}}</b></div>
+    <div v-for="(r,i) in table" :key="i" class="entry"><span>{{r.name}} · {{r.stage}}<small v-if="r.purpose?.startsWith('buffer:')">ذخیره داخلی</small></span><b>{{f(r.quantity)}} {{r.unit}}<small>واقعی ثبت‌شده {{f(actualFor(r,scope))}}</small></b></div>
     <h4>تعهد، موجودی آماده و مقدار باقیمانده</h4>
-    <div v-for="r in plan.lineResults" :key="r.id" class="entry"><span>{{r.name||r.code}} · سفارش {{f(r.quantity)}}<small>موجودی آماده {{f(r.readyStock)}} · تعهد باقی‌مانده {{f(r.remaining)}} · گزارش واقعی فقط بعد از تخصیص تأییدشده</small></span><b>{{r.ok?'منابع بررسی شد':'نیازمند بررسی'}}</b></div>
+    <div v-for="r in plan.lineResults" :key="r.id" class="entry"><span>{{r.name||r.code}} · سفارش {{f(r.quantity)}}<small>موجودی آماده {{f(r.readyStock)}} · تخصیص واقعی {{f(r.fulfilled)}} · تعهد باقی‌مانده {{f(r.remaining)}} · لازم برای تولید {{f(r.openToProduce)}}</small></span><b>{{r.ok?'منابع بررسی شد':'نیازمند بررسی'}}</b></div>
     <p v-if="plan.shortages?.length||plan.unallocated?.length" class="warn">کسری منابع/ظرفیت: {{f(plan.shortages?.length+plan.unallocated?.length)}} ردیف</p>
    </template>
   </template>
