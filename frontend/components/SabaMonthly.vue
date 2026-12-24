@@ -37,6 +37,17 @@ const initial=()=>({version:1,resources:[],daily:{},jobs:[],days:[],start:'',che
 const data=ref(initial()),job=computed(()=>data.value.jobs[selected.value])
 const start=computed(()=>monthStart(month.value))
 const scope=computed(()=>monthlyScope(shop.value,start.value))
+// Session-memory only: never store these drafts unencrypted on this device.
+const sessionDrafts=new Map(),selectShop=ref(shop.value||'1'),selectMonth=ref(month.value)
+const selectScope=computed(()=>monthlyScope(selectShop.value,monthStart(selectMonth.value)))
+function rememberSession(){if(props.standalone&&editing.value&&scope.value)sessionDrafts.set(scope.value,clone({...data.value,monthlyStep:step.value}))}
+async function switchScope(){
+ if(!selectScope.value||busy.value)return
+ if(editing.value&&selectScope.value===scope.value)return
+ rememberSession();reset();shop.value=selectShop.value;month.value=monthStart(selectMonth.value).slice(0,7);selectMonth.value=month.value
+ await begin()
+}
+function changeMonth(offset){const date=monthStart(selectMonth.value);if(!date)return;let [y,m]=date.split('/').map(Number);m+=offset;if(m===0){m=12;y--}if(m===13){m=1;y++}selectMonth.value=y+'/'+String(m).padStart(2,'0');switchScope()}
 const dates=computed(()=>monthDates(data.value.start))
 const options=computed(()=>props.catalog.filter(g=>String(g.shop)===shop.value))
 const account=computed(()=>typeof props.account==='string'&&/^[a-zA-Z0-9_-]{16,120}$/.test(props.account)?props.account:null)
@@ -52,6 +63,7 @@ const flow=computed(()=>job.value&&pipeline(job.value,data.value.minutes))
 const stages=computed(()=>['آماده‌سازی مواد','برش','دوخت',...(patientWear(model.value)?[combined]:[]),'راسته','زیگزال / سردوز','زیگزاگ','نواردوزی','کش‌دوزی','اتو','رول‌کردن','کنترل کیفیت','بسته‌بندی'])
 let handle=null,timer,seq=0,dirty=false
 onMounted(async()=>{
+ if(props.standalone&&scope.value)await begin()
  try{const url=new URL('/saba-cut.mjs',location.origin).href;profile.value=await import(/* @vite-ignore */ url)}catch{note.value='محاسبهٔ برش بارگیری نشد. اتصال را بررسی کنید.'}
  window.addEventListener('beforeunload',protect)
 })
@@ -93,6 +105,7 @@ async function begin(auto=false,file=null){
    handle=await openMonthlyDraft({account:account.value,scope:scope.value,passphrase:pass.value,storage:localStorage,lock:navigator.locks?(k,fn)=>navigator.locks.request(k,fn):null})
    d=handle.data
   }else if(file)d=await openLocal(file,pass.value)
+  else if(props.standalone&&sessionDrafts.has(scope.value))d=clone(sessionDrafts.get(scope.value))
   if(d)validate(d)
   data.value=d?{...d,days:d.days.filter(day=>!isSabaHoliday(day))}:{...initial(),start:start.value,monthlyScope:scope.value,days:monthDates(start.value).filter(day=>!isSabaHoliday(day))}
   step.value=d?.monthlyStep||0;selected.value=0
@@ -168,14 +181,19 @@ function printPlan(){window.print()}
 <template>
 <section class="monthly" dir="rtl" ref="anchor">
  <div class="controls">
-  <button class="back" @click="leave">{{standalone?'بازگشت به انتخاب ماه و کارگاه':'بازگشت به ثبت روزانه'}}</button>
-  <h2>دریافت برنامهٔ ماهانه</h2>
+  <button v-if="!standalone" class="back" @click="leave">بازگشت به ثبت روزانه</button>
+  <h2>{{standalone?'تقویم و برنامه تولید':'دریافت برنامهٔ ماهانه'}}</h2>
+  <div v-if="standalone" class="grid standalone-selectors" aria-label="انتخاب ماه و کارگاه">
+   <label>کارگاه<select v-model="selectShop" @change="switchScope" :disabled="busy"><option value="1">کارگاه ۱</option><option value="2">کارگاه ۲</option></select></label>
+   <label>ماه شمسی<input v-model="selectMonth" inputmode="numeric" placeholder="۱۴۰۵/۱۰" @change="switchScope" :disabled="busy"></label>
+   <div class="buttons"><button type="button" class="back" @click="changeMonth(-1)" :disabled="busy">ماه قبل</button><button type="button" class="back" @click="changeMonth(1)" :disabled="busy">ماه بعد</button></div>
+  </div>
   <template v-if="advanced"><b>گام {{fa(step+1)}} از ۶ · {{steps[step]}}</b>
   <progress :value="step+1" max="6"></progress></template>
   <p v-if="note" role="alert">{{note}}</p>
   <fieldset :disabled="busy">
    <div v-if="!editing||(advanced&&step===0)">
-    <div class="grid"><label>کارگاه<select v-model="shop" :disabled="editing"><option value="">انتخاب کنید</option><option value="1">کارگاه ۱</option><option value="2">کارگاه ۲</option></select></label>
+    <div v-if="!standalone" class="grid"><label>کارگاه<select v-model="shop" :disabled="editing"><option value="">انتخاب کنید</option><option value="1">کارگاه ۱</option><option value="2">کارگاه ۲</option></select></label>
     <label>ماه شمسی<input :disabled="editing" v-model="month" placeholder="۱۴۰۵/۰۱"></label></div>
     <template v-if="!editing">
      <button v-if="standalone" :disabled="!scope" @click="begin()">مشاهده برنامه و تقویم ماه</button>
@@ -201,8 +219,8 @@ function printPlan(){window.print()}
     </template>
    </div>
    <template v-if="editing">
-    <button type="button" class="back" @click="advanced=!advanced">{{advanced?'بازگشت به نمای برنامه و پیشرفت':'محاسبه تفصیلی ظرفیت و فرمول‌ها'}}</button>
-    <SabaOrderPlan v-if="!advanced" :data="data" :catalog="catalog" :shop="String(shop)"/>
+    <button v-if="!standalone||advanced" type="button" class="back" @click="advanced=!advanced">{{advanced?'بازگشت به نمای برنامه و پیشرفت':'محاسبه تفصیلی ظرفیت و فرمول‌ها'}}</button>
+    <SabaOrderPlan v-if="!advanced" :key="scope" :data="data" :catalog="catalog" :shop="String(shop)"/>
     <template v-else>
     <p>کارگاه {{fa(shop)}} · {{fa(month)}} · {{fa(data.days.length)}} روز کار</p>
     <label v-if="step===1">افزودن مدل تولیدی<select id="monthlyProduct" @change="add($event.target.value);$event.target.value=''"><option value="">کد و نام کالا</option><option v-for="g in options" :value="g.code">{{g.code}} · {{g.name}} · {{g.basis}}</option></select></label>
@@ -267,12 +285,13 @@ function printPlan(){window.print()}
      <button v-else @click="printPlan">چاپ برنامهٔ ماهانه</button>
     </div>
     </template>
+    <details v-if="standalone&&!advanced"><summary>محاسبات تفصیلی (اختیاری)</summary><button type="button" class="back" @click="advanced=true">باز کردن محاسبات تفصیلی ظرفیت و فرمول‌ها</button></details>
     <p role="status">{{saving}}</p>
     <details><summary>نگهداری و بازگشایی برنامه</summary>
      <label>رمز فایل خروجی<input type="password" v-model="pass" maxlength="256" autocomplete="off"></label>
      <button @click="download">دریافت فایل رمزدار ماه</button>
      <button v-if="autoMode" @click="erase">حذف پیش‌نویس مرورگر</button>
-     <button class="back" @click="restart">بستن برنامه و انتخاب ماه دیگر</button>
+     <button v-if="!standalone" class="back" @click="restart">بستن برنامه و انتخاب ماه دیگر</button>
     </details>
    </template>
   </fieldset>
@@ -316,4 +335,5 @@ article{padding:12px;border:1px solid #cee2dc;border-radius:12px;margin-block:12
 .buttons{display:flex;justify-content:space-between;gap:8px;margin-top:12px}.buttons button{flex:1}
 summary{cursor:pointer;color:#155a52;padding:8px;font-weight:bold}
 @media print{.controls{display:none!important}.monthly{padding:0;border:0}.days{grid-template-columns:repeat(4,1fr)}p,h3{break-inside:avoid}h3{break-after:avoid}.paper p{font-size:10pt;margin:3px}}
+.standalone-selectors{background:#edf6f3;border:1px solid #d5e7e2;border-radius:15px;padding:12px;align-items:end;grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:14px}.standalone-selectors label{font-weight:700;color:#25564f;margin:0}.standalone-selectors .buttons{margin:0}.standalone-selectors input,.standalone-selectors select{border:1px solid #bdd6ce;border-radius:9px;padding:8px;min-height:44px;background:white}.standalone-selectors button{min-height:44px;margin:0;border-radius:9px}@media(max-width:600px){.standalone-selectors{grid-template-columns:1fr 1fr;padding:8px}.standalone-selectors .buttons{grid-column:1/-1}}
 </style>

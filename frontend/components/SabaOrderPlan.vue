@@ -1,7 +1,8 @@
 <script setup>
-import {computed,ref,onMounted,watch} from 'vue'
+import {computed,ref,onMounted,watch,nextTick} from 'vue'
 import {digits,solar,tehranToday,monthDates} from '../shared/saba-survey.mjs'
 import {computeOrderPlan,progressAsOf,quantity,monthCalendar} from '../shared/saba-order-plan.mjs'
+import {planningCalendarGrid,calendarDayMetrics} from '../shared/saba-planning-calendar.mjs'
 
 const props=defineProps({data:{type:Object,required:true},catalog:{type:Array,required:true},shop:{type:String,required:true}})
 const today=tehranToday()
@@ -61,7 +62,23 @@ const report=computed(()=>computeOrderPlan(withActual.value,start.value,history.
 const day=computed(()=>solar(selectedDay.value))
 const progressDate=computed(()=>day.value&&day.value<today?day.value:today.slice(0,7)===month.value?today:today<start.value?null:day.value)
 const detail=computed(()=>actual.value.filter(r=>r.date===day.value))
+const monthNames=['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور','مهر','آبان','آذر','دی','بهمن','اسفند']
+const monthLabel=computed(()=>monthNames[Number(month.value.slice(-2))-1]+' '+f(month.value.slice(0,4)))
+const weekdays=['شنبه','یکشنبه','دوشنبه','سه‌شنبه','چهارشنبه','پنجشنبه','جمعه']
+const shortWeekdays=['ش','ی','د','س','چ','پ','ج']
+const calendarEl=ref(null)
+const calendarGrid=computed(()=>planningCalendarGrid(start.value,report.value.calendar,plan.value.closed,withActual.value.rows,report.value.result,actual.value,today))
+const selectedCell=computed(()=>calendarGrid.value.find(c=>c.date===day.value))
+const selectedMetrics=computed(()=>calendarDayMetrics(day.value,report.value.result,withActual.value.rows))
+const statusText=c=>c.status==='complete'?'هدف‌دارها ثبت شدند':c.status==='partial'?'دارای گزارش':c.status==='unknown'?'بدون گزارش':'آینده'
+function moveDay(event,delta){const i=dates.value.indexOf(day.value),d=dates.value[i+delta];if(!d)return;event.preventDefault();selectedDay.value=d;nextTick(()=>calendarEl.value?.querySelector('[data-day="'+d+'"]')?.focus())}
+function metricText(m){return f(m.total)+(m.known&& !m.complete?' (ناقص)':'')}
+function remaining(target,actual){return target.complete&&actual.complete?Math.max(0,target.total-actual.total):null}
+function dayActual(r){const x=actualReport(r.row,day.value);if(x.length)return x.reduce((n,a)=>n+a.quantity,0);return r.row.actual?.[day.value]?.finishVerified===true?quantity(r.row.actual?.[day.value]?.finish):null}
+
 const visible=computed(()=>report.value.result.map(r=>({...r,progress:progressAsOf(r,progressDate.value),daily:r.byDay.find(d=>d.date===day.value),row:plan.value.rows.find(x=>same(x,r))})))
+const onlyKnown=values=>{const known=values.filter(x=>x!==null&&x!==undefined);return {total:known.length?known.reduce((a,b)=>a+b,0):null,known:known.length,complete:known.length>0&&known.length===values.length}}
+const monthMetrics=computed(()=>['عدد','ست'].map(unit=>{const rows=visible.value.filter(r=>r.unit===unit);if(!rows.length)return null;return {unit,month:onlyKnown(rows.map(r=>r.demand.target)),recorded:onlyKnown(rows.map(r=>r.progress.actual)),monthGap:onlyKnown(rows.map(r=>r.progress.variance)),decadeTarget:onlyKnown(rows.map(r=>r.progress.decadeTarget)),decadeActual:onlyKnown(rows.map(r=>r.progress.decadeActual)),decadeGap:onlyKnown(rows.map(r=>r.progress.decadeVariance)),complete:rows.every(r=>r.progress.complete)}}).filter(Boolean))
 const decadeDays=computed(()=>[1,2,3].map(n=>report.value.calendar.days.filter(d=>Math.min(3,Math.ceil(Number(d.slice(-2))/10))===n).length))
 function setActual(row,field,value){
  if(!day.value||day.value>today||!dates.value.includes(day.value))return
@@ -101,6 +118,42 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
    <a :href="'/surveys?workshop='+shop">ثبت گزارش هر روز · فرم گوگل کارگاه {{f(shop)}}</a>
   </div>
   <p>ثبت گزارش روزانه از طریق فرم گوگل است. پاسخ گوگل تا همگام‌سازی و تطبیق در آمار تأییدشده حساب نمی‌شود.</p>
+  <section class="calendar-panel" aria-labelledby="calendar-title">
+   <header class="calendar-head"><div><p>تقویم برنامه تولید</p><h3 id="calendar-title">{{monthLabel}}</h3></div><div class="calendar-legend"><span><i class="legend-work"></i>روز کاری</span><span><i class="legend-off"></i>تعطیل</span><span><i class="legend-report"></i>دارای گزارش</span><span><i class="legend-unknown"></i>گزارش نامعلوم</span></div></header>
+   <div ref="calendarEl" class="calendar-grid" role="group" :aria-label="'انتخاب روز '+monthLabel">
+    <div v-for="(w,i) in weekdays" :key="w" class="weekday"><span class="week-long">{{w}}</span><span class="week-short" :aria-label="w">{{shortWeekdays[i]}}</span></div>
+    <template v-for="c in calendarGrid" :key="c.key">
+     <span v-if="c.blank" class="day-blank" aria-hidden="true"></span>
+     <button v-else type="button" class="calendar-day" :class="{selected:c.date===day,closed:!!c.closure,scheduled:c.scheduled,partial:c.status==='partial',complete:c.status==='complete',unknown:c.status==='unknown'}" :data-day="c.date" :aria-pressed="c.date===day" :aria-current="c.today?'date':undefined" :aria-label="f(c.date)+'، '+(c.closure|| (c.scheduled?'روز برنامه':'خارج از برنامه'))+'، '+statusText(c)" @click="selectedDay=c.date" @keydown.left="moveDay($event,1)" @keydown.right="moveDay($event,-1)" @keydown.up="moveDay($event,-7)" @keydown.down="moveDay($event,7)">
+      <span class="day-top"><b>{{f(c.n)}}</b><small v-if="c.today">امروز</small></span>
+      <span v-if="c.closure" class="day-state">{{c.official?'رسمی':c.company?'شرکت':'هفتگی'}}</span>
+      <span v-else class="day-state">{{c.scheduled?'کاری':c.knownCalendar?'خارج برنامه':'نامعلوم'}}</span>
+      <span class="day-report"><i></i><span>{{statusText(c)}}</span></span>
+      <small v-if="c.expected" class="day-models">{{f(c.knownExpected)}} / {{f(c.expected)}} کالا</small>
+      <span v-for="m in c.metrics.filter(x=>x.finalTarget.total!==null||x.finalActual.total!==null)" :key="m.unit" class="day-qty">{{m.unit}} · هدف {{f(m.finalTarget.total)}} | ثبت {{f(m.finalActual.total)}}</span>
+     </button>
+    </template>
+   </div>
+   <p class="calendar-hint">روز موردنظر را انتخاب کنید. روز بدون گزارش به معنای تولید صفر نیست.</p>
+  </section>
+  <section class="selected-day" aria-live="polite">
+   <div class="selected-head"><div><span>نمای روز انتخابی</span><h3>{{f(day)}} <small v-if="selectedCell?.closure">{{selectedCell.closure}}</small></h3></div><span class="selection-badge">{{selectedCell?.scheduled?'روز برنامه':selectedCell?.closure||'خارج از برنامه'}}</span></div>
+   <p v-if="!selectedMetrics.length">برای این ماه هنوز کالای برنامه انتخاب نشده است.</p>
+   <div v-for="m in selectedMetrics" :key="m.unit" class="metric-row">
+    <span class="unit-label">{{m.unit}}</span>
+    <div class="metric-card"><span>هدف نهایی روز</span><b>{{metricText(m.finalTarget)}}</b></div>
+    <div class="metric-card actual"><span>نهایی تأییدشده</span><b>{{metricText(m.finalActual)}}</b><progress v-if="m.finalTarget.complete&&m.finalActual.complete&&m.finalTarget.total>0" :value="Math.min(m.finalTarget.total,m.finalActual.total)" :max="m.finalTarget.total" :aria-label="'پیشرفت نهایی '+m.unit"></progress></div>
+    <div class="metric-card remaining"><span>مانده هدف روز</span><b>{{f(remaining(m.finalTarget,m.finalActual))}}</b></div>
+    <div class="metric-card"><span>هدف برش آماده</span><b>{{metricText(m.cutTarget)}}</b></div>
+    <div class="metric-card actual"><span>برش ثبت‌شده</span><b>{{metricText(m.cutActual)}}</b></div>
+   </div>
+   <p v-if="selectedMetrics.length" class="calendar-hint">واحدها جداگانه‌اند؛ مجموع ناقص فقط موارد ثبت‌شده است. مانده با گزارش کامل محاسبه می‌شود.</p>
+   <a v-if="visible.length" href="#day-product-detail" class="detail-jump">مشاهده جزئیات کالاهای همین روز ↓</a>
+  </section>
+  <section v-if="monthMetrics.length" class="monthly-overview" aria-label="پیشرفت ماه و دهه">
+   <h3>وضعیت ماه و دهه تا روز بررسی</h3>
+   <div v-for="m in monthMetrics" :key="m.unit" class="month-line"><b>{{m.unit}}</b><span>ماه: هدف {{metricText(m.month)}} · ثبت {{metricText(m.recorded)}}<small v-if="!m.complete"> (ناقص)</small></span><span>اختلاف هدف تا روز بررسی {{f(m.monthGap.complete?m.monthGap.total:null)}}</span><span>دهه: هدف {{metricText(m.decadeTarget)}} · ثبت {{metricText(m.decadeActual)}} · اختلاف {{f(m.decadeGap.complete?m.decadeGap.total:null)}}</span></div>
+  </section>
   <div class="kpis">
    <article><span>روز کاری ماه</span><strong>{{report.calendar.known?f(report.calendar.all.length):'نامعلوم'}}</strong></article>
    <article><span>روز کاری برنامه</span><strong>{{report.calendar.known?f(report.calendar.days.length):'نامعلوم'}}</strong></article>
@@ -118,18 +171,19 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
    <div class="line"><label>شماره روز تعطیل اضافی<input v-model="closure" inputmode="numeric" placeholder="مثلاً ۱۶"></label><button type="button" @click="closeDay">افزودن تعطیلی</button></div>
    <div class="line"><button v-for="d in plan.closed" :key="d" type="button" class="secondary" @click="reopenDay(d)">{{f(d)}} ×</button></div>
   </details>
-  <div class="add-box">
-   <h3>کالا و سفارش</h3>
+  <details class="add-box">
+   <summary>تنظیم کالا، سفارش و ظرفیت (اختیاری)</summary>
    <p>اگر بازرگانی اعلام نکرده، برنامه موقت از سفارش تولید ماه قبل تهیه می‌شود. در صورت اعلام سفارش صفر، هر دو مقدار را صفر ثبت کنید.</p>
    <div class="line"><label>جستجوی کالا<input v-model="search" placeholder="نام یا کد"></label><label>انتخاب کالا<select v-model="pick"><option value="">انتخاب کنید</option><option v-for="g in options" :key="g.code" :value="g.code">{{g.code}} · {{g.name}}</option></select></label><button type="button" :disabled="!pick" @click="add(pick)">افزودن</button><button type="button" class="secondary" :disabled="!history.length" @click="addHistory">انتخاب کالاهای سفارش تولید ماه قبل</button></div>
-  </div>
-  <div v-if="visible.length" class="results">
    <label class="shared"><input type="checkbox" v-model="plan.allocationsConfirmed">تخصیص منابع مشترک بین این کالاها را تأیید کردم؛ نرخ‌های هر کالا ظرفیت مستقل کل کارگاه نیستند.</label>
-   <div class="datebar"><h3>جزئیات روز و پیشرفت</h3><label>تاریخ انتخابی<select v-model="selectedDay"><option v-for="d in dates" :key="d" :value="d">{{f(d)}}</option></select></label></div>
+  </details>
+  <div v-if="visible.length" class="results">
+   <div class="datebar" id="day-product-detail"><h3>جزئیات روز و پیشرفت</h3><label>تاریخ انتخابی<select v-model="selectedDay"><option v-for="d in dates" :key="d" :value="d">{{f(d)}}</option></select></label></div>
    <p v-if="!report.calendar.days.includes(day)" class="warning">روز تعطیل یا خارج از بازه برنامه است؛ هدف تعیین نشده، گزارش واقعی در صورت وجود جدا نمایش داده می‌شود.</p>
    <p>هدف و پیشرفت به تفکیک کالا و واحد است؛ ست و عدد جمع نمی‌شوند. درصد جبران فقط با ثبت تمام روزهای گذشته محاسبه می‌شود.</p>
-   <article v-for="r in visible" :key="r.code" class="product">
-    <header><div><h3>{{r.name}}</h3><span>{{r.code}} | {{r.unit}}</span></div><b class="badge">{{r.demand.source}}</b></header>
+   <details v-for="r in visible" :key="r.code" class="product">
+    <summary class="product-summary"><span><strong>{{r.name}}</strong><small>{{r.code}} | {{r.unit}}</small></span><span class="product-preview"><small>هدف روز {{f(r.daily?.finish)}}</small><b>واقعی {{f(dayActual(r))}}</b></span></summary>
+    <header><b class="badge">{{r.demand.source}}</b></header>
     <div class="mini"><div><span>هدف باقیمانده ماه</span><strong>{{f(r.demand.target)}}</strong></div><div><span>برش آماده موردنیاز</span><strong>{{f(r.cut)}}</strong></div><div><span>ذخیره ماه آینده</span><strong>{{f(r.buffer.carry)}}</strong></div><div><span>سقف ظرفیت نهایی</span><strong>{{f(r.finishCapacity)}}</strong></div></div>
     <p v-if="r.demand.reason" class="warning">{{r.demand.reason}}</p>
     <p v-if="r.finishShortfall>0||r.cutShortfall>0" class="warning">کسری ظرفیت نهایی {{f(r.finishShortfall)}} · برش {{f(r.cutShortfall)}}</p>
@@ -137,7 +191,7 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
     <p v-if="r.firstCutShortage" class="warning">کمبود برش آماده برای هدف نهایی از {{f(r.firstCutShortage.date)}}: {{f(r.firstCutShortage.qty)}} {{r.unit}}. زمان برش را جلوتر بیاورید یا هدف را بازبینی کنید.</p>
     <div class="periods"><div v-for="d in r.decade" :key="d.decade"><span>دهه {{f(d.decade)}} ({{f(d.days)}} روز)</span><b>نهایی {{f(d.finish)}}</b><small>برش {{f(d.cut)}}</small></div></div>
     <div class="daystrip">
-     <div><span>هدف نهایی روز</span><b>{{f(r.daily?.finish)}}</b><span>واقعی {{f(actualReport(r.row,day).length?actualReport(r.row,day).reduce((s,a)=>s+a.quantity,0):quantity(r.row.actual?.[day]?.finish))}}</span><small>{{actualReport(r.row,day).length?'تأیید نهایی سایت':'پیش‌نویس سرپرست یا ثبت‌نشده'}}</small></div>
+     <div><span>هدف نهایی روز</span><b>{{f(r.daily?.finish)}}</b><span>واقعی {{f(dayActual(r))}}</span><small>{{actualReport(r.row,day).length?'تأیید نهایی سایت':'پیش‌نویس سرپرست یا ثبت‌نشده'}}</small></div>
      <div><span>هدف برش آماده روز</span><b>{{f(r.daily?.cut)}}</b><span>واقعی {{f(quantity(r.row.actual?.[day]?.cut))}}</span><small>معادل واحد کامل، نه جزء ست</small></div>
      <div><span>پیشرفت ماه</span><b>{{r.progress.percent===null?'ثبت نشده':f(r.progress.percent)+'٪'}}</b><progress v-if="r.progress.percent!==null" :value="Math.min(100,r.progress.percent)" max="100"></progress><small>{{r.progress.complete?'کامل تا روز بررسی':'ثبت‌های موجود؛ روزهای بدون گزارش نامعلوم'}}</small></div>
     </div>
@@ -163,7 +217,7 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
      <label><input type="checkbox" v-model="r.row.capacityConfirmed">ظرفیت برش و نهایی این کالا در سهم منابع واقعی/برآورد سرپرست تأیید شد</label>
      <button type="button" class="secondary" @click="remove(r.row)">حذف مدل از پیش‌نویس</button>
     </details>
-   </article>
+   </details>
   </div>
   <section class="stage-details"><h3>گزارش واقعی ایستگاه‌ها در روز {{f(day)}}</h3><p v-if="!detail.length">گزارش واقعی این روز در داده سایت دریافت نشده است؛ نتیجه واقعی نامعلوم است.</p>
    <div v-for="r in detail" :key="[r.code,r.station,r.recordType,r.unit].join('/')" class="stage-row"><span>{{r.name||r.code}} | {{r.code}}</span><small>{{stageLabel(r)}} · {{actualType(r)}}</small><strong>{{f(r.quantity)}} {{r.unit}}</strong></div>
@@ -173,4 +227,14 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
 </template>
 <style scoped>
 .order-plan{color:#173b43;font:inherit;line-height:1.75}.hero{background:linear-gradient(125deg,#113e4a,#08716b);color:white;border-radius:20px;padding:20px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.hero h2,.hero p{margin:0}.hero p{font-size:.9em;color:#d4ede9}.report-links{margin-top:12px}.report-links a{padding:10px 12px;border-radius:9px;background:#13675e;color:white;min-height:44px;text-decoration:none}.report-links a:last-child{background:#e1eeec;color:#174e4a}.kpis,.mini,.periods,.daystrip,.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px}.kpis{margin:14px 0}.kpis article,.mini>div,.periods>div,.daystrip>div{background:#eef7f6;border:1px solid #d6e8e5;border-radius:12px;padding:10px;display:flex;flex-direction:column;min-width:0}.kpis strong,.mini strong,.daystrip b{font-size:1.3rem;color:#12534e}.kpis span,.mini span,.daystrip span{font-size:.88rem}.warning{background:#fff3dc;color:#82500c;padding:8px 10px;border-radius:8px}.status{background:#e5f4ed;color:#145344;padding:8px}.settings,.add-box,.stage-details,.product{padding:14px;border:1px solid #d6e5e3;border-radius:16px;background:#fff;margin:14px 0}.line{display:flex;align-items:end;gap:8px;flex-wrap:wrap}.line label{flex:1 1 190px}.line button{flex:0 1 auto}.datebar,.product header{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}.datebar label{min-width:165px}.product header h3{margin:0}.badge{background:#e4eeff;color:#254d79;font-size:.85em;border-radius:20px;padding:5px 10px}.periods,.daystrip{margin-top:10px}.periods>div{background:#f0f3f8}.progressgrid{display:grid;gap:5px;margin:12px 0}.progressgrid p{margin:0;background:#f8fafb;padding:6px;border-radius:6px}.stage-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px;border-bottom:1px solid #dde7e7;flex-wrap:wrap}.stage-row small{color:#50696c}.shared{display:flex;gap:8px;padding:8px 12px;background:#f5f7fb;border-radius:12px}.order-plan label{display:block;font-size:.9em}.order-plan input:not([type=checkbox]),.order-plan select{box-sizing:border-box;display:block;width:100%;min-width:0;min-height:44px;border:1px solid #adc7c4;border-radius:9px;padding:8px;font:inherit;font-size:16px;background:white}.order-plan button{font:inherit;border:0;border-radius:9px;background:#13675e;color:white;min-height:44px;padding:8px 12px;cursor:pointer}.order-plan button:disabled{opacity:.55}.order-plan .secondary{background:#e1eeec;color:#174e4a}.order-plan details{border-top:1px solid #e0eceb;padding-top:8px;margin-top:8px}.order-plan summary{cursor:pointer;font-weight:700;color:#11635b}.order-plan progress{width:100%;accent-color:#08716b}.order-plan p{margin:8px 0}.product h3{font-size:1.05rem}@media(max-width:500px){.hero,.product,.settings,.add-box{padding:11px}.kpis{grid-template-columns:1fr 1fr}.line>*{flex:1 1 100%!important}.mini,.daystrip,.periods{grid-template-columns:1fr 1fr}.product header{align-items:flex-start}}@media print{.order-plan button,.order-plan details,.add-box,.datebar label,.shared{display:none!important}.hero{color:#173b43;background:white}.hero p{color:#173b43}.product{break-inside:avoid}}
+
+.calendar-panel{margin:18px 0;padding:clamp(10px,2.4vw,25px);border:1px solid #cfe4e2;background:linear-gradient(180deg,#fff,#f8fbfb);border-radius:24px;box-shadow:0 12px 35px #0f494710}.calendar-head,.selected-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}.calendar-head p,.calendar-head h3,.selected-head h3{margin:0}.calendar-head h3{font-size:clamp(1.45rem,3vw,2.2rem);font-weight:900;color:#164b4d}.calendar-head p,.selected-head span{font-size:.84rem;color:#547573}.calendar-legend{display:flex;gap:10px;flex-wrap:wrap;font-size:.73rem;color:#486b68}.calendar-legend span{display:flex;align-items:center;gap:4px}.calendar-legend i,.day-report i{display:inline-block;width:9px;height:9px;border-radius:50%;background:#a5bcbc;flex-shrink:0}.calendar-legend .legend-work{background:#08716b}.calendar-legend .legend-off{background:#bd5555}.calendar-legend .legend-report{background:#169976}.calendar-legend .legend-unknown{background:#d59c37}.calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:7px;direction:rtl}.weekday{text-align:center;font-size:.8rem;font-weight:700;color:#5a7774;padding:5px 0}.week-short{display:none}.day-blank{background:repeating-linear-gradient(45deg,#f7f9fa,#f7f9fa 5px,#f2f6f6 5px,#f2f6f6 6px);border-radius:13px;min-height:110px}.order-plan .calendar-day{min-width:0;min-height:110px;display:flex;flex-direction:column;align-items:stretch;justify-content:space-between;text-align:right;gap:3px;padding:8px;background:#fff;color:#254d4d;border:1px solid #d5e6e3;border-radius:13px;box-sizing:border-box;box-shadow:0 2px 6px #164e4a0a;transition:border-color .15s,background .15s}.order-plan .calendar-day:hover,.order-plan .calendar-day:focus-visible{outline:2px solid #08716b;outline-offset:1px}.order-plan .calendar-day.scheduled{border-top:3px solid #62a8a2}.order-plan .calendar-day.closed{background:#fff4f3;border-color:#efcfc9;color:#9c4b42}.order-plan .calendar-day.selected{background:#126c66;border-color:#126c66;color:white;box-shadow:0 4px 14px #126c6640}.order-plan .calendar-day.selected .day-report,.order-plan .calendar-day.selected .day-state,.order-plan .calendar-day.selected small{color:#e2faf7}.day-top{display:flex;align-items:center;justify-content:space-between;gap:3px}.day-top b{font-size:1.35rem;line-height:1.3}.day-top small{font-size:.66rem;font-weight:700;color:#177166}.day-state,.day-report,.day-models{font-size:.69rem;color:#53716e;line-height:1.35}.closed .day-state{color:#a44940}.day-report{display:flex;align-items:center;gap:4px}.complete .day-report i{background:#1d9e73}.partial .day-report i{background:#369ac3}.unknown .day-report i{background:#d59c37}.calendar-hint{color:#607b78;font-size:.78rem;margin:10px 0 0!important}.selected-day{background:linear-gradient(120deg,#f1f8f6,#fff);border:1px solid #cde2df;border-radius:19px;padding:15px;margin-bottom:20px}.selected-head h3{font-size:1.35rem;color:#16514d}.selected-head h3 small{font-size:.75rem;color:#a44c41;margin-inline-start:5px}.selected-head .selection-badge{background:#d8eae5;color:#165b53;padding:6px 12px;border-radius:20px}.metric-row{display:grid;grid-template-columns:40px repeat(5,minmax(0,1fr));gap:8px;margin:9px 0}.unit-label{font-weight:800;align-self:center;text-align:center}.metric-card{min-width:0;display:grid;gap:3px;background:#fff;border:1px solid #e0ebe9;border-radius:12px;padding:9px}.metric-card span{font-size:.72rem;color:#526c69}.metric-card b{font-size:1rem;color:#16514d;overflow-wrap:anywhere}.metric-card.actual{background:#e8f7ed}.metric-card.remaining{background:#fff7e0}.detail-jump{display:inline-block;padding:8px 0;min-height:44px;color:#116a61;font-weight:700;text-decoration:none}.calendar-head h3{font-size:1.75rem}.report-links a:last-child{background:#13675e;color:white}
+@media(max-width:600px){.calendar-panel{padding:9px;border-radius:17px}.calendar-grid{gap:3px}.week-long{display:none}.week-short{display:inline}.order-plan .calendar-day,.day-blank{min-height:69px;border-radius:8px;padding:4px;gap:1px}.day-top{flex-wrap:wrap}.day-top b{font-size:1.05rem}.day-top small{font-size:.54rem}.day-state,.day-models{font-size:.56rem}.day-report{justify-content:center}.day-report span{display:none}.day-report i{width:7px;height:7px}.calendar-legend{gap:5px;font-size:.65rem}.metric-row{grid-template-columns:repeat(2,minmax(0,1fr))}.unit-label{grid-column:1/-1;text-align:right}.metric-card{padding:7px}.selected-day{padding:10px}}
+@media print{.calendar-panel{break-inside:avoid}.order-plan .calendar-day{color:#111!important;background:white!important;display:flex!important}.detail-jump{display:none}}
+
+.day-qty{font-size:.64rem;line-height:1.35;color:#436c67;overflow-wrap:anywhere;border-top:1px solid #e1ece9;padding-top:3px}.calendar-day.selected .day-qty{color:#def6f3;border-color:#76a9a2}.calendar-day.selected .day-top b{color:white}.metric-card progress{height:6px;margin:2px 0}.order-plan .calendar-day{min-height:120px}@media(max-width:600px){.day-qty{display:none}.order-plan .calendar-day{min-height:69px}}
+
+.order-plan .product-summary{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:4px;line-height:1.55}.product-summary>span{display:grid;min-width:0}.product-summary small{font-weight:500;color:#50706c;font-size:.73rem}.product-summary .product-preview{flex-shrink:0;text-align:left;background:#edf6f3;padding:6px 9px;border-radius:10px;font-size:.9rem}.product-summary strong{font-size:.92rem}.product>header{margin-top:8px}.order-plan details.add-box>summary{padding:5px}.order-plan details.add-box:not([open]){background:#f8fbfa}@media(max-width:480px){.product-summary{gap:6px!important}.product-summary .product-preview{padding:4px;max-width:38%;overflow-wrap:anywhere}}
+
+.monthly-overview{padding:12px 15px;border:1px solid #d5e7e3;border-radius:16px;background:#fff;margin:12px 0}.monthly-overview h3{margin:0 0 7px;font-size:1.04rem;color:#255c55}.month-line{display:grid;grid-template-columns:35px repeat(3,minmax(0,1fr));gap:7px;align-items:center;margin:5px 0}.month-line>span{padding:7px;background:#f1f7f5;border-radius:7px;font-size:.81rem}.month-line small{color:#946319}@media(max-width:600px){.month-line{grid-template-columns:repeat(2,minmax(0,1fr))}.month-line>b{grid-column:1/-1}}
 </style>
