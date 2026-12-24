@@ -20,6 +20,7 @@ const families=[
 ]
 // Explicit crosswalk from Meditoos_23_Goods_Codes.xlsx to existing approved catalog IDs.
 const links=new Map([["3010002",2078033],["3010027",2078046],["3020005",2078074],["3030003",2078084],["3040005",2078097],["3040001",2078103],["3040006",2078107],["3040007",2078110],["3040009",2078115],["3050001",2078798],["3060001",2078814],["4010001",2078834],["4010005",2078884],["4010018",2078890],["4010020",2078894],["4010022",2078895],["4010024",2078897],["4020002",2078915],["4020001",2078923],["3060005",2078929],["3040014",2079100],["3090004",2079172],["3010016",2079195]])
+export function productionCodeForCatalogId(id){for(const [code,catalogId] of links)if(catalogId===id)return code;return null}
 function classify(code,name,group,active,saleable){
  if(!group)return ['سابقهٔ بدون گروه',null]
  const prefix=code.slice(0,3)

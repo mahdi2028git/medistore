@@ -13,7 +13,7 @@ export default defineEventHandler(async event=>{
  let body;try{body=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(raw))}catch{fail(400,'درخواست معتبر نیست.')}
  // Honeypot blocks simple form bots; real rate limiting is server-enforced.
  if(body?.website)fail(400,'درخواست معتبر نیست.')
- const today=tehranToday(),input=normalizeCustomerOrder(body,today)
+ const today=tehranToday(),input=normalizeCustomerOrder(body,today,{allowPast:true})
  if(!input)fail(400,'نام، شماره تماس، موعد تحویل و تعداد محصولات را بررسی کنید.')
  const env=event.context.cloudflare?.env,db=env?.DB,secret=env?.SABA_CUSTOMER_ORDER_RATE_SECRET,ip=getRequestHeader(event,'cf-connecting-ip')
  if(!db||typeof secret!=='string'||secret.length<32||!ip)fail(503,'ثبت سفارش موقتاً در دسترس نیست.')
@@ -21,6 +21,7 @@ export default defineEventHandler(async event=>{
  try{
   const replay=async()=>{const p=await db.prepare("SELECT request_hash,status FROM saba_customer_order_requests_v1 WHERE request_id=?").bind(input.id).first();if(!p)return null;if(p.request_hash!==hash)fail(409,'شناسه درخواست با اطلاعات دیگری ثبت شده است.');return {ok:true,receipt:input.id,status:p.status}}
   const prior=await replay();if(prior)return prior
+  if(input.deliveryDate<today)fail(400,'موعد تحویل نباید در گذشته باشد.')
   const buckets=await customerOrderBuckets(secret,ip,input.phone,now)
   if(!buckets)fail(503,'ثبت سفارش موقتاً در دسترس نیست.')
   const sql="INSERT INTO saba_customer_order_rate_v1(bucket,used,expires) VALUES(?,1,?) ON CONFLICT(bucket) DO UPDATE SET used=used+1 WHERE used<?"

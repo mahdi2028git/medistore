@@ -2,10 +2,10 @@ import {digits,solar} from './saba-survey.mjs'
 const keyPattern=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/
 const text=(v,max,required=false)=>typeof v==='string'&&v.length<=max&&!/[\x00-\x1f\x7f]/.test(v)&&(!required||v.trim().length>=2)?v.trim():null
 const qty=n=>Number.isSafeInteger(n)&&n>=1&&n<=1000000
-export function normalizeCustomerOrder(body,today){
+export function normalizeCustomerOrder(body,today,{allowPast=false}={}){
  if(!body||body.version!==1||typeof body.id!=='string'||!keyPattern.test(body.id)||typeof today!=='string'||solar(today)!==today)return null
- const customer=text(body.customer,120,true),rawPhone=text(body.phone,32,true),note=text(body.note??'',1000),due=typeof body.deliveryDate==='string'?solar(body.deliveryDate):null
- if(!customer||!rawPhone||note===null||!due||due<today||Number(due.slice(0,4))>Number(today.slice(0,4))+1||!Array.isArray(body.lines)||!body.lines.length||body.lines.length>50)return null
+ const customer=text(body.customer,120,true),rawPhone=text(body.phone,32,true),note=text(typeof body.note==='string'?body.note.replace(/[\r\n\t]+/g,' '):body.note??'',1000),due=typeof body.deliveryDate==='string'?solar(body.deliveryDate):null
+ if(!customer||!rawPhone||note===null||!due||(!allowPast&&due<today)||Number(due.slice(0,4))>Number(today.slice(0,4))+1||!Array.isArray(body.lines)||!body.lines.length||body.lines.length>50)return null
  let phone=digits(rawPhone).replace(/[\s()-]/g,'').replace(/^0098/,'+98').replace(/^0(?=\d{10}$)/,'+98')
  if(!/^\+?[1-9]\d{6,14}$/.test(phone))return null
  const lines=[],seen=new Set()
@@ -41,7 +41,7 @@ export function commercialDemandLines(request,verifiedMapping,confirmedDueDate,t
  const out=[]
  for(let i=0;i<request.lines.length;i++){
   const l=request.lines[i],m=verifiedMapping.get(l.productId)
-  if(l.color||l.size||l.print||!m||!['1','2'].includes(String(m.shop))||!['عدد','ست'].includes(m.basis)||!m.code||!qty(l.quantity))return null
+  if(l.color||l.size||l.print||!m||!['1','2'].includes(String(m.shop))||!['عدد','ست'].includes(m.basis)||!m.code||!qty(l.quantity)||l.unit!==m.publicUnit||!(m.publicUnit===m.basis||(m.basis==='ست'&&m.publicUnit==='عدد'&&/^ست(?:\s|‌)/.test(m.publicName))))return null
   out.push({line:i+1,shop:String(m.shop),code:String(m.code),name:m.name,unit:m.basis,quantity:l.quantity,dueDate:confirmedDueDate,urgent,kind:'customer-order'})
  }
  return out
