@@ -106,6 +106,30 @@ const selectedRawCuts=computed(()=>{
  for(const r of timeline.value?.received?.reports??[])if(r.date===day.value&&r.source==='website'&&r.kind==='stage'&&r.status==='registered')for(const x of r.rows??[])if(['11','21','31'].includes(x.station))add('سایت',x.unit,x.quantity)
  return [...groups.values()]
 })
+
+const selectedFinalRecords=computed(()=>{
+ const dt=day.value;if(!dt||dt>today)return []
+ const value=(code,name,unit,quantity,source)=>({code,name,unit,quantity,source})
+ if(month.value<today.slice(0,7)&&historicalFinal.value.size)return (timeline.value?.historical?.receipts??[]).filter(r=>r.receipt_date===dt&&r.final_equivalent===1&&['عدد','ست'].includes(r.display_unit)).map(r=>value(r.product_code,r.product_name,r.display_unit,r.receipt_quantity,'رسید نهایی سپیدار'))
+ if(!siteHasActual.value&&googleFinal.value.size)return (timeline.value?.received?.reports??[]).filter(r=>r.date===dt&&r.source==='google'&&r.status==='approved').flatMap(r=>(r.rows??[]).filter(x=>['عدد','ست'].includes(x.unit)&&x.quantity!==null).map(x=>value(x.code,x.name,x.unit,x.quantity,'گوگل تأییدشده')))
+ const records=actual.value.filter(r=>r.date===dt&&r.recordType==='packing-approval'&&['عدد','ست'].includes(r.unit)).map(r=>value(r.code,r.name,r.unit,r.quantity,'تأیید نهایی سایت'))
+ for(const r of withActual.value.rows){const q=quantity(r.actual?.[dt]?.finish);if(q!==null&&!records.some(x=>same(x,r)))records.push(value(r.code,r.name,r.unit,q,'ثبت تأییدشده سرپرست'))}
+ return records
+})
+const selectedIntermediateRecords=computed(()=>{
+ const dt=day.value;if(!dt||dt>today)return []
+ const prior=(timeline.value?.historical?.receipts??[]).filter(r=>r.receipt_date===dt&&r.center_code==='1011'&&r.final_equivalent===0)
+ if(month.value<today.slice(0,7)&&prior.length)return prior.map(r=>({code:r.product_code,name:r.product_name,unit:r.source_unit,quantity:r.receipt_quantity,source:'رسید مرحله میانی سپیدار'}))
+ return (timeline.value?.received?.reports??[]).filter(r=>r.date===dt&&r.source==='website'&&r.status==='registered'&&r.kind==='stage').flatMap(r=>(r.rows??[]).filter(x=>['12','32'].includes(x.station)&&x.quantity!==null).map(x=>({...x,source:'ثبت مرحله میانی سایت'})))
+})
+const selectedStageCards=computed(()=>{
+ const dt=day.value,asOf=dt&&dt<=today?dt:null
+ const intermediate=intermediatePeriodMetrics(timeline.value?.historical?.receipts??[],timeline.value?.received?.reports??[],dt,dt,asOf,month.value<today.slice(0,7))
+ return [{label:'محصول نیمه‌ساخته',key:'intermediate',targets:intermediate,records:selectedIntermediateRecords.value,unit:null},
+ ...['ست','عدد'].map(unit=>({label:unit==='ست'?'ست':'محصول تکی',key:unit,unit,targets:stagePeriodMetrics(report.value.result.filter(r=>r.unit===unit),dt,dt,asOf,'finished',finishedSource.value.map),records:selectedFinalRecords.value.filter(r=>r.unit===unit)}))]
+})
+function recordedStageTotal(card,unit){const values=card.records.filter(r=>r.unit===unit&&typeof r.quantity==='number'&&Number.isFinite(r.quantity)&&r.quantity>=0);return values.length?values.reduce((n,r)=>n+r.quantity,0):null}
+function dayStageUnits(card){return [...new Set([...(card.unit?[card.unit]:[]),...card.targets.map(m=>m.unit),...card.records.map(r=>r.unit).filter(Boolean)])]}
 const statusText=c=>c.status==='complete'?'هدف‌دارها ثبت شدند':c.status==='partial'||c.newReports?'دارای گزارش':c.historicalEvents?'سابقه سپیدار':c.status==='unknown'?'بدون گزارش':'آینده'
 function moveDay(event,delta){const i=dates.value.indexOf(day.value),d=dates.value[i+delta];if(!d)return;event.preventDefault();selectedDay.value=d;nextTick(()=>calendarEl.value?.querySelector('[data-day="'+d+'"]')?.focus())}
 function metricText(m){return f(m.total)+(m.known&& !m.complete?' (ناقص)':'')}
@@ -198,7 +222,7 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
    <div class="selected-head"><div><span>نمای روز انتخابی</span><h3>{{f(day)}} <small v-if="selectedCell?.closure">{{selectedCell.closure}}</small></h3></div><span class="selection-badge">{{selectedCell?.scheduled?'روز برنامه':selectedCell?.closure||'خارج از برنامه'}}</span></div>
    <div class="selected-action"><a v-if="day===today" :href="'/surveys?workshop='+shop" class="day-entry">ثبت تولید روزانه · فرم گوگل کارگاه {{f(shop)}}</a><p v-else>برای این تاریخ، جزئیات ثبت‌های قبلی یا برنامه آینده را می‌بینید. ثبت فرم روزانه فقط در روز جاری است.</p></div>
    <p v-if="!selectedMetrics.length">برای این ماه هنوز کالای برنامه انتخاب نشده است.</p>
-   <h4 v-if="selectedMetrics.length" class="cut-title">برش</h4>
+   <h4 class="cut-title">برش</h4><div v-if="!selectedMetrics.length" class="stage-metrics"><span>هدف روز <b>—</b></span><span>تعداد برش ثبت‌شده <b>—</b></span></div>
    <section v-for="m in selectedMetrics" :key="m.unit" class="cut-unit">
    <div class="metric-row">
     <span class="unit-label">{{m.unit==='عدد'?'محصول تکی':'ست'}}</span>
@@ -209,6 +233,13 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
    </section>
    <div v-if="selectedRawCuts.length" class="raw-cut-note"><div v-for="r in selectedRawCuts" :key="r.source+r.unit"><b>برش قطعه ثبت‌شده · {{r.source}}</b><strong>{{f(r.quantity)}} {{r.unit}}</strong><small>شمارش خام {{f(r.records)}} رسید/گزارش؛ معادل محصول تکی یا ست قطعی نیست.</small></div></div>
    <p v-if="selectedMetrics.length&&!selectedMetrics.some(m=>m.cutActual.known)&&!selectedRawCuts.length" class="calendar-hint">هنوز گزارش نداریم.</p><p v-else-if="selectedMetrics.some(m=>!m.cutActual.complete)&&!selectedRawCuts.length" class="calendar-hint">گزارش برش همه کالاها هنوز نرسیده است.</p>
+   <div class="daily-stage-cards">
+    <article v-for="card in selectedStageCards" :key="card.key" class="daily-stage"><h4>{{card.label}}</h4>
+     <div v-if="!dayStageUnits(card).length" class="stage-metrics"><span>هدف روز <b>—</b></span><span>تعداد ثبت‌شده <b>—</b></span></div>
+     <div v-for="unit in dayStageUnits(card)" :key="unit" class="stage-metrics"><span>هدف روز <b>{{selectedNumber(card.targets.find(m=>m.unit===unit)?.target.total)}} <small v-if="card.targets.find(m=>m.unit===unit)?.target.total!=null">{{unit}}</small></b></span><span>تعداد ثبت‌شده <b>{{selectedNumber(recordedStageTotal(card,unit))}} <small v-if="recordedStageTotal(card,unit)!==null">{{unit}}</small></b></span></div>
+     <details v-if="card.records.length||card.targets.length"><summary>دیدن جزئیات</summary><div v-if="card.key!=='intermediate'" class="cut-detail-list"><div v-for="r in visible.filter(x=>x.unit===card.unit)" :key="r.code" class="cut-sku"><span><strong>{{r.name}}</strong><small>{{r.code}}</small></span><span>هدف روز <b>{{selectedNumber(r.daily?.finish)}}</b></span><span>ثبت‌شده <b>{{selectedNumber(recordedStageTotal({...card,records:card.records.filter(x=>x.code===r.code)},r.unit))}}</b></span></div></div><div v-for="(r,i) in card.records" :key="i" class="stage-row"><span>{{r.name||r.code}} · {{r.code}}</span><small>{{r.source}}</small><strong>{{f(r.quantity)}} {{r.unit}}</strong></div><p v-if="card.key==='intermediate'">رسید مرحله میانی؛ هدف مقایسه‌پذیر تعیین نشده است.</p></details>
+    </article>
+   </div>
   </section>
   <section v-if="!settingsMode&&activePeriod" class="monthly-overview" :aria-label="activePeriod.title">
    <label class="scope-select"><span>وضعیت بر اساس</span><select v-model="statusScope" aria-label="وضعیت بر اساس"><option v-for="o in scopeOptions" :key="o.key" :value="o.key">{{o.label}}</option></select></label>
@@ -329,4 +360,6 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
 .order-plan label.scope-select{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px}.scope-select select{width:auto;min-width:145px;max-width:220px;border-radius:10px;font-weight:700;background:white}
 
 .raw-cut-note{display:grid;gap:7px;margin:12px 0}.raw-cut-note>div{display:grid;grid-template-columns:1fr auto;gap:4px;padding:8px 10px;background:#eef5fb;border:1px solid #d5e5f1;border-radius:10px;font-size:.81rem}.raw-cut-note strong{color:#2e628c;font-size:1.04rem}.raw-cut-note small{grid-column:1/-1;color:#536f81;font-size:.74rem}
+
+.daily-stage-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}.daily-stage{background:#fff;border:1px solid #d5e7e2;border-radius:12px;padding:9px;min-width:0}.daily-stage h4{margin:0 0 6px;color:#17574e}.daily-stage .stage-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}@media(max-width:900px){.daily-stage-cards{grid-template-columns:1fr}}
 </style>
