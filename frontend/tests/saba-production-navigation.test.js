@@ -66,4 +66,6 @@ test('closed selected day shows only holiday, no stage cards or daily timeline',
 
 test('public proposed aggregate goal is separate from known actual and excludes historical days',()=>{const p=source('components/SabaOrderPlan.vue');assert.ok(p.includes('props.publicSnapshot&&!historicalDay.value&&report.value.calendar.known'));assert.ok(p.includes('هدف پیشنهادی برابر حداکثر ظرفیت تولید'));assert.ok(p.includes('publicProposedMetrics(month.value,stage'));assert.ok(p.includes('!selectedRawCuts.some(r=>r.unit===m.unit)'))})
 
+test('selected-day proposed goal uses the same displayed capacity in public and authenticated views',()=>{const p=source('components/SabaOrderPlan.vue');assert.ok(p.includes('dailyCapacityTargets(stageCapacity(stage),existing'));assert.ok(p.includes('const publicCutGoals=computed(()=>dayCapacityGoals(\'cut\'))'));assert.ok(p.includes("targets:dayCapacityGoals('set'"));assert.ok(p.includes('closed:!selectedCell.value||!!selectedCell.value.closure'))})
+
 test('public export is a sanitized aggregate-only path, not private export input',()=>{const p=source('components/SabaOrderPlan.vue');assert.ok(p.includes('if(!props.publicSnapshot)return m.productionExport(exportInput())'));assert.ok(p.includes('publicProductionPlan({snapshot:props.publicSnapshot'));assert.ok(p.includes('v-if="!settingsMode" class="export-panel"'))})
