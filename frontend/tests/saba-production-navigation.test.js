@@ -31,3 +31,5 @@ test('standalone month selector keeps numeric Jalali month direction isolated',(
 test('calendar model badge counts distinct ordered models, including stage codes, not receipt events',()=>{const plan=source('components/SabaOrderPlan.vue');assert.ok(plan.includes('calendarOrderModelCount(c.date)'));assert.ok(plan.includes('orders.map(r=>String(r.product_code))'));assert.ok(plan.includes('r.requested_quantity>0'));assert.ok(plan.includes('c.ordered.known?f(c.ordered.count):"—"'));assert.ok(plan.includes('محصول دارای سفارش'));assert.ok(!plan.includes('{{f(c.historicalEvents)}} رویداد سپیدار'))})
 
 test('daily report CTA requires today, loaded official/company calendar and no closure',()=>{const p=source('components/SabaOrderPlan.vue');assert.ok(p.includes('day===today&&loaded&&!busy&&!error&&selectedCell?.knownCalendar&&!selectedCell?.closure'));assert.ok(p.includes('v-else-if="selectedCell?.closure">تعطیل'))})
+
+test('declared 54 product denominator applies only to workshop one',()=>{const p=source('components/SabaOrderPlan.vue');assert.ok(p.includes("total:String(props.shop)==='1'?54:eligible.size"));assert.ok(p.includes('طبق اعلام مدیریت ۵۴'))})
