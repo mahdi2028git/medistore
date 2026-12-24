@@ -26,3 +26,14 @@ export function observedCapacityAt(range,date,today){
  const quantities=known.map(d=>d.quantity)
  return {start,end,observations:known.length,observedMonths:[...new Set(known.map(d=>d.date.slice(0,7)))],minimum:quantities.length>=2?Math.min(...quantities):null,maximum:quantities.length>=2?Math.max(...quantities):null}
 }
+
+export function aggregateObservedCapacity(ranges,stage,date,today){
+ const groups=new Map()
+ for(const row of ranges??[]){
+  if(row.stage!==stage||!row.unit)continue
+  if(!groups.has(row.unit))groups.set(row.unit,new Map())
+  const days=groups.get(row.unit)
+  for(const d of row.days??[])if(typeof d.quantity==='number'&&Number.isFinite(d.quantity)&&d.quantity>=0)days.set(d.date,(days.get(d.date)||0)+d.quantity)
+ }
+ return [...groups].map(([unit,days])=>({unit,...observedCapacityAt({days:[...days].map(([date,quantity])=>({date,quantity}))},date,today)})).filter(r=>r.observations>0)
+}
