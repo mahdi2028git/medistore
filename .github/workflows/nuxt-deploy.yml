@@ -17,13 +17,26 @@ jobs:
         working-directory: frontend
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - run: npm install
       - run: node --test tests/*.test.js
       - run: npm run build
+      - name: Check whether database schema changed
+        id: schema
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ -n "$BEFORE" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null && git diff --quiet "$BEFORE" HEAD -- ../backend/schema.sql; then
+            echo 'changed=false' >> "$GITHUB_OUTPUT"
+          else
+            echo 'changed=true' >> "$GITHUB_OUTPUT"
+          fi
       - name: Apply database schema
+        if: steps.schema.outputs.changed == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: 6b69469c755b76ca66f2e7bb9fec45dd
@@ -80,6 +93,10 @@ jobs:
           JS
           )"
           npx wrangler versions deploy "$NEW_VERSION_ID@100%" --yes
+      - name: Verify public calendar works independently of database
+        run: |
+          curl --fail --retry 8 --retry-all-errors --retry-delay 4 --max-time 25 -sS https://meditoos.ir/production -o /tmp/saba-public-calendar.html
+          grep -q 'public-calendar' /tmp/saba-public-calendar.html
       - name: Verify public API
         run: curl --fail --retry 8 --retry-all-errors --retry-delay 5 https://medistore-nuxt.mahdigithub28.workers.dev/api/products
       - name: Verify production page and private timeline after deployment
