@@ -1,0 +1,37 @@
+const units=['عدد','ست']
+const sum=values=>{const known=values.filter(x=>x!==null&&x!==undefined&&Number.isFinite(x));return {total:known.length?known.reduce((a,b)=>a+b,0):null,known:known.length,complete:known.length>0&&known.length===values.length}}
+const cutTarget=d=>d.cut??d.cutSuggested??null
+export const eventKey=(code,unit,date)=>[String(code),unit,date].join('|')
+export function finalReceiptMap(events=[]){const out=new Map(),seen=new Set();for(const e of events){if(e.final_equivalent!==1||!['عدد','ست'].includes(e.display_unit)||!Number.isSafeInteger(e.receipt_quantity)||e.receipt_quantity<0||typeof e.event_id!=='string'||seen.has(e.event_id))continue;seen.add(e.event_id);const k=eventKey(e.product_code,e.display_unit,e.receipt_date);out.set(k,(out.get(k)??0)+e.receipt_quantity)}return out}
+export function googleApprovedMap(reports=[]){const out=new Map();for(const r of reports){if(r.source!=='google'||r.status!=='approved')continue;for(const x of r.rows??[]){if(!['عدد','ست'].includes(x.unit)||!Number.isSafeInteger(x.quantity)||x.quantity<0)continue;const k=eventKey(x.code,x.unit,r.date);out.set(k,(out.get(k)??0)+x.quantity)}}return out}
+export function stagePeriodMetrics(result,from,to,asOf,stage='cut',actualMap=null){
+ return units.map(unit=>{
+  const rows=result.filter(r=>r.unit===unit)
+  if(!rows.length)return null
+  const days=rows.flatMap(r=>r.byDay.filter(d=>d.date>=from&&d.date<=to).map(d=>({...d,code:r.code,unit:r.unit})))
+  const goal=d=>stage==='cut'?cutTarget(d):d.finish??null
+  const actualCount=d=>stage==='cut'?d.actualCut:actualMap?actualMap.get(eventKey(d.code,d.unit,d.date))??null:d.actualFinish
+  const elapsed=asOf?days.filter(d=>d.date<=asOf):[]
+  const target=sum(days.map(goal)),targetElapsed=sum(elapsed.map(goal)),actual=sum(elapsed.map(actualCount))
+  const provisional=stage==='cut'&&days.some(d=>d.cut==null&&d.cutSuggested!=null),complete=targetElapsed.complete&&actual.complete
+  return {unit,target,targetElapsed,actual,provisional,elapsedDays:new Set(elapsed.map(d=>d.date)).size,complete,
+   variance:complete?actual.total-targetElapsed.total:null,
+   remaining:complete&&target.complete?Math.max(0,target.total-actual.total):null}
+ }).filter(Boolean)
+}
+export function periodBounds(dates,selected,today){
+ if(!dates.length)return null
+ const first=dates[0],last=dates.at(-1),monthAsOf=today<first?null:today>last?last:today
+ const date=dates.includes(selected)?selected:first,decade=Math.min(3,Math.ceil(Number(date.slice(-2))/10)),from=dates.find(d=>Math.ceil(Number(d.slice(-2))/10)===decade),to=dates.filter(d=>Math.min(3,Math.ceil(Number(d.slice(-2))/10))===decade).at(-1)
+ return {first,last,monthAsOf,decade,decadeFrom:from,decadeTo:to,decadeAsOf:monthAsOf&&monthAsOf>=from?(monthAsOf>to?to:monthAsOf):null}
+}
+
+export function intermediatePeriodMetrics(receipts=[],reports=[],from,to,asOf,historyMode=false){
+ if(!asOf)return []
+ const prior=receipts.filter(e=>e.center_code==='1011'&&e.final_equivalent===0&&e.receipt_date>=from&&e.receipt_date<=to&&e.receipt_date<=asOf&&Number.isFinite(e.receipt_quantity)&&e.receipt_quantity>=0)
+ const site=reports.filter(r=>r.source==='website'&&r.kind==='stage'&&r.status==='registered'&&r.date>=from&&r.date<=to&&r.date<=asOf).flatMap(r=>(r.rows??[]).filter(x=>['12','32'].includes(x.station)&&Number.isSafeInteger(x.quantity)&&x.quantity>=0))
+ const source=historyMode&&prior.length?'رسید مرحله میانی سپیدار':'ثبت مرحله میانی سایت',values=historyMode&&prior.length?prior.map(e=>({unit:e.source_unit,quantity:e.receipt_quantity})):site
+ const result=[]
+ for(const unit of new Set(values.map(x=>x.unit))){if(!unit)continue;const amounts=values.filter(x=>x.unit===unit).map(x=>x.quantity);result.push({unit,target:{total:null,complete:false,known:0},targetElapsed:{total:null,complete:false,known:0},actual:{total:amounts.reduce((a,b)=>a+b,0),known:amounts.length,complete:false},provisional:false,complete:false,variance:null,remaining:null,source})}
+ return result
+}
