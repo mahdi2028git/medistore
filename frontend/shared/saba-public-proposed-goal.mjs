@@ -24,3 +24,17 @@ export function publicProposedMetrics(month,stage,from,to,asOf,today,workingDays
  }
  return [...rows.values()]
 }
+
+// Daily UI derives the proposed value directly from the capacity already shown.
+// The caller supplies closure/history flags; do not overwrite existing goals
+// (including a confirmed zero or an incomplete-stock commercial target).
+export function dailyCapacityTargets(capacities,existing=[],{closed=false,historical=false,elapsed=false}={}){
+ if(closed||historical)return existing
+ const rows=new Map(existing.map(r=>[r.unit,r]))
+ for(const c of capacities??[]){
+  const total=capacityUpperTarget(c.minimum,c.maximum),prev=rows.get(c.unit)
+  if(total===null||prev?.target?.total!=null)continue
+  rows.set(c.unit,{unit:c.unit,target:{total,known:1,complete:true},targetElapsed:{total:elapsed?total:0,known:elapsed?1:0,complete:true},actual:prev?.actual??{total:null,known:0,complete:false},provisional:true,complete:false,variance:null,remaining:null})
+ }
+ return [...rows.values()]
+}
