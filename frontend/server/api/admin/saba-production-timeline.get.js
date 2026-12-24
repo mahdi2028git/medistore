@@ -1,0 +1,17 @@
+import {requireCatalogAdmin} from '../../utils/catalog-admin'
+import {validPlanScope} from '../../../shared/saba-production-settings.mjs'
+import {historicalWorkshopTimeline} from '../../utils/saba-production-history.js'
+import {receivedWorkshopReports} from '../../utils/saba-received-reports.js'
+export default defineEventHandler(async event=>{
+ await requireCatalogAdmin(event)
+ if(getMethod(event)!=='GET')throw createError({statusCode:405})
+ const q=getQuery(event),month=q.month,workshop=q.workshop
+ if(!validPlanScope(month,workshop))throw createError({statusCode:400,statusMessage:'ماه و کارگاه معتبر لازم است.'})
+ const env=event.context.cloudflare?.env,db=env?.DB
+ if(!db)throw createError({statusCode:503})
+ const {results}=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('saba_sepidar_daily_orders','saba_sepidar_daily_receipts','saba_cutting_daily','saba_daily_inbox','saba_google_approved')").all()
+ const names=new Set(results.map(r=>r.name))
+ const historical=await historicalWorkshopTimeline(db,names,month,workshop)
+ const received=await receivedWorkshopReports(db,names,month,workshop)
+ return {month,workshop,historical,received,googleSyncEnabled:!!env.SABA_GOOGLE_SYNC_TOKEN}
+})

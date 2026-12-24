@@ -82,6 +82,12 @@ jobs:
           npx wrangler versions deploy "$NEW_VERSION_ID@100%" --yes
       - name: Verify public API
         run: curl --fail --retry 8 --retry-all-errors --retry-delay 5 https://medistore-nuxt.mahdigithub28.workers.dev/api/products
+      - name: Verify production page and private timeline after deployment
+        run: |
+          curl --fail --retry 5 --retry-all-errors --retry-delay 4 --max-time 25 -sS https://meditoos.ir/production -o /tmp/saba-production-smoke.html
+          test -s /tmp/saba-production-smoke.html
+          status="$(curl -sS --max-time 25 -o /dev/null -w '%{http_code}' 'https://meditoos.ir/api/admin/saba-production-timeline?month=1405%2F09&workshop=1')"
+          test "$status" = 403
       - name: Verify live Livo catalog
         run: |
           node --input-type=module <<'JS'
