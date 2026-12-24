@@ -31,3 +31,12 @@ CREATE TABLE IF NOT EXISTS saba_commercial_demand_v1 (
  PRIMARY KEY(request_id,line_number)
 );
 CREATE INDEX IF NOT EXISTS saba_commercial_demand_shop_due ON saba_commercial_demand_v1(shop,due_date);
+
+CREATE TABLE IF NOT EXISTS saba_customer_order_review_audit_v1 (
+ request_id TEXT NOT NULL,
+ prior_revision INTEGER NOT NULL,
+ decided_at INTEGER NOT NULL,
+ decision TEXT NOT NULL CHECK(decision IN ('approved','rejected')),
+ approval_context TEXT NOT NULL,
+ PRIMARY KEY(request_id,prior_revision)
+);

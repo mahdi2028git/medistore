@@ -58,3 +58,7 @@ export function commercialDemandLines(request,verifiedMapping,confirmedDueDate,t
  }
  return out
 }
+
+// Automated ATP is not connected in this draft; approval requires an explicit
+// manager override with reason and clear unknown status. Never call it a promise.
+export function manualCapacityOverride(input){const reason=text(input?.overrideReason,500,true);return input?.manualOverride===true&&reason&&reason.length>=8?{type:'manual-override',capacity:'unknown',freeStock:'unknown',reason}:null}
