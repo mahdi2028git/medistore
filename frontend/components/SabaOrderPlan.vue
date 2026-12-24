@@ -143,10 +143,19 @@ const selectedIntermediateRecords=computed(()=>{
  if(month.value<today.slice(0,7)&&prior.length)return prior.map(r=>({code:r.product_code,name:r.product_name,unit:r.source_unit,quantity:r.receipt_quantity,source:'رسید مرحله میانی تولید'}))
  return (timeline.value?.received?.reports??[]).filter(r=>r.date===dt&&r.source==='website'&&r.status==='registered'&&r.kind==='stage').flatMap(r=>(r.rows??[]).filter(x=>['12','32'].includes(x.station)&&x.quantity!==null).map(x=>({...x,source:'ثبت مرحله میانی سایت'})))
 })
+const selectedSemiRecords=computed(()=>{
+ if(String(props.shop)!=='1')return selectedIntermediateRecords.value
+ // Workshop 1 business reporting classifies separately sewn items as semi-made.
+ // Exact finalized single-unit receipts remain final in the underlying source and report ledger.
+ const sewn=selectedFinalRecords.value.filter(r=>r.unit==='عدد'&&items.value.some(g=>String(g.code)===String(r.code)&&g.basis==='عدد'))
+ const others=selectedIntermediateRecords.value.filter(r=>!sewn.some(s=>same(s,r)))
+ return [...sewn,...others]
+})
 const selectedStageCards=computed(()=>{
  const dt=day.value,asOf=dt&&dt<=today?dt:null
  const intermediate=intermediatePeriodMetrics(timeline.value?.historical?.receipts??[],timeline.value?.received?.reports??[],dt,dt,asOf,month.value<today.slice(0,7))
- const cards=[{label:'محصول نیمه‌ساخته',key:'intermediate',targets:intermediate,records:selectedIntermediateRecords.value,unit:null},
+ const semiTargets=String(props.shop)==='1'?stagePeriodMetrics(report.value.result.filter(r=>r.unit==='عدد'),dt,dt,asOf,'finished',finishedSource.value.map):intermediate
+ const cards=[{label:'محصول نیمه‌ساخته',key:'intermediate',targets:semiTargets,records:selectedSemiRecords.value,unit:null},
  {label:'ست',key:'set',unit:'ست',targets:stagePeriodMetrics(report.value.result.filter(r=>r.unit==='ست'),dt,dt,asOf,'finished',finishedSource.value.map),records:selectedFinalRecords.value.filter(r=>r.unit==='ست')}]
  return historicalDay.value?cards.filter(card=>card.records.length>0).map(card=>({...card,targets:[]})):cards
 })
@@ -272,7 +281,7 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
     <article v-for="card in selectedStageCards" :key="card.key" class="daily-stage"><h4>{{card.label}}</h4>
      <div v-if="!dayStageUnits(card).length" class="stage-metrics"><span>هدف روز <b>—</b></span><span>تعداد ثبت‌شده <b>ثبت نشده</b></span></div>
      <div v-for="unit in dayStageUnits(card)" :key="unit" class="stage-metrics"><span>هدف روز <b>{{historicalDay?"—":selectedNumber(card.targets.find(m=>m.unit===unit)?.target.total)}} <small v-if="!historicalDay&&card.targets.find(m=>m.unit===unit)?.target.total!=null">{{unit}}</small></b></span><span>تعداد ثبت‌شده <b>{{recordedStageTotal(card,unit)===null?"ثبت نشده":f(recordedStageTotal(card,unit))}} <small v-if="recordedStageTotal(card,unit)!==null">{{unit}}</small></b></span></div>
-     <div v-if="historicalDay" class="cut-actual-list"><div v-for="(r,i) in card.records" :key="i" class="stage-row"><span><strong>{{r.name||r.code}}</strong><small> {{r.code}}</small></span><strong>{{f(r.quantity)}} {{r.unit}}</strong></div></div><details v-else-if="card.records.length||card.targets.length"><summary>دیدن جزئیات</summary><div v-if="card.key!=='intermediate'" class="cut-detail-list"><div v-for="r in visible.filter(x=>x.unit===card.unit)" :key="r.code" class="cut-sku"><span><strong>{{r.name}}</strong><small>{{r.code}}</small></span><span>هدف روز <b>{{selectedNumber(r.daily?.finish)}}</b></span><span>ثبت‌شده <b>{{selectedNumber(recordedStageTotal({...card,records:card.records.filter(x=>x.code===r.code)},r.unit))}}</b></span></div></div><div v-for="(r,i) in card.records" :key="i" class="stage-row"><span>{{r.name||r.code}} · {{r.code}}</span><small>{{r.source}}</small><strong>{{f(r.quantity)}} {{r.unit}}</strong></div><p v-if="card.key==='intermediate'">هدف این مرحله تعیین نشده است.</p></details>
+     <div v-if="historicalDay" class="cut-actual-list"><div v-for="(r,i) in card.records" :key="i" class="stage-row"><span><strong>{{r.name||r.code}}</strong><small> {{r.code}}</small></span><strong>{{f(r.quantity)}} {{r.unit}}</strong></div></div><details v-else-if="card.records.length||card.targets.length"><summary>دیدن جزئیات</summary><div v-if="card.key!=='intermediate'" class="cut-detail-list"><div v-for="r in visible.filter(x=>x.unit===card.unit)" :key="r.code" class="cut-sku"><span><strong>{{r.name}}</strong><small>{{r.code}}</small></span><span>هدف روز <b>{{selectedNumber(r.daily?.finish)}}</b></span><span>ثبت‌شده <b>{{selectedNumber(recordedStageTotal({...card,records:card.records.filter(x=>x.code===r.code)},r.unit))}}</b></span></div></div><div v-for="(r,i) in card.records" :key="i" class="stage-row"><span>{{r.name||r.code}} · {{r.code}}</span><small>{{r.source}}</small><strong>{{f(r.quantity)}} {{r.unit}}</strong></div><p v-if="card.key==='intermediate'&&!card.targets.some(m=>m.target.total!==null)">هدف این مرحله تعیین نشده است.</p></details>
     </article>
    </div>
   </section>
