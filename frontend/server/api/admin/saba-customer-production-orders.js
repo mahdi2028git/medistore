@@ -5,6 +5,7 @@ import {sabaGoods} from '../../utils/saba-goods.js'
 import {registrationSeed} from '../../utils/registration-seed.js'
 import {plannerCatalog,productionCodeForCatalogId} from '../../saba/planner-catalog.mjs'
 import {commercialDemandLines} from '../../../shared/saba-customer-production-order.mjs'
+import {insertCommercialDemandSql,approveCustomerOrderSql,rejectCustomerOrderSql,commercialDemandArgs} from '../../utils/saba-customer-commercial-review.mjs'
 import {solar,tehranToday} from '../../../shared/saba-survey.mjs'
 const fail=(statusCode,statusMessage)=>{throw createError({statusCode,statusMessage})}
 const keyPattern=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/
@@ -27,7 +28,7 @@ export default defineEventHandler(async event=>{
  if(!r||r.status!=='pending'||r.revision!==body.revision)fail(409,'سفارش قبلاً تغییر کرده؛ دوباره بارگیری کنید.')
  const now=Math.floor(Date.now()/1000)
  if(body.status==='rejected'){
-  const changed=await db.prepare("UPDATE saba_customer_order_requests_v1 SET status='rejected',revision=revision+1 WHERE request_id=? AND status='pending' AND revision=?").bind(body.id,body.revision).run()
+  const changed=await db.prepare(rejectCustomerOrderSql).bind(body.id,body.revision).run()
   if(changed.meta?.changes!==1)fail(409,'سفارش قبلاً تغییر کرده.')
   return {ok:true,id:body.id,status:'rejected',revision:body.revision+1}
  }
@@ -38,8 +39,8 @@ export default defineEventHandler(async event=>{
  for(const l of request.lines){const p=catalog.get(l.productId),code=productionCodeForCatalogId(l.productId),g=production.find(g=>g.code===code&&g.active&&g.shop&&g.kind==='محصول تولیدی');if(p&&g)mapping.set(l.productId,{...g,publicUnit:p.unit,publicName:p.name})}
  const lines=commercialDemandLines(request,mapping,due,today,body.urgent)
  if(!lines)fail(409,'محصول یا مشخصات سفارشی نیازمند تطبیق با کالای تولیدی است؛ درخواست همچنان در انتظار بررسی است.')
- const queries=lines.map(l=>db.prepare("INSERT INTO saba_commercial_demand_v1(request_id,line_number,shop,product_code,product_name,unit,quantity,due_date,urgent,kind,confirmed_at) SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM saba_customer_order_requests_v1 WHERE request_id=? AND status='pending' AND revision=?)").bind(body.id,l.line,l.shop,l.code,l.name,l.unit,l.quantity,l.dueDate,l.urgent?1:0,l.kind,now,body.id,body.revision))
- queries.push(db.prepare("UPDATE saba_customer_order_requests_v1 SET status='approved',revision=revision+1 WHERE request_id=? AND status='pending' AND revision=?").bind(body.id,body.revision))
+ const queries=lines.map(l=>db.prepare(insertCommercialDemandSql).bind(...commercialDemandArgs(body.id,l,now,body.revision)))
+ queries.push(db.prepare(approveCustomerOrderSql).bind(body.id,body.revision))
  let result;try{result=await db.batch(queries)}catch{fail(409,'تأیید سفارش و ثبت تقاضای بازرگانی انجام نشد؛ دوباره بررسی کنید.')}
  if(result.some(x=>x.meta?.changes!==1))fail(409,'سفارش قبلاً تغییر کرده؛ دوباره بارگیری کنید.')
  // Commercial demand only: no inventory, payment, promise of shipment, actual
