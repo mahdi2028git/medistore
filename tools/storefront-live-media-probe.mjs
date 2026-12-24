@@ -17,5 +17,21 @@ for(const path of pages){
  }else if(path==='/api/products'){
   const rows=JSON.parse(bytes.toString())
   assert.ok(Array.isArray(rows)&&rows.length>0,path)
- }else assert.match(type,/text\/html/i,path)
+ }else {
+  assert.match(type,/text\/html/i,path)
+  if(path==='/'||path==='/?fresh=1'){
+   const html=bytes.toString()
+   assert.match(html,/مدی[‌\s]?طوس|مدیتوس/,path+' visible SSR shop')
+   const assets=[...new Set([...html.matchAll(/(?:src|href)="(\/_nuxt\/[^"?#]+\.(?:js|css))(?:[?#][^"]*)?"/g)].map(m=>m[1]))]
+   assert.ok(assets.some(p=>p.endsWith('.js')),path+' missing hydration bundle')
+   await Promise.all(assets.slice(0,12).map(async asset=>{
+    const a=await fetch(base+asset,{redirect:'manual',signal:AbortSignal.timeout(15000)})
+    const ct=a.headers.get('content-type')||''
+    assert.equal(a.status,200,asset)
+    assert.match(ct,asset.endsWith('.js')?/javascript/i:/text\/css/i,asset)
+    assert.ok((await a.arrayBuffer()).byteLength>0,asset+' empty')
+   }))
+   console.log(JSON.stringify({path,hydrationAssetsChecked:Math.min(assets.length,12)}))
+  }
+ }
 }
