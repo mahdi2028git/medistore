@@ -166,7 +166,7 @@ const selectedSemiRecords=computed(()=>{
  const others=selectedIntermediateRecords.value.filter(r=>![...sewn,...components].some(s=>same(s,r)))
  return [...sewn,...components,...others]
 })
-function publicGoals(stage,from,to,asOf,actual=[]){return props.publicSnapshot&&!historicalDay.value&&report.value.calendar.known?publicProposedMetrics(month.value,props.shop,stage,from,to,asOf,report.value.calendar.all,actual):actual}
+function publicGoals(stage,from,to,asOf,actual=[],scope='day'){return props.publicSnapshot&&!historicalDay.value&&report.value.calendar.known?publicProposedMetrics(month.value,stage,from,to,asOf,today,report.value.calendar.all,publicCapacityRanges.value,actual,scope):actual}
 const publicCutGoals=computed(()=>publicGoals('cut',day.value,day.value,day.value<=today?day.value:null))
 const selectedStageCards=computed(()=>{
  const dt=day.value,asOf=dt&&dt<=today?dt:null
@@ -230,7 +230,7 @@ const stageCards=computed(()=>{
  const cards=[{stage:'cut',label:'برش',source:'',metrics:actualOnlyPeriodMetrics('cut',p)},
  {stage:'intermediate',label:'محصول نیمه‌ساخته',source:'',metrics:isHistoric||props.publicSnapshot?intermediate:proposedSemi},
  {stage:'set',label:'ست',source:'',metrics:isHistoric||props.publicSnapshot?actualOnlyPeriodMetrics('set',p):stagePeriodMetrics(result.filter(r=>r.unit==='ست'),p.from,p.to,p.asOf,'finished',finishedSource.value.map)}]
- const publicMetrics=props.publicSnapshot?cards.map(card=>({...card,metrics:publicGoals(card.stage,p.from,p.to,p.asOf,card.metrics)})):cards
+ const publicMetrics=props.publicSnapshot?cards.map(card=>({...card,metrics:publicGoals(card.stage,p.from,p.to,p.asOf,card.metrics,statusScope.value)})):cards
  return publicMetrics.filter(card=>card.metrics.some(m=>m.actual.total!==null||(!isHistoric&&m.target.total!==null))||(!isHistoric&&periodCapacity(card.stage).some(m=>m.minimum!==null))).map(card=>({...card,products:props.publicSnapshot?[]:actualOnlyStageProducts(timeline.value?.productionReports?.rows,card.stage,p.from,p.to,p.asOf)}))
 })
 
@@ -290,7 +290,7 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
   <section v-else-if="!settingsMode" class="selected-day" aria-live="polite">
    <div class="selected-head"><div><span>روز انتخابی</span><h3><bdi dir="ltr">{{f(day)}}</bdi> <small v-if="selectedCell?.closure">{{selectedCell.closure}}</small></h3></div><span class="selection-badge">{{historicalDay?(selectedCell?.closure||'روز کاری'):selectedCell?.scheduled?'روز برنامه':selectedCell?.closure||'خارج از برنامه'}}</span></div>
    <div class="selected-action"><a v-if="day===today&&loaded&&!busy&&!error&&selectedCell?.knownCalendar&&!selectedCell?.closure" :href="'/surveys?workshop='+shop" class="day-entry">ثبت گزارش تولید · کارگاه {{f(shop)}}</a><p v-else-if="selectedCell?.closure">تعطیل · {{selectedCell.closure}}</p><p v-else-if="day===today">در حال بررسی روز کاری</p><p v-else>ثبت گزارش فقط در روز کاری جاری</p></div>
-   <p v-if="publicSnapshot&&publicCutGoals.length" class="calendar-hint">هدف پیشنهادی از سفارش‌های قبلی؛ موجودی آزاد تأیید نشده است.</p><p v-if="!selectedRawCuts.length&&!selectedStageCards.length&&!publicCutGoals.length">هنوز گزارش نداریم.</p>
+   <p v-if="publicSnapshot&&publicCutGoals.length" class="calendar-hint">هدف پیشنهادی، میانگین حداقل و حداکثر ظرفیت تولید است.</p><p v-if="!selectedRawCuts.length&&!selectedStageCards.length&&!publicCutGoals.length">هنوز گزارش نداریم.</p>
    <h4 class="cut-title">محصولات تولیدی</h4>
    <div class="daily-stage-cards">
     <article v-if="selectedRawCuts.length||publicCutGoals.length||(!historicalDay&&stageCapacity('cut').some(m=>m.minimum!==null))" class="daily-stage cut-stage">
