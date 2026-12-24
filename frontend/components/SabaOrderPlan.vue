@@ -165,18 +165,19 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
    <div class="line"><label>شماره روز تعطیل اضافی<input v-model="closure" inputmode="numeric" placeholder="مثلاً ۱۶"></label><button type="button" @click="closeDay">افزودن تعطیلی</button></div>
    <div class="line"><button v-for="d in plan.closed" :key="d" type="button" class="secondary" @click="reopenDay(d)">{{f(d)}} ×</button></div>
   </details>
-  <div class="add-box">
-   <h3>کالا و سفارش</h3>
+  <details class="add-box">
+   <summary>تنظیم کالا، سفارش و ظرفیت (اختیاری)</summary>
    <p>اگر بازرگانی اعلام نکرده، برنامه موقت از سفارش تولید ماه قبل تهیه می‌شود. در صورت اعلام سفارش صفر، هر دو مقدار را صفر ثبت کنید.</p>
    <div class="line"><label>جستجوی کالا<input v-model="search" placeholder="نام یا کد"></label><label>انتخاب کالا<select v-model="pick"><option value="">انتخاب کنید</option><option v-for="g in options" :key="g.code" :value="g.code">{{g.code}} · {{g.name}}</option></select></label><button type="button" :disabled="!pick" @click="add(pick)">افزودن</button><button type="button" class="secondary" :disabled="!history.length" @click="addHistory">انتخاب کالاهای سفارش تولید ماه قبل</button></div>
-  </div>
-  <div v-if="visible.length" class="results">
    <label class="shared"><input type="checkbox" v-model="plan.allocationsConfirmed">تخصیص منابع مشترک بین این کالاها را تأیید کردم؛ نرخ‌های هر کالا ظرفیت مستقل کل کارگاه نیستند.</label>
+  </details>
+  <div v-if="visible.length" class="results">
    <div class="datebar" id="day-product-detail"><h3>جزئیات روز و پیشرفت</h3><label>تاریخ انتخابی<select v-model="selectedDay"><option v-for="d in dates" :key="d" :value="d">{{f(d)}}</option></select></label></div>
    <p v-if="!report.calendar.days.includes(day)" class="warning">روز تعطیل یا خارج از بازه برنامه است؛ هدف تعیین نشده، گزارش واقعی در صورت وجود جدا نمایش داده می‌شود.</p>
    <p>هدف و پیشرفت به تفکیک کالا و واحد است؛ ست و عدد جمع نمی‌شوند. درصد جبران فقط با ثبت تمام روزهای گذشته محاسبه می‌شود.</p>
-   <article v-for="r in visible" :key="r.code" class="product">
-    <header><div><h3>{{r.name}}</h3><span>{{r.code}} | {{r.unit}}</span></div><b class="badge">{{r.demand.source}}</b></header>
+   <details v-for="r in visible" :key="r.code" class="product">
+    <summary class="product-summary"><span><strong>{{r.name}}</strong><small>{{r.code}} | {{r.unit}}</small></span><span class="product-preview"><small>هدف روز {{f(r.daily?.finish)}}</small><b>واقعی {{f(dayActual(r))}}</b></span></summary>
+    <header><b class="badge">{{r.demand.source}}</b></header>
     <div class="mini"><div><span>هدف باقیمانده ماه</span><strong>{{f(r.demand.target)}}</strong></div><div><span>برش آماده موردنیاز</span><strong>{{f(r.cut)}}</strong></div><div><span>ذخیره ماه آینده</span><strong>{{f(r.buffer.carry)}}</strong></div><div><span>سقف ظرفیت نهایی</span><strong>{{f(r.finishCapacity)}}</strong></div></div>
     <p v-if="r.demand.reason" class="warning">{{r.demand.reason}}</p>
     <p v-if="r.finishShortfall>0||r.cutShortfall>0" class="warning">کسری ظرفیت نهایی {{f(r.finishShortfall)}} · برش {{f(r.cutShortfall)}}</p>
@@ -210,7 +211,7 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
      <label><input type="checkbox" v-model="r.row.capacityConfirmed">ظرفیت برش و نهایی این کالا در سهم منابع واقعی/برآورد سرپرست تأیید شد</label>
      <button type="button" class="secondary" @click="remove(r.row)">حذف مدل از پیش‌نویس</button>
     </details>
-   </article>
+   </details>
   </div>
   <section class="stage-details"><h3>گزارش واقعی ایستگاه‌ها در روز {{f(day)}}</h3><p v-if="!detail.length">گزارش واقعی این روز در داده سایت دریافت نشده است؛ نتیجه واقعی نامعلوم است.</p>
    <div v-for="r in detail" :key="[r.code,r.station,r.recordType,r.unit].join('/')" class="stage-row"><span>{{r.name||r.code}} | {{r.code}}</span><small>{{stageLabel(r)}} · {{actualType(r)}}</small><strong>{{f(r.quantity)}} {{r.unit}}</strong></div>
@@ -226,4 +227,6 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
 @media print{.calendar-panel{break-inside:avoid}.order-plan .calendar-day{color:#111!important;background:white!important;display:flex!important}.detail-jump{display:none}}
 
 .day-qty{font-size:.64rem;line-height:1.35;color:#436c67;overflow-wrap:anywhere;border-top:1px solid #e1ece9;padding-top:3px}.calendar-day.selected .day-qty{color:#def6f3;border-color:#76a9a2}.calendar-day.selected .day-top b{color:white}.metric-card progress{height:6px;margin:2px 0}.order-plan .calendar-day{min-height:120px}@media(max-width:600px){.day-qty{display:none}.order-plan .calendar-day{min-height:69px}}
+
+.order-plan .product-summary{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:4px;line-height:1.55}.product-summary>span{display:grid;min-width:0}.product-summary small{font-weight:500;color:#50706c;font-size:.73rem}.product-summary .product-preview{flex-shrink:0;text-align:left;background:#edf6f3;padding:6px 9px;border-radius:10px;font-size:.9rem}.product-summary strong{font-size:.92rem}.product>header{margin-top:8px}.order-plan details.add-box>summary{padding:5px}.order-plan details.add-box:not([open]){background:#f8fbfa}@media(max-width:480px){.product-summary{gap:6px!important}.product-summary .product-preview{padding:4px;max-width:38%;overflow-wrap:anywhere}}
 </style>
