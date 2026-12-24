@@ -5,28 +5,22 @@ const workshop = ref('1')
 const date = ref(new Date().toLocaleDateString('fa-IR'))
 const productName = ref('')
 const goodCount = ref('')
-const layCount = ref('')
-const tableLength = ref('10.54')
+const consumedWithoutWaste = ref('')
 const wasteMeters = ref('')
 const note = ref('')
 const message = ref('')
 const busy = ref(false)
 const history = ref([])
 
-const consumedMeters = computed(() => {
-  const lays = Number(String(layCount.value).replace(/,/g, '.')) || 0
-  const len = Number(String(tableLength.value).replace(/,/g, '.')) || 0
-  return +(lays * len).toFixed(3)
-})
-
 const totalConsumption = computed(() => {
+  const base = Number(String(consumedWithoutWaste.value).replace(/,/g, '.')) || 0
   const waste = Number(String(wasteMeters.value).replace(/,/g, '.')) || 0
-  return +(consumedMeters.value + waste).toFixed(3)
+  return +(base + waste).toFixed(3)
 })
 
 function save() {
-  if (!goodCount.value || !layCount.value) {
-    message.value = 'تعداد کار و تعداد پهن کردن الزامی است.'
+  if (!goodCount.value || !consumedWithoutWaste.value) {
+    message.value = 'تعداد کار و مقدار مصرفی بدون ضایعات الزامی است.'
     return
   }
   busy.value = true
@@ -38,9 +32,7 @@ function save() {
     date: date.value,
     productName: productName.value || '—',
     goodCount: Number(goodCount.value) || 0,
-    layCount: Number(String(layCount.value).replace(/,/g, '.')) || 0,
-    tableLength: Number(String(tableLength.value).replace(/,/g, '.')) || 10.54,
-    consumedMeters: consumedMeters.value,
+    consumedWithoutWaste: Number(String(consumedWithoutWaste.value).replace(/,/g, '.')) || 0,
     wasteMeters: Number(String(wasteMeters.value).replace(/,/g, '.')) || 0,
     totalConsumption: totalConsumption.value,
     note: note.value,
@@ -56,7 +48,7 @@ function save() {
 
   message.value = 'ثبت شد. مصرف واقعی: ' + totalConsumption.value + ' متر'
   goodCount.value = ''
-  layCount.value = ''
+  consumedWithoutWaste.value = ''
   wasteMeters.value = ''
   note.value = ''
   busy.value = false
@@ -105,19 +97,9 @@ onMounted(loadHistory)
     </label>
 
     <label>
-      تعداد دفعات پهن کردن روی میز
-      <input v-model="layCount" type="number" min="0" step="0.01" required>
+      مقدار مصرفی بدون ضایعات (متر)
+      <input v-model="consumedWithoutWaste" type="number" min="0" step="0.01" required>
     </label>
-
-    <label>
-      طول میز برش (متر)
-      <input v-model="tableLength" type="number" min="0" step="0.01">
-    </label>
-
-    <div class="calc">
-      <span>متر مصرفی از پهن کردن:</span>
-      <strong>{{ consumedMeters }} متر</strong>
-    </div>
 
     <label>
       متر ضایعات (تکه‌های غیرقابل استفاده)
@@ -141,7 +123,7 @@ onMounted(loadHistory)
     <h2>آخرین ثبت‌های کارگاه {{ workshop }}</h2>
     <div v-for="r in history.slice(0, 10)" :key="r.id" class="row">
       <div>{{ r.date }} · {{ r.productName }}</div>
-      <div>سالم: {{ r.goodCount }} · پهن: {{ r.layCount }} · مصرف: {{ r.totalConsumption }} متر</div>
+      <div>سالم: {{ r.goodCount }} · مصرف بدون ضایعات: {{ r.consumedWithoutWaste }} · کل: {{ r.totalConsumption }} متر</div>
     </div>
   </section>
 </main>
