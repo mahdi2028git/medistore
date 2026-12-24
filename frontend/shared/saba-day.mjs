@@ -47,9 +47,12 @@ export function dayProblem(record){
  }
  return ''
 }
-export function finalizeDay(record){
+export function finalizeDay(record,{legacy=false}={}){
  const problem=dayProblem(record)
- if(!problem)record.final=true
+ if(!problem){
+  if(!legacy)for(const log of record.logs)if(log.cause!=='برق'&&(log.powerLost==null||log.powerLost===''))log.powerLost=0
+  record.final=true
+ }
  return problem
 }
 // Only finalized days enter the estimate. Older local files are migrated once.
@@ -73,7 +76,7 @@ export function migrateDays(data){
   }
   j.actual=[];j.logs=[]
  }
- for(const record of Object.values(data.daily))finalizeDay(record)
+ for(const record of Object.values(data.daily))finalizeDay(record,{legacy:true})
  return data
 }
 export function withDays(form){
