@@ -32,8 +32,10 @@ test('calendar model badge counts distinct ordered models, including stage codes
 
 test('daily report CTA requires today, loaded official/company calendar and no closure',()=>{const p=source('components/SabaOrderPlan.vue');assert.ok(p.includes('day===today&&loaded&&!busy&&!error&&selectedCell?.knownCalendar&&!selectedCell?.closure'));assert.ok(p.includes('v-else-if="selectedCell?.closure">تعطیل'))})
 
-test('declared 54 product denominator applies only to workshop one',()=>{const p=source('components/SabaOrderPlan.vue');assert.ok(p.includes("total:String(props.shop)==='1'?54:eligible.size"));assert.ok(p.includes('طبق اعلام مدیریت ۵۴'))})
+test('declared 54 product denominator applies only to workshop one',()=>{const p=source('components/SabaOrderPlan.vue');assert.ok(p.includes("declared=!closedMonth&&String(props.shop)==='1',baseline=declared?54:eligible.size"));assert.ok(p.includes('طبق اعلام مدیریت ۵۴'))})
 
 test('workshop production UI hides technical source branding and event jargon',()=>{for(const p of ['components/SabaOrderPlan.vue','components/SabaProductionTimeline.vue','shared/saba-production-period-summary.mjs','shared/saba-order-plan.mjs'])assert.doesNotMatch(source(p),/سپیدار|رویداد/)})
 
 test('unified production report view uses a single table; order detail is separate',()=>{const p=source('components/SabaProductionTimeline.vue');assert.equal(p.split('role="table"').length,2);assert.ok(p.includes('productionReports'));assert.ok(p.includes('class="orders"'));assert.ok(p.includes('نیازمند تطبیق؛ جمع نشده'))})
+
+test('closed month uses distinct positive receipt models; open month only narrows with full confirmed plan',()=>{const p=source('components/SabaOrderPlan.vue');assert.ok(p.includes('closedMonth=month.value<today.slice(0,7)'));assert.ok(p.includes('filter(r=>r.receipt_quantity>0)'));assert.ok(p.includes('closedMonth?(produced.size||null)'));assert.ok(p.includes('plan.value.allocationsConfirmed===true&&planCodes.size>=baseline'));assert.ok(p.includes('مدل تولید ماه'));assert.ok(p.includes('margin-inline:-6px;padding:5px'));assert.ok(p.includes('سوابق ثبت‌شده تا'))})
