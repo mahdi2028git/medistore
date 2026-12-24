@@ -11,7 +11,7 @@ import {openLocal,saveLocal} from '../shared/saba-local.mjs'
 import {withDays} from '../shared/saba-day.mjs'
 import {openMonthlyDraft,monthlyScope} from '../shared/saba-monthly-draft.mjs'
 import {monthStart,pipeline,observations,computeMonth,count} from '../shared/saba-monthly.mjs'
-const props=defineProps(['catalog','snapshot','account','initialShop','standalone','settingsMode'])
+const props=defineProps(['catalog','snapshot','account','initialShop','standalone','settingsMode','publicSnapshot'])
 const emit=defineEmits(['back'])
 const steps=['ماه و تقویم','کالا و هدف','ظرفیت و منابع','اجزا و برش','ترتیب و هم‌زمانی','مرور و چاپ']
 const step=ref(0),selected=ref(0),shop=ref(props.initialShop||''),month=ref(tehranToday().slice(0,7)),note=ref(''),pass=ref(''),busy=ref(false),editing=ref(false),saving=ref(''),anchor=ref(null)
@@ -38,6 +38,7 @@ const initial=()=>({version:1,resources:[],daily:{},jobs:[],days:[],start:'',che
 const data=ref(initial()),job=computed(()=>data.value.jobs[selected.value])
 const start=computed(()=>monthStart(month.value))
 const scope=computed(()=>monthlyScope(shop.value,start.value))
+if(props.publicSnapshot&&props.standalone&&scope.value){data.value={...initial(),start:start.value,monthlyScope:scope.value,days:monthDates(start.value).filter(day=>!isSabaHoliday(day))};editing.value=true}
 // Session-memory only: never store these drafts unencrypted on this device.
 const sessionDrafts=new Map(),selectShop=ref(shop.value||'1'),selectMonth=ref(month.value)
 const selectScope=computed(()=>monthlyScope(selectShop.value,monthStart(selectMonth.value)))
@@ -65,7 +66,7 @@ const flow=computed(()=>job.value&&pipeline(job.value,data.value.minutes))
 const stages=computed(()=>['آماده‌سازی مواد','برش','دوخت',...(patientWear(model.value)?[combined]:[]),'راسته','زیگزال / سردوز','زیگزاگ','نواردوزی','کش‌دوزی','اتو','رول‌کردن','کنترل کیفیت','بسته‌بندی'])
 let handle=null,timer,seq=0,dirty=false
 onMounted(async()=>{
- if(props.standalone&&scope.value)await begin()
+ if(props.standalone&&scope.value&&!editing.value)await begin()
  if(!props.standalone)try{const url=new URL('/saba-cut.mjs',location.origin).href;profile.value=await import(/* @vite-ignore */ url)}catch{note.value='محاسبهٔ برش بارگیری نشد. اتصال را بررسی کنید.'}
  window.addEventListener('beforeunload',protect)
 })
@@ -218,7 +219,7 @@ function printPlan(){window.print()}
    </div>
    <template v-if="editing">
     <button v-if="!standalone" type="button" class="back" @click="advanced=!advanced">{{advanced?'بازگشت به نمای برنامه و پیشرفت':'محاسبه تفصیلی ظرفیت و فرمول‌ها'}}</button>
-    <SabaOrderPlan v-if="standalone||!advanced" :key="scope" :data="data" :catalog="catalog" :shop="String(shop)" :read-only="readOnly" :settings-mode="settingsMode" @saved="onPlanSaved"/>
+    <SabaOrderPlan v-if="standalone||!advanced" :key="scope" :data="data" :catalog="catalog" :shop="String(shop)" :public-snapshot="publicSnapshot" :read-only="readOnly" :settings-mode="settingsMode" @saved="onPlanSaved"/>
     <template v-else>
     <p>کارگاه {{fa(shop)}} · {{fa(month)}} · {{fa(data.days.length)}} روز کار</p>
     <label v-if="step===1">جستجوی نام یا مدل کالا<input v-model="productQuery" type="search" placeholder="نام، مدل یا مشخصات"></label><label v-if="step===1">افزودن مدل تولیدی<select id="monthlyProduct" @change="add($event.target.value);$event.target.value=''"><option value="">انتخاب کالا</option><option v-for="g in productOptions" :value="g.code">{{g.code}} · {{g.name}} · {{g.basis}}</option></select></label>
