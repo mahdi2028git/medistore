@@ -4,7 +4,7 @@ import {digits,solar,tehranToday,monthDates} from '../shared/saba-survey.mjs'
 import {computeOrderPlan,progressAsOf,quantity,monthCalendar} from '../shared/saba-order-plan.mjs'
 import {planningCalendarGrid,calendarDayMetrics} from '../shared/saba-planning-calendar.mjs'
 import {finalPlannerGoods,isSetComponent} from '../shared/saba-production-settings.mjs'
-import {stagePeriodMetrics,periodBounds,finalReceiptMap,googleApprovedMap,intermediatePeriodMetrics} from '../shared/saba-production-period-summary.mjs'
+import {stagePeriodMetrics,periodBounds,finalReceiptMap,googleApprovedMap,intermediatePeriodMetrics,periodProductProgress} from '../shared/saba-production-period-summary.mjs'
 import SabaProductionTimeline from './SabaProductionTimeline.vue'
 
 const props=defineProps({data:{type:Object,required:true},catalog:{type:Array,required:true},shop:{type:String,required:true},readOnly:Boolean,settingsMode:Boolean})
@@ -157,6 +157,16 @@ const googleFinal=computed(()=>googleApprovedMap(timeline.value?.received?.repor
 const siteHasActual=computed(()=>report.value.result.some(r=>r.byDay.some(d=>d.actualFinish!==null)))
 const finishedSource=computed(()=>month.value<today.slice(0,7)&&historicalFinal.value.size?{map:historicalFinal.value,label:'رسید نهایی سپیدار · کالاهای برنامه'}:!siteHasActual.value&&googleFinal.value.size?{map:googleFinal.value,label:'گزارش تأییدشده گوگل'}:{map:null,label:'گزارش تأییدشده سایت/سرپرست'})
 const activePeriod=computed(()=>{const b=bounds.value;if(!b)return null;return statusScope.value==='month'?{from:b.first,to:b.last,asOf:b.monthAsOf,title:'وضعیت ماه تا امروز'}:{from:b.decadeFrom,to:b.decadeTo,asOf:b.decadeAsOf,title:'وضعیت تا آخر دهه '+['اول','دوم','سوم'][b.decade-1]}})
+const periodEvents=computed(()=>{
+ const value=(date,code,name,unit,quantity,source)=>({date,code,name,unit,quantity,source})
+ if(month.value<today.slice(0,7)&&historicalFinal.value.size)return (timeline.value?.historical?.receipts??[]).filter(r=>r.final_equivalent===1&&['عدد','ست'].includes(r.display_unit)).map(r=>value(r.receipt_date,r.product_code,r.product_name,r.display_unit,r.receipt_quantity,'رسید نهایی سپیدار'))
+ if(!siteHasActual.value&&googleFinal.value.size)return (timeline.value?.received?.reports??[]).filter(r=>r.source==='google'&&r.status==='approved').flatMap(r=>(r.rows??[]).filter(x=>['عدد','ست'].includes(x.unit)&&x.quantity!==null).map(x=>value(r.date,x.code,x.name,x.unit,x.quantity,'گوگل تأییدشده')))
+ const events=actual.value.filter(r=>r.recordType==='packing-approval'&&['عدد','ست'].includes(r.unit)).map(r=>value(r.date,r.code,r.name,r.unit,r.quantity,'تأیید نهایی سایت'))
+ for(const row of withActual.value.rows)for(const [date,a] of Object.entries(row.actual??{})){const q=quantity(a.finish);if(q!==null&&!events.some(x=>x.date===date&&same(x,row)))events.push(value(date,row.code,row.name,row.unit,q,'ثبت تأییدشده سرپرست'))}
+ return events
+})
+const periodProducts=computed(()=>{const p=activePeriod.value;return p?periodProductProgress(report.value.result,periodEvents.value,p.from,p.to,p.asOf):[]})
+const periodGoalLabel=computed(()=>statusScope.value==='month'?'هدف ماه':'هدف دهه '+['اول','دوم','سوم'][Number(statusScope.value)-1])
 const stageCards=computed(()=>{
  const p=activePeriod.value;if(!p)return []
  const result=report.value.result
@@ -253,12 +263,12 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
      </details>
     </article>
    </div>
+   <details class="period-products"><summary>دیدن جزئیات کالاهای تولیدشده</summary><p v-if="!periodProducts.length">هنوز تولید ثبت‌شده‌ای برای این بازه در منبع دریافت نشده است.</p><div v-for="r in periodProducts" :key="r.code+'|'+r.unit" class="period-product"><span><strong>{{r.name}}</strong><small>{{r.code}} · {{r.sources.join(' / ')}}</small></span><span>{{periodGoalLabel}} <b>{{r.targetKnown?f(r.target):'بدون هدف / نامشخص'}} <small v-if="r.targetKnown">{{r.unit}}<template v-if="r.provisional"> · پیشنهادی</template></small></b></span><span>تولید تا امروز <b>{{f(r.actual)}} {{r.unit}}</b></span><span>باقی‌مانده <b>{{selectedNumber(r.remaining)}}</b></span></div></details>
    <p v-if="!activePeriod.asOf" class="calendar-hint">این بازه هنوز شروع نشده است.</p>
   </section>
   <SabaProductionTimeline v-if="!settingsMode" :timeline="timeline" :month="month" :shop="shop" :day="day" :busy="timelineBusy" :error="timelineError"/>
   <div v-if="!settingsMode" class="kpis">
    <article><span>روز کاری</span><strong>{{report.calendar.known?f(report.calendar.all.length):'نامعلوم'}}</strong></article>
-   <article><span>روز کاری برنامه</span><strong>{{report.calendar.known?f(report.calendar.days.length):'نامعلوم'}}</strong></article>
    <article><span>دهه اول / دوم / سوم</span><strong>{{report.calendar.known?decadeDays.map(f).join(' / '):'نامعلوم'}}</strong></article>
    <article><span>کالاهای برنامه</span><strong>{{f(visible.length)}}</strong></article>
   </div>
@@ -362,4 +372,6 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
 .raw-cut-note{display:grid;gap:7px;margin:12px 0}.raw-cut-note>div{display:grid;grid-template-columns:1fr auto;gap:4px;padding:8px 10px;background:#eef5fb;border:1px solid #d5e5f1;border-radius:10px;font-size:.81rem}.raw-cut-note strong{color:#2e628c;font-size:1.04rem}.raw-cut-note small{grid-column:1/-1;color:#536f81;font-size:.74rem}
 
 .daily-stage-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}.daily-stage{background:#fff;border:1px solid #d5e7e2;border-radius:12px;padding:9px;min-width:0}.daily-stage h4{margin:0 0 6px;color:#17574e}.daily-stage .stage-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}@media(max-width:900px){.daily-stage-cards{grid-template-columns:1fr}}
+
+.period-products{margin-top:12px!important}.period-product{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:center;padding:8px 4px;border-bottom:1px solid #e1ece8;font-size:.79rem}.period-product>span{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}.period-product small{font-size:.68rem;color:#64817b}.period-product b{color:#175d53}@media(max-width:600px){.period-product{grid-template-columns:repeat(2,minmax(0,1fr))}.period-product>span:first-child{grid-column:1/-1}}
 </style>
