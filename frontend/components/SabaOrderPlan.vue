@@ -172,19 +172,6 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
   <p v-if="error" class="warning" role="alert">{{error}}</p>
   <p v-else-if="loaded&&!history.length" class="warning">سفارش تولید ماه قبل در منبع خصوصی ثبت نشده یا برای این کالاها موجود نیست.</p>
   <p v-else-if="loaded" class="status">سابقه سفارش تولید {{f(historyMonth)}}: {{f(history.length)}} کالا. مقدار درخواستی سفارش تولید، نه فروش یا تولید انجام‌شده.</p>
-  <details class="settings">
-   <summary>تنظیمات تقویم و شروع برنامه</summary>
-   <label>روز شروع برنامه (گذشته به‌عنوان کار انجام‌شده فرض نمی‌شود)<select v-model="plan.from" @change="changeStart"><option v-for="d in dates" :value="d" :key="d">{{f(d)}}</option></select></label>
-   <p>تعطیلی رسمی و پنجشنبه و جمعه خودکار حذف می‌شود. فقط تعطیلی مازاد شرکت در اینجا اضافه شود.</p>
-   <div class="line"><label>شماره روز تعطیل اضافی<input v-model="closure" inputmode="numeric" placeholder="مثلاً ۱۶"></label><button type="button" @click="closeDay">افزودن تعطیلی</button></div>
-   <div class="line"><button v-for="d in plan.closed" :key="d" type="button" class="secondary" @click="reopenDay(d)">{{f(d)}} ×</button></div>
-  </details>
-  <details class="add-box">
-   <summary>تنظیم کالا، سفارش و ظرفیت (اختیاری)</summary>
-   <p>اگر بازرگانی اعلام نکرده، برنامه موقت از سفارش تولید ماه قبل تهیه می‌شود. در صورت اعلام سفارش صفر، هر دو مقدار را صفر ثبت کنید.</p>
-   <div class="line"><label>جستجوی کالا<input v-model="search" placeholder="نام یا کد"></label><label>انتخاب کالا<select v-model="pick"><option value="">انتخاب کنید</option><option v-for="g in options" :key="g.code" :value="g.code">{{g.code}} · {{g.name}}</option></select></label><button type="button" :disabled="!pick" @click="add(pick)">افزودن</button><button type="button" class="secondary" :disabled="!history.length" @click="addHistory">انتخاب کالاهای سفارش تولید ماه قبل</button></div>
-   <label class="shared"><input type="checkbox" v-model="plan.allocationsConfirmed">تخصیص منابع مشترک بین این کالاها را تأیید کردم؛ نرخ‌های هر کالا ظرفیت مستقل کل کارگاه نیستند.</label>
-  </details>
   <details v-if="visible.length" class="results"><summary>گزارش تکمیلی تولید و برنامه</summary>
    <div class="datebar" id="day-product-detail"><h3>جزئیات روز و پیشرفت</h3><label>تاریخ انتخابی<select v-model="selectedDay"><option v-for="d in dates" :key="d" :value="d">{{f(d)}}</option></select></label></div>
    <p v-if="!report.calendar.days.includes(day)" class="warning">روز تعطیل یا خارج از بازه برنامه است؛ هدف تعیین نشده، گزارش واقعی در صورت وجود جدا نمایش داده می‌شود.</p>
@@ -231,6 +218,19 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
    <div v-for="r in detail" :key="[r.code,r.station,r.recordType,r.unit].join('/')" class="stage-row"><span>{{r.name||r.code}} | {{r.code}}</span><small>{{stageLabel(r)}} · {{actualType(r)}}</small><strong>{{f(r.quantity)}} {{r.unit}}</strong></div>
    <p>قطعات برش و تحویل‌های میانی به‌تنهایی تولید نهایی یا ست کامل محسوب نمی‌شوند.</p>
   </section>
+  <details class="settings">
+   <summary>تنظیمات برنامه</summary>
+   <label>روز شروع برنامه (گذشته به‌عنوان کار انجام‌شده فرض نمی‌شود)<select v-model="plan.from" @change="changeStart"><option v-for="d in dates" :value="d" :key="d">{{f(d)}}</option></select></label>
+   <p>تعطیلی رسمی و پنجشنبه و جمعه خودکار حذف می‌شود. فقط تعطیلی مازاد شرکت در اینجا اضافه شود.</p>
+   <div class="line"><label>شماره روز تعطیل اضافی<input v-model="closure" inputmode="numeric" placeholder="مثلاً ۱۶"></label><button type="button" @click="closeDay">افزودن تعطیلی</button></div>
+   <div class="line"><button v-for="d in plan.closed" :key="d" type="button" class="secondary" @click="reopenDay(d)">{{f(d)}} ×</button></div>
+  </details>
+  <details class="add-box">
+   <summary>تنظیم کالا، سفارش و ظرفیت (اختیاری)</summary>
+   <p>اگر بازرگانی اعلام نکرده، برنامه موقت از سفارش تولید ماه قبل تهیه می‌شود. در صورت اعلام سفارش صفر، هر دو مقدار را صفر ثبت کنید.</p>
+   <div class="line"><label>جستجوی کالا<input v-model="search" placeholder="نام یا کد"></label><label>انتخاب کالا<select v-model="pick"><option value="">انتخاب کنید</option><option v-for="g in options" :key="g.code" :value="g.code">{{g.code}} · {{g.name}}</option></select></label><button type="button" :disabled="!pick" @click="add(pick)">افزودن</button><button type="button" class="secondary" :disabled="!history.length" @click="addHistory">انتخاب کالاهای سفارش تولید ماه قبل</button></div>
+   <label class="shared"><input type="checkbox" v-model="plan.allocationsConfirmed">تخصیص منابع مشترک بین این کالاها را تأیید کردم؛ نرخ‌های هر کالا ظرفیت مستقل کل کارگاه نیستند.</label>
+  </details>
   <footer class="export-panel"><div><h3>دریافت برنامه تولید ماه</h3><p>هدف‌ها، تولید ثبت‌شده، مانده روز، دهه و ماه با تفکیک عدد و ست.</p></div><div class="export-actions"><button type="button" @click="exportExcel" :disabled="exportBusy||!visible.length">دانلود Excel</button><button type="button" class="secondary" @click="exportPDF" :disabled="exportBusy||!visible.length">چاپ / ذخیره PDF</button></div><p v-if="exportNote" role="status">{{exportNote}}</p></footer>
  </section>
 </template>
