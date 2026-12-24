@@ -97,7 +97,8 @@ const monthLabel=computed(()=>monthNames[Number(month.value.slice(-2))-1]+' '+f(
 const weekdays=['شنبه','یکشنبه','دوشنبه','سه‌شنبه','چهارشنبه','پنجشنبه','جمعه']
 const shortWeekdays=['ش','ی','د','س','چ','پ','ج']
 const calendarEl=ref(null),exportBusy=ref(false),exportNote=ref('')
-const calendarGrid=computed(()=>planningCalendarGrid(start.value,report.value.calendar,plan.value.closed,withActual.value.rows,report.value.result,actual.value,today).map(c=>c.blank?c:{...c,historicalEvents:(timeline.value?.historical?.orders??[]).filter(r=>r.order_date===c.date).length+(timeline.value?.historical?.receipts??[]).filter(r=>r.receipt_date===c.date).length,newReports:(timeline.value?.received?.reports??[]).filter(r=>r.date===c.date).length}))
+function calendarProducedCount(date){const eligible=new Set(items.value.map(g=>String(g.code)+'|'+g.basis));const rows=periodEvents.value.filter(r=>r.date===date&&eligible.has(String(r.code)+'|'+r.unit)&&Number.isFinite(r.quantity)&&r.quantity>=0);return {known:rows.length>0,count:new Set(rows.filter(r=>r.quantity>0).map(r=>String(r.code)+'|'+r.unit)).size,total:eligible.size}}
+const calendarGrid=computed(()=>planningCalendarGrid(start.value,report.value.calendar,plan.value.closed,withActual.value.rows,report.value.result,actual.value,today).map(c=>c.blank?c:{...c,produced:calendarProducedCount(c.date),historicalEvents:(timeline.value?.historical?.orders??[]).filter(r=>r.order_date===c.date).length+(timeline.value?.historical?.receipts??[]).filter(r=>r.receipt_date===c.date).length,newReports:(timeline.value?.received?.reports??[]).filter(r=>r.date===c.date).length}))
 const selectedCell=computed(()=>calendarGrid.value.find(c=>c.date===day.value))
 const selectedMetrics=computed(()=>calendarDayMetrics(day.value,report.value.result,withActual.value.rows))
 const selectedRawCuts=computed(()=>{
@@ -222,7 +223,7 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
       <span v-if="c.closure" class="day-state">{{c.official?'رسمی':c.company?'شرکت':'هفتگی'}}</span>
       <span v-else class="day-state">{{c.scheduled?'کاری':c.knownCalendar?'خارج برنامه':'نامعلوم'}}</span>
       <span class="day-report"><i></i><span>{{statusText(c)}}</span></span>
-      <small v-if="c.expected" class="day-models">{{f(c.knownExpected)}} / {{f(c.expected)}} کالا</small><small v-if="c.historicalEvents" class="day-models">{{f(c.historicalEvents)}} رویداد سپیدار</small>
+      <small v-if="c.produced?.total" class="day-models" aria-label="محصول تولیدشده">{{c.produced.known?f(c.produced.count):"—"}} از {{f(c.produced.total)}} محصول</small>
       <span v-for="m in c.metrics.filter(x=>x.cutTarget.total!==null||x.cutActual.total!==null)" :key="m.unit" class="day-qty">{{m.unit}} · هدف {{selectedNumber(m.cutTarget.total)}} | ثبت {{m.cutActual.total===null?"ثبت نشده":f(m.cutActual.total)}}</span>
      </button>
     </template>
