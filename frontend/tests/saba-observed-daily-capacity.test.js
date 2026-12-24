@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {observedDailyCapacity} from '../server/utils/saba-observed-daily-capacity.js'
-import {aggregateObservedCapacity,observedCapacityAt,previousCapacityMonths,capacityBusinessStage,observedPeriodCapacityAt,aggregateObservedPeriodCapacity} from '../shared/saba-observed-daily-capacity.mjs'
+import {aggregateObservedCapacity,observedHalfMeans,observedCapacityAt,previousCapacityMonths,capacityBusinessStage,observedPeriodCapacityAt,aggregateObservedPeriodCapacity} from '../shared/saba-observed-daily-capacity.mjs'
 const r=(id,date,code,quantity,unit='عدد',center='1002',final=0,workshop='1')=>({event_id:id,workshop,receipt_date:date,source_as_of:'1405/10/29',product_code:code,center_code:center,final_equivalent:final,source_unit:unit,display_unit:unit,receipt_quantity:quantity})
 test('all prior recorded days exclude selected and later events, preserve observed zero and dedup',()=>{
  const rows=[r('a','1405/07/04','2000001',10),r('b','1405/07/04','2000001',15),r('c','1405/08/02','2000001',40),r('d','1405/09/01','2000001',5),r('e','1405/09/02','2000001',1000),r('f','1405/10/04','2000001',5000),r('a','1405/07/04','2000001',10),r('g','1405/09/01','2000002',0),r('h','1405/09/02','2000002',5)]
@@ -35,4 +35,15 @@ test('monthly and matching decade capacity uses prior period totals, not daily e
  assert.equal(decade.minimum,35);assert.equal(decade.maximum,35)
  const per=observedPeriodCapacityAt(ranges[0],'1405/09/01','1405/10/04','1405/09','month')
  assert.equal(per.minimum,80);assert.equal(per.maximum,125)
+})
+
+test('capacity uses equal lower and upper observed halves, no median duplication or missing zero',()=>{
+ assert.deepEqual(observedHalfMeans([100,10,20,40]),{minimum:15,maximum:70})
+ assert.deepEqual(observedHalfMeans([100,10,20,30,40]),{minimum:15,maximum:70})
+ assert.deepEqual(observedHalfMeans([null,7]),{minimum:null,maximum:null})
+ assert.deepEqual(observedHalfMeans([0,5,10,15]),{minimum:2.5,maximum:12.5})
+ const prev={days:[{date:'1405/07/01',quantity:10},{date:'1405/08/01',quantity:20},{date:'1405/09/01',quantity:40},{date:'1405/10/01',quantity:100},{date:'1405/11/01',quantity:1000}]}
+ assert.equal(observedPeriodCapacityAt(prev,'1405/11/01','1405/11/02','1405/11').minimum,15)
+ assert.equal(observedPeriodCapacityAt(prev,'1405/11/01','1405/11/02','1405/11').maximum,70)
+ assert.equal(observedPeriodCapacityAt(prev,'1405/11/01','1405/11/02','1405/11','1').maximum,70)
 })
