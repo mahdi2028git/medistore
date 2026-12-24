@@ -1,6 +1,6 @@
 <script setup>
 import SabaMonthly from '../components/SabaMonthly.vue'
-import SabaPublicProductionCalendar from '../components/SabaPublicProductionCalendar.vue'
+import {publicCalendarSnapshot} from '../shared/saba-public-calendar-snapshot.mjs'
 useHead({title:'تولیدیار صبا | تقویم تولید',meta:[{name:'robots',content:'noindex,nofollow'}]})
 const plannerState=ref('checking'),plannerAccount=ref(null),plannerGoods=ref([]),view=ref('daily')
 const workshop=ref('1')
@@ -19,12 +19,12 @@ async function loadPlanner(){
 onMounted(loadPlanner)
 </script>
 <template>
- <main class="prod" :class="{wide:view==='planner'}" dir="rtl">
+ <main class="prod wide" dir="rtl">
   <nav class="tabs" aria-label="تولید و برنامه"><a href="/surveys">فرم گزارش کارگاه‌ها</a></nav>
   <section v-if="plannerState==='ready'">
    <SabaMonthly :catalog="plannerGoods" :snapshot="{jobs:[]}" :account="plannerAccount" :initial-shop="workshop" :standalone="true" @back="view='planner'"/>
   </section>
-  <SabaPublicProductionCalendar v-else/>
+  <SabaMonthly v-else :catalog="[]" :snapshot="{jobs:[]}" :account="null" :initial-shop="workshop" :standalone="true" :public-snapshot="publicCalendarSnapshot"/>
  </main>
 </template>
 <style scoped>
