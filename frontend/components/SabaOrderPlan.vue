@@ -148,8 +148,9 @@ const selectedSemiRecords=computed(()=>{
  // Workshop 1 business reporting classifies separately sewn items as semi-made.
  // Exact finalized single-unit receipts remain final in the underlying source and report ledger.
  const sewn=selectedFinalRecords.value.filter(r=>r.unit==='عدد'&&items.value.some(g=>String(g.code)===String(r.code)&&g.basis==='عدد'))
- const others=selectedIntermediateRecords.value.filter(r=>!sewn.some(s=>same(s,r)))
- return [...sewn,...others]
+ const components=(timeline.value?.historical?.receipts??[]).filter(r=>r.receipt_date===day.value&&r.center_code==='1005'&&r.final_equivalent===0&&r.source_unit==='عدد'&&isSetComponent(props.shop,r.product_code)).map(r=>({code:r.product_code,name:r.product_name,unit:r.source_unit,quantity:r.receipt_quantity,source:'رسید دوخت'}))
+ const others=selectedIntermediateRecords.value.filter(r=>![...sewn,...components].some(s=>same(s,r)))
+ return [...sewn,...components,...others]
 })
 const selectedStageCards=computed(()=>{
  const dt=day.value,asOf=dt&&dt<=today?dt:null
