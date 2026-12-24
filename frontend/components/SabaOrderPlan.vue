@@ -418,15 +418,15 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
 .calendar-head>div{min-width:0}.calendar-date{display:inline-flex;align-items:center;gap:6px;color:#527773;font-size:.79rem;max-width:100%;flex-wrap:wrap}.calendar-date bdi,.selected-head h3 bdi{direction:ltr;unicode-bidi:isolate;white-space:nowrap}.decade-workdays{display:grid;gap:3px;font-size:.86rem!important}.decade-workdays span{font-size:.79rem!important;color:#215c55}@media(max-width:600px){.calendar-head h3{font-size:1.35rem}.calendar-date{font-size:.73rem}.calendar-head{align-items:flex-start}.calendar-grid{grid-template-columns:repeat(7,minmax(0,1fr))}}
 @media(max-width:600px){.calendar-panel{margin-inline:-6px;padding:5px;box-sizing:border-box;min-width:0}.calendar-grid{gap:2px}.order-plan .calendar-day{padding:3px;overflow-wrap:anywhere;min-width:0}.day-models{font-size:.6rem;line-height:1.35;overflow-wrap:anywhere}}
 
-/* Warm accents for the workshop-facing calendar only. Keep semantic statuses green. */
-.order-plan:not(.manager-mode){--prod-accent:#913b48;--prod-accent-dark:#76303b;--prod-warm:#fdf4f2;--prod-border:#e6c6c7}
-.order-plan:not(.manager-mode) .hero{background:linear-gradient(125deg,#17424a,#17695f 65%,#913b48)}
+/* Production calendar green accents; red remains reserved for closures and errors. */
+.order-plan:not(.manager-mode){--prod-accent:#166b54;--prod-accent-dark:#125440;--prod-warm:#f2faf6;--prod-border:#c9e6d7}
+.order-plan:not(.manager-mode) .hero{background:linear-gradient(125deg,#17424a,#17695f 65%,#166b54)}
 .order-plan:not(.manager-mode) .calendar-head h3,.order-plan:not(.manager-mode) .selected-head h3{color:var(--prod-accent-dark)}
-.order-plan:not(.manager-mode) .calendar-day.selected{background:var(--prod-accent);border-color:var(--prod-accent);box-shadow:0 4px 14px #913b4833}
-.order-plan:not(.manager-mode) .calendar-day.selected .day-report,.order-plan:not(.manager-mode) .calendar-day.selected .day-state,.order-plan:not(.manager-mode) .calendar-day.selected small{color:#fff3f1}
+.order-plan:not(.manager-mode) .calendar-day.selected{background:var(--prod-accent);border-color:var(--prod-accent);box-shadow:0 4px 14px #166b5433}
+.order-plan:not(.manager-mode) .calendar-day.selected .day-report,.order-plan:not(.manager-mode) .calendar-day.selected .day-state,.order-plan:not(.manager-mode) .calendar-day.selected small{color:#f0fff6}
 .order-plan:not(.manager-mode) .calendar-day:focus-visible{outline:2px solid var(--prod-accent);outline-offset:1px}
 .order-plan:not(.manager-mode) .selected-day{background:linear-gradient(120deg,var(--prod-warm),#fff);border-color:var(--prod-border)}
-.order-plan:not(.manager-mode) .daily-stage,.order-plan:not(.manager-mode) .stage-overview article{border-color:var(--prod-border);border-top:3px solid #c4777e}
+.order-plan:not(.manager-mode) .daily-stage,.order-plan:not(.manager-mode) .stage-overview article{border-color:var(--prod-border);border-top:3px solid #69ad94}
 .order-plan:not(.manager-mode) .daily-stage h4,.order-plan:not(.manager-mode) .stage-overview article h4{color:var(--prod-accent-dark)}
 .order-plan:not(.manager-mode) .day-entry,.order-plan:not(.manager-mode) .export-actions button:not(.secondary){background:var(--prod-accent);color:#fff}
 .order-plan:not(.manager-mode) .day-entry:hover,.order-plan:not(.manager-mode) .export-actions button:not(.secondary):hover{background:var(--prod-accent-dark)}
@@ -434,7 +434,9 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
 
 .capacity-inline{display:block;color:#50706c;font-size:.73rem;line-height:1.55;overflow-wrap:anywhere}
 
-.stage-capacity .stage-metrics>span{background:#f9eee9;border:1px solid #ecd7d3}.stage-capacity .stage-metrics b{color:#76303b}.stage-capacity .stage-metrics small{font-size:.67rem;color:#765951}
+.stage-capacity .stage-metrics>span{background:#f1f7f5;border:1px solid #cfe4dc}.stage-capacity .stage-metrics b{color:#125440}.stage-capacity .stage-metrics small{font-size:.67rem;color:#4d7064}
 
 .stage-metrics>span.known-actual,.raw-cut-note>span.known-actual{background:#e5f4e9;border:1px solid #cde7d3;color:#235d43}.known-actual b{color:#17643e!important}
+
+.order-plan:not(.manager-mode) .calendar-day.closed.selected{background:#fff0ee;border-color:#a64747;color:#833d3d;outline:2px solid #a64747}.order-plan:not(.manager-mode) .calendar-day.closed.selected .day-state,.order-plan:not(.manager-mode) .calendar-day.closed.selected .day-report,.order-plan:not(.manager-mode) .calendar-day.closed.selected small,.order-plan:not(.manager-mode) .calendar-day.closed.selected .day-top b{color:#833d3d}
 </style>
