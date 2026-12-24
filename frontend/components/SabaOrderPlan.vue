@@ -66,7 +66,7 @@ const monthNames=['فروردین','اردیبهشت','خرداد','تیر','م�
 const monthLabel=computed(()=>monthNames[Number(month.value.slice(-2))-1]+' '+f(month.value.slice(0,4)))
 const weekdays=['شنبه','یکشنبه','دوشنبه','سه‌شنبه','چهارشنبه','پنجشنبه','جمعه']
 const shortWeekdays=['ش','ی','د','س','چ','پ','ج']
-const calendarEl=ref(null)
+const calendarEl=ref(null),exportBusy=ref(false),exportNote=ref('')
 const calendarGrid=computed(()=>planningCalendarGrid(start.value,report.value.calendar,plan.value.closed,withActual.value.rows,report.value.result,actual.value,today))
 const selectedCell=computed(()=>calendarGrid.value.find(c=>c.date===day.value))
 const selectedMetrics=computed(()=>calendarDayMetrics(day.value,report.value.result,withActual.value.rows))
@@ -74,6 +74,17 @@ const statusText=c=>c.status==='complete'?'هدف‌دارها ثبت شدند':
 function moveDay(event,delta){const i=dates.value.indexOf(day.value),d=dates.value[i+delta];if(!d)return;event.preventDefault();selectedDay.value=d;nextTick(()=>calendarEl.value?.querySelector('[data-day="'+d+'"]')?.focus())}
 function metricText(m){return f(m.total)+(m.known&& !m.complete?' (ناقص)':'')}
 function remaining(target,actual){return target.complete&&actual.complete?Math.max(0,target.total-actual.total):null}
+function aheadBehind(gap){return gap===null?'وضعیت نامعلوم':gap<0?'عقب از هدف '+f(-gap):gap>0?'جلوتر از هدف '+f(gap):'طبق برنامه'}
+function exportInput(){const last=dates.value.at(-1),asOf=today<start.value?null:today>last?last:today;return {shop:props.shop,month:month.value,start:start.value,calendar:report.value.calendar,closed:plan.value.closed,rows:withActual.value.rows,result:report.value.result,asOf}}
+async function exportExcel(){
+ if(exportBusy.value)return;exportBusy.value=true;exportNote.value=''
+ try{const m=await import('../shared/saba-production-export.mjs'),bytes=m.productionWorkbook(m.productionExport(exportInput())),link=document.createElement('a'),url=URL.createObjectURL(new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));link.href=url;link.download='saba-production-'+props.shop+'-'+month.value.replace('/','-')+'.xlsx';link.click();setTimeout(()=>URL.revokeObjectURL(url),2000);exportNote.value='فایل Excel آماده دریافت است.'}catch{exportNote.value='خروجی Excel تهیه نشد؛ دوباره تلاش کنید.'}finally{exportBusy.value=false}
+}
+async function exportPDF(){
+ if(exportBusy.value)return
+ const win=window.open('','_blank');if(!win){exportNote.value='اجازه باز شدن پنجره چاپ را فعال کنید.';return}win.opener=null;exportBusy.value=true;exportNote.value=''
+ try{const m=await import('../shared/saba-production-export.mjs');win.document.open();win.document.write(m.printableProduction(m.productionExport(exportInput()),props.shop,month.value));win.document.close();win.focus();setTimeout(()=>win.print(),350);exportNote.value='در پنجره چاپ، گزینه ذخیره به‌صورت PDF را انتخاب کنید.'}catch{win.close();exportNote.value='نسخه چاپ تهیه نشد؛ دوباره تلاش کنید.'}finally{exportBusy.value=false}
+}
 function dayActual(r){const x=actualReport(r.row,day.value);if(x.length)return x.reduce((n,a)=>n+a.quantity,0);return r.row.actual?.[day.value]?.finishVerified===true?quantity(r.row.actual?.[day.value]?.finish):null}
 
 const visible=computed(()=>report.value.result.map(r=>({...r,progress:progressAsOf(r,progressDate.value),daily:r.byDay.find(d=>d.date===day.value),row:plan.value.rows.find(x=>same(x,r))})))
@@ -114,10 +125,6 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
    <div><p>توسعه تجهیز صبا</p><h2>برنامه تولید کارگاه {{f(shop)}} | {{f(month)}}</h2><p>سفارش، برش آماده، تولید نهایی و پیشرفت در یک صفحه</p></div>
    <button type="button" class="secondary" :disabled="busy" @click="load">{{busy?'در حال بررسی…':'به‌روزرسانی داده واقعی'}}</button>
   </div>
-  <div class="line report-links">
-   <a :href="'/surveys?workshop='+shop">ثبت گزارش هر روز · فرم گوگل کارگاه {{f(shop)}}</a>
-  </div>
-  <p>ثبت گزارش روزانه از طریق فرم گوگل است. پاسخ گوگل تا همگام‌سازی و تطبیق در آمار تأییدشده حساب نمی‌شود.</p>
   <section class="calendar-panel" aria-labelledby="calendar-title">
    <header class="calendar-head"><div><p>تقویم برنامه تولید</p><h3 id="calendar-title">{{monthLabel}}</h3></div><div class="calendar-legend"><span><i class="legend-work"></i>روز کاری</span><span><i class="legend-off"></i>تعطیل</span><span><i class="legend-report"></i>دارای گزارش</span><span><i class="legend-unknown"></i>گزارش نامعلوم</span></div></header>
    <div ref="calendarEl" class="calendar-grid" role="group" :aria-label="'انتخاب روز '+monthLabel">
@@ -138,12 +145,13 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
   </section>
   <section class="selected-day" aria-live="polite">
    <div class="selected-head"><div><span>نمای روز انتخابی</span><h3>{{f(day)}} <small v-if="selectedCell?.closure">{{selectedCell.closure}}</small></h3></div><span class="selection-badge">{{selectedCell?.scheduled?'روز برنامه':selectedCell?.closure||'خارج از برنامه'}}</span></div>
+   <div class="selected-action"><a v-if="day===today" :href="'/surveys?workshop='+shop" class="day-entry">ثبت تولید روزانه · فرم گوگل کارگاه {{f(shop)}}</a><p v-else>برای این تاریخ، جزئیات ثبت‌های قبلی یا برنامه آینده را می‌بینید. ثبت فرم روزانه فقط در روز جاری است.</p></div>
    <p v-if="!selectedMetrics.length">برای این ماه هنوز کالای برنامه انتخاب نشده است.</p>
    <div v-for="m in selectedMetrics" :key="m.unit" class="metric-row">
     <span class="unit-label">{{m.unit}}</span>
     <div class="metric-card"><span>هدف نهایی روز</span><b>{{metricText(m.finalTarget)}}</b></div>
     <div class="metric-card actual"><span>نهایی تأییدشده</span><b>{{metricText(m.finalActual)}}</b><progress v-if="m.finalTarget.complete&&m.finalActual.complete&&m.finalTarget.total>0" :value="Math.min(m.finalTarget.total,m.finalActual.total)" :max="m.finalTarget.total" :aria-label="'پیشرفت نهایی '+m.unit"></progress></div>
-    <div class="metric-card remaining"><span>مانده هدف روز</span><b>{{f(remaining(m.finalTarget,m.finalActual))}}</b></div>
+    <div class="metric-card remaining"><span>مانده هدف روز</span><b>{{f(remaining(m.finalTarget,m.finalActual))}}</b><small>{{aheadBehind(m.finalTarget.complete&&m.finalActual.complete?m.finalActual.total-m.finalTarget.total:null)}}</small></div>
     <div class="metric-card"><span>هدف برش آماده</span><b>{{metricText(m.cutTarget)}}</b></div>
     <div class="metric-card actual"><span>برش ثبت‌شده</span><b>{{metricText(m.cutActual)}}</b></div>
    </div>
@@ -152,7 +160,7 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
   </section>
   <section v-if="monthMetrics.length" class="monthly-overview" aria-label="پیشرفت ماه و دهه">
    <h3>وضعیت ماه و دهه تا روز بررسی</h3>
-   <div v-for="m in monthMetrics" :key="m.unit" class="month-line"><b>{{m.unit}}</b><span>ماه: هدف {{metricText(m.month)}} · ثبت {{metricText(m.recorded)}}<small v-if="!m.complete"> (ناقص)</small></span><span>اختلاف هدف تا روز بررسی {{f(m.monthGap.complete?m.monthGap.total:null)}}</span><span>دهه: هدف {{metricText(m.decadeTarget)}} · ثبت {{metricText(m.decadeActual)}} · اختلاف {{f(m.decadeGap.complete?m.decadeGap.total:null)}}</span></div>
+   <div v-for="m in monthMetrics" :key="m.unit" class="month-line"><b>{{m.unit}}</b><span>ماه: هدف {{metricText(m.month)}} · ثبت {{metricText(m.recorded)}}<small v-if="!m.complete"> (ناقص)</small></span><span>{{aheadBehind(m.monthGap.complete?m.monthGap.total:null)}} تا روز بررسی</span><span>دهه: هدف {{metricText(m.decadeTarget)}} · ثبت {{metricText(m.decadeActual)}} · اختلاف {{f(m.decadeGap.complete?m.decadeGap.total:null)}}</span></div>
   </section>
   <div class="kpis">
    <article><span>روز کاری ماه</span><strong>{{report.calendar.known?f(report.calendar.all.length):'نامعلوم'}}</strong></article>
@@ -223,6 +231,7 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
    <div v-for="r in detail" :key="[r.code,r.station,r.recordType,r.unit].join('/')" class="stage-row"><span>{{r.name||r.code}} | {{r.code}}</span><small>{{stageLabel(r)}} · {{actualType(r)}}</small><strong>{{f(r.quantity)}} {{r.unit}}</strong></div>
    <p>قطعات برش و تحویل‌های میانی به‌تنهایی تولید نهایی یا ست کامل محسوب نمی‌شوند.</p>
   </section>
+  <footer class="export-panel"><div><h3>دریافت برنامه تولید ماه</h3><p>هدف‌ها، تولید ثبت‌شده، مانده روز، دهه و ماه با تفکیک عدد و ست.</p></div><div class="export-actions"><button type="button" @click="exportExcel" :disabled="exportBusy||!visible.length">دانلود Excel</button><button type="button" class="secondary" @click="exportPDF" :disabled="exportBusy||!visible.length">چاپ / ذخیره PDF</button></div><p v-if="exportNote" role="status">{{exportNote}}</p></footer>
  </section>
 </template>
 <style scoped>
@@ -237,4 +246,6 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
 .order-plan .product-summary{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:4px;line-height:1.55}.product-summary>span{display:grid;min-width:0}.product-summary small{font-weight:500;color:#50706c;font-size:.73rem}.product-summary .product-preview{flex-shrink:0;text-align:left;background:#edf6f3;padding:6px 9px;border-radius:10px;font-size:.9rem}.product-summary strong{font-size:.92rem}.product>header{margin-top:8px}.order-plan details.add-box>summary{padding:5px}.order-plan details.add-box:not([open]){background:#f8fbfa}@media(max-width:480px){.product-summary{gap:6px!important}.product-summary .product-preview{padding:4px;max-width:38%;overflow-wrap:anywhere}}
 
 .monthly-overview{padding:12px 15px;border:1px solid #d5e7e3;border-radius:16px;background:#fff;margin:12px 0}.monthly-overview h3{margin:0 0 7px;font-size:1.04rem;color:#255c55}.month-line{display:grid;grid-template-columns:35px repeat(3,minmax(0,1fr));gap:7px;align-items:center;margin:5px 0}.month-line>span{padding:7px;background:#f1f7f5;border-radius:7px;font-size:.81rem}.month-line small{color:#946319}@media(max-width:600px){.month-line{grid-template-columns:repeat(2,minmax(0,1fr))}.month-line>b{grid-column:1/-1}}
+
+.selected-action{margin:8px 0 12px}.selected-action p{font-size:.77rem;color:#607874}.day-entry{display:inline-flex;align-items:center;min-height:44px;background:#126c66;color:white;padding:8px 14px;border-radius:10px;font-weight:700;text-decoration:none}.export-panel{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border:1px solid #cfe4df;background:#f0f8f5;border-radius:18px;padding:14px;margin:18px 0}.export-panel h3,.export-panel p{margin:0}.export-panel p{font-size:.8rem;color:#53716c}.export-actions{display:flex;gap:8px;flex-wrap:wrap}.export-actions button{min-height:44px}.metric-card small{font-size:.7rem;color:#805b09}@media(max-width:500px){.export-actions{width:100%}.export-actions button{flex:1}.day-entry{justify-content:center;width:100%;box-sizing:border-box}}
 </style>
