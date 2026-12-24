@@ -1,4 +1,5 @@
 <script setup>
+import {rankProducts} from '../shared/product-name-search.mjs'
 import {computed,ref,onMounted,watch,nextTick} from 'vue'
 import {digits,solar,tehranToday,monthDates} from '../shared/saba-survey.mjs'
 import {computeOrderPlan,progressAsOf,quantity,monthCalendar} from '../shared/saba-order-plan.mjs'
@@ -34,7 +35,7 @@ const catalogItems=computed(()=>props.catalog.filter(g=>String(g.shop)===String(
 const items=computed(()=>finalPlannerGoods(props.catalog,props.shop))
 const unplanned=computed(()=>items.value.filter(g=>!plan.value.rows.some(r=>String(r.code)===String(g.code))))
 const componentItems=computed(()=>catalogItems.value.filter(g=>isSetComponent(props.shop,g.code)))
-const options=computed(()=>items.value.filter(g=>!plan.value.rows.some(r=>String(r.code)===String(g.code))&&digits(g.code+' '+g.name).toLowerCase().includes(digits(search.value).toLowerCase())))
+const options=computed(()=>rankProducts(items.value.filter(g=>!plan.value.rows.some(r=>String(r.code)===String(g.code))),search.value))
 const f=n=>n===null||n===undefined||n===''?'ثبت نشده':typeof n==='number'?new Intl.NumberFormat('fa-IR',{maximumFractionDigits:2}).format(n):String(n).replace(/\d/g,d=>'۰۱۲۳۴۵۶۷۸۹'[d])
 const stage={11:'برش کارگاه ۱',12:'چرخ‌کار کارگاه ۱',13:'دوخت و بسته‌بندی کارگاه ۱',21:'برش کیف',22:'دوخت کیف',31:'برش و گلدوزی',32:'دوخت و دکمه',33:'اتو و بسته‌بندی',41:'برش/بسته‌بندی رول','13-W2':'دوخت و بسته‌بندی کارگاه ۲'}
 const stageLabel=r=>stage[r.station]||r.station
@@ -336,7 +337,7 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
   <details v-if="!readOnly" class="add-box" :open="settingsMode">
    <summary>تنظیم کالا، سفارش و ظرفیت (اختیاری)</summary>
    <p>اگر بازرگانی اعلام نکرده، برنامه موقت از میانگین سفارش‌های موجود در سه ماه قبل با روزهای کاری ماه تهیه می‌شود. در صورت اعلام سفارش صفر، هر دو مقدار را صفر ثبت کنید.</p>
-   <div class="line"><label>جستجوی کالا<input v-model="search" placeholder="نام یا کد"></label><label>انتخاب کالا<select v-model="pick"><option value="">انتخاب کنید</option><option v-for="g in options" :key="g.code" :value="g.code">{{g.code}} · {{g.name}}</option></select></label><button type="button" :disabled="!pick" @click="add(pick)">افزودن</button><button type="button" class="secondary" :disabled="!history.length" @click="addHistory">انتخاب کالاهای دارای سفارش قبلی</button></div>
+   <div class="line"><label>جستجوی کالا<input v-model="search" @input="pick=''" placeholder="نام، مدل یا مشخصات"></label><label>انتخاب کالا<select v-model="pick"><option value="">انتخاب کنید</option><option v-for="g in options" :key="g.code" :value="g.code">{{g.code}} · {{g.name}}</option></select></label><button type="button" :disabled="!pick" @click="add(pick)">افزودن</button><button type="button" class="secondary" :disabled="!history.length" @click="addHistory">انتخاب کالاهای دارای سفارش قبلی</button></div>
    <label class="shared"><input type="checkbox" v-model="plan.allocationsConfirmed">تخصیص منابع مشترک بین این کالاها را تأیید کردم؛ نرخ‌های هر کالا ظرفیت مستقل کل کارگاه نیستند.</label>
   </details>
   <details v-if="!settingsMode&&(unplanned.length||componentItems.length)" class="unplanned"><summary>کالاهای بدون برنامه ({{f(unplanned.length)}})</summary><div v-for="g in unplanned" :key="g.code" class="unplanned-row"><span>{{g.name}} · {{g.code}}</span><span>{{g.basis}} · هدف تعیین نشده</span></div><template v-if="componentItems.length"><h4>اجزای برش و ست (جدا از محصول نهایی)</h4><div v-for="g in componentItems" :key="g.code" class="unplanned-row"><span>{{g.name}} · {{g.code}}</span><span>جزء ست · در جمع نهایی مستقل محاسبه نمی‌شود</span></div></template></details>
