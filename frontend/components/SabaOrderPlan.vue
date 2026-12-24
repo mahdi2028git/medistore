@@ -224,10 +224,10 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
 <template>
  <section class="order-plan" :class="{'manager-mode':settingsMode}" dir="rtl">
   <div class="hero" v-if="!settingsMode">
-   <div><p>توسعه تجهیز صبا</p><h2>برنامه تولید کارگاه {{f(shop)}} | {{f(month)}}</h2><p>سفارش، برش آماده، تولید نهایی و پیشرفت در یک صفحه</p></div>
+   <div><p>توسعه تجهیز صبا</p><h2>برنامه تولید کارگاه {{f(shop)}} | {{f(month)}}</h2></div>
   </div>
   <section v-if="!settingsMode" class="calendar-panel" aria-labelledby="calendar-title">
-   <header class="calendar-head"><div><p>تقویم برنامه تولید</p><h3 id="calendar-title">{{monthLabel}}</h3><span class="calendar-date">روز انتخابی: <bdi dir="ltr">{{f(day)}}</bdi></span></div><div class="calendar-legend"><span><i class="legend-work"></i>روز کاری</span><span><i class="legend-off"></i>تعطیل</span><span><i class="legend-report"></i>دارای گزارش</span><span><i class="legend-unknown"></i>گزارش نامعلوم</span></div></header>
+   <header class="calendar-head"><div><p>تقویم تولید</p><h3 id="calendar-title">{{monthLabel}}</h3><span class="calendar-date">روز انتخابی: <bdi dir="ltr">{{f(day)}}</bdi></span></div><div class="calendar-legend"><span><i class="legend-work"></i>روز کاری</span><span><i class="legend-off"></i>تعطیل</span><span><i class="legend-report"></i>دارای گزارش</span><span><i class="legend-unknown"></i>بدون گزارش</span></div></header>
    <div ref="calendarEl" class="calendar-grid" role="group" :aria-label="'انتخاب روز '+monthLabel">
     <div v-for="(w,i) in weekdays" :key="w" class="weekday"><span class="week-long">{{w}}</span><span class="week-short" :aria-label="w">{{shortWeekdays[i]}}</span></div>
     <template v-for="c in calendarGrid" :key="c.key">
@@ -242,12 +242,12 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
      </button>
     </template>
    </div>
-   <p class="calendar-hint">روز موردنظر را انتخاب کنید. <template v-if="month<today.slice(0,7)">تعداد سفارش روز (مدل یکتا) در کنار مدل‌های دارای رسید تولید در همین ماه نمایش داده می‌شود؛ دو شمارش مستقل‌اند. <template v-if="timeline?.historical?.receiptsAsOf">سوابق ثبت‌شده تا {{f(timeline.historical.receiptsAsOf)}}.</template> نبود ثبت به معنی صفر نیست.</template><template v-else>تعداد مدل‌های دارای سفارش از سفارش‌های واقعی محاسبه می‌شود. کل محصولات کارگاه ۱ طبق اعلام مدیریت ۵۴ است؛ کارگاه ۲ بر اساس مدل‌های شناخته‌شده. تا تکمیل برنامه معتبر، این تعداد کاهش نمی‌یابد. نبود سفارش ثبت‌شده به معنی صفر نیست.</template></p>
+   <p class="calendar-hint">روز را انتخاب کنید. <template v-if="month<today.slice(0,7)">سفارش روز / مدل‌های تولید ماه. <template v-if="timeline?.historical?.receiptsAsOf">سوابق ثبت‌شده تا {{f(timeline.historical.receiptsAsOf)}}.</template></template><template v-else>تعداد کل کارگاه ۱ طبق اعلام مدیریت ۵۴.</template></p>
   </section>
   <section v-if="!settingsMode" class="selected-day" aria-live="polite">
-   <div class="selected-head"><div><span>نمای روز انتخابی</span><h3><bdi dir="ltr">{{f(day)}}</bdi> <small v-if="selectedCell?.closure">{{selectedCell.closure}}</small></h3></div><span class="selection-badge">{{selectedCell?.scheduled?'روز برنامه':selectedCell?.closure||'خارج از برنامه'}}</span></div>
-   <div class="selected-action"><a v-if="day===today&&loaded&&!busy&&!error&&selectedCell?.knownCalendar&&!selectedCell?.closure" :href="'/surveys?workshop='+shop" class="day-entry">ثبت تولید روزانه · فرم گوگل کارگاه {{f(shop)}}</a><p v-else-if="selectedCell?.closure">تعطیل · {{selectedCell.closure}}</p><p v-else-if="day===today">پس از دریافت تقویم کارگاه، امکان ثبت روز کاری مشخص می‌شود.</p><p v-else>برای این تاریخ، جزئیات ثبت‌های قبلی یا برنامه آینده را می‌بینید. ثبت فرم روزانه فقط در روز کاری جاری است.</p></div>
-   <p v-if="!selectedMetrics.length">برای این ماه هنوز کالای برنامه انتخاب نشده است.</p>
+   <div class="selected-head"><div><span>روز انتخابی</span><h3><bdi dir="ltr">{{f(day)}}</bdi> <small v-if="selectedCell?.closure">{{selectedCell.closure}}</small></h3></div><span class="selection-badge">{{selectedCell?.scheduled?'روز برنامه':selectedCell?.closure||'خارج از برنامه'}}</span></div>
+   <div class="selected-action"><a v-if="day===today&&loaded&&!busy&&!error&&selectedCell?.knownCalendar&&!selectedCell?.closure" :href="'/surveys?workshop='+shop" class="day-entry">ثبت گزارش تولید · کارگاه {{f(shop)}}</a><p v-else-if="selectedCell?.closure">تعطیل · {{selectedCell.closure}}</p><p v-else-if="day===today">در حال بررسی روز کاری</p><p v-else>ثبت گزارش فقط در روز کاری جاری</p></div>
+   <p v-if="!selectedMetrics.length">هنوز برنامه نداریم.</p>
    <h4 class="cut-title">محصولات تولیدی</h4>
    <div class="daily-stage-cards">
     <article class="daily-stage cut-stage">
@@ -264,13 +264,13 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
     <article v-for="card in selectedStageCards" :key="card.key" class="daily-stage"><h4>{{card.label}}</h4>
      <div v-if="!dayStageUnits(card).length" class="stage-metrics"><span>هدف روز <b>—</b></span><span>تعداد ثبت‌شده <b>ثبت نشده</b></span></div>
      <div v-for="unit in dayStageUnits(card)" :key="unit" class="stage-metrics"><span>هدف روز <b>{{selectedNumber(card.targets.find(m=>m.unit===unit)?.target.total)}} <small v-if="card.targets.find(m=>m.unit===unit)?.target.total!=null">{{unit}}</small></b></span><span>تعداد ثبت‌شده <b>{{recordedStageTotal(card,unit)===null?"ثبت نشده":f(recordedStageTotal(card,unit))}} <small v-if="recordedStageTotal(card,unit)!==null">{{unit}}</small></b></span></div>
-     <details v-if="card.records.length||card.targets.length"><summary>دیدن جزئیات</summary><div v-if="card.key!=='intermediate'" class="cut-detail-list"><div v-for="r in visible.filter(x=>x.unit===card.unit)" :key="r.code" class="cut-sku"><span><strong>{{r.name}}</strong><small>{{r.code}}</small></span><span>هدف روز <b>{{selectedNumber(r.daily?.finish)}}</b></span><span>ثبت‌شده <b>{{selectedNumber(recordedStageTotal({...card,records:card.records.filter(x=>x.code===r.code)},r.unit))}}</b></span></div></div><div v-for="(r,i) in card.records" :key="i" class="stage-row"><span>{{r.name||r.code}} · {{r.code}}</span><small>{{r.source}}</small><strong>{{f(r.quantity)}} {{r.unit}}</strong></div><p v-if="card.key==='intermediate'">رسید مرحله میانی؛ هدف مقایسه‌پذیر تعیین نشده است.</p></details>
+     <details v-if="card.records.length||card.targets.length"><summary>دیدن جزئیات</summary><div v-if="card.key!=='intermediate'" class="cut-detail-list"><div v-for="r in visible.filter(x=>x.unit===card.unit)" :key="r.code" class="cut-sku"><span><strong>{{r.name}}</strong><small>{{r.code}}</small></span><span>هدف روز <b>{{selectedNumber(r.daily?.finish)}}</b></span><span>ثبت‌شده <b>{{selectedNumber(recordedStageTotal({...card,records:card.records.filter(x=>x.code===r.code)},r.unit))}}</b></span></div></div><div v-for="(r,i) in card.records" :key="i" class="stage-row"><span>{{r.name||r.code}} · {{r.code}}</span><small>{{r.source}}</small><strong>{{f(r.quantity)}} {{r.unit}}</strong></div><p v-if="card.key==='intermediate'">هدف این مرحله تعیین نشده است.</p></details>
     </article>
    </div>
   </section>
   <section v-if="!settingsMode&&activePeriod" class="monthly-overview" :aria-label="activePeriod.title">
    <label class="scope-select"><span>وضعیت بر اساس</span><select v-model="statusScope" aria-label="وضعیت بر اساس"><option v-for="o in scopeOptions" :key="o.key" :value="o.key">{{o.label}}</option></select></label>
-   <h3>{{activePeriod.title}}</h3><p v-if="!activePeriod.asOf" class="calendar-hint">روز انتخابی پیش از شروع این بازه است یا هنوز فرا نرسیده؛ مقدار ثبت‌شده نامشخص است.</p><p v-else-if="day>today" class="calendar-hint">گزارش‌ها حداکثر تا امروز قابل بررسی هستند.</p>
+   <h3>{{activePeriod.title}}</h3><p v-if="!activePeriod.asOf" class="calendar-hint">هنوز گزارش نداریم.</p><p v-else-if="day>today" class="calendar-hint">گزارش‌ها تا امروز</p>
    <div class="stage-overview">
     <article v-for="card in stageCards" :key="card.stage"><h4>{{card.label}}</h4><p class="source-caption">{{card.source}}</p>
      <div v-if="!card.metrics.length" class="stage-metrics"><span>{{statusScope==='month'?'هدف ماه':'هدف دهه'}} <b>—</b></span><span>تعداد ثبت‌شده تا روز انتخابی <b>—</b></span><span>باقی‌مانده <b>—</b></span></div>
@@ -280,7 +280,7 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
      </details>
     </article>
    </div>
-   <details class="period-products"><summary>دیدن جزئیات کالاهای تولیدشده</summary><p v-if="!periodProducts.length">هنوز تولید ثبت‌شده‌ای برای این بازه در منبع دریافت نشده است.</p><div v-for="r in periodProducts" :key="r.code+'|'+r.unit" class="period-product"><span><strong>{{r.name}}</strong><small>{{r.code}} · {{r.sources.join(' / ')}}</small></span><span>{{periodGoalLabel}} <b>{{r.targetKnown?f(r.target):'بدون هدف / نامشخص'}} <small v-if="r.targetKnown">{{r.unit}}<template v-if="r.provisional"> · پیشنهادی</template></small></b></span><span>تولید تا روز انتخابی <b>{{f(r.actual)}} {{r.unit}}</b></span><span>باقی‌مانده <b>{{selectedNumber(r.remaining)}}</b></span></div></details>
+   <details class="period-products"><summary>دیدن جزئیات کالاهای تولیدشده</summary><p v-if="!periodProducts.length">هنوز گزارش نداریم.</p><div v-for="r in periodProducts" :key="r.code+'|'+r.unit" class="period-product"><span><strong>{{r.name}}</strong><small>{{r.code}} · {{r.sources.join(' / ')}}</small></span><span>{{periodGoalLabel}} <b>{{r.targetKnown?f(r.target):'هدف تعیین نشده'}} <small v-if="r.targetKnown">{{r.unit}}<template v-if="r.provisional"> · پیشنهادی</template></small></b></span><span>تولید تا روز انتخابی <b>{{f(r.actual)}} {{r.unit}}</b></span><span>باقی‌مانده <b>{{selectedNumber(r.remaining)}}</b></span></div></details>
    <p v-if="!activePeriod.asOf" class="calendar-hint">این بازه هنوز شروع نشده است.</p>
   </section>
   <SabaProductionTimeline v-if="!settingsMode" :timeline="timeline" :month="month" :shop="shop" :day="day" :busy="timelineBusy" :error="timelineError"/>
@@ -291,12 +291,12 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
   </div>
   <p v-if="report.calendar.reason" class="warning" role="alert">{{report.calendar.reason}}</p>
   <p v-if="error" class="warning" role="alert">{{error}}</p>
-  <p v-else-if="loaded&&!history.length" class="warning">سفارش تولید در سه ماه قبل برای این کالاها موجود نیست.</p>
-  <p v-else-if="loaded" class="status">سابقه سفارش {{historyMonths.map(f).join('، ')}} · {{f(historySkuCount)}} کالا با ثبت. ماه بدون داده صفر فرض نشده است.</p>
-  <details v-if="visible.length" class="results" :open="settingsMode"><summary>گزارش تکمیلی تولید و برنامه</summary>
-   <div class="datebar" id="day-product-detail"><h3>جزئیات روز و پیشرفت</h3><label>تاریخ انتخابی<select v-model="selectedDay"><option v-for="d in dates" :key="d" :value="d">{{f(d)}}</option></select></label></div>
-   <p v-if="!report.calendar.days.includes(day)" class="warning">روز تعطیل یا خارج از بازه برنامه است؛ هدف تعیین نشده، گزارش واقعی در صورت وجود جدا نمایش داده می‌شود.</p>
-   <p>هدف و پیشرفت به تفکیک کالا و واحد است؛ ست و عدد جمع نمی‌شوند. درصد جبران فقط با ثبت تمام روزهای گذشته محاسبه می‌شود.</p>
+  <p v-else-if="loaded&&!history.length" class="warning">سفارش قبلی ثبت نشده است.</p>
+  <details v-else-if="loaded" class="status"><summary>سابقه سفارش {{f(historySkuCount)}} کالا</summary>{{historyMonths.map(f).join('، ')}}</details>
+  <details v-if="visible.length" class="results" :open="settingsMode"><summary>جزئیات برنامه تولید</summary>
+   <div class="datebar" id="day-product-detail"><h3>جزئیات روز</h3><label>تاریخ انتخابی<select v-model="selectedDay"><option v-for="d in dates" :key="d" :value="d">{{f(d)}}</option></select></label></div>
+   <p v-if="!report.calendar.days.includes(day)" class="warning">هدف روز تعیین نشده.</p>
+   <p>عدد و ست جدا حساب می‌شوند.</p>
    <details v-for="r in visible" :key="r.code" class="product">
     <summary class="product-summary"><span><strong>{{r.name}}</strong><small>{{r.code}} | {{r.unit}}</small></span><span class="product-preview"><small>هدف روز {{f(r.daily?.finish)}}</small><b>واقعی {{f(dayActual(r))}}</b></span></summary>
     <header><b class="badge">{{r.demand.source}}</b></header>
