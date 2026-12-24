@@ -1,0 +1,51 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {computeCommercialCapacity,capacityToPromise} from '../shared/saba-commercial-capacity.mjs'
+const asOf='1405/10/04',month='1405/10',shop='1',dueDate='1405/10/30'
+const g='2040001',t='2050001',h='2070003',p='2140001',sets='4010001',pill='3050001',raw='1010001'
+const stock=(warehouse,code,unit,free)=>({warehouse,code,unit,free})
+const ingredient=(warehouse,code,unit,quantity)=>({warehouse,code,unit,quantity})
+const cut=(code,name)=>({warehouse:'cut-warehouse',code,name,unit:'عدد',output:1,formulaKey:'synthetic-'+code,resource:'cut-line',minimum:10,maximum:20,dailyTarget:15,stage:'برش',materials:[ingredient('materials',raw,'متر',1)]})
+const final=(code,name,unit,ingredients)=>({warehouse:'finished-warehouse',code,name,unit,output:1,formulaKey:'synthetic-'+code,resource:'sew-pack',minimum:3,maximum:8,dailyTarget:5,stage:unit==='ست'?'ست':'محصول نیمه‌ساخته',materials:ingredients})
+const context={shop,asOf,stockAsOf:asOf,actualAsOf:asOf,coverageConfirmed:true,stockConfirmed:true,bomConfirmed:true,capacityConfirmed:true,fulfillmentConfirmed:true,stockSource:'SYNTHETIC test only',bomSource:'SYNTHETIC fixture',capacitySource:'SYNTHETIC rates',fulfillmentSource:'SYNTHETIC allocation',closed:[],fulfilled:[],buffer:[{warehouse:'cut-warehouse',code:g,unit:'عدد',quantity:2}],stock:[stock('cut-warehouse',g,'عدد',2),stock('cut-warehouse',t,'عدد',4),stock('cut-warehouse',h,'عدد',7),stock('cut-warehouse',p,'عدد',0),stock('materials',raw,'متر',100),stock('finished-warehouse',sets,'ست',0),stock('finished-warehouse',pill,'عدد',0)],recipes:[cut(g,'برش گان'),cut(t,'برش شلوار'),cut(h,'برش کلاه'),cut(p,'برش روبالشی'),final(sets,'ست گان کلاه شلوار','ست',[ingredient('cut-warehouse',g,'عدد',1),ingredient('cut-warehouse',t,'عدد',2),ingredient('cut-warehouse',h,'عدد',1)]),final(pill,'روبالشی','عدد',[ingredient('cut-warehouse',p,'عدد',1)])]}
+const order=(id,code,quantity,confirmed=true)=>({id,shop,code,name:code===sets?'ست گان کلاه شلوار':'روبالشی',unit:code===sets?'ست':'عدد',quantity,dueDate,confirmed,urgent:false})
+const first=order('first:1',sets,5),second=order('second:1',sets,2),third=order('second:2',pill,1)
+const run=(orders,extra={})=>computeCommercialCapacity({shop,month,asOf,orders,context,...extra})
+const total=(rows,code)=>rows.filter(r=>r.code===code).reduce((n,r)=>n+r.quantity,0)
+test('5 approved, 2 sets and 1 pillow pending do not increase; approval yields exactly 7 and 1',()=>{
+ const a=run([first]),pending=run([first,{...second,confirmed:false},{...third,confirmed:false}]),b=run([first,second,third])
+ assert.equal(a.ready,true);assert.equal(a.finishable,true);assert.equal(total(a.targets,sets),5)
+ assert.deepEqual(pending.targets,a.targets);assert.deepEqual(pending.assignments,a.assignments)
+ assert.equal(b.finishable,true);assert.equal(total(b.targets,sets),7);assert.equal(total(b.targets,pill),1)
+ assert.equal(total(b.assignments,sets),7);assert.equal(total(b.assignments,pill),1)
+ assert.equal(total(b.assignments,g),7);assert.equal(total(b.assignments,t),10);assert.equal(total(b.assignments,h),0);assert.equal(total(b.assignments,p),1)
+ assert.equal(b.reserves[0].missing,0)
+ const slots=b.assignments.map(x=>x.shop+'|'+x.resource+'|'+x.date)
+ assert.equal(new Set(slots).size,slots.length)
+ for(const code of [sets,pill,g,t,h,p]){
+  assert.equal(total(b.periods.month,code),total(b.periods.days.flatMap(x=>x.rows),code))
+  assert.equal(total(b.periods.month,code),total(b.periods.decades.flatMap(x=>x.rows),code))
+ }
+ assert.ok(b.assignments.every(r=>r.date>asOf&&b.calendar.all.includes(r.date)))
+})
+test('undefined warehouse balance is unknown not zero, exact finished stock avoids unnecessary components',()=>{
+ const c={...context,stock:context.stock.filter(r=>r.code!==h)},a=run([first],{context:c});assert.equal(a.finishable,false);assert.equal(a.shortages.some(x=>x.reason==='stock-not-verified'),true)
+ const d={...context,stock:context.stock.map(r=>r.code===sets?{...r,free:5}:r)},b=run([first],{context:d});assert.equal(b.finishable,true);assert.equal(total(b.assignments,sets),0);assert.equal(b.lineResults[0].readyStock,5)
+})
+test('duplicate approved IDs fail closed, past target stays frozen, fulfillment is explicit',()=>{
+ assert.equal(run([first,first]).ready,false)
+ const old={id:'old',shop,code:sets,name:first.name,stage:'ست',unit:'ست',resource:'sew-pack',date:'1405/10/01',quantity:2}
+ const a=run([first],{previousAssignments:[old],context:{...context,fulfilled:[{id:first.id,quantity:2}]}})
+ assert.equal(a.finishable,true);assert.deepEqual(a.frozen,[old]);assert.equal(total(a.assignments,sets),3);assert.equal(a.lineResults[0].fulfilled,2);assert.equal(total(a.periods.month,sets),5)
+ assert.equal(run([first],{context:{...context,fulfilled:[{id:'unknown',quantity:2}]}}).ready,false)
+})
+test('ATP respects lower capacity and known inputs; absent/aggregate context never promises',()=>{
+ const input={shop,month,asOf,orders:[first],context}
+ const proposed={...second,confirmed:false}
+ const a=capacityToPromise(input,proposed)
+ assert.equal(a.unknown,false);assert.equal(a.maxAcceptable,2);assert.ok(a.earliestFeasibleDate<=dueDate)
+ const b=capacityToPromise({...input,context:{...context,stockConfirmed:false}},proposed)
+ assert.equal(b.unknown,true);assert.equal(b.maxAcceptable,null)
+ const blocked=capacityToPromise({...input,context:{...context,stock:context.stock.filter(r=>r.code===sets)}},proposed)
+ assert.equal(blocked.unknown,true)
+})
