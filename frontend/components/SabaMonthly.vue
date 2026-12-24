@@ -10,11 +10,11 @@ import {openLocal,saveLocal} from '../shared/saba-local.mjs'
 import {withDays} from '../shared/saba-day.mjs'
 import {openMonthlyDraft,monthlyScope} from '../shared/saba-monthly-draft.mjs'
 import {monthStart,pipeline,observations,computeMonth,count} from '../shared/saba-monthly.mjs'
-const props=defineProps(['catalog','snapshot','account','initialShop','standalone'])
+const props=defineProps(['catalog','snapshot','account','initialShop','standalone','settingsMode'])
 const emit=defineEmits(['back'])
 const steps=['ماه و تقویم','کالا و هدف','ظرفیت و منابع','اجزا و برش','ترتیب و هم‌زمانی','مرور و چاپ']
 const step=ref(0),selected=ref(0),shop=ref(props.initialShop||''),month=ref(tehranToday().slice(0,7)),note=ref(''),pass=ref(''),busy=ref(false),editing=ref(false),saving=ref(''),anchor=ref(null)
-const autoMode=ref(false),advanced=ref(false)
+const autoMode=ref(false),advanced=ref(false),readOnly=computed(()=>!!props.standalone&&!props.settingsMode)
 function restart(){if(!dirty||confirm('تغییرات ذخیره نشده است. ادامه می‌دهید؟'))reset()}
 function editTarget(event){
  if(!job.value)return
@@ -40,7 +40,7 @@ const scope=computed(()=>monthlyScope(shop.value,start.value))
 // Session-memory only: never store these drafts unencrypted on this device.
 const sessionDrafts=new Map(),selectShop=ref(shop.value||'1'),selectMonth=ref(month.value)
 const selectScope=computed(()=>monthlyScope(selectShop.value,monthStart(selectMonth.value)))
-function rememberSession(){if(props.standalone&&editing.value&&scope.value)sessionDrafts.set(scope.value,clone({...data.value,monthlyStep:step.value}))}
+function rememberSession(){if(props.settingsMode&&editing.value&&scope.value)sessionDrafts.set(scope.value,clone({...data.value,monthlyStep:step.value}))}
 async function switchScope(){
  if(!selectScope.value||busy.value)return
  if(editing.value&&selectScope.value===scope.value)return
@@ -68,6 +68,7 @@ onMounted(async()=>{
  window.addEventListener('beforeunload',protect)
 })
 function protect(e){if(dirty){e.preventDefault();e.returnValue=''}}
+function onPlanSaved(){dirty=false;saving.value='تنظیمات برنامه ذخیره شد.'}
 onBeforeUnmount(()=>{window.removeEventListener('beforeunload',protect);clearTimeout(timer);handle?.close()})
 function reset(){autoMode.value=false;advanced.value=false;clearTimeout(timer);seq++;handle?.close();handle=null;editing.value=false;data.value=initial();step.value=selected.value=0;dirty=false;pass.value='';saving.value=''}
 function leave(){
@@ -85,9 +86,9 @@ async function persist(){
  }catch{if(id===seq)saving.value='ذخیره نشد. فضای مرورگر یا تغییر در زبانهٔ دیگر را بررسی کنید و فایل بگیرید.'}
 }
 watch([data,step],()=>{
- if(!editing.value)return
+ if(!editing.value||readOnly.value)return
  dirty=true
- if(!handle){saving.value=props.standalone?'تغییرات این برنامه به صورت موقت در حافظه است.':'تغییرات در حافظه است. پیش از بستن صفحه فایل رمزدار بگیرید.';return}
+ if(!handle){saving.value=props.settingsMode?'تغییرات تنظیمات هنوز ذخیره نشده است.':props.standalone?'تغییرات این برنامه به صورت موقت در حافظه است.':'تغییرات در حافظه است. پیش از بستن صفحه فایل رمزدار بگیرید.';return}
  clearTimeout(timer);seq++;saving.value='در انتظار ذخیره…';timer=setTimeout(persist,280)
 },{deep:true,flush:'sync'})
 function validate(d){
@@ -105,7 +106,7 @@ async function begin(auto=false,file=null){
    handle=await openMonthlyDraft({account:account.value,scope:scope.value,passphrase:pass.value,storage:localStorage,lock:navigator.locks?(k,fn)=>navigator.locks.request(k,fn):null})
    d=handle.data
   }else if(file)d=await openLocal(file,pass.value)
-  else if(props.standalone&&sessionDrafts.has(scope.value))d=clone(sessionDrafts.get(scope.value))
+  else if(props.settingsMode&&sessionDrafts.has(scope.value))d=clone(sessionDrafts.get(scope.value))
   if(d)validate(d)
   data.value=d?{...d,days:d.days.filter(day=>!isSabaHoliday(day))}:{...initial(),start:start.value,monthlyScope:scope.value,days:monthDates(start.value).filter(day=>!isSabaHoliday(day))}
   step.value=d?.monthlyStep||0;selected.value=0
@@ -182,28 +183,23 @@ function printPlan(){window.print()}
 <section class="monthly" dir="rtl" ref="anchor">
  <div class="controls">
   <button v-if="!standalone" class="back" @click="leave">بازگشت به ثبت روزانه</button>
-  <h2>{{standalone?'تقویم و برنامه تولید':'دریافت برنامهٔ ماهانه'}}</h2>
+  <h2>{{settingsMode?'تنظیمات برنامه تولید':standalone?'تقویم و برنامه تولید':'دریافت برنامهٔ ماهانه'}}</h2>
   <div v-if="standalone" class="grid standalone-selectors" aria-label="انتخاب ماه و کارگاه">
    <label>کارگاه<select v-model="selectShop" @change="switchScope" :disabled="busy"><option value="1">کارگاه ۱</option><option value="2">کارگاه ۲</option></select></label>
    <label>ماه شمسی<input v-model="selectMonth" inputmode="numeric" placeholder="۱۴۰۵/۱۰" @change="switchScope" :disabled="busy"></label>
    <div class="buttons"><button type="button" class="back" @click="changeMonth(-1)" :disabled="busy">ماه قبل</button><button type="button" class="back" @click="changeMonth(1)" :disabled="busy">ماه بعد</button></div>
   </div>
-  <template v-if="advanced"><b>گام {{fa(step+1)}} از ۶ · {{steps[step]}}</b>
+  <template v-if="advanced&&!standalone"><b>گام {{fa(step+1)}} از ۶ · {{steps[step]}}</b>
   <progress :value="step+1" max="6"></progress></template>
   <p v-if="note" role="alert">{{note}}</p>
   <fieldset :disabled="busy">
-   <div v-if="!editing||(advanced&&step===0)">
+   <div v-if="!editing||(!standalone&&advanced&&step===0)">
     <div v-if="!standalone" class="grid"><label>کارگاه<select v-model="shop" :disabled="editing"><option value="">انتخاب کنید</option><option value="1">کارگاه ۱</option><option value="2">کارگاه ۲</option></select></label>
     <label>ماه شمسی<input :disabled="editing" v-model="month" placeholder="۱۴۰۵/۰۱"></label></div>
     <template v-if="!editing">
      <button v-if="standalone" :disabled="!scope" @click="begin()">مشاهده برنامه و تقویم ماه</button>
-     <p v-if="standalone">اطلاعات ویرایش‌شده در این صفحه تا زمان بستن صفحه در حافظه است؛ گزارش‌های واقعی از منبع ثبت‌شده بارگذاری می‌شوند.</p>
-     <details v-if="standalone"><summary>بازیابی پیش‌نویس یا پشتیبان اختیاری</summary>
-      <label>رمز فایل پشتیبان<input type="password" autocomplete="off" maxlength="256" v-model="pass"></label>
-      <label>باز کردن فایل ماه<input :disabled="!scope||pass.length<12" type="file" accept=".saba" @change="begin(false,$event.target.files[0]);$event.target.value=''"></label>
-      <button v-if="account" :disabled="!scope||pass.length<12" @click="begin(true)">بازگشایی پیش‌نویس رمزدار قبلی</button>
-     </details>
-     <template v-else>
+     <p v-if="standalone&&!readOnly">اطلاعات ویرایش‌شده در این صفحه تا زمان بستن صفحه در حافظه است؛ گزارش‌های واقعی از منبع ثبت‌شده بارگذاری می‌شوند.</p>
+     <template v-if="!standalone">
      <p>پیش‌نویس خصوصی است. رمز حداقل ۱۲ نویسه دارد و بازیابی نمی‌شود. همگام‌سازی بین دستگاه‌ها انجام نمی‌شود.</p>
      <label>رمز برای بازگشایی یا ذخیرهٔ خودکار<input type="password" autocomplete="off" maxlength="256" v-model="pass"></label>
      <button v-if="account" :disabled="!scope||pass.length<12" @click="begin(true)">باز کردن یا ایجاد پیش‌نویس رمزدار در مرورگر</button>
@@ -219,8 +215,8 @@ function printPlan(){window.print()}
     </template>
    </div>
    <template v-if="editing">
-    <button v-if="!standalone||advanced" type="button" class="back" @click="advanced=!advanced">{{advanced?'بازگشت به نمای برنامه و پیشرفت':'محاسبه تفصیلی ظرفیت و فرمول‌ها'}}</button>
-    <SabaOrderPlan v-if="!advanced" :key="scope" :data="data" :catalog="catalog" :shop="String(shop)"/>
+    <button v-if="!standalone" type="button" class="back" @click="advanced=!advanced">{{advanced?'بازگشت به نمای برنامه و پیشرفت':'محاسبه تفصیلی ظرفیت و فرمول‌ها'}}</button>
+    <SabaOrderPlan v-if="standalone||!advanced" :key="scope" :data="data" :catalog="catalog" :shop="String(shop)" :read-only="readOnly" :settings-mode="settingsMode" @saved="onPlanSaved"/>
     <template v-else>
     <p>کارگاه {{fa(shop)}} · {{fa(month)}} · {{fa(data.days.length)}} روز کار</p>
     <label v-if="step===1">افزودن مدل تولیدی<select id="monthlyProduct" @change="add($event.target.value);$event.target.value=''"><option value="">کد و نام کالا</option><option v-for="g in options" :value="g.code">{{g.code}} · {{g.name}} · {{g.basis}}</option></select></label>
@@ -285,9 +281,8 @@ function printPlan(){window.print()}
      <button v-else @click="printPlan">چاپ برنامهٔ ماهانه</button>
     </div>
     </template>
-    <details v-if="standalone&&!advanced"><summary>محاسبات تفصیلی (اختیاری)</summary><button type="button" class="back" @click="advanced=true">باز کردن محاسبات تفصیلی ظرفیت و فرمول‌ها</button></details>
-    <p role="status">{{saving}}</p>
-    <details><summary>نگهداری و بازگشایی برنامه</summary>
+    <p v-if="!readOnly" role="status">{{saving}}</p>
+    <details v-if="!standalone"><summary>نگهداری و بازگشایی برنامه</summary>
      <label>رمز فایل خروجی<input type="password" v-model="pass" maxlength="256" autocomplete="off"></label>
      <button @click="download">دریافت فایل رمزدار ماه</button>
      <button v-if="autoMode" @click="erase">حذف پیش‌نویس مرورگر</button>
@@ -296,7 +291,7 @@ function printPlan(){window.print()}
    </template>
   </fieldset>
  </div>
- <section v-if="advanced&&step===5" class="paper">
+ <section v-if="!standalone&&advanced&&step===5" class="paper">
   <h2>برنامهٔ تولید کارگاه {{fa(shop)}} · {{fa(month)}}</h2>
   <p>{{fa(data.days.length)}} روز تخصیص · {{fa(data.minutes)}} دقیقه در روز · اتلاف برق {{fa(data.power)}} دقیقه · خالص {{fa(report.net)}} دقیقه</p>
   <p>مدل‌ها به ترتیب موعد و با یک مدل در هر روز برنامه‌ریزی می‌شوند. سقف ماه هر مدل مستقل است. دسته‌ها کامل و هر روز از ابتدا شروع می‌شوند. تأمین مواد و زمان برش طبق تأیید سرپرست است. این گزارش تعهد تحویل نیست.</p>
