@@ -1,5 +1,6 @@
 import {readCatalog,publicCatalog} from '../utils/catalog-control'
 import {normalizeCustomerOrder,attachCustomerProducts,customerOrderHash,customerOrderBuckets} from '../../shared/saba-customer-production-order.mjs'
+import {reserveCustomerOrderRateSql,customerOrderRateArgs} from '../utils/saba-customer-order-rate.mjs'
 import {tehranToday} from '../../shared/saba-survey.mjs'
 const fail=(statusCode,statusMessage)=>{throw createError({statusCode,statusMessage})}
 export default defineEventHandler(async event=>{
@@ -24,9 +25,8 @@ export default defineEventHandler(async event=>{
   if(input.deliveryDate<today)fail(400,'موعد تحویل نباید در گذشته باشد.')
   const buckets=await customerOrderBuckets(secret,ip,input.phone,now)
   if(!buckets)fail(503,'ثبت سفارش موقتاً در دسترس نیست.')
-  const sql="INSERT INTO saba_customer_order_rate_v1(bucket,used,expires) VALUES(?,1,?) ON CONFLICT(bucket) DO UPDATE SET used=used+1 WHERE used<?"
-  const counters=await db.batch(buckets.map(b=>db.prepare(sql).bind(b.key,b.expires,b.limit)))
-  if(counters.some(r=>r?.meta?.changes!==1))fail(429,'تعداد درخواست‌ها بیش از حد مجاز است؛ بعداً تلاش کنید.')
+  const counter=await db.prepare(reserveCustomerOrderRateSql).bind(...customerOrderRateArgs(buckets)).run()
+  if(counter?.meta?.changes!==3)fail(429,'تعداد درخواست‌ها بیش از حد مجاز است؛ بعداً تلاش کنید.')
   // Only after a valid, rate-limited request is the authoritative small public
   // catalog read. Never use internal goods/BOM data or a stale public cache to accept.
   const request=attachCustomerProducts(input,publicCatalog(await readCatalog(db)))
