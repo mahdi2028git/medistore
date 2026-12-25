@@ -5,8 +5,8 @@ import {safeSemanticQuery,rankSemanticIndex,decodeVector} from '../shared/saba-p
 import {rankProducts} from '../shared/product-name-search.mjs'
 import {publicEmbeddingIndex} from '../server/utils/saba-public-product-embeddings.mjs'
 import {runPublicSemanticSearch,reserveSemanticSql,publicSemanticDailyLimit} from '../server/utils/saba-public-semantic-service.mjs'
-import {publicSemanticBenchmark} from './fixtures/saba-public-semantic-queries.mjs'
-const catalog=publicEmbeddingIndex.map(r=>({id:r.id,name:r.name,model:r.text}))
+import {publicSemanticBenchmark,publicSemanticBenchmarkCatalog} from './fixtures/saba-public-semantic-queries.mjs'
+const catalog=publicSemanticBenchmarkCatalog
 const hits=(items,expected)=>items.findIndex(x=>expected.includes(x.id))+1
 test('measured neural index contains only 23 public IDs, 1024 dimensions, no commercial data',()=>{assert.equal(publicEmbeddingIndex.length,23);assert.ok(publicEmbeddingIndex.every(r=>Object.keys(r).every(k=>['id','name','text','vector'].includes(k))&&decodeVector(r.vector)?.length===1024))})
 test('privacy and product constraint guards reject codes, contacts, arbitrary names/PII; safe typo is canonical',()=>{for(const q of ['2078033','گان بیمار علی رضایی 00000000000','نام مشتری نمونه','گان example@example.com','ساک دستی عرفان','https://example.com','گان 1234 5678 9012'])assert.equal(safeSemanticQuery(q),null);assert.equal(safeSemanticQuery('روبلاشی ۵۰×۷۰'),'روبالشی 50 × 70');assert.equal(safeSemanticQuery('شان سوراخ دار جراحی ۶۰ در ۶۰'),'شان پرفوره جراحی 60 × 60')})
