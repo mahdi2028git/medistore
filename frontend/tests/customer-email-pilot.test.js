@@ -96,7 +96,7 @@ test('Resend requires an explicit pilot flag and never follows redirects',async(
  assert.equal(resendPilotSender({...config,RESEND_FROM:'noreply@example.com'}),null)
  const sender=resendPilotSender(config,async(url,r)=>{
   assert.equal(url,'https://api.resend.com/emails')
-  assert.equal(r.redirect,'error')
+  assert.equal(r.redirect,'manual')
   assert.equal(r.headers.authorization,'Bearer '+config.RESEND_API_KEY)
   assert.deepEqual(JSON.parse(r.body),{from:config.RESEND_FROM,to:[msg.to],subject:msg.subject,text:msg.text})
   return {ok:true,json:async()=>({id:'stub-id'})}
