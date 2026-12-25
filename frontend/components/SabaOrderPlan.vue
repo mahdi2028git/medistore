@@ -1,10 +1,11 @@
 <script setup>
+import SabaSearchCombobox from './SabaSearchCombobox.vue'
 import SabaScopedProductTargets from './SabaScopedProductTargets.vue'
 import SabaCommercialPlan from './SabaCommercialPlan.vue'
 import SabaForecastPlan from './SabaForecastPlan.vue'
 import {publicProposedMetrics,dailyCapacityTargets} from '../shared/saba-public-proposed-goal.mjs'
 import {rankProducts} from '../shared/product-name-search.mjs'
-import {computed,ref,onMounted,watch,nextTick} from 'vue'
+import {computed,ref,onMounted,watch,nextTick,useId} from 'vue'
 import {digits,solar,tehranToday,monthDates} from '../shared/saba-survey.mjs'
 import {computeOrderPlan,progressAsOf,quantity,monthCalendar,isPlanningHoliday} from '../shared/saba-order-plan.mjs'
 import {planningCalendarGrid,calendarDayMetrics} from '../shared/saba-planning-calendar.mjs'
@@ -13,6 +14,7 @@ import {finalPlannerGoods,isSetComponent} from '../shared/saba-production-settin
 import {stagePeriodMetrics,periodBounds,finalReceiptMap,googleApprovedMap,intermediatePeriodMetrics,periodProductProgress,actualOnlyStageMetrics,actualOnlyStageProducts} from '../shared/saba-production-period-summary.mjs'
 import SabaProductionTimeline from './SabaProductionTimeline.vue'
 
+const productPickerId='order-plan-product-'+useId()
 const props=defineProps({data:{type:Object,required:true},catalog:{type:Array,required:true},shop:{type:String,required:true},publicSnapshot:Object,readOnly:Boolean,settingsMode:Boolean})
 const emit=defineEmits(['saved'])
 const today=tehranToday()
@@ -402,7 +404,7 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
   <details v-if="!readOnly" class="add-box" :open="settingsMode">
    <summary>تنظیم کالا، سفارش و ظرفیت (اختیاری)</summary>
    <p>اگر بازرگانی اعلام نکرده، برنامه موقت از میانگین سفارش‌های موجود در سه ماه قبل با روزهای کاری ماه تهیه می‌شود. در صورت اعلام سفارش صفر، هر دو مقدار را صفر ثبت کنید.</p>
-   <div class="line"><label>جستجوی کالا<input v-model="search" @input="pick=''" placeholder="نام، مدل یا مشخصات"></label><label>انتخاب کالا<select v-model="pick"><option value="">انتخاب کنید</option><option v-for="g in options" :key="g.code" :value="g.code">{{g.code}} · {{g.name}}</option></select></label><button type="button" :disabled="!pick" @click="add(pick)">افزودن</button><button type="button" class="secondary" :disabled="!history.length" @click="addHistory">انتخاب کالاهای دارای سفارش قبلی</button></div>
+   <div class="line"><SabaSearchCombobox :id="productPickerId" :query="search" :selected-code="String(pick||'')" :selected-name="items.find(g=>String(g.code)===String(pick))?.name||''" :options="options.map(g=>({code:String(g.code),name:g.name,unit:g.basis}))" label="انتخاب کالا" placeholder="نام، کد یا مدل کالا" @query="search=$event" @select="g=>{pick=g.code;search=''}" @clear="pick=''"/><button type="button" :disabled="!pick" @click="add(pick)">افزودن</button><button type="button" class="secondary" :disabled="!history.length" @click="addHistory">انتخاب کالاهای دارای سفارش قبلی</button></div>
    <label class="shared"><input type="checkbox" v-model="plan.allocationsConfirmed">تخصیص منابع مشترک بین این کالاها را تأیید کردم؛ نرخ‌های هر کالا ظرفیت مستقل کل کارگاه نیستند.</label>
   </details>
   <details v-if="!settingsMode&&(unplanned.length||componentItems.length)" class="unplanned"><summary>کالاهای بدون برنامه ({{f(unplanned.length)}})</summary><div v-for="g in unplanned" :key="g.code" class="unplanned-row"><span>{{g.name}} · {{g.code}}</span><span>{{g.basis}} · هدف تعیین نشده</span></div><template v-if="componentItems.length"><h4>اجزای برش و ست (جدا از محصول نهایی)</h4><div v-for="g in componentItems" :key="g.code" class="unplanned-row"><span>{{g.name}} · {{g.code}}</span><span>جزء ست · در جمع نهایی مستقل محاسبه نمی‌شود</span></div></template></details>

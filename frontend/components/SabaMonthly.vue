@@ -1,6 +1,7 @@
 <script setup>
+import SabaSearchCombobox from './SabaSearchCombobox.vue'
 import {rankProducts} from '../shared/product-name-search.mjs'
-import {ref,computed,watch,onMounted,onBeforeUnmount,nextTick} from 'vue'
+import {ref,computed,watch,onMounted,onBeforeUnmount,nextTick,useId} from 'vue'
 import SabaFields from './SabaFields.vue'
 import SabaOrderPlan from './SabaOrderPlan.vue'
 import {officialCalendarKnown} from '../shared/saba-period.mjs'
@@ -11,6 +12,7 @@ import {openLocal,saveLocal} from '../shared/saba-local.mjs'
 import {withDays} from '../shared/saba-day.mjs'
 import {openMonthlyDraft,monthlyScope} from '../shared/saba-monthly-draft.mjs'
 import {monthStart,pipeline,observations,computeMonth,count} from '../shared/saba-monthly.mjs'
+const productPickerId='monthly-product-'+useId()
 const props=defineProps(['catalog','snapshot','account','initialShop','initialMonth','standalone','settingsMode','publicSnapshot','allowedShops'])
 const emit=defineEmits(['back'])
 const steps=['ماه و تقویم','کالا و هدف','ظرفیت و منابع','اجزا و برش','ترتیب و هم‌زمانی','مرور و چاپ']
@@ -222,7 +224,7 @@ function printPlan(){window.print()}
     <SabaOrderPlan v-if="standalone||!advanced" :key="scope" :data="data" :catalog="catalog" :shop="String(shop)" :public-snapshot="publicSnapshot" :read-only="readOnly" :settings-mode="settingsMode" @saved="onPlanSaved"/>
     <template v-else>
     <p>کارگاه {{fa(shop)}} · {{fa(month)}} · {{fa(data.days.length)}} روز کار</p>
-    <label v-if="step===1">جستجوی نام یا مدل کالا<input v-model="productQuery" type="search" placeholder="نام، مدل یا مشخصات"></label><label v-if="step===1">افزودن مدل تولیدی<select id="monthlyProduct" @change="add($event.target.value);$event.target.value=''"><option value="">انتخاب کالا</option><option v-for="g in productOptions" :value="g.code">{{g.code}} · {{g.name}} · {{g.basis}}</option></select></label>
+    <SabaSearchCombobox v-if="step===1" :id="productPickerId" :query="productQuery" :options="productOptions.map(g=>({code:String(g.code),name:g.name,unit:g.basis}))" label="افزودن مدل تولیدی" placeholder="نام، کد یا مدل کالا" @query="productQuery=$event" @select="g=>{add(g.code);productQuery=''}" @clear="productQuery=''"/>
     <p v-if="step===1&&!options.length">فهرست کارگاه در دسترس نیست. دسترسی و اتصال را بررسی کنید.</p>
     <label v-if="step>=1&&step<5&&job">مدل در حال ویرایش<select v-model="selected"><option v-for="(item,k) in data.jobs" :value="k">{{item.code}} · {{item.name}} · {{item.unit}}</option></select></label>
     <div v-if="step===1&&job">

@@ -1,4 +1,5 @@
 <script setup>
+import SabaSearchCombobox from '../components/SabaSearchCombobox.vue'
 import {computed,ref,onMounted} from 'vue'
 import {customerOrderUnit} from '../shared/saba-customer-production-order.mjs'
 import {rankProducts} from '../shared/product-name-search.mjs'
@@ -11,7 +12,7 @@ const fa=v=>String(v??'').replace(/\d/g,d=>'۰۱۲۳۴۵۶۷۸۹'[d])
 const qty=v=>{const n=Number(digits(String(v)).trim());return Number.isSafeInteger(n)&&n>=1&&n<=1000000?n:null}
 const semantic=ref(null),semanticBusy=ref(false);let semanticEpoch=0
 function clearSemantic(){semanticEpoch++;semantic.value=null;semanticBusy.value=false}
-const localChoices=computed(()=>rankProducts(products.value,query.value))
+const localChoices=computed(()=>rankProducts(products.value.map(p=>({...p,code:p.code??String(p.id)})),query.value))
 const choices=computed(()=>{const list=localChoices.value,ids=semantic.value?.mode==='rerank'?semantic.value.ids:[];return [...ids.map(id=>list.find(p=>p.id===id)).filter(Boolean),...list.filter(p=>!ids.includes(p.id))]})
 const similarChoices=computed(()=>semantic.value?.mode==='similar'&&!localChoices.value.length?semantic.value.ids.map(id=>products.value.find(p=>p.id===id)).filter(Boolean):[])
 async function checkSimilar(){if(semanticBusy.value)return;const q=query.value.trim(),epoch=++semanticEpoch;if(!q)return;semanticBusy.value=true;semantic.value=null;try{const data=await $fetch('/api/product-semantic-search',{method:'POST',body:{query:q},retry:0});if(epoch===semanticEpoch&&q===query.value.trim()&&Array.isArray(data?.ids))semantic.value=data}catch{}finally{if(epoch===semanticEpoch)semanticBusy.value=false}}
@@ -46,8 +47,8 @@ async function submit(){
   <template v-if="!receipt">
    <section class="card"><h2>اطلاعات درخواست‌کننده</h2><label>نام مشتری / بیمارستان<input v-model="customer" maxlength="120" autocomplete="organization" :disabled="locked" required></label><label>شماره تماس<input v-model="phone" type="tel" inputmode="tel" maxlength="32" autocomplete="tel" :disabled="locked" required></label><label>تاریخ موردنیاز تحویل (شمسی)<input v-model="delivery" placeholder="۱۴۰۵/۱۰/۲۰" inputmode="numeric" maxlength="10" :disabled="locked" required></label><small>تاریخ موردنیاز شماست، نه تعهد تحویل.</small><label class="trap" aria-hidden="true">وب‌سایت<input v-model="website" tabindex="-1" autocomplete="off"></label></section>
    <section class="card"><h2>افزودن محصول</h2><p v-if="loading">در حال دریافت محصولات…</p><p v-else-if="catalogError" role="alert">{{catalogError}} <button :disabled="locked" @click="load">تلاش مجدد</button></p><template v-else>
-    <label>جستجوی نام یا مدل کالا<input v-model="query" @input="selected=null;clearSemantic()" type="search" placeholder="مثلاً ست گان بیمار" :disabled="locked"></label><button v-if="query.trim().includes(' ')" type="button" class="secondary" :disabled="locked||semanticBusy" @click="checkSimilar">{{semanticBusy?'در حال بررسی…':'بررسی نتایج مشابه'}}</button><p v-if="semantic?.mode==='lexical'">نتیجه بر اساس جستجوی معمول نمایش داده می‌شود.</p><div v-if="similarChoices.length"><p>کالاهای مشابه (انتخاب باید با بررسی شما باشد):</p><button v-for="p in similarChoices" :key="p.id" type="button" @click="chooseSimilar(p)" :disabled="locked">{{p.name}}</button></div>
-    <label>محصول<select v-model="selected" :disabled="locked"><option :value="null">انتخاب کنید</option><option v-for="p in choices" :key="p.id" :value="p.id">{{p.name}} · {{p.unit}}</option></select></label>
+    <SabaSearchCombobox id="customer-production-product" :query="query" :selected-code="selected==null?'':String(selected)" :selected-name="picked?.name||''" :options="choices.map(p=>({code:String(p.id),name:p.name,unit:p.unit}))" label="محصول" placeholder="نام، کد یا مدل کالا" :disabled="locked" @query="v=>{query=v;selected=null;clearSemantic()}" @select="g=>{selected=Number(g.code);query='';clearSemantic()}" @clear="selected=null"/><button v-if="query.trim().includes(' ')" type="button" class="secondary" :disabled="locked||semanticBusy" @click="checkSimilar">{{semanticBusy?'در حال بررسی…':'بررسی نتایج مشابه'}}</button><p v-if="semantic?.mode==='lexical'">نتیجه بر اساس جستجوی معمول نمایش داده می‌شود.</p><div v-if="similarChoices.length"><p>کالاهای مشابه (انتخاب باید با بررسی شما باشد):</p><button v-for="p in similarChoices" :key="p.id" type="button" @click="chooseSimilar(p)" :disabled="locked">{{p.name}}</button></div>
+    
     <label>تعداد {{picked?.unit||''}}<input v-model="quantity" inputmode="numeric" :disabled="locked"></label>
     <details><summary>مشخصات سفارشی (اختیاری)</summary><label>رنگ<input v-model="color" maxlength="100" :disabled="locked"></label><label>اندازه<input v-model="size" maxlength="100" :disabled="locked"></label><label>چاپ / نوشته موردنیاز<input v-model="print" maxlength="180" :disabled="locked"></label></details>
     <button :disabled="locked||!picked||qty(quantity)===null" @click="add">افزودن محصول</button>
