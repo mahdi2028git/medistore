@@ -5,7 +5,7 @@
 // and TF-IDF character trigram similarity. Explicit attributes stay exact.
 const ascii=s=>String(s??'').replace(/[۰-۹]/g,x=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(x))).replace(/[٠-٩]/g,x=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(x)));
 const normalizeProductName=s=>ascii(s).normalize('NFKC').toLowerCase().replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/[‌‍]/g,' ').replace(/[َ-ْـ\u064B-\u065F\u0670]/g,'').replace(/[آأإ]/g,'ا').replace(/٫/g,'.').replace(/(?<=\d)[x×*](?=\d)/g,' × ').replace(/(\d)(\p{L})/gu,'$1 $2').replace(/(\p{L})(\d)/gu,'$1 $2').replace(/[^\p{L}\p{N}×.]+/gu,' ').replace(/\s+/g,' ').trim();
-const aliases=[['نسکافه ای','نسکافه‌ای','کرم'],['شرانگ','چرم','چرمی'],['آستر','استر','lining'],['سر زیپ','سرزیپ','زیپ کش','اسلایدر'],['شلاقی','شلا قی','شلاق'],['لیبل','برچسب','مارک'],['ام ار ای','mri','ام آر آی'],['اسلیو','sleeve'],['اطفال','کودک','بچه'],['بسته بندی','بستهبندی']];
+const aliases=[['نسکافه ای','نسکافه‌ای','کرم'],['شرانگ','چرم','چرمی'],['آستر','استر','lining'],['سر زیپ','سرزیپ','زیپ کش','اسلایدر'],['شلاقی','شلا قی','شلاق'],['لیبل','برچسب','مارک'],['ام ار ای','mri','ام آر آی'],['اسلیو','sleeve'],['اطفال','کودک','بچه'],['بسته بندی','بستهبندی'],['پرفوره','سوراخدار','سوراخ دار'],['روبالشی','روکش بالش']];
 const literal=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 const contains=(text,term)=>new RegExp('(?:^| )'+literal(term)+'(?: |$)','u').test(text);
 const tokens=s=>normalizeProductName(s).split(' ').filter(x=>x&&x!=='×'&&!['و','از','برای','ای'].includes(x));
