@@ -244,3 +244,30 @@ jobs:
           base=https://meditoos.ir
           status="$(curl -sS --max-time 25 -o /dev/null -w '%{http_code}' "$base/api/order-readiness?id=00000000-0000-5000-8000-000000000001")"
           test "$status" = 401
+
+      - name: Verify live mother pack metadata and product quantity chooser
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict'
+          const base='https://meditoos.ir'
+          let products
+          for(let attempt=0;attempt<8;attempt++){
+            try{
+              const response=await fetch(base+'/api/products',{cache:'no-store',signal:AbortSignal.timeout(15000)})
+              const data=await response.json()
+              if(response.ok&&Array.isArray(data)&&data.length&&data.every(p=>Object.hasOwn(p,'outer_pack_count')&&['ست','عدد'].includes(p.outer_pack_unit))){products=data;break}
+            }catch{}
+            await new Promise(resolve=>setTimeout(resolve,3000))
+          }
+          assert(products?.length,'Mother pack metadata not returned')
+          for(const p of products)assert(p.outer_pack_count===null||(Number.isSafeInteger(p.outer_pack_count)&&p.outer_pack_count>0))
+          const sample=products.find(p=>p.id===2078834)
+          assert(sample&&sample.outer_pack_unit==='ست')
+          let html=''
+          for(let attempt=0;attempt<8;attempt++){
+            try{const response=await fetch(base+'/products/'+sample.id,{cache:'no-store',signal:AbortSignal.timeout(15000)});if(response.ok){html=await response.text();if(html.includes('تعداد در بسته مادر')&&html.includes('product-order-mode'))break}}catch{}
+            await new Promise(resolve=>setTimeout(resolve,3000))
+          }
+          assert(html.includes('تعداد در بسته مادر')&&html.includes('product-order-mode'))
+          console.log('Live mother-pack metadata and single/pack chooser verified; no order submitted.')
+          JS
