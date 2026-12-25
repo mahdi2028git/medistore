@@ -1,4 +1,4 @@
-import {requireCatalogAdmin} from '../../utils/catalog-admin'
+import {requireSabaPlanningManager as requireCatalogAdmin} from '../../utils/saba-internal-access.js'
 import {validPlanScope} from '../../../shared/saba-production-settings.mjs'
 import {historicalWorkshopTimeline} from '../../utils/saba-production-history.js'
 import {receivedWorkshopReports} from '../../utils/saba-received-reports.js'

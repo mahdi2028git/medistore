@@ -33,8 +33,11 @@ test('manager write route verifies admin and same-origin before DB access',async
  await assert.rejects(run({admin:true,origin:false}),/forbidden/)
  await assert.rejects(run({admin:true,origin:true,body:{month:'1405/13',workshop:'1',expectedRevision:0,plan:input}}),{statusCode:400})
 })
-test('manager page is server-protected by existing private middleware',async()=>{
+test('manager page permits active Saba manager only, not ordinary workshop worker',async()=>{
  const raw=readFileSync(new URL('../server/middleware/saba-survey.js',import.meta.url),'utf8')
- const run=new Function('defineEventHandler','getRequestURL','currentImedAdmin','setHeader','sendRedirect',raw.replace(/^import .*$/gm,'').replace('export default','return'))(f=>f,e=>e,e=>e.admin,(e,k,v)=>e.cache=v,(e,path,status)=>[path,status])
- const event={pathname:'/dashboard/saba-production-settings'};assert.deepEqual(await run(event),['/dashboard',302]);assert.equal(event.cache,'private, no-store');assert.equal(await run({...event,admin:true}),undefined)
+ const run=new Function('defineEventHandler','getRequestURL','currentImedAdmin','setHeader','sendRedirect','requireInternalProduction','requireSabaPlanningManager','createError',raw.replace(/^import .*$/gm,'').replace('export default','return'))(f=>f,e=>e,e=>e.admin,(e,k,v)=>e.cache=v,()=>{},async e=>{if(!e.scope)throw Object.assign(Error('forbidden'),{statusCode:403});return e.scope},async e=>{if(!e.scope?.manager)throw Object.assign(Error('forbidden'),{statusCode:403});return e.scope},e=>Object.assign(Error('forbidden'),e))
+ const pathname='/dashboard/saba-production-settings'
+ await assert.rejects(run({pathname}),{statusCode:403})
+ await assert.rejects(run({pathname,scope:{manager:false,allowed:['1']}}),{statusCode:403})
+ assert.equal(await run({pathname,scope:{manager:true,allowed:['1','2']}}),undefined)
 })

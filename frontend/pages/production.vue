@@ -8,10 +8,7 @@ const workshop=ref(access.workshop),initialMonth=typeof useRoute().query.month==
 async function loadPlanner(){
  plannerState.value='checking'
  try{
-  if(!access.admin){plannerState.value='scoped';return}
-  const session=await $fetch('/api/admin/session',{cache:'no-store',retry:0})
-  if(session?.role!=='admin'){plannerState.value='denied';return}
-  if(typeof session.sabaDraftId==='string')plannerAccount.value=session.sabaDraftId
+  if(!access.manager){plannerState.value='scoped';return}
   const data=await $fetch('/api/admin/saba-planner-goods',{cache:'no-store',retry:0})
   plannerGoods.value=data.rows.filter(g=>[1,2].includes(g.shop))
   if(!plannerGoods.value.length){plannerState.value='error';return}

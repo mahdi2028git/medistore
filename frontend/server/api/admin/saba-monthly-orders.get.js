@@ -1,5 +1,5 @@
 import {readManualProductionTargets,effectiveManualProductionTargets} from '../../utils/saba-product-targets.js'
-import {requireCatalogAdmin} from '../../utils/catalog-admin'
+import {requireSabaPlanningManager as requireCatalogAdmin} from '../../utils/saba-internal-access.js'
 import {priorMonth,previousMonths,monthCalendar} from '../../../shared/saba-order-plan.mjs'
 import {monthStart} from '../../../shared/saba-monthly.mjs'
 import {savedProductionPlan} from '../../utils/saba-production-settings.js'
