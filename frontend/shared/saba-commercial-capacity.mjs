@@ -130,7 +130,8 @@ export function capacityToPromise(input,candidate){
  if(!validatePlanningContext(input.context,input)||!candidate||candidate.confirmed!==false||!qty(candidate.quantity)||candidate.quantity===0||!validCode(candidate.code)||!['عدد','ست'].includes(candidate.unit)||!validDate(candidate.dueDate)||candidate.dueDate<input.asOf||!safeName(candidate.name)||!safeName(candidate.id))return unknown
  const base=computeCommercialCapacity({...input,conservative:true})
  if(!base.ready||!base.finishable)return {...unknown,reason:'existing-commitments-or-input-unresolved'}
- const check=(amount,dueDate)=>amount===0?true:computeCommercialCapacity({...input,conservative:true,candidate:{...candidate,quantity:amount,dueDate}}).finishable
+ let inputUnresolved=false
+ const check=(amount,dueDate)=>{if(amount===0)return true;const p=computeCommercialCapacity({...input,conservative:true,candidate:{...candidate,quantity:amount,dueDate}});if(!p.ready||p.shortages?.some(s=>['stock-not-verified','cyclic-bom','finished-route-unknown'].includes(s.reason)))inputUnresolved=true;return p.finishable}
  const routes=input.context.recipes.filter(r=>r.code===candidate.code&&r.unit===candidate.unit&&r.stage!=='برش')
  if(routes.length!==1)return {...unknown,reason:'finished-route-unknown'}
  const route=routes[0],opening=input.context.stock.find(r=>r.warehouse===route.warehouse&&r.code===candidate.code&&r.unit===candidate.unit)?.free
@@ -139,6 +140,7 @@ export function capacityToPromise(input,candidate){
  let lo=0,hi=Math.min(1000000,upper)
  while(lo<hi){const mid=Math.ceil((lo+hi)/2);if(check(mid,candidate.dueDate))lo=mid;else hi=mid-1}
  const earliest=base.calendar.all.filter(d=>d>=input.asOf).find(d=>check(candidate.quantity,d))??null
+ if(inputUnresolved)return {...unknown,reason:'candidate-input-unresolved'}
  return {unknown:false,maxAcceptable:Math.min(lo,candidate.quantity),earliestFeasibleDate:earliest,remainingCapacity:lo,requested:candidate.quantity,capacityBounded:upper>1000000&&lo===1000000,reason:'lower-confirmed-rate; maxAcceptable capped at requested quantity; remainingCapacity is incremental for this SKU only',stockSource:input.context.stockSource,bomSource:input.context.bomSource,capacitySource:input.context.capacitySource}
 }
 
