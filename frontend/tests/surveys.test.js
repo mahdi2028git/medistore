@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 const read=file=>readFileSync(new URL('../'+file,import.meta.url),'utf8')
-test('survey menu keeps Google and report summary while hiding redundant local links',()=>{
+test('survey menu uses native report and retains summary',()=>{
  const page=read('pages/surveys.vue')
  for(const q of ['workshop=1','workshop=2','monthly=1'])
   assert.ok(read('server/middleware/saba-survey.js').includes('/dashboard/saba-capacity-survey?'+q))
@@ -10,9 +10,10 @@ test('survey menu keeps Google and report summary while hiding redundant local l
   const menu=read(file)
   assert.ok(menu.includes('/surveys')&&menu.includes('/dashboard/saba-capacity-survey?monthly=1'))
  }
- assert.ok(page.includes('context.surveyLinks')&&page.includes('shownGoogleLinks')&&page.includes('SabaWorkshopSummary'))
- assert.ok(page.includes(':href="link.url"'))
- assert.doesNotMatch(page,/ثبت گزارش روزانه در مدیتوس|SabaDailySend|ورود به پنل|دریافت برنامهٔ ماهانه|href="\/surveys\?workshop=|monthly=|saba-capacity-survey|saba-production-planner|script\.google|docs\.google/)
+ assert.ok(page.includes('context.surveyLinks')&&page.includes('shownWorkshops')&&page.includes('SabaWorkshopSummary'))
+ assert.ok(page.includes("'/workshop-daily-report?workshop='+shop"))
+ assert.doesNotMatch(page,/shownGoogleLinks|publicWorkshopLinks|فرم گوگل/)
+ assert.doesNotMatch(page,/ثبت گزارش روزانه در مدیتوس|SabaDailySend|ورود به پنل|دریافت برنامهٔ ماهانه|monthly=|saba-capacity-survey|saba-production-planner|script\.google|docs\.google/)
  assert.doesNotMatch(page,/localStorage|sessionStorage|<form|<input/)
 })
 test('public guide gates destinations and preserves form protection',()=>{

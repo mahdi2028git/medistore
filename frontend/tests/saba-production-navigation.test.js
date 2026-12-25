@@ -2,9 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 const source=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8')
-test('production and survey hubs keep Google reporting link, hide duplicate daily report links',()=>{
+test('production and survey hubs prefer native reporting',()=>{
   const plan=source('components/SabaOrderPlan.vue')
-  assert.ok(plan.includes('/surveys?workshop='))
+  assert.ok(plan.includes('/workshop-daily-report?workshop='));assert.doesNotMatch(plan,/فرم قبلی \(پشتیبان\)/)
   assert.ok(!plan.includes('/dashboard/saba-daily-report'))
   const page=source('pages/production.vue')
   assert.ok(!page.includes('فرم روزانه قبلی'))
@@ -14,7 +14,7 @@ test('production and survey hubs keep Google reporting link, hide duplicate dail
   assert.ok(page.includes(':standalone="true"'))
   assert.ok(page.includes("@back=\"view='planner'\""))
   const surveys=source('pages/surveys.vue')
-  assert.ok(surveys.includes('shownGoogleLinks'))
+  assert.ok(surveys.includes('shownWorkshops'));assert.doesNotMatch(surveys,/shownGoogleLinks|فرم گوگل/)
   assert.ok(!surveys.includes('/dashboard/saba-daily-report'))
 })
 
@@ -30,7 +30,7 @@ test('standalone month selector keeps numeric Jalali month direction isolated',(
 
 test('calendar model badge counts distinct ordered models, including stage codes, not receipt events',()=>{const plan=source('components/SabaOrderPlan.vue');assert.ok(plan.includes('calendarOrderModelCount(c.date)'));assert.ok(plan.includes('orders.map(r=>String(r.product_code))'));assert.ok(plan.includes('r.requested_quantity>0'));assert.ok(plan.includes('c.ordered.known?f(c.ordered.count):"—"'));assert.ok(plan.includes('محصول دارای سفارش'));assert.ok(!plan.includes('{{f(c.historicalEvents)}} رویداد سپیدار'))})
 
-test('native report CTA requires loaded official/company calendar and no closure; only today has previous form fallback',()=>{const p=source('components/SabaOrderPlan.vue');assert.ok(p.includes('v-if="loaded&&!busy&&!error&&selectedCell?.knownCalendar&&!selectedCell?.closure"'));assert.ok(p.includes('day===today&&loaded&&!busy&&!error&&selectedCell?.knownCalendar&&!selectedCell?.closure'));assert.ok(p.includes('v-if="selectedCell?.closure">تعطیل'));assert.ok(p.includes('ثبت گزارش واقعی فقط در روز کاری جاری'))})
+test('native report CTA requires loaded official/company calendar and no closure; no previous form fallback',()=>{const p=source('components/SabaOrderPlan.vue');assert.ok(p.includes('v-if="loaded&&!busy&&!error&&selectedCell?.knownCalendar&&!selectedCell?.closure"'));assert.doesNotMatch(p,/فرم قبلی \(پشتیبان\)/);assert.ok(p.includes('v-if="selectedCell?.closure">تعطیل'));assert.ok(p.includes('ثبت گزارش واقعی فقط در روز کاری جاری'))})
 
 test('declared 54 product denominator applies only to workshop one',()=>{const p=source('components/SabaOrderPlan.vue');assert.ok(p.includes("declared=!closedMonth&&String(props.shop)==='1',baseline=declared?54:eligible.size"));assert.ok(!p.includes('تعداد مدل‌های دارای سفارش از سفارش‌های واقعی محاسبه می‌شود'))})
 
@@ -54,7 +54,7 @@ test('capacity summary and details hide observation count, show monthly/decade e
 
 test('current month stage capacities display independently of absent actual reports',()=>{const p=source('components/SabaOrderPlan.vue');assert.ok(p.includes('||stageCapacity(card.key).some(m=>m.minimum!==null)'));assert.ok(p.includes('!isHistoric&&periodCapacity(card.stage).some(m=>m.minimum!==null)'));assert.ok(p.includes('historicalDay.value?cards.filter(card=>card.records.length>0)'))})
 
-test('public production calendar renders despite auth or D1 failure and does not access private data',()=>{const page=source('pages/production.vue'),calendar=source('components/SabaPublicProductionCalendar.vue');assert.ok(page.includes(':public-snapshot="publicCalendarSnapshot"'));assert.ok(page.includes("session?.role!=='admin'"));assert.ok(page.includes("plannerState==='ready'"));assert.ok(calendar.includes('officialCalendarKnown'));assert.ok(calendar.includes('isSabaClosedDay'));assert.doesNotMatch(calendar,/\$fetch|\/api\/admin|localStorage|receipt|orderRows/);assert.doesNotMatch(page,/localStorage|goodCount/);assert.ok(calendar.includes('/surveys?workshop='))})
+test('public production calendar renders despite auth or D1 failure and does not access private data',()=>{const page=source('pages/production.vue'),calendar=source('components/SabaPublicProductionCalendar.vue');assert.ok(page.includes(':public-snapshot="publicCalendarSnapshot"'));assert.ok(page.includes("session?.role!=='admin'"));assert.ok(page.includes("plannerState==='ready'"));assert.ok(calendar.includes('officialCalendarKnown'));assert.ok(calendar.includes('isSabaClosedDay'));assert.doesNotMatch(calendar,/\$fetch|\/api\/admin|localStorage|receipt|orderRows/);assert.doesNotMatch(page,/localStorage|goodCount/);assert.ok(calendar.includes('/workshop-daily-report?workshop='))})
 
 test('planner catalog uses linear membership reads rather than correlated snapshot scan',()=>{for(const p of ['server/api/admin/saba-planner-goods.get.js','server/api/admin/saba-production-settings.put.js']){const c=source(p);assert.ok(c.includes('readPlannerGoods(db)'));assert.doesNotMatch(c,/EXISTS\(SELECT 1 FROM saba_sepidar_goods_snapshot/)}})
 
@@ -70,4 +70,4 @@ test('selected-day proposed goal uses the same displayed capacity in public and 
 
 test('public export is a sanitized aggregate-only path, not private export input',()=>{const p=source('components/SabaOrderPlan.vue');assert.ok(p.includes('if(!props.publicSnapshot)return m.productionExport(exportInput())'));assert.ok(p.includes('publicProductionPlan({snapshot:props.publicSnapshot'));assert.ok(p.includes('v-if="!settingsMode" class="export-panel"'))})
 
-test('native production report receives selected working day and workshop from both calendars, with prior form as fallback',()=>{const p=source('components/SabaOrderPlan.vue'),c=source('components/SabaPublicProductionCalendar.vue');assert.ok(p.includes("'/workshop-daily-report?workshop='+shop+'&date='+encodeURIComponent(day)"));assert.ok(p.includes('loaded&&!busy&&!error&&selectedCell?.knownCalendar&&!selectedCell?.closure'));assert.ok(c.includes("'/workshop-daily-report?workshop='+workshop+'&date='+encodeURIComponent(selected)"));assert.ok(c.includes('known&&picked&&!picked.closed'));for(const s of [p,c]){assert.ok(s.includes('ثبت گزارش تولید'));assert.ok(s.includes('/surveys?workshop='));assert.doesNotMatch(s,/x-saba-report-key|SABA_REPORT_KEY/);}})
+test('native production report receives selected working day and workshop from both calendars, without old form fallback',()=>{const p=source('components/SabaOrderPlan.vue'),c=source('components/SabaPublicProductionCalendar.vue');assert.ok(p.includes("'/workshop-daily-report?workshop='+shop+'&date='+encodeURIComponent(day)"));assert.ok(p.includes('loaded&&!busy&&!error&&selectedCell?.knownCalendar&&!selectedCell?.closure'));assert.ok(c.includes("'/workshop-daily-report?workshop='+workshop+'&date='+encodeURIComponent(selected)"));assert.ok(c.includes('known&&picked&&!picked.closed'));for(const s of [p,c]){assert.ok(s.includes('ثبت گزارش تولید'));assert.doesNotMatch(s,/فرم قبلی \(پشتیبان\)/);assert.doesNotMatch(s,/x-saba-report-key|SABA_REPORT_KEY/);}})
