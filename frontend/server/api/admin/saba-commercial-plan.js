@@ -1,3 +1,5 @@
+import {readManualProductionTargets} from '../../utils/saba-product-targets.js'
+import {combineManualProgramTargets} from '../../../shared/saba-product-targets.mjs'
 import {storefrontMonthDemand} from '../../utils/saba-storefront-demand.mjs'
 import {readPlannerGoods} from '../../utils/saba-planner-goods.js'
 import {sabaGoods} from '../../utils/saba-goods.js'
@@ -78,6 +80,8 @@ export default defineEventHandler(async event=>{
   const preview=computeCommercialCapacity({shop,month,asOf:today,orders,context,previousAssignments:saved.assignments,candidates,conservative:true})
   if(preview.finishable)proposedPeriods=periodRows(preview.assignments.filter(a=>a.purpose?.startsWith('store:')),month)
  }
+ const manualTargets=await readManualProductionTargets(db,shop,month)
+ const programTargets=combineManualProgramTargets(manualTargets.rows,plan.targets,storefront)
  const {lines,...reviewDemand}=storefront
- return {shop,month,asOf:today,revision:saved.revision,storefront:{...reviewDemand,proposedPeriods},planStatus:saved.revision&&!context?'stale':commercialPlanStatus(saved,orders,today),plan,capacityProducts:capacityProducts(context),frozen:saved.assignments.filter(r=>r.date<=today),stateAvailable:!!row}
+ return {shop,month,asOf:today,revision:saved.revision,manualTargets,programTargets,storefront:{...reviewDemand,proposedPeriods},planStatus:saved.revision&&!context?'stale':commercialPlanStatus(saved,orders,today),plan,capacityProducts:capacityProducts(context),frozen:saved.assignments.filter(r=>r.date<=today),stateAvailable:!!row}
 })

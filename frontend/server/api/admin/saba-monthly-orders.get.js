@@ -1,3 +1,4 @@
+import {readManualProductionTargets} from '../../utils/saba-product-targets.js'
 import {requireCatalogAdmin} from '../../utils/catalog-admin'
 import {priorMonth,previousMonths,monthCalendar} from '../../../shared/saba-order-plan.mjs'
 import {monthStart} from '../../../shared/saba-monthly.mjs'
@@ -44,5 +45,6 @@ export default defineEventHandler(async event=>{
   else actualHistory=observations.results.filter(r=>Number.isSafeInteger(r.quantity)&&r.quantity>=0)
  }
  const savedPlan=names.has('saba_production_plan_settings')?await savedProductionPlan(db,month,workshop,true):null
- return {month,workshop,historyMonth:previous,historyMonths:months,history,receiptHistory,actual,actualHistory,savedPlan,historyAvailable:history.length>0,actualAvailable:actual.length>0,truncated}
+ const manualTargets=await readManualProductionTargets(db,workshop,month)
+ return {month,workshop,manualTargets,historyMonth:previous,historyMonths:months,history,receiptHistory,actual,actualHistory,savedPlan,historyAvailable:history.length>0,actualAvailable:actual.length>0,truncated}
 })
