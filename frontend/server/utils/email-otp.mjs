@@ -16,3 +16,10 @@ export function emailCodeDigest(pepper,purpose,userId,email,challengeId,code,bas
 export function matchesEmailCode(expected,actual){
  return typeof expected==='string'&&typeof actual==='string'&&/^[a-f0-9]{64}$/.test(expected)&&/^[a-f0-9]{64}$/.test(actual)&&timingSafeEqual(Buffer.from(expected,'hex'),Buffer.from(actual,'hex'))
 }
+
+// Static branded HTML alternative; only a validated ASCII numeric OTP is interpolated.
+export function emailCodeHtml(purpose,code){
+ if(typeof code!=='string'||!/^\\d{6}$/.test(code))return undefined
+ const title=purpose==='reset'?'بازیابی رمز مدیتوس':'تأیید ایمیل مدیتوس'
+ return '<!doctype html><html lang="fa" dir="rtl"><body style="margin:0;padding:24px;background:#f4f8f8;color:#173c42;font-family:Tahoma,Arial,sans-serif"><div style="max-width:480px;margin:auto;background:#fff;border:1px solid #d5e5e8;border-radius:12px;padding:24px"><h2 style="margin:0 0 16px">'+title+'</h2><p>کد تأیید شما:</p><div dir="ltr" style="text-align:center;direction:ltr;unicode-bidi:isolate;background:#eef5f5;border:1px solid #c8dfe0;border-radius:8px;padding:20px;font:bold 36px monospace;letter-spacing:4px;user-select:all;color:#163d42">'+code+'</div><p style="font-size:14px;line-height:1.9">کد را در مدیتوس وارد کنید. این کد تا ۱۵ دقیقه معتبر است. اگر این درخواست را ثبت نکرده‌اید، پیام را نادیده بگیرید.</p></div></body></html>'
+}
