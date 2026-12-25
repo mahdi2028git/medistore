@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {DatabaseSync} from 'node:sqlite'
-import {searchCandidates,normalizedVector,boundedSemanticSearch,model} from '../server/utils/public-semantic-search.mjs'
+import {searchCandidates,normalizedVector,boundedSemanticSearch,semanticRank,model} from '../server/utils/public-semantic-search.mjs'
 const rows=[
  {id:1,name:'گان بیمار',group:'پوشاک پزشکی',orderable:true},
  {id:2,name:'گان بیمار جراحی',group:'پوشاک پزشکی',orderable:true},
@@ -38,5 +38,16 @@ test('similar suggestions strictly separate, minimum score and category anchor; 
  const {db,sql}=database();const input={enabled:'1',rows,query:'گان بیمارستانی',db,now:Date.UTC(2026,11,25,10)}
  const r=await boundedSemanticSearch({...input,ai:{run:async()=>({data:[vec(1,0),vec(1,0),vec(.3,.9),vec(.2,.9)]})}})
  assert.deepEqual(r,{mode:'similar',ids:[1]})
- assert.deepEqual(await boundedSemanticSearch({...input,query:'گان پزشکی',ai:{run:async()=>({data:[vec(1,0)]})}}),{mode:'lexical',ids:[]});sql.close()
+ assert.deepEqual(await boundedSemanticSearch({...input,query:'گان پزشکی',ai:{run:async()=>({data:[]})}}),{mode:'lexical',ids:[]});sql.close()
+})
+
+test('calibrated observed similarities are not universal semantic matches',()=>{
+ // Real measured BGE-M3 synthetic Persian similarity values supplied by the owner-side test;
+ // unit vectors recreate these cosine values, not the original provider vectors.
+ const measured=x=>normalizedVector(vec(x,Math.sqrt(1-x*x)))
+ const gownScope={mode:'similar',candidates:[rows[0],rows[1],rows[4]]}
+ assert.deepEqual(semanticRank(gownScope,[vec(1,0),measured(.558),measured(.701),measured(.565)]),{mode:'similar',ids:[2]})
+ // A high unrelated score (.662 pillowcase for hospital garment) is insufficient:
+ // generic-only wording lacks a category anchor and must not enter inference.
+ assert.equal(searchCandidates(rows,'لباس بیمارستانی بیمار'),null)
 })
