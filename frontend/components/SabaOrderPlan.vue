@@ -1,4 +1,5 @@
 <script setup>
+import SabaCommercialPlan from './SabaCommercialPlan.vue'
 import {publicProposedMetrics,dailyCapacityTargets} from '../shared/saba-public-proposed-goal.mjs'
 import {rankProducts} from '../shared/product-name-search.mjs'
 import {computed,ref,onMounted,watch,nextTick} from 'vue'
@@ -296,7 +297,7 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
   <section v-if="!settingsMode&&selectedCell?.closure" class="selected-day" aria-live="polite"><strong>تعطیل</strong></section>
   <section v-else-if="!settingsMode" class="selected-day" aria-live="polite">
    <div class="selected-head"><div><span>روز انتخابی</span><h3><bdi dir="ltr">{{f(day)}}</bdi> <small v-if="selectedCell?.closure">{{selectedCell.closure}}</small></h3></div><span class="selection-badge">{{historicalDay?(selectedCell?.closure||'روز کاری'):selectedCell?.scheduled?'روز برنامه':selectedCell?.closure||'خارج از برنامه'}}</span></div>
-   <div class="selected-action"><a v-if="day===today&&loaded&&!busy&&!error&&selectedCell?.knownCalendar&&!selectedCell?.closure" :href="'/surveys?workshop='+shop" class="day-entry">ثبت گزارش تولید · کارگاه {{f(shop)}}</a><p v-else-if="selectedCell?.closure">تعطیل · {{selectedCell.closure}}</p><p v-else-if="day===today">در حال بررسی روز کاری</p><p v-else>ثبت گزارش فقط در روز کاری جاری</p></div>
+   <div class="selected-action"><a v-if="loaded&&!busy&&!error&&selectedCell?.knownCalendar&&!selectedCell?.closure" :href="'/workshop-daily-report?workshop='+shop+'&date='+encodeURIComponent(day)" class="day-entry">ثبت گزارش تولید</a><a v-if="day===today&&loaded&&!busy&&!error&&selectedCell?.knownCalendar&&!selectedCell?.closure" :href="'/surveys?workshop='+shop">فرم قبلی (پشتیبان)</a><p v-if="selectedCell?.closure">تعطیل · {{selectedCell.closure}}</p><p v-else-if="day===today&&(!loaded||busy||error||!selectedCell?.knownCalendar)">در حال بررسی روز کاری</p><p v-else-if="day!==today">ثبت گزارش واقعی فقط در روز کاری جاری</p></div>
    <p v-if="publicCutGoals.length" class="calendar-hint">هدف پیشنهادی برابر حداکثر ظرفیت تولید است.</p><p v-if="!selectedRawCuts.length&&!selectedStageCards.length&&!publicCutGoals.length">هنوز گزارش نداریم.</p>
    <h4 class="cut-title">محصولات تولیدی</h4>
    <div class="daily-stage-cards">
@@ -332,6 +333,7 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
    <p v-if="!activePeriod.asOf" class="calendar-hint">این بازه هنوز شروع نشده است.</p>
   </section>
   <SabaProductionTimeline v-if="!settingsMode&&!publicSnapshot&&!selectedCell?.closure" :timeline="timeline" :month="month" :shop="shop" :day="day" :busy="timelineBusy" :error="timelineError"/>
+  <SabaCommercialPlan v-if="!publicSnapshot&&(settingsMode||!selectedCell?.closure)" :month="month" :shop="shop" :day="day" :settings-mode="settingsMode" :actual-rows="timeline?.productionReports?.rows??[]"/>
   <div v-if="!settingsMode" class="kpis">
    <article><span>روز کاری</span><strong>{{report.calendar.known?f(report.calendar.all.length):'نامعلوم'}}</strong></article>
    <article><span>روزهای کاری هر دهه</span><strong class="decade-workdays"><template v-if="report.calendar.known"><span>دهه اول: {{f(decadeDays[0])}} روز کاری</span><span>دهه دوم: {{f(decadeDays[1])}} روز کاری</span><span>دهه سوم: {{f(decadeDays[2])}} روز کاری</span></template><template v-else>نامعلوم</template></strong></article>
