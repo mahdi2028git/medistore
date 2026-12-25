@@ -29,5 +29,9 @@ test('actual hub middleware fails closed and leaves public order page alone',asy
   await assert.rejects(run({pathname:path,scope,query:{workshop:'2'}}),{statusCode:403})
   assert.equal(await run({pathname:path,scope,context:{},query:{workshop:'1'}}),undefined)
  }
+ const manager=internalProductionScope(active,'planning_manager','office'),worker=internalProductionScope(active,'workshop_lead','workshop1')
+ await assert.rejects(run({pathname:'/dashboard/saba-product-targets'}),{statusCode:403})
+ await assert.rejects(run({pathname:'/dashboard/saba-product-targets',scope:worker}),{statusCode:403})
+ assert.equal(await run({pathname:'/dashboard/saba-product-targets',scope:manager}),undefined)
  assert.equal(await run({pathname:'/production-order'}),undefined)
 })
