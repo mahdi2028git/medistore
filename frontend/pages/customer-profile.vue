@@ -12,7 +12,7 @@ async function run(action){
  try{
   const result=await $fetch('/api/customer-profile',{method:'POST',body:action==='save'?{action,...fields}:action==='send-email'?{action,email:email.value,...(changing.value?{currentPassword:currentPassword.value}:{})}:{action,token:code.value.trim(),...(changing.value?{currentPassword:currentPassword.value}:{})}})
   if(action==='save'){profile.value={...profile.value,...result};message.value='اطلاعات حساب ذخیره شد.'}
-  else if(action==='send-email'){sent.value=true;code.value='';message.value='کد تأیید به ایمیل شما ارسال شد.'}
+  else if(action==='send-email'){sent.value=true;code.value='';currentPassword.value='';message.value='کد تأیید به ایمیل شما ارسال شد.'}
   else{sent.value=false;email.value='';code.value='';currentPassword.value='';changing.value=false;profile.value={...profile.value,...result};message.value='ایمیل تأیید و به حساب شما اضافه شد.'}
  }catch(e){problem.value=true;message.value=e.data?.message||'درخواست انجام نشد. کمی بعد دوباره تلاش کنید.'}
  finally{busy.value=false}
