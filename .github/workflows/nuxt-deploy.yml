@@ -302,3 +302,30 @@ jobs:
           for(const privateField of ['products','costRates','gross','evidence','historicalFinished']) assert.ok(!Object.hasOwn(x,privateField))
           console.log('Anonymous manager cost scenario denied; no order or cost write.')
           JS
+
+      - name: Verify live additional informational catalogue and original brand mark
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict'
+          const base='https://meditoos.ir'
+          async function get(path,predicate){
+            for(let attempt=0;attempt<8;attempt++){
+              try{const response=await fetch(base+path,{cache:'no-store',signal:AbortSignal.timeout(15000)});if(response.ok){const html=await response.text();if(predicate(html))return html}}catch{}
+              await new Promise(resolve=>setTimeout(resolve,3000))
+            }
+            throw Error('Expected catalog content unavailable at '+path)
+          }
+          const home=await get('/',s=>s.includes('other-production-catalog')&&s.includes('original-brand-mark'))
+          assert(home.includes('سایر محصولات تولیدی'))
+          const catalog=await get('/production-catalog',s=>s.includes('کاتالوگ معرفی سایر محصولات تولیدی')&&s.includes('لباس پارچه‌ای بیمار زنانه'))
+          assert.equal((catalog.match(/class="other-card"/g)||[]).length,16)
+          const detail=await get('/production-catalog?model=cloth-women-patient',s=>s.includes('برگه معرفی اولیه')&&s.includes('قابل سفارش آنلاین نیست'))
+          assert(detail.includes('لباس پارچه‌ای بیمار زنانه مدل بهاره'))
+          const original=await get('/products/2078834',s=>s.includes('original-brand-mark')&&s.includes('product-order-mode'))
+          assert(original.includes('نشان تجاری مدیتوس'))
+          const api=await get('/api/products',s=>{try{return Array.isArray(JSON.parse(s))&&JSON.parse(s).length===23}catch{return false}})
+          const products=JSON.parse(api)
+          assert.equal(new Set(products.map(p=>p.id)).size,23)
+          assert(products.every(p=>!p.informationalOnly))
+          console.log('16 informational sheets visible, original 23 retail records preserved and brand mark rendered; no order submitted.')
+          JS
