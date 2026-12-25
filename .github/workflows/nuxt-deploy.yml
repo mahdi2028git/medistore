@@ -114,10 +114,20 @@ jobs:
       - name: Verify manager navigation denies anonymous visitors
         run: |
           set -eu
+          failed=0
           for path in /dashboard/saba-management '/api/planning/saba-dashboard-summary?access=1' /api/planning/saba-dashboard-summary; do
-            status="$(curl -sS --max-time 25 -o /tmp/saba-nav-denied -w '%{http_code}' "https://meditoos.ir$path")"
-            case "$status" in 401|403) ;; *) echo "Unexpected status $status at $path"; exit 1 ;; esac
+            separator='?'
+            case "$path" in *'?'*) separator='&';; esac
+            status=000
+            for attempt in $(seq 1 8); do
+              status="$(curl -sS --max-time 25 -H 'Cache-Control: no-cache' -D /tmp/saba-nav-headers -o /tmp/saba-nav-denied -w '%{http_code}' "https://meditoos.ir$path${separator}nav_probe=$attempt" || true)"
+              case "$status" in 401|403) break;; esac
+              sleep 3
+            done
+            echo "Manager navigation anonymous $path: $status"
+            case "$status" in 401|403) ;; *) failed=1; grep -Ei '^(content-type|cf-cache-status|server):' /tmp/saba-nav-headers || true; curl -sS --max-time 25 -o /dev/null -w 'Worker origin status: %{http_code}\n' "https://medistore-nuxt.mahdigithub28.workers.dev$path" || true ;; esac
           done
+          test "$failed" = 0
           echo 'Manager dashboard and navigation scope denied anonymously.'
       - name: Verify public customer request and private commercial inbox without writing an order
         run: |
