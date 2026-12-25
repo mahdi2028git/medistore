@@ -1,4 +1,5 @@
 <script setup>
+import SabaManagerNav from '../components/SabaManagerNav.vue'
 definePageMeta({key:route=>route.fullPath})
 import SabaMonthly from '../components/SabaMonthly.vue'
 const access=await useRequestFetch()('/api/planning/saba-internal-calendar',{query:useRoute().query.workshop===undefined?{}:{workshop:useRoute().query.workshop},cache:'no-store',retry:0}).catch(()=>{throw createError({statusCode:403,statusMessage:'دسترسی کارگاه لازم است'})})
@@ -19,11 +20,12 @@ onMounted(loadPlanner)
 </script>
 <template>
  <main class="prod wide" dir="rtl">
-  <nav class="tabs" aria-label="تولید و برنامه"><a href="/surveys">فرم گزارش کارگاه‌ها</a><a v-if="access.manager" href="/dashboard/saba-product-targets">هدف تولید کالاها</a></nav>
+  <SabaManagerNav v-if="access.manager" :scope="access"/><nav v-else class="tabs" aria-label="گزارش کارگاه"><a href="/surveys">گزارش‌ها</a></nav>
   <section v-if="plannerState==='ready'">
    <SabaMonthly :catalog="plannerGoods" :snapshot="{jobs:[]}" :account="plannerAccount" :allowed-shops="access.allowed" :initial-shop="workshop" :initial-month="initialMonth" :standalone="true" @back="view='planner'"/>
   </section>
   <SabaMonthly v-else :catalog="[]" :snapshot="{jobs:[]}" :account="null" :initial-shop="workshop" :initial-month="initialMonth" :standalone="true" :allowed-shops="access.allowed" :public-snapshot="access.snapshot"/>
+ <SabaManagerNav v-if="access.manager" :scope="access" mode="footer"/>
  </main>
 </template>
 <style scoped>

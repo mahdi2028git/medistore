@@ -6,7 +6,8 @@ test('survey hub shows report history and separate native form links',()=>{
  const page=read('pages/surveys.vue')
  for(const q of ['workshop=1','workshop=2','monthly=1'])
   assert.ok(read('server/middleware/saba-survey.js').includes('/dashboard/saba-capacity-survey?'+q))
- for(const file of ['pages/dashboard.vue','public/saba-planner-goods.mjs']){
+ assert.match(read('pages/dashboard.vue'),/sabaManagerGroups/)
+ for(const file of ['shared/saba-manager-navigation.mjs','public/saba-planner-goods.mjs']){
   const menu=read(file)
   assert.ok(menu.includes('/surveys')&&menu.includes('/dashboard/saba-capacity-survey?monthly=1'))
  }
