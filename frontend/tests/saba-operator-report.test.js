@@ -80,3 +80,11 @@ test('cut report records roll length/count, not editable cutting table dimension
  const mixed=parse(base([{...input,rollLengthMeters:null}]));assert(mixed);assert.equal(mixed.rows[0].rollTotalMeters,null);const countUnknown=parse(base([{...input,rollCount:null}]));assert(countUnknown);assert.equal(countUnknown.rows[0].rollTotalMeters,null);assert(parse(base([{...input,rollCount:null,rollLengthMeters:null}])))
  assert(parse(base([legacy])));assert.equal(parse(base([{...row(setA,'13',2),rollLengthMeters:10,rollCount:1}])),null)
 })
+
+test('native report uses one explicit searchable choice for product and additional material, keyboard accessible',()=>{
+ const page=readFileSync(new URL('../pages/workshop-daily-report.vue',import.meta.url),'utf8'),combo=readFileSync(new URL('../components/SabaSearchCombobox.vue',import.meta.url),'utf8')
+ assert.match(page,/<SabaSearchCombobox :id="'product-'\+r.key"/);assert.match(page,/<SabaSearchCombobox :id="'consumable-'\+a.key"/)
+ assert.doesNotMatch(page,/<select v-model="r.productCode"|<select v-model="a.code"/)
+ assert.match(page,/function clearProduct\(r\)\{r.productCode=''/);assert.match(page,/if\(r.productCode\)r.query=''/)
+ assert.match(combo,/role="combobox"/);assert.match(combo,/role="listbox"/);assert.match(combo,/aria-activedescendant/);assert.match(combo,/ArrowDown/);assert.match(combo,/if\(active.value>=0\)pick/);assert.match(combo,/emit\('select',item\)/)
+})
