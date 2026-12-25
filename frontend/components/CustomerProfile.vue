@@ -56,6 +56,7 @@ onBeforeUnmount(()=>{currentPassword.value='';code.value='';clearPassword()})
   <template v-else-if="passwordStage==='done'"><p role="status">رمز عبور ذخیره شد. برای امنیت دوباره وارد شوید.</p><a href="/login?next=account">ورود دوباره</a></template>
   <template v-else-if="error||!profile"><p role="status">ابتدا وارد حساب مشتری شوید یا دوباره تلاش کنید.</p><a href="/login">ورود به مدیتوس</a> <button type="button" class="secondary" @click="refresh()">تلاش دوباره</button></template>
   <template v-else>
+   <p v-if="profile.mobile" class="password-optional-note">ورود با شماره همراه و کد تأیید همیشه در دسترس است. ساخت رمز عبور و افزودن ایمیل اجباری نیست.</p>
    <section>
     <h2>اطلاعات شخصی و نشانی</h2>
     <p>نشانی را برای خریدهای بعدی ذخیره کنید. تکمیل نشانی اختیاری است.</p>
@@ -96,9 +97,9 @@ onBeforeUnmount(()=>{currentPassword.value='';code.value='';clearPassword()})
     </form>
    </section>
    <section v-if="profile.emailVerified&&!changing">
-    <h2>{{profile.hasPassword?'تغییر رمز عبور':'ساخت رمز عبور (اختیاری)'}}</h2>
+    <h2>{{profile.hasPassword?'تغییر رمز عبور (اختیاری)':'ساخت رمز عبور (اختیاری)'}}</h2>
     <template>
-     <p>با تأیید کد ایمیل می‌توانید رمز خود را انتخاب کنید. پیش از تغییر رمز، اطلاعات حساب را ذخیره کنید؛ سپس برای امنیت دوباره وارد می‌شوید.</p>
+     <p>فقط اگر می‌خواهید رمز عبور بسازید یا تغییر دهید، کد تأیید ایمیل را درخواست کنید. این کار برای ذخیره اطلاعات حساب اجباری نیست. پس از تغییر رمز، برای امنیت دوباره وارد می‌شوید.</p>
      <button v-if="!passwordStage" type="button" :disabled="busy" @click="managePassword('send')">ارسال کد تأیید برای {{profile.hasPassword?'تغییر رمز':'ساخت رمز'}}</button>
      <form v-else @submit.prevent="managePassword('finish')">
       <label>کد ۶ رقمی ایمیل<input v-model.trim="passwordToken" dir="ltr" inputmode="numeric" autocomplete="one-time-code" required maxlength="64" pattern="[0-9۰-۹٠-٩]{6}|[a-f0-9]{64}" autocapitalize="off" spellcheck="false"></label>
