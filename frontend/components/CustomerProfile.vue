@@ -1,5 +1,6 @@
 <script setup>
 import CustomerAddressMap from './CustomerAddressMap.vue'
+import {prepareProfileDraft,confirmedProfileSave} from '../utils/customer-profile-draft.mjs'
 const emit=defineEmits(['session-ended'])
 const {data:profile,pending,error,refresh}=useFetch('/api/customer-profile',{server:false})
 const fields=reactive({name:'',province:'',city:'',address:'',postalCode:'',latitude:null,longitude:null})
@@ -7,13 +8,30 @@ let initialized=false
 watch(profile,value=>{if(value&&!initialized){initialized=true;for(const key of Object.keys(fields))fields[key]=key==='name'&&value.name==='کاربر مدیتوس'?'':key==='latitude'||key==='longitude'?value[key]??null:value[key]||''}},{immediate:true})
 const passwordStage=ref(''),passwordToken=ref(''),newPassword=ref(''),repeatPassword=ref('')
 const email=ref(''),code=ref(''),currentPassword=ref(''),changing=ref(false),sent=ref(false),busy=ref(false),message=ref(''),problem=ref(false)
+const saving=ref(false),saveMessage=ref(''),saveProblem=ref(false)
+async function saveDetails(){
+ if(busy.value)return
+ saveMessage.value='';saveProblem.value=false
+ const draft=prepareProfileDraft(fields)
+ if(draft.error){saveProblem.value=true;saveMessage.value=draft.error;return}
+ busy.value=true;saving.value=true;saveMessage.value='در حال ذخیره اطلاعات…'
+ try{
+  const result=await $fetch('/api/customer-profile',{method:'POST',body:{action:'save',...draft.values},retry:0,timeout:25000})
+  if(!confirmedProfileSave(result,draft.values))throw Error('profile save not confirmed')
+  profile.value={...profile.value,...result}
+  for(const key of Object.keys(fields))fields[key]=key==='name'&&result.name==='کاربر مدیتوس'?'':key==='latitude'||key==='longitude'?result[key]??null:result[key]||''
+  saveMessage.value='اطلاعات حساب با موفقیت ذخیره شد.'+(result.latitude!==null&&result.longitude!==null?' موقعیت نقشه نیز ثبت شد.':' موقعیت نقشه ثبت نشده است (اختیاری).')
+ }catch(e){
+  saveProblem.value=true;const status=e.statusCode||e.response?.status
+  saveMessage.value=status===401?'نشست ورود منقضی شده است. دوباره وارد شوید.':status===403?'صفحه را از نشانی اصلی مدیتوس دوباره باز کنید.':status===400?(e.data?.message||'اطلاعات واردشده را بررسی کنید.'):status===413?'اطلاعات واردشده بیش از حد طولانی است.':'ذخیره اطلاعات تأیید نشد. اطلاعات واردشده حفظ شده است؛ دوباره تلاش کنید.'
+ }finally{busy.value=false;saving.value=false}
+}
 async function run(action){
  if(busy.value)return
  busy.value=true;problem.value=false;message.value=''
  try{
-  const result=await $fetch('/api/customer-profile',{method:'POST',body:action==='save'?{action,...fields}:action==='send-email'?{action,email:email.value,...(changing.value?{currentPassword:currentPassword.value}:{})}:{action,token:code.value.trim(),...(changing.value?{currentPassword:currentPassword.value}:{})}})
-  if(action==='save'){profile.value={...profile.value,...result};message.value='اطلاعات حساب ذخیره شد.'}
-  else if(action==='send-email'){sent.value=true;code.value='';currentPassword.value='';message.value='کد تأیید به ایمیل شما ارسال شد.'}
+  const result=await $fetch('/api/customer-profile',{method:'POST',body:action==='send-email'?{action,email:email.value,...(changing.value?{currentPassword:currentPassword.value}:{})}:{action,token:code.value.trim(),...(changing.value?{currentPassword:currentPassword.value}:{})}})
+  if(action==='send-email'){sent.value=true;code.value='';currentPassword.value='';message.value='کد تأیید به ایمیل شما ارسال شد.'}
   else{const changed=changing.value;sent.value=false;email.value='';code.value='';currentPassword.value='';changing.value=false;profile.value={...profile.value,...result};message.value=changed?'ایمیل جدید تأیید شد و جایگزین ایمیل قبلی شد.':'ایمیل تأیید و به حساب شما اضافه شد.'}
  }catch(e){problem.value=true;const status=e.statusCode||e.response?.status;message.value=!status||status>=500?(action==='send-email'?'ارسال ایمیل انجام نشد. اطلاعات حساب محفوظ است؛ کمی بعد دوباره تلاش کنید.':'درخواست انجام نشد. کمی بعد دوباره تلاش کنید.'):status===429?'لطفاً کمی صبر کنید و دوباره تلاش کنید.':e.data?.message||'درخواست انجام نشد.'}
  finally{busy.value=false}
@@ -59,15 +77,16 @@ onBeforeUnmount(()=>{currentPassword.value='';code.value='';clearPassword()})
    <p v-if="profile.mobile" class="password-optional-note">می‌توانید با شماره همراه و کد تأیید وارد شوید. ساخت رمز عبور و افزودن ایمیل اجباری نیست.</p>
    <section>
     <h2>اطلاعات شخصی و نشانی</h2>
-    <p>نشانی را برای خریدهای بعدی ذخیره کنید. تکمیل نشانی اختیاری است.</p>
-    <form @submit.prevent="run('save')">
-     <label>نام و نام خانوادگی<input v-model.trim="fields.name" autocomplete="name" required minlength="2" maxlength="100"></label>
+    <p>اطلاعات را هر زمان خواستید تکمیل کنید. لازم نیست همه فیلدها را پر کنید.</p>
+    <form novalidate @submit.prevent="saveDetails">
+     <label>نام و نام خانوادگی (اختیاری)<input v-model.trim="fields.name" autocomplete="name" maxlength="100"></label>
      <label>استان<input v-model.trim="fields.province" autocomplete="address-level1" maxlength="80"></label>
      <label>شهر<input v-model.trim="fields.city" autocomplete="address-level2" maxlength="80"></label>
      <label>نشانی کامل<textarea v-model.trim="fields.address" autocomplete="street-address" rows="3" maxlength="500" placeholder="خیابان، کوچه، پلاک و واحد"></textarea></label>
      <label>کد پستی (اختیاری)<input v-model.trim="fields.postalCode" inputmode="numeric" autocomplete="postal-code" dir="ltr" maxlength="20"></label>
      <CustomerAddressMap :latitude="fields.latitude" :longitude="fields.longitude" :disabled="busy" @select="setLocation" />
-     <button :disabled="busy">ذخیره اطلاعات</button>
+     <button type="submit" :disabled="busy" :aria-busy="saving">{{saving?'در حال ذخیره…':'ذخیره اطلاعات'}}</button>
+     <p v-if="saveMessage" class="save-feedback" :class="{'save-error':saveProblem}" :role="saveProblem?'alert':'status'">{{saveMessage}}</p>
     </form>
    </section>
    <section>
@@ -121,4 +140,5 @@ onBeforeUnmount(()=>{currentPassword.value='';code.value='';clearPassword()})
 .profile-page form,.profile-page label{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:.55rem;margin-block:.6rem}
 .profile-page input,.profile-page textarea{width:100%;min-height:44px;font-size:16px;padding:.5rem;box-sizing:border-box}
 .profile-page a{display:inline-block;margin:.4rem 0}
+.save-feedback{margin:.5rem 0 0;padding:.65rem .8rem;line-height:1.75;color:#17634c;background:#edf8f3;border:1px solid #c1e2d4;border-radius:8px}.save-feedback.save-error{color:#8e1638;background:#fff2f3;border-color:#efc5cc}
 </style>
