@@ -1,0 +1,18 @@
+import {createHmac,randomInt,randomUUID,timingSafeEqual} from 'node:crypto'
+const DIGITS='۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩'
+export const EMAIL_OTP_ATTEMPTS=5
+export const EMAIL_OTP_TTL=900
+export function normalizeEmailCode(value){
+ if(typeof value!=='string'||value.length>20)return ''
+ const code=value.trim().replace(/[۰-۹٠-٩]/g,c=>String(DIGITS.indexOf(c)%10))
+ return /^\d{6}$/.test(code)?code:''
+}
+export const validEmailPepper=pepper=>typeof pepper==='string'&&/^[a-f0-9]{64}$/i.test(pepper)
+export const newEmailCode=()=>({id:randomUUID(),code:String(randomInt(1000000)).padStart(6,'0')})
+export function emailCodeDigest(pepper,purpose,userId,email,challengeId,code,baseEmail=''){
+ if(!validEmailPepper(pepper))throw Error('Email code unavailable')
+ return createHmac('sha256',Buffer.from(pepper,'hex')).update(JSON.stringify(['meditoos-email-otp-v2',purpose,userId,email,baseEmail,challengeId,code])).digest('hex')
+}
+export function matchesEmailCode(expected,actual){
+ return typeof expected==='string'&&typeof actual==='string'&&/^[a-f0-9]{64}$/.test(expected)&&/^[a-f0-9]{64}$/.test(actual)&&timingSafeEqual(Buffer.from(expected,'hex'),Buffer.from(actual,'hex'))
+}
