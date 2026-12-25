@@ -52,7 +52,7 @@ test('isolated 7 sets + 1 pillowcase scenario: prefill, material standard, actua
 })
 test('manager review source is private, origin checked, audit exact, no order demand or stock mutations',()=>{
  const api=readFileSync(new URL('../server/api/admin/saba-operator-report-review.js',import.meta.url),'utf8'),page=readFileSync(new URL('../pages/saba-operator-report-review.vue',import.meta.url),'utf8')
- assert.match(api,/await requireCatalogAdmin\(event,method==='POST'\)/);assert.match(api,/verifyNativeForApproval/);assert.match(api,/await db.batch/);assert.match(api,/decisionReplay/);assert.doesNotMatch(api,/INSERT INTO (orders|goods_master|saba_cutting_daily)|UPDATE (orders|goods_master)/)
+ assert.match(api,/await requireSabaPlanningManager\(event,method==='POST'\)/);assert.match(api,/verifyNativeForApproval/);assert.match(api,/await db.batch/);assert.match(api,/decisionReplay/);assert.doesNotMatch(api,/INSERT INTO (orders|goods_master|saba_cutting_daily)|UPDATE (orders|goods_master)/)
  assert.match(reviewInsertSql,/status='pending'/);assert.match(reviewUpdateSql,/original_payload=saba_daily_inbox.payload/);assert.match(page,/confirmed.value/);assert.match(page,/تأیید نهایی گزارش/);assert.match(page,/نه سفارش مشتری یا تغییر موجودی انبار/)
 })
 
@@ -122,4 +122,24 @@ test('native report void is manager-only, audited, atomic and never changes appr
  sql.close()
  const api=readFileSync(new URL('../server/api/planning/saba-report-history.js',import.meta.url),'utf8')
  assert.match(api,/method==='POST'\?await requireSabaPlanningManager\(event,true\):await requireInternalProduction\(event\)/);assert.match(api,/scope.allowed.includes\(q.workshop\)/);assert.match(api,/await db.batch/);assert.doesNotMatch(api,/DELETE FROM|UPDATE (orders|goods_master)/)
+})
+
+test('planning manager approval is audited and flows to registered actual without including pending or voided reports',async()=>{
+ const {reviewInsertWithActorSql}=await import('../shared/saba-operator-report-review.mjs')
+ const sql=new DatabaseSync(':memory:');sql.exec(schema+';'+reviewAuditSchema)
+ const produced=make(ids[0],[row(setA,7,'13')]),waiting=make(ids[1],[row(setA,2,'13')])
+ const insert=sql.prepare('INSERT INTO saba_daily_inbox(request_id,received,status,payload) VALUES(?,?,?,?)');insert.run(produced.id,1,'pending',produced.payload);insert.run(waiting.id,1,'pending',waiting.payload)
+ const names=new Set(['saba_daily_inbox','saba_operator_report_review_audit'])
+ const read=async()=>unifiedProductionReports({},await receivedWorkshopReports(dbWrapper(sql),names,month,shop,today),month,shop)
+ assert.deepEqual(actual((await read()).rows),[])
+ assert(verifyNativeForApproval(sql.prepare(reviewLookupSql).get(produced.id),snapshot,today))
+ sql.exec('BEGIN');assert.equal(sql.prepare(reviewInsertWithActorSql).run('approved',1234567,'planning-manager-10','',produced.id,produced.payload,'internal-report-v1').changes,1);assert.equal(sql.prepare(reviewUpdateSql).run('approved',produced.id,produced.payload,'approved','').changes,1);sql.exec('COMMIT')
+ assert.equal(nativeReviewStatus(sql.prepare(reviewLookupSql).get(produced.id)),'approved');assert.deepEqual(actual((await read()).rows),[['4019999',7,'ست']])
+ assert.equal(sql.prepare(reviewInsertWithActorSql).run('approved',1234567,'planning-manager-10','',produced.id,produced.payload,'internal-report-v1').changes,0)
+ assert.equal(sql.prepare(reviewUpdateSql).run('approved',produced.id,produced.payload,'approved','').changes,0)
+ assert.equal(nativeReviewStatus({...sql.prepare(reviewLookupSql).get(produced.id),reviewer_kind:'workshop-user'}),'unknown')
+ sql.close()
+ const hub=readFileSync(new URL('../pages/surveys.vue',import.meta.url),'utf8'),history=readFileSync(new URL('../server/api/planning/saba-report-history.js',import.meta.url),'utf8')
+ assert.match(history,/canApprove:scope.manager===true&&r.native===true&&r.status==='pending'/)
+ assert.match(hub,/r.canApprove/);assert.match(hub,/approveConfirm.value/);assert.match(hub,/decision:'approved',reason:'',confirmed:true/)
 })
