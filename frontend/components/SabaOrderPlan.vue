@@ -1,4 +1,5 @@
 <script setup>
+import SabaScopedProductTargets from './SabaScopedProductTargets.vue'
 import SabaCommercialPlan from './SabaCommercialPlan.vue'
 import SabaForecastPlan from './SabaForecastPlan.vue'
 import {publicProposedMetrics,dailyCapacityTargets} from '../shared/saba-public-proposed-goal.mjs'
@@ -28,7 +29,7 @@ if(!props.data.orderPlan){
  if(!props.data.jobs.length&&!props.data.checked)props.data.days=monthCalendar(start.value,[],props.data.orderPlan.from).days
 }
 const plan=computed(()=>props.data.orderPlan)
-const history=ref([]),receiptHistory=ref([]),actual=ref([]),actualHistory=ref([]),historyMonth=ref(''),historyMonths=ref([]),loaded=ref(false),busy=ref(false),saveBusy=ref(false),saveNote=ref(''),error=ref(''),selectedDay=ref(today.slice(0,7)===month.value?today:start.value),search=ref(''),pick=ref(''),closure=ref('')
+const manualTargets=ref([]),effectiveManualTargets=ref([]),history=ref([]),receiptHistory=ref([]),actual=ref([]),actualHistory=ref([]),historyMonth=ref(''),historyMonths=ref([]),loaded=ref(false),busy=ref(false),saveBusy=ref(false),saveNote=ref(''),error=ref(''),selectedDay=ref(today.slice(0,7)===month.value?today:start.value),search=ref(''),pick=ref(''),closure=ref('')
 const timeline=ref(null),timelineBusy=ref(false),timelineError=ref('')
 async function loadTimeline(){
  if(props.settingsMode||props.publicSnapshot)return
@@ -56,6 +57,7 @@ async function load(force=false){
  try{
   const d=await $fetch('/api/admin/saba-monthly-orders',{query:{month:month.value,workshop:String(props.shop)},cache:'no-store',retry:0})
   if(d.month!==month.value||d.workshop!==String(props.shop)||d.truncated)throw Error('scope')
+  manualTargets.value=d.manualTargets?.rows??[];effectiveManualTargets.value=d.manualTargets?.effective??[]
   history.value=d.history.filter(r=>items.value.some(g=>String(g.code)===String(r.code)&&g.basis===r.unit))
   actual.value=d.actual;actualHistory.value=d.actualHistory??[];receiptHistory.value=(d.receiptHistory??[]).filter(r=>items.value.some(g=>String(g.code)===String(r.code)&&g.basis===r.unit));historyMonth.value=d.historyMonth;historyMonths.value=d.historyMonths??[d.historyMonth];loaded.value=true
   const saved=d.savedPlan
@@ -89,7 +91,8 @@ function closeDay(){
 function reopenDay(d){plan.value.closed=plan.value.closed.filter(x=>x!==d);plan.value.allocationsConfirmed=false}
 function changeStart(){plan.value.allocationsConfirmed=false;if(!dates.value.includes(selectedDay.value))selectedDay.value=plan.value.from}
 function actualReport(row,date){return actual.value.filter(x=>same(x,row)&&x.date===date&&x.recordType==='packing-approval')}
-const withActual=computed(()=>({...plan.value,rows:plan.value.rows.map(r=>{
+const manualRows=computed(()=>{const rows=plan.value.rows.map(r=>({...r,manualTarget:manualTargets.value.find(t=>t.code===String(r.code)&&t.unit===r.unit)?.quantity??null,programDemand:effectiveManualTargets.value.find(t=>t.code===String(r.code)&&t.unit===r.unit)?.quantity??null}));for(const t of manualTargets.value)if(!props.settingsMode&&!rows.some(r=>String(r.code)===t.code&&r.unit===t.unit)&&items.value.some(g=>String(g.code)===t.code&&g.basis===t.unit))rows.push({code:t.code,name:t.name,unit:t.unit,manualTarget:t.quantity,programDemand:effectiveManualTargets.value.find(x=>x.code===t.code&&x.unit===t.unit)?.quantity??null,actual:{}});return rows})
+const withActual=computed(()=>({...plan.value,rows:manualRows.value.map(r=>{
  const merged={}
  for(const d of dates.value){
   const saved=r.actual?.[d],x=actualReport(r,d)
@@ -207,7 +210,7 @@ async function exportPDF(){
 }
 function dayActual(r){const x=actualReport(r.row,day.value);if(x.length)return x.reduce((n,a)=>n+a.quantity,0);return r.row.actual?.[day.value]?.finishVerified===true?quantity(r.row.actual?.[day.value]?.finish):null}
 
-const visible=computed(()=>report.value.result.map(r=>({...r,progress:progressAsOf(r,progressDate.value),daily:r.byDay.find(d=>d.date===day.value),row:plan.value.rows.find(x=>same(x,r))})))
+const visible=computed(()=>report.value.result.map(r=>({...r,progress:progressAsOf(r,progressDate.value),daily:r.byDay.find(d=>d.date===day.value),row:plan.value.rows.find(x=>same(x,r))??manualRows.value.find(x=>same(x,r))})))
 const statusScope=ref('month')
 const scopeOptions=[{key:'month',label:'ماه'},{key:'1',label:'دهه اول'},{key:'2',label:'دهه دوم'},{key:'3',label:'دهه سوم'}]
 const bounds=computed(()=>periodBounds(dates.value,statusScope.value==='month'?dates.value[0]:dates.value[(Number(statusScope.value)-1)*10],today))
@@ -334,7 +337,8 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
    <p v-if="!activePeriod.asOf" class="calendar-hint">این بازه هنوز شروع نشده است.</p>
   </section>
   <SabaProductionTimeline v-if="!settingsMode&&!publicSnapshot&&!selectedCell?.closure" :timeline="timeline" :month="month" :shop="shop" :day="day" :busy="timelineBusy" :error="timelineError"/>
-  <SabaForecastPlan v-if="!publicSnapshot&&loaded&&!error" :historical="historicalDay" :month="month" :shop="shop" :day="day" :history="history" :receipt-history="receiptHistory" :goods="items" :closed="plan.closed"/>
+  <SabaScopedProductTargets v-if="publicSnapshot" :month="month" :shop="shop" :day="day"/>
+  <SabaForecastPlan v-if="!publicSnapshot&&loaded&&!error" :historical="historicalDay" :month="month" :shop="shop" :day="day" :history="history" :receipt-history="receiptHistory" :goods="items.filter(g=>!manualTargets.some(t=>t.code===String(g.code)&&t.unit===g.basis))" :closed="plan.closed"/>
   <SabaCommercialPlan v-if="!publicSnapshot&&(settingsMode||!selectedCell?.closure)" :month="month" :shop="shop" :day="day" :settings-mode="settingsMode" :actual-rows="timeline?.productionReports?.rows??[]"/>
   <div v-if="!settingsMode" class="kpis">
    <article><span>روز کاری</span><strong>{{report.calendar.known?f(report.calendar.all.length):'نامعلوم'}}</strong></article>

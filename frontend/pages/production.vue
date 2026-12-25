@@ -22,7 +22,7 @@ onMounted(loadPlanner)
 </script>
 <template>
  <main class="prod wide" dir="rtl">
-  <nav class="tabs" aria-label="تولید و برنامه"><a href="/surveys">فرم گزارش کارگاه‌ها</a></nav>
+  <nav class="tabs" aria-label="تولید و برنامه"><a href="/surveys">فرم گزارش کارگاه‌ها</a><a v-if="access.manager" href="/dashboard/saba-product-targets">هدف تولید کالاها</a></nav>
   <section v-if="plannerState==='ready'">
    <SabaMonthly :catalog="plannerGoods" :snapshot="{jobs:[]}" :account="plannerAccount" :allowed-shops="access.allowed" :initial-shop="workshop" :initial-month="initialMonth" :standalone="true" @back="view='planner'"/>
   </section>

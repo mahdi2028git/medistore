@@ -1,8 +1,8 @@
 import {stationAccess} from './saba-cutting.mjs'
 export function internalProductionScope(actor,role,affiliation){
- if(actor?.admin===true)return {admin:true,allowed:['1','2']}
+ if(actor?.admin===true)return {admin:true,manager:true,allowed:['1','2']}
  const access=stationAccess(actor,role,affiliation)
- return {admin:false,allowed:access.allowed}
+ return {admin:false,manager:access.allowed.length===2&&role==='planning_manager',allowed:access.allowed}
 }
 export function scopedWorkshop(scope,requested){
  if(!scope?.allowed?.length)return null

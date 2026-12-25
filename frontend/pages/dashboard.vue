@@ -76,6 +76,7 @@ const sbLinkGroups=[
   {text:'تولیدیار صبا',href:'/dashboard/saba-production-planner/',icon:'⌘'},
   {text:'پرسشنامه‌ها',href:'/surveys',icon:'▤'},
   {text:'برنامه تولید',href:'/production',icon:'▦'},
+  {text:'هدف تولید کالاها',href:'/dashboard/saba-product-targets',icon:'◎'},
   {text:'تنظیمات برنامه تولید',href:'/dashboard/saba-production-settings',icon:'⚙'},
   {text:'دریافت برنامهٔ ماهانه (تفصیلی)',href:'/dashboard/saba-capacity-survey?monthly=1',icon:'▦'},
   {text:'ثبت روزانهٔ تولید',href:'/dashboard/saba-capacity-survey',icon:'▤'},

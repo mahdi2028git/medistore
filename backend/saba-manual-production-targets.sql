@@ -1,0 +1,1 @@
+CREATE TABLE IF NOT EXISTS saba_manual_production_targets_v1 (month TEXT NOT NULL,workshop TEXT NOT NULL,revision INTEGER NOT NULL,rows_json TEXT NOT NULL,updated_at TEXT NOT NULL,PRIMARY KEY(month,workshop));

@@ -44,7 +44,7 @@ function historyQty(row,history,days){
  const manual=quantity(row.priorManual)
  return manual!==null&&String(row.priorSource||'').trim()?{raw:manual,value:manual,source:'سفارش تولید ماه قبل (ورودی مدیر)'}:null
 }
-export function orderTarget(row,history=[],days){
+function baseOrderTarget(row,history=[],days){
  const prior=historyQty(row,history,days)
  const regular=quantity(row.regular),special=quantity(row.special)
  if(row.submitted===true){
@@ -56,6 +56,15 @@ export function orderTarget(row,history=[],days){
  // history. A confirmed zero in each field is a legitimate demand of zero.
  if(present(row.regular)||present(row.special))return {prior,target:null,source:'با‌زرگانی تأیید نشده',reason:'اعداد بازرگانی را تأیید کنید یا هر دو را خالی بگذارید.'}
  return prior?{prior,source:prior.source,target:prior.value,netConfirmed:false,reason:'برنامه موقت از ماه‌های دارای سفارش تولید؛ ماه بدون داده صفر فرض نشده و سفارش مشتری قطعی نیست.'}:{prior:null,source:'بدون داده',target:null,reason:'سفارش بازرگانی و سفارش تولید ماه قبل موجود نیست.'}
+}
+export function orderTarget(row,history=[],days){
+ const base=baseOrderTarget(row,history,days),manual=quantity(row.manualTarget)
+ if(manual===null)return base
+ // An explicit management output target is not a customer order. A confirmed net
+ // or gross commercial requirement is never reduced; historical forecasts yield.
+ const recorded=row.submitted===true&&base.target!==null?base.target:null,program=quantity(row.programDemand,Number.MAX_SAFE_INTEGER)
+ const demand=recorded===null?program:program===null?recorded:Math.max(recorded,program)
+ return {...base,netConfirmed:program===null?base.netConfirmed:false,manualTarget:manual,commercialTarget:demand,target:demand===null?manual:Math.max(manual,demand),manualRisk:demand!==null&&manual<demand,source:'هدف تولید تعیین‌شده',reason:demand!==null&&manual<demand?'هدف مدیر کمتر از نیاز سفارش تأییدشده است؛ نیاز سفارش حفظ شد.':row.submitted===true&&base.target===null?'اطلاعات بازرگانی ناقص است؛ هدف مدیر ثبت شده ولی تعهد تحویل معلوم نیست.':'هدف تولید مدیر؛ سفارش مشتری محسوب نمی‌شود.'}
 }
 export function bufferTarget(row,target,days){
  const daily=target===null||!days?null:target/days
