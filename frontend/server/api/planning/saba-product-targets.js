@@ -1,10 +1,10 @@
-import {historicalCapacityRanges} from '../../utils/saba-observed-daily-capacity.js'
+import {observedDailyCapacity} from '../../utils/saba-observed-daily-capacity.js'
 import {requireInternalProduction} from '../../utils/saba-internal-access.js'
 import {scopedWorkshop} from '../../../shared/saba-internal-access.mjs'
 import {validPlanScope} from '../../../shared/saba-production-settings.mjs'
 import {manualTargetCatalog,normalizeManualTargets,observedMonthlyTarget} from '../../../shared/saba-product-targets.mjs'
 import {tehranToday} from '../../../shared/saba-survey.mjs'
-import {readManualProductionTargets,saveManualProductionTargets} from '../../utils/saba-product-targets.js'
+import {readManualProductionTargets,saveManualProductionTargets,effectiveManualProductionTargets} from '../../utils/saba-product-targets.js'
 import {savedProductionPlan} from '../../utils/saba-production-settings.js'
 import {readPlannerGoods} from '../../utils/saba-planner-goods.js'
 import {plannerCatalog} from '../../saba/planner-catalog.mjs'
@@ -21,13 +21,14 @@ export default defineEventHandler(async event=>{
  const stored=await readManualProductionTargets(db,shop,month)
  const closed=(await savedProductionPlan(db,month,shop))?.plan?.closed??[]
  const initial={month,shop,...stored,closed,canManage:scope.manager}
- if(method==='GET'&&q.catalog===undefined)return initial
+ if(method==='GET'&&q.catalog===undefined)return {...initial,effective:await effectiveManualProductionTargets(db,shop,month,stored)}
  const raw=await readPlannerGoods(db)
  if(!raw?.length)fail(503,'فهرست کالا در دسترس نیست')
  const goods=plannerCatalog(raw,sabaGoods,registrationSeed)
  if(method==='GET'){
   const {results}=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('saba_sepidar_daily_receipts','saba_commercial_demand_v1')").all(),names=new Set(results.map(r=>r.name))
-  const capacity=await historicalCapacityRanges(db,names,month,shop)
+  const receipts=names.has('saba_sepidar_daily_receipts')?(await db.prepare("SELECT event_id,workshop,receipt_date,source_as_of,product_code,center_code,final_equivalent,source_unit,display_unit,receipt_quantity FROM saba_sepidar_daily_receipts WHERE workshop=? AND receipt_date<? AND receipt_date<=? AND final_equivalent=1 ORDER BY receipt_date,event_id LIMIT 5001").bind(shop,month+'/01',tehranToday()).all()).results:[]
+  const capacity=receipts.length>5000?{truncated:true,ranges:[]}:observedDailyCapacity(receipts,[...new Set(receipts.map(r=>r.receipt_date.slice(0,7)))],shop)
   const demand=names.has('saba_commercial_demand_v1')?(await db.prepare("SELECT product_code AS code,unit,SUM(quantity) AS quantity FROM saba_commercial_demand_v1 WHERE shop=? AND due_date>=? AND due_date<=? GROUP BY product_code,unit").bind(shop,month+'/01',month+'/31').all()).results:null
   const catalog=manualTargetCatalog(goods,shop).map(g=>({...g,capacity:g.eligible&&!capacity.truncated?observedMonthlyTarget(g,shop,month,tehranToday(),capacity.ranges):null,confirmedDemand:g.eligible&&demand!==null?(demand.find(r=>r.code===g.code&&r.unit===g.basis)?.quantity??0):null}))
   return {...initial,catalog}

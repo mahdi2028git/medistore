@@ -31,8 +31,10 @@ export function manualTargetSchedule(rows,month,closed=[]){
 }
 
 export function observedMonthlyTarget(g,shop,month,today,ranges){
- const stage=g.basis==='ست'?'set':String(shop)==='1'?'intermediate':'finished'
- const row=(ranges??[]).find(r=>r.code===String(g.code)&&r.stage===stage&&r.unit===g.basis)
+ const stages=g.basis==='ست'?['set']:String(shop)==='1'?['intermediate','finished']:['finished']
+ // Caller supplies only final-equivalent receipt rows; exact SKU/stage/unit daily groups can be combined.
+ const days=new Map();for(const r of ranges??[])if(r.code===String(g.code)&&stages.includes(r.stage)&&r.unit===g.basis)for(const d of r.days??[])days.set(d.date,(days.get(d.date)??0)+d.quantity)
+ const row={days:[...days].map(([date,quantity])=>({date,quantity}))}
  const cap=observedPeriodCapacityAt(row,month+'/01',today,month,'month')
  const min=cap?.minimum??null,max=cap?.maximum??null
  return {minimum:min,maximum:max,suggested:min!==null&&max!==null?Math.min(1000000,Math.round((min+max)/2)):null,observedMonths:cap?.observedMonths??[]}
