@@ -111,6 +111,20 @@ test('one valid exact receipt day gives low-confidence workload; two exact regis
  assert.equal(gown.confidence,'single-observation');assert.equal(Math.round(gown.hours*60),10)
  assert.equal(set.kind,'component-only');assert.equal(set.confidence,'single-observation');assert.equal(Math.round(set.hours*60),2)
  assert.equal(r.sequentialHours,null);assert.equal(Math.round(r.partialWorkHours*60),12)
+ // Nominal final packing can be added to the verified two-component proxy
+ // only after a manager declares a duration for that single finished SKU.
+ sql.prepare("INSERT INTO saba_product_final_pack_hint_v1 VALUES('1','4020001','ست',45,'synthetic manager hint',1)").run()
+ const packed=await storefrontReadiness(db,1,order,today),packedSet=packed.historicalLines.find(l=>l.unit==='ست').estimate
+ assert.equal(packed.status,'assessment-pending');assert.equal(packed.earliestDate,null)
+ assert.equal(packedSet.kind,'component-only');assert.equal(packedSet.packingSecondsPerUnit,45);assert.equal(packedSet.packingMethod,'manager-reported-provisional')
+ assert.equal(Math.round(packedSet.componentHours*60),2);assert.equal(Math.round(packedSet.packingHours*3600),45)
+ assert.equal(Math.round(packedSet.hours*60),3);assert.equal(Math.round(packed.partialWorkHours*60),13);assert.equal(packed.sequentialHours,null)
+ // When exact finished-product receipt evidence exists, no packaging hint is
+ // added to the finished rate, avoiding double counting.
+ sql.exec("INSERT INTO saba_sepidar_daily_receipts VALUES('1','1405/09/17','4020001','ست',1,'1005',400)")
+ const completed=await storefrontReadiness(db,1,order,today),finished=completed.historicalLines.find(l=>l.unit==='ست').estimate
+ assert.equal(finished.packingSecondsPerUnit,undefined);assert.equal(finished.kind,undefined)
+ sql.exec("DELETE FROM saba_sepidar_daily_receipts WHERE product_code='4020001'")
  sql.prepare("UPDATE goods_master SET active=0 WHERE code='3060005'").run()
  const mismatch=await storefrontReadiness(db,1,order,today)
  assert.equal(mismatch.historicalLines.find(l=>l.unit==='ست').estimate,null)

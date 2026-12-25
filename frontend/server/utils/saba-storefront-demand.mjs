@@ -117,7 +117,18 @@ async function historicalLineReadiness(db,line,month){
    if(evidence?.hours==null)return null
    estimates.push({name:component.name,quantity:component.quantity,hours:evidence.hours,sampleDays:evidence.sampleDays})
   }
-  return {kind:'component-only',hours:estimates.reduce((sum,c)=>sum+c.hours,0),confidence:estimates.some(c=>c.sampleDays===1)?'single-observation':'multi-day',components:estimates}
+  const componentHours=estimates.reduce((sum,c)=>sum+c.hours,0)
+  // Final packaging is a manager-reported operation per single set, not a
+  // measured historical rate or a mother-pack duration. Apply only to this
+  // exact verified component proxy; exact finished receipt estimates already
+  // include the finished output and must never receive this added duration.
+  let packingSecondsPerUnit=null
+  try{
+   const hint=await db.prepare("SELECT seconds_per_unit FROM saba_product_final_pack_hint_v1 WHERE shop=? AND code=? AND unit=?").bind(line.shop,line.code,line.unit).first()
+   if(Number.isSafeInteger(hint?.seconds_per_unit)&&hint.seconds_per_unit>=1&&hint.seconds_per_unit<=86400)packingSecondsPerUnit=hint.seconds_per_unit
+  }catch{}
+  const packingHours=packingSecondsPerUnit===null?null:packingSecondsPerUnit*line.quantity/3600
+  return {kind:'component-only',hours:componentHours+(packingHours??0),confidence:estimates.some(c=>c.sampleDays===1)?'single-observation':'multi-day',components:estimates,...(packingHours===null?{}:{componentHours,packingSecondsPerUnit,packingHours,packingMethod:'manager-reported-provisional'})}
  }catch{return null}
 }
 export const pendingReadiness=()=>({status:'assessment-pending',earliestDate:null,calendarDays:null})
