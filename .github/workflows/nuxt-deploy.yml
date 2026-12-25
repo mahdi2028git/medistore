@@ -315,8 +315,10 @@ jobs:
             }
             throw Error('Expected catalog content unavailable at '+path)
           }
-          const home=await get('/',s=>s.includes('other-production-catalog')&&s.includes('original-brand-mark'))
+          const home=await get('/?landing_probe=1',s=>s.includes('محصولات دارای عکس واقعی')&&s.includes('role="combobox"'))
           assert(home.includes('سایر محصولات تولیدی'))
+          assert(home.includes('href="/production-catalog"'))
+          const full=await get('/?catalog=all',s=>s.includes('other-production-catalog')&&s.includes('همه محصولات صبا'))
           const catalog=await get('/production-catalog',s=>s.includes('کاتالوگ معرفی سایر محصولات تولیدی')&&s.includes('لباس پارچه‌ای بیمار زنانه'))
           assert.equal((catalog.match(/class="other-card"/g)||[]).length,16)
           const detail=await get('/production-catalog?model=cloth-women-patient',s=>s.includes('برگه معرفی اولیه')&&s.includes('قابل سفارش آنلاین نیست'))
@@ -327,5 +329,11 @@ jobs:
           const products=JSON.parse(api)
           assert.equal(new Set(products.map(p=>p.id)).size,23)
           assert(products.every(p=>!p.informationalOnly))
+          const {displayPhotoCandidates}=await import('./utils/storefront-product-media.mjs')
+          const cardIds=html=>[...html.matchAll(/<a\b[^>]*class="product-name"[^>]*>/g)].map(m=>Number(m[0].match(/href="\/products\/(\d+)"/)?.[1])).filter(Number.isSafeInteger)
+          const expected=products.filter(p=>displayPhotoCandidates(p).length).map(p=>p.id)
+          assert.deepEqual(cardIds(home),expected.slice(0,24))
+          assert.deepEqual(cardIds(full),products.slice(0,24).map(p=>p.id))
+          console.log(JSON.stringify({genuinePhotoHomeCards:cardIds(home).length,fullCatalogCards:cardIds(full).length,informationalCards:16,headerCombobox:true}))
           console.log('16 informational sheets visible, original 23 retail records preserved and brand mark rendered; no order submitted.')
           JS
