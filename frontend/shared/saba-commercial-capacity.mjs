@@ -43,8 +43,8 @@ function aggregate(rows,fn){
 }
 export function periodRows(assignments,month){
  const rows=assignments.map(a=>({...a,name:a.name||a.code}))
- const grouped=xs=>{const out=new Map();for(const r of xs){const k=[r.code,r.unit,r.stage].join('|'),v=out.get(k)||{code:r.code,name:r.name,unit:r.unit,stage:r.stage,quantity:0};v.quantity+=r.quantity;out.set(k,v)}return [...out.values()]}
- const days=monthDates(month+'/01').map(date=>({date,rows:rows.filter(r=>r.date===date)}))
+ const grouped=xs=>{const out=new Map();for(const r of xs){const k=[r.code,r.unit,r.stage].join('|'),v=out.get(k)||{code:r.code,name:r.name,unit:r.unit,stage:r.stage,quantity:0,bufferQuantity:0};v.quantity+=r.quantity;if(String(r.purpose).startsWith('buffer:'))v.bufferQuantity+=r.quantity;out.set(k,v)}return [...out.values()]}
+ const days=monthDates(month+'/01').map(date=>({date,rows:grouped(rows.filter(r=>r.date===date)).map(r=>({...r,date}))}))
  return {days,decades:[1,2,3].map(decade=>({decade,rows:grouped(rows.filter(r=>Math.min(3,Math.ceil(Number(r.date.slice(-2))/10))===decade))})),month:grouped(rows)}
 }
 export function computeCommercialCapacity({shop,month,asOf,orders,context,previousAssignments=[],candidate=null,conservative=false}={}){
