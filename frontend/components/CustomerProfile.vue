@@ -20,7 +20,7 @@ async function saveDetails(){
   if(!confirmedProfileSave(result,draft.values))throw Error('profile save not confirmed')
   profile.value={...profile.value,...result}
   for(const key of Object.keys(fields))fields[key]=key==='name'&&result.name==='کاربر مدیتوس'?'':key==='latitude'||key==='longitude'?result[key]??null:result[key]||''
-  saveMessage.value='اطلاعات حساب با موفقیت ذخیره شد.'
+  saveMessage.value='اطلاعات حساب با موفقیت ذخیره شد.'+(result.latitude!==null&&result.longitude!==null?' موقعیت نقشه نیز ثبت شد.':' موقعیت نقشه ثبت نشده است (اختیاری).')
  }catch(e){
   saveProblem.value=true;const status=e.statusCode||e.response?.status
   saveMessage.value=status===401?'نشست ورود منقضی شده است. دوباره وارد شوید.':status===403?'صفحه را از نشانی اصلی مدیتوس دوباره باز کنید.':status===400?(e.data?.message||'اطلاعات واردشده را بررسی کنید.'):status===413?'اطلاعات واردشده بیش از حد طولانی است.':'ذخیره اطلاعات تأیید نشد. اطلاعات واردشده حفظ شده است؛ دوباره تلاش کنید.'
