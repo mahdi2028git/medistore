@@ -30,7 +30,7 @@ test('standalone month selector keeps numeric Jalali month direction isolated',(
 
 test('calendar model badge counts distinct ordered models, including stage codes, not receipt events',()=>{const plan=source('components/SabaOrderPlan.vue');assert.ok(plan.includes('calendarOrderModelCount(c.date)'));assert.ok(plan.includes('orders.map(r=>String(r.product_code))'));assert.ok(plan.includes('r.requested_quantity>0'));assert.ok(plan.includes('c.ordered.known?f(c.ordered.count):"—"'));assert.ok(plan.includes('محصول دارای سفارش'));assert.ok(!plan.includes('{{f(c.historicalEvents)}} رویداد سپیدار'))})
 
-test('daily report CTA requires today, loaded official/company calendar and no closure',()=>{const p=source('components/SabaOrderPlan.vue');assert.ok(p.includes('day===today&&loaded&&!busy&&!error&&selectedCell?.knownCalendar&&!selectedCell?.closure'));assert.ok(p.includes('v-else-if="selectedCell?.closure">تعطیل'))})
+test('native report CTA requires loaded official/company calendar and no closure; only today has previous form fallback',()=>{const p=source('components/SabaOrderPlan.vue');assert.ok(p.includes('v-if="loaded&&!busy&&!error&&selectedCell?.knownCalendar&&!selectedCell?.closure"'));assert.ok(p.includes('day===today&&loaded&&!busy&&!error&&selectedCell?.knownCalendar&&!selectedCell?.closure'));assert.ok(p.includes('v-if="selectedCell?.closure">تعطیل'));assert.ok(p.includes('ثبت گزارش واقعی فقط در روز کاری جاری'))})
 
 test('declared 54 product denominator applies only to workshop one',()=>{const p=source('components/SabaOrderPlan.vue');assert.ok(p.includes("declared=!closedMonth&&String(props.shop)==='1',baseline=declared?54:eligible.size"));assert.ok(!p.includes('تعداد مدل‌های دارای سفارش از سفارش‌های واقعی محاسبه می‌شود'))})
 
