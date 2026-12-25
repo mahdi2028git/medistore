@@ -2,6 +2,7 @@ import {createHash, randomBytes} from 'node:crypto'
 import {getDB,currentUser,passwordHash} from './db'
 import {mailjetPilotSender} from './customer-email-mailjet'
 import {resendPilotSender} from './customer-email-resend'
+import {gmailPilotSender} from './customer-email-gmail'
 const sender='noreply@notify.meditoos.ir'
 const site='https://meditoos.ir'
 const digest=x=>createHash('sha256').update(x).digest('hex')
@@ -15,10 +16,12 @@ const config=event=>{
  const pilot=String(e.MEDITOOS_CUSTOMER_EMAIL_PILOT||'').trim().toLowerCase()
  if(e.MEDITOOS_CUSTOMER_EMAIL_ENABLED!=='1')return null
  const provider=e.MEDITOOS_CUSTOMER_EMAIL_PROVIDER||'cloudflare'
- const publicAccess=e.MEDITOOS_CUSTOMER_EMAIL_PUBLIC_ENABLED==='1'&&provider==='resend'&&
-  typeof e.RESEND_FROM==='string'&&/^[a-z0-9._+-]+@(?:[a-z0-9-]+\.)*meditoos\.ir$/i.test(e.RESEND_FROM.trim())
+ const branded=x=>typeof x==='string'&&/^[a-z0-9._+-]+@(?:[a-z0-9-]+\.)*meditoos\.ir$/i.test(x.trim())
+ const publicAccess=e.MEDITOOS_CUSTOMER_EMAIL_PUBLIC_ENABLED==='1'&&(
+  provider==='resend'&&branded(e.RESEND_FROM)||
+  provider==='gmail'&&e.MEDITOOS_GMAIL_PUBLIC_READY==='1'&&branded(e.MEDITOOS_GMAIL_FROM))
  if(!publicAccess&&!recipient(pilot))return null
- const binding=provider==='mailjet'?mailjetPilotSender(e):provider==='resend'?resendPilotSender(e):provider==='cloudflare'?e.CUSTOMER_EMAIL:null
+ const binding=provider==='mailjet'?mailjetPilotSender(e):provider==='resend'?resendPilotSender(e):provider==='gmail'?gmailPilotSender(e):provider==='cloudflare'?e.CUSTOMER_EMAIL:null
  return typeof binding?.send==='function'?{pilot,binding,provider,publicAccess}:null
 }
 export const emailPilotEnabled=event=>Boolean(config(event))
