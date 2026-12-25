@@ -1,0 +1,68 @@
+import {createHash,randomBytes} from 'node:crypto'
+const suffix='@sms.meditoos.invalid'
+const sha=x=>createHash('sha256').update(x).digest('hex')
+const clock=()=>Math.floor(Date.now()/1000)
+export class ProfileError extends Error{constructor(statusCode,message){super(message);this.statusCode=statusCode}}
+const fail=(s,m)=>{throw new ProfileError(s,m)}
+const invalid=()=>fail(400,'کد معتبر نیست یا منقضی شده است.')
+const actor=u=>{if(!Number.isSafeInteger(u?.id)||u.role!=='customer')fail(401,'ابتدا وارد حساب مشتری شوید.');return u.id}
+const text=(x,max,required=false)=>{if(typeof x!=='string'||x.length>max||/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(x))fail(400,'اطلاعات واردشده معتبر نیست.');const v=x.trim();if(required&&v.length<2)fail(400,'نام کامل را وارد کنید.');return v}
+const digits='۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩'
+export function normalizeProfile(body){
+ const name=text(body?.name,100,true),province=text(body?.province??'',80),city=text(body?.city??'',80),address=text(body?.address??'',500),postalCode=text(body?.postalCode??'',20).replace(/[۰-۹٠-٩]/g,x=>String(digits.indexOf(x)%10)).replace(/[\s-]/g,'')
+ if(postalCode&&!/^\d{10}$/.test(postalCode))fail(400,'کد پستی باید ده رقم باشد.')
+ return {name,province,city,address,postalCode}
+}
+export function normalizeProfileEmail(raw){
+ const value=typeof raw==='string'?raw.trim().toLowerCase():''
+ if(value.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)||value.endsWith(suffix)||/[\x00-\x1f\x7f]/.test(value))fail(400,'ایمیل را بررسی کنید.')
+ return value
+}
+export async function getProfile(db,user){
+ const id=actor(user)
+ const row=await db.prepare("SELECT u.name,u.email,p.province,p.city,p.address,p.postal_code,((length(u.password_hash)=64 AND u.password_hash NOT GLOB '*[^0-9a-f]*') OR (length(u.password_hash)=74 AND substr(u.password_hash,1,10)='scrypt-v1:' AND substr(u.password_hash,11) NOT GLOB '*[^0-9a-f]*')) AS has_password,EXISTS(SELECT 1 FROM customer_email_verified v WHERE v.user_id=u.id AND v.email=u.email) AS verified FROM users u LEFT JOIN customer_profile_details p ON p.user_id=u.id WHERE u.id=? AND u.role='customer'").bind(id).first()
+ if(!row)fail(401,'ابتدا وارد حساب مشتری شوید.')
+ const email=row.email.endsWith(suffix)?null:row.email
+ return {name:row.name,province:row.province||'',city:row.city||'',address:row.address||'',postalCode:row.postal_code||'',email,emailVerified:!!email&&!!row.verified,hasPassword:!!email&&!!row.has_password}
+}
+export async function saveProfile(db,user,body){
+ const id=actor(user),p=normalizeProfile(body)
+ const [changed]=await db.batch([
+  db.prepare("UPDATE users SET name=? WHERE id=? AND role='customer'").bind(p.name,id),
+  db.prepare("INSERT INTO customer_profile_details(user_id,province,city,address,postal_code) SELECT id,?,?,?,? FROM users WHERE id=? AND role='customer' ON CONFLICT(user_id) DO UPDATE SET province=excluded.province,city=excluded.city,address=excluded.address,postal_code=excluded.postal_code").bind(p.province,p.city,p.address,p.postalCode,id)
+ ])
+ if(changed.meta.changes!==1)fail(401,'ابتدا وارد حساب مشتری شوید.')
+ return getProfile(db,user)
+}
+export async function profileEmailEligible(db,user,email){
+ const id=actor(user)
+ if(!user.email.endsWith(suffix))fail(409,'ایمیل این حساب قبلاً ثبت شده است.')
+ const r=await db.prepare("SELECT u.id FROM users u JOIN sms_customer_phones p ON p.user_id=u.id WHERE u.id=? AND u.email=? AND u.role='customer' AND NOT EXISTS(SELECT 1 FROM users x WHERE x.email=? COLLATE NOCASE)").bind(id,user.email,email).first()
+ return !!r
+}
+export async function issueProfileEmail(db,user,email,{time=clock()}={}){
+ if(!await profileEmailEligible(db,user,email))fail(409,'امکان افزودن این ایمیل وجود ندارد.')
+ await db.prepare('DELETE FROM customer_profile_email_challenges WHERE expires_at<=?').bind(time).run()
+ const token=randomBytes(32).toString('hex'),h=sha(token)
+ const claim=await db.prepare("INSERT INTO customer_profile_email_challenges(user_id,base_email,target_email,digest,expires_at,created_at,delivered,claim) VALUES(?,?,?,?,?,?,0,NULL) ON CONFLICT(user_id) DO UPDATE SET base_email=excluded.base_email,target_email=excluded.target_email,digest=excluded.digest,expires_at=excluded.expires_at,created_at=excluded.created_at,delivered=0,claim=NULL WHERE customer_profile_email_challenges.created_at<=? RETURNING user_id").bind(user.id,user.email,email,h,time+900,time,time-60).first()
+ if(!claim)fail(429,'برای دریافت کد تازه کمی صبر کنید.')
+ return {token,digest:h}
+}
+export async function markProfileEmailSent(db,user,digest,delivered){
+ const id=actor(user)
+ if(delivered)await db.prepare("UPDATE customer_profile_email_challenges SET delivered=1 WHERE user_id=? AND digest=? AND claim IS NULL").bind(id,digest).run()
+ else await db.prepare("DELETE FROM customer_profile_email_challenges WHERE user_id=? AND digest=? AND claim IS NULL").bind(id,digest).run()
+}
+export async function finishProfileEmail(db,user,token,{time=clock()}={}){
+ const id=actor(user)
+ if(typeof token!=='string'||!/^[a-f0-9]{64}$/.test(token)||!user.email.endsWith(suffix))invalid()
+ const h=sha(token),claim=randomBytes(24).toString('hex')
+ const [r]=await db.batch([
+  db.prepare("UPDATE customer_profile_email_challenges SET claim=? WHERE user_id=? AND base_email=? AND digest=? AND delivered=1 AND claim IS NULL AND expires_at>? AND EXISTS(SELECT 1 FROM users u JOIN sms_customer_phones p ON p.user_id=u.id WHERE u.id=customer_profile_email_challenges.user_id AND u.email=customer_profile_email_challenges.base_email AND u.role='customer') AND NOT EXISTS(SELECT 1 FROM users x WHERE x.email=customer_profile_email_challenges.target_email COLLATE NOCASE)").bind(claim,id,user.email,h,time),
+  db.prepare("UPDATE users SET email=(SELECT target_email FROM customer_profile_email_challenges WHERE user_id=? AND claim=?) WHERE id=? AND role='customer' AND email=? AND EXISTS(SELECT 1 FROM customer_profile_email_challenges WHERE user_id=? AND claim=?)").bind(id,claim,id,user.email,id,claim),
+  db.prepare("INSERT INTO customer_email_verified(user_id,email,verified_at) SELECT c.user_id,c.target_email,? FROM customer_profile_email_challenges c JOIN users u ON u.id=c.user_id AND u.email=c.target_email AND u.role='customer' WHERE c.user_id=? AND c.claim=? ON CONFLICT(user_id) DO UPDATE SET email=excluded.email,verified_at=excluded.verified_at").bind(time,id,claim),
+  db.prepare("DELETE FROM customer_profile_email_challenges WHERE user_id=? AND claim=?").bind(id,claim)
+ ])
+ if(r.meta.changes!==1)invalid()
+ return getProfile(db,user)
+}
