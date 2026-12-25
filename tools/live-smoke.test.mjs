@@ -29,16 +29,12 @@ test('Saba calculator and scoped manifest',async()=>{
  const m=await get(base+'/dashboard/saba-production-planner/saba-manifest.webmanifest');assert.equal(m.status,200);const j=await m.json();assert.equal(j.scope,'/dashboard/saba-production-planner/')
 })
 
-test('public Saba surveys show both native forms without private planner links',async()=>{
- const paths=['/surveys','/surveys?workshop=1','/surveys?workshop=2']
- for(const [i,path] of paths.entries()){
+test('internal Saba calendar and surveys deny anonymous access without data',async()=>{
+ for(const path of ['/production','/surveys','/surveys?workshop=1','/surveys?workshop=2','/api/planning/saba-internal-calendar']){
   const response=await get(base+path)
-  assert.equal(response.status,200,path)
+  assert.ok([401,403].includes(response.status),path)
   const html=await response.text()
-  const matches=[...html.matchAll(/<a\b[^>]*\bhref="\/workshop-daily-report\?workshop=([12])"/g)].map(x=>Number(x[1]))
-  assert.doesNotMatch(html,/<a\b[^>]*\bhref="https:\/\/script\.google\.com\/macros\/s\//)
-  assert.deepEqual(matches,i?[i]:[1,2],path+' has incorrect workshop options')
-  assert.equal(html.includes('href="/dashboard/saba-capacity-survey?monthly=1"'),false,'Private planning links must not render for visitors')
+  assert.doesNotMatch(html,/public-calendar|\/workshop-daily-report\?workshop=|actualTotals/)
  }
 })
 test('catalog product URLs and cart open as separate public views',async()=>{

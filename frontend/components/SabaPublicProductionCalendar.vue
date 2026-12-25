@@ -2,7 +2,8 @@
 import {computed,ref} from 'vue'
 import {solar,tehranToday,monthDates,digits} from '../shared/saba-survey.mjs'
 import {officialCalendarKnown,isOfficialHoliday,isSabaClosedDay,sabaWeekday} from '../shared/saba-period.mjs'
-import {publicCalendarSnapshot} from '../shared/saba-public-calendar-snapshot.mjs'
+const props=defineProps({snapshot:{type:Object,required:true}})
+const publicCalendarSnapshot=computed(()=>props.snapshot)
 const today=tehranToday(),workshop=ref('1'),month=ref(today.slice(0,7)),selected=ref(today),statusScope=ref('month')
 const names=['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور','مهر','آبان','آذر','دی','بهمن','اسفند']
 const weekdays=['ش','ی','د','س','چ','پ','ج'],fullWeek=['شنبه','یکشنبه','دوشنبه','سه‌شنبه','چهارشنبه','پنجشنبه','جمعه']
@@ -11,8 +12,8 @@ const monthKey=computed(()=>month.value.replace('/','-')),dates=computed(()=>mon
 const label=computed(()=>names[Number(month.value.slice(-2))-1]+' '+fa(month.value.slice(0,4)))
 const stageLabels={cut:'برش',intermediate:'محصول نیمه‌ساخته',set:'ست',finished:'محصول ساخته‌شده',other:'سایر'}
 const stageOrder=Object.keys(stageLabels)
-const publicRows=computed(()=>publicCalendarSnapshot.rows.filter(r=>r.workshop===workshop.value&&r.date.startsWith(month.value+'/')))
-const monthModels=computed(()=>publicCalendarSnapshot.months.find(r=>r.workshop===workshop.value&&r.month===month.value)?.producedModels??null)
+const publicRows=computed(()=>publicCalendarSnapshot.value.rows.filter(r=>r.workshop===workshop.value&&r.date.startsWith(month.value+'/')))
+const monthModels=computed(()=>publicCalendarSnapshot.value.months.find(r=>r.workshop===workshop.value&&r.month===month.value)?.producedModels??null)
 const number=v=>v==null?'—':new Intl.NumberFormat('fa-IR',{maximumFractionDigits:4}).format(v)
 const grid=computed(()=>{
  const first=sabaWeekday(monthKey.value,1);if(first===null)return []

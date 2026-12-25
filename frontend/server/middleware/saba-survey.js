@@ -1,7 +1,12 @@
+import {requireInternalProduction} from '../utils/saba-internal-access.js'
+import {scopedWorkshop} from '../../shared/saba-internal-access.mjs'
 import {currentImedAdmin} from '../utils/imed-integration'
 export default defineEventHandler(async event=>{
  const path=getRequestURL(event).pathname.replace(/\/+$/,'')
- if(path==='/surveys'){
+ if(['/production','/surveys'].includes(path)){
+  const scope=await requireInternalProduction(event)
+  if(!scopedWorkshop(scope,getQuery(event).workshop))throw createError({statusCode:403,statusMessage:'دسترسی کارگاه لازم است'})
+  if(path==='/production')return
   setHeader(event,'cache-control','private, no-store')
   if(await currentImedAdmin(event)){
    event.context.surveyLinks={

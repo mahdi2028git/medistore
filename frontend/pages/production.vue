@@ -1,12 +1,13 @@
 <script setup>
 import SabaMonthly from '../components/SabaMonthly.vue'
-import {publicCalendarSnapshot} from '../shared/saba-public-calendar-snapshot.mjs'
+const access=await useRequestFetch()('/api/planning/saba-internal-calendar',{query:useRoute().query.workshop===undefined?{}:{workshop:useRoute().query.workshop},cache:'no-store',retry:0}).catch(()=>{throw createError({statusCode:403,statusMessage:'دسترسی کارگاه لازم است'})})
 useHead({title:'تولیدیار صبا | تقویم تولید',meta:[{name:'robots',content:'noindex,nofollow'}]})
 const plannerState=ref('checking'),plannerAccount=ref(null),plannerGoods=ref([]),view=ref('daily')
-const workshop=ref(useRoute().query.workshop==='2'?'2':'1'),initialMonth=typeof useRoute().query.month==='string'?useRoute().query.month:''
+const workshop=ref(access.workshop),initialMonth=typeof useRoute().query.month==='string'?useRoute().query.month:''
 async function loadPlanner(){
  plannerState.value='checking'
  try{
+  if(!access.admin){plannerState.value='scoped';return}
   const session=await $fetch('/api/admin/session',{cache:'no-store',retry:0})
   if(session?.role!=='admin'){plannerState.value='denied';return}
   if(typeof session.sabaDraftId==='string')plannerAccount.value=session.sabaDraftId
@@ -22,9 +23,9 @@ onMounted(loadPlanner)
  <main class="prod wide" dir="rtl">
   <nav class="tabs" aria-label="تولید و برنامه"><a href="/surveys">فرم گزارش کارگاه‌ها</a></nav>
   <section v-if="plannerState==='ready'">
-   <SabaMonthly :catalog="plannerGoods" :snapshot="{jobs:[]}" :account="plannerAccount" :initial-shop="workshop" :initial-month="initialMonth" :standalone="true" @back="view='planner'"/>
+   <SabaMonthly :catalog="plannerGoods" :snapshot="{jobs:[]}" :account="plannerAccount" :allowed-shops="access.allowed" :initial-shop="workshop" :initial-month="initialMonth" :standalone="true" @back="view='planner'"/>
   </section>
-  <SabaMonthly v-else :catalog="[]" :snapshot="{jobs:[]}" :account="null" :initial-shop="workshop" :initial-month="initialMonth" :standalone="true" :public-snapshot="publicCalendarSnapshot"/>
+  <SabaMonthly v-else :catalog="[]" :snapshot="{jobs:[]}" :account="null" :initial-shop="workshop" :initial-month="initialMonth" :standalone="true" :allowed-shops="access.allowed" :public-snapshot="access.snapshot"/>
  </main>
 </template>
 <style scoped>
