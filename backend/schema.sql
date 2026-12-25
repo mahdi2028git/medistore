@@ -85,3 +85,7 @@ CREATE TABLE IF NOT EXISTS customer_profile_location(user_id INTEGER PRIMARY KEY
 CREATE TABLE IF NOT EXISTS customer_profile_email_codes(user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,base_email TEXT NOT NULL,target_email TEXT NOT NULL,challenge_id TEXT NOT NULL,digest TEXT NOT NULL,expires_at INTEGER NOT NULL,created_at INTEGER NOT NULL,delivered INTEGER NOT NULL CHECK(delivered IN (0,1)),attempts INTEGER NOT NULL CHECK(attempts BETWEEN 0 AND 5),claim TEXT);
 
 CREATE TABLE IF NOT EXISTS customer_email_codes(user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,purpose TEXT NOT NULL CHECK(purpose IN ('verify','reset')),email TEXT NOT NULL,challenge_id TEXT NOT NULL,digest TEXT NOT NULL,expires_at INTEGER NOT NULL,created_at INTEGER NOT NULL,delivered INTEGER NOT NULL CHECK(delivered IN (0,1)),attempts INTEGER NOT NULL CHECK(attempts BETWEEN 0 AND 5),claim TEXT,PRIMARY KEY(user_id,purpose));
+
+-- Bounded, read-only storefront planning demand and owner order lookup.
+CREATE INDEX IF NOT EXISTS orders_status_created_v1 ON orders(status,created_at,id);
+CREATE INDEX IF NOT EXISTS order_items_order_v1 ON order_items(order_id,product_id);

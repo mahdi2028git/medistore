@@ -1,3 +1,4 @@
+import {storefrontMonthDemand} from '../../utils/saba-storefront-demand.mjs'
 import {readPlannerGoods} from '../../utils/saba-planner-goods.js'
 import {sabaGoods} from '../../utils/saba-goods.js'
 import {registrationSeed} from '../../utils/registration-seed.js'
@@ -5,7 +6,7 @@ import {plannerCatalog} from '../../saba/planner-catalog.mjs'
 import {selectedBomIsVerified} from '../../utils/saba-commercial-bom-verification.mjs'
 import {requireCatalogAdmin} from '../../utils/catalog-admin'
 import {solar,tehranToday,monthDates} from '../../../shared/saba-survey.mjs'
-import {computeCommercialCapacity,capacityToPromise,validatePlanningContext,commercialDemandVersion,commercialPlanStatus} from '../../../shared/saba-commercial-capacity.mjs'
+import {computeCommercialCapacity,capacityToPromise,validatePlanningContext,commercialDemandVersion,commercialPlanStatus,periodRows} from '../../../shared/saba-commercial-capacity.mjs'
 const fail=(statusCode,statusMessage)=>{throw createError({statusCode,statusMessage})}
 const date=v=>typeof v==='string'&&solar(v)===v
 const maxLines=1000
@@ -68,5 +69,15 @@ export default defineEventHandler(async event=>{
  if(context?.asOf!==today)context=null
  else if(context){try{const source=await db.prepare('SELECT payload FROM saba_operator_bom_snapshot WHERE id=1').first();if(!selectedBomIsVerified(context,JSON.parse(source?.payload||'null')))context=null}catch{context=null}}
  const plan=computeCommercialCapacity({shop,month,asOf:today,orders,context,previousAssignments:saved.assignments,traceRequirements:true})
- return {shop,month,asOf:today,revision:saved.revision,planStatus:saved.revision&&!context?'stale':commercialPlanStatus(saved,orders,today),plan,capacityProducts:capacityProducts(context),frozen:saved.assignments.filter(r=>r.date<=today),stateAvailable:!!row}
+ const storefront=await storefrontMonthDemand(db,shop,month,plan.targets).catch(()=>({known:false,targets:[],combined:[],lines:[]}))
+ // Current-month order-intake simulation only; end of month is a horizon, not
+ // an agreed delivery date. Never persist pending requests or change confirmed plan.
+ let proposedPeriods=null
+ if(storefront.known&&!storefront.unmatched&&storefront.lines.length&&storefront.lines.length<=12&&orders.length<=150&&context?.recipes?.length<=300&&month===today.slice(0,7)&&plan.ready&&plan.finishable){
+  const candidates=storefront.lines.map(l=>({...l,dueDate:last}))
+  const preview=computeCommercialCapacity({shop,month,asOf:today,orders,context,previousAssignments:saved.assignments,candidates,conservative:true})
+  if(preview.finishable)proposedPeriods=periodRows(preview.assignments.filter(a=>a.purpose?.startsWith('store:')),month)
+ }
+ const {lines,...reviewDemand}=storefront
+ return {shop,month,asOf:today,revision:saved.revision,storefront:{...reviewDemand,proposedPeriods},planStatus:saved.revision&&!context?'stale':commercialPlanStatus(saved,orders,today),plan,capacityProducts:capacityProducts(context),frozen:saved.assignments.filter(r=>r.date<=today),stateAvailable:!!row}
 })
