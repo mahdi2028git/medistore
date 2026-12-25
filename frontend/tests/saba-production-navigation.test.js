@@ -14,7 +14,7 @@ test('production and survey hubs prefer native reporting',()=>{
   assert.ok(page.includes(':standalone="true"'))
   assert.ok(page.includes("@back=\"view='planner'\""))
   const surveys=source('pages/surveys.vue')
-  assert.ok(surveys.includes('shownGoogleLinks'))
+  assert.ok(surveys.includes('shownWorkshops'));assert.doesNotMatch(surveys,/shownGoogleLinks|فرم گوگل/)
   assert.ok(!surveys.includes('/dashboard/saba-daily-report'))
 })
 
