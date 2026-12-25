@@ -18,7 +18,8 @@ export function normalizeLocation(body){
 }
 const digits='۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩'
 export function normalizeProfile(body){
- const name=text(body?.name,100,true),province=text(body?.province??'',80),city=text(body?.city??'',80),address=text(body?.address??'',500),postalCode=text(body?.postalCode??'',20).replace(/[۰-۹٠-٩]/g,x=>String(digits.indexOf(x)%10)).replace(/[\s-]/g,'')
+ const name=text(body?.name??'',100),province=text(body?.province??'',80),city=text(body?.city??'',80),address=text(body?.address??'',500),postalCode=text(body?.postalCode??'',20).replace(/[۰-۹٠-٩]/g,x=>String(digits.indexOf(x)%10)).replace(/[\s-]/g,'')
+ if(name&&name.length<2)fail(400,'اگر نام را وارد می‌کنید، دست‌کم دو حرف بنویسید.')
  if(postalCode&&!/^\d{10}$/.test(postalCode))fail(400,'کد پستی باید ده رقم باشد.')
  return {name,province,city,address,postalCode,location:normalizeLocation(body)}
 }
@@ -35,13 +36,15 @@ export async function getProfile(db,user){
  return {name:row.name,province:row.province||'',city:row.city||'',address:row.address||'',postalCode:row.postal_code||'',latitude:row.latitude??null,longitude:row.longitude??null,email,mobile:row.mobile||null,emailVerified:!!email&&!!row.verified,hasPassword:!!email&&!!row.has_password,canChangeEmail:!!email&&!!row.has_password&&!row.google_linked}
 }
 export async function saveProfile(db,user,body){
- const id=actor(user),p=normalizeProfile(body)
- const [changed]=await db.batch([
-  db.prepare("UPDATE users SET name=? WHERE id=? AND role='customer'").bind(p.name,id),
+ const id=actor(user),existing=await getProfile(db,user)
+ // A missing address field is not a request to erase it; explicit empty strings still clear it.
+ const p=normalizeProfile({...body,province:body?.province===undefined?existing.province:body.province,city:body?.city===undefined?existing.city:body.city,address:body?.address===undefined?existing.address:body.address,postalCode:body?.postalCode===undefined?existing.postalCode:body.postalCode})
+ await db.batch([
+  db.prepare("UPDATE users SET name=CASE WHEN ?='' THEN name ELSE ? END WHERE id=? AND role='customer'").bind(p.name,p.name,id),
   db.prepare("INSERT INTO customer_profile_details(user_id,province,city,address,postal_code) SELECT id,?,?,?,? FROM users WHERE id=? AND role='customer' ON CONFLICT(user_id) DO UPDATE SET province=excluded.province,city=excluded.city,address=excluded.address,postal_code=excluded.postal_code").bind(p.province,p.city,p.address,p.postalCode,id),
   ...(p.location===undefined?[]:p.location===null?[db.prepare("DELETE FROM customer_profile_location WHERE user_id=? AND EXISTS(SELECT 1 FROM users WHERE id=? AND role='customer')").bind(id,id)]:[db.prepare("INSERT INTO customer_profile_location(user_id,latitude,longitude) SELECT id,?,? FROM users WHERE id=? AND role='customer' ON CONFLICT(user_id) DO UPDATE SET latitude=excluded.latitude,longitude=excluded.longitude").bind(p.location.latitude,p.location.longitude,id)])
  ])
- if(changed.meta.changes!==1)fail(401,'ابتدا وارد حساب مشتری شوید.')
+ // Re-read the customer's committed data; unchanged values are a valid idempotent save.
  return getProfile(db,user)
 }
 export async function profileEmailEligible(db,user,email,credential){
