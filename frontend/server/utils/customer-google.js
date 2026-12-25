@@ -34,9 +34,9 @@ export async function exchange(config,record,code,request=fetch){
 }
 export async function accountForGoogle(db,identity){
  const {subject,email,name}=identity
- const linked=()=>db.prepare("SELECT u.id,u.email,u.name,u.role FROM customer_google_identities g JOIN users u ON u.id=g.user_id WHERE g.subject=? AND u.role='customer' AND g.email=u.email").bind(subject).first()
+ const linked=()=>db.prepare("SELECT u.id,u.email,u.name,u.role,g.email AS google_email FROM customer_google_identities g JOIN users u ON u.id=g.user_id WHERE g.subject=?").bind(subject).first()
  const found=await linked()
- if(found){if(found.email!==email)throw Error('Account identity changed');return found}
+ if(found){if(found.email!==email||found.google_email!==email||found.role!=='customer')throw Error('Account identity changed');return found}
  const existing=await db.prepare("SELECT id,role FROM users WHERE email=?").bind(email).first()
  if(existing){
   if(existing.role!=='customer')throw Error('Customer account required')
@@ -51,7 +51,7 @@ export async function accountForGoogle(db,identity){
   ])
  }
  const user=await linked()
- if(!user||user.email!==email)throw Error('Account requires verified linking')
+ if(!user||user.email!==email||user.google_email!==email||user.role!=='customer')throw Error('Account requires verified linking')
  return user
 }
 export function privateHeaders(event){setHeader(event,'Cache-Control','private, no-store');setHeader(event,'Referrer-Policy','no-referrer')}
