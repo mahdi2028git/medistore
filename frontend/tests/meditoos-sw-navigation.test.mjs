@@ -81,7 +81,7 @@ function catalogRequest(fetchCatalog,{cached,cacheWrite}={}){
   fetch:(_request,options)=>{assert.equal(options.credentials,'omit');return fetchCatalog(live,options.signal)}
  });
  events.fetch({request:{url:'https://meditoos.ir/api/products',method:'GET'},respondWith:p=>{response=p},waitUntil:p=>{background=p}});
- return {response,background,tick:delay=>{const t=[...timers.values()].find(x=>x.delay===delay);assert.ok(t);t.fn()}};
+ return {response,background,hasTimer:delay=>[...timers.values()].some(t=>t.delay===delay),tick:delay=>{const t=[...timers.values()].find(x=>x.delay===delay);assert.ok(t);t.fn()}};
 }
 test('slow catalog shows the saved copy then updates it with the live response',async()=>{
  let finish, saved;
@@ -131,4 +131,21 @@ test('no cached offline document still yields a readable retry page',async()=>{
 test('a redirected document is not trusted as the canonical offline page',async()=>{
  const finish=installation(async(path)=>path==='/offline'?{ok:true,redirected:true,headers:new Headers({'content-type':'text/html'})}:new Response('wrong'))
  assert.deepEqual((await finish()).writes,[])
+})
+
+test('cold catalog does not have artificial eight-second abort; late successful response still works',async()=>{
+ let finish,signal
+ const c=catalogRequest((live,s)=>{signal=s;return new Promise(resolve=>{finish=()=>resolve(live)})})
+ c.tick(2500)
+ for(let i=0;i<8;i++)await Promise.resolve()
+ assert.equal(c.hasTimer(8000),false);assert.equal(signal.aborted,false)
+ finish();assert.equal(await (await c.response).text(),'["live"]')
+})
+test('warm catalog retains bounded background refresh when a copy exists',async()=>{
+ let signal
+ const c=catalogRequest((_,s)=>{signal=s;return new Promise((resolve,reject)=>s.addEventListener('abort',()=>reject(Error('aborted'))))},{cached:new Response('["saved"]')})
+ for(let i=0;i<8;i++)await Promise.resolve()
+ assert.equal(c.hasTimer(8000),true);c.tick(2500)
+ assert.equal(await (await c.response).text(),'["saved"]')
+ c.tick(8000);await c.background;assert.equal(signal.aborted,true)
 })
