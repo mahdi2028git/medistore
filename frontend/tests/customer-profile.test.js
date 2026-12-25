@@ -70,7 +70,7 @@ test('profile page compiles, private API derives actor from session and shares e
  const read=p=>readFileSync(new URL(p,import.meta.url),'utf8')
  const wrapper=read('../pages/customer-profile.vue'),page=read('../components/CustomerProfile.vue'),{descriptor,errors}=parse(page)
  assert.deepEqual(errors,[]);assert.deepEqual(compileTemplate({source:descriptor.template.content,filename:'customer-profile.vue',id:'profile'}).errors,[])
- assert.match(page,/تکمیل حساب/);assert.match(page,/نشانی کامل/);assert.match(page,/کد پستی/);assert.match(page,/ارسال کد تأیید ایمیل/);assert.match(page,/v-if="profile.emailVerified&&!changing"/);assert.match(page,/\/api\/customer-email\/start/);assert.match(page,/\/api\/customer-email\/finish/);assert.match(page,/ساخت رمز عبور/)
+ assert.match(page,/تکمیل حساب/);assert.match(page,/نشانی کامل/);assert.match(page,/کد پستی/);assert.match(page,/ارسال کد تأیید ایمیل/);assert.match(page,/کد ۶ رقمی ایمیل/);assert.match(page,/چسباندن کد/);assert.match(page,/navigator\.clipboard\.readText/);assert.match(page,/inputmode="numeric" autocomplete="one-time-code"/);assert.match(page,/v-if="profile.emailVerified&&!changing"/);assert.match(page,/\/api\/customer-email\/start/);assert.match(page,/\/api\/customer-email\/finish/);assert.match(page,/ساخت رمز عبور/)
  const api=read('../server/utils/customer-profile-event.js'),mail=read('../server/utils/customer-email-pilot.js')
  assert.match(api,/await currentUser\(event\)/);assert.match(api,/emailPrivate\(event\)/);assert.match(api,/getHeader\(event,'origin'\)/)
  assert.match(mail,/quota\(db,'public-resend',70,86400\)/);assert.match(mail,/markProfileEmailSent\(db,user,h,true,version\)/)
@@ -138,7 +138,7 @@ test('email change endpoint rechecks password both times, shares quotas, and sen
  const source=readFileSync(new URL('../server/utils/customer-email-pilot.js',import.meta.url),'utf8').replace(/^import .*$/gm,'').replace(/^export /gm,'')
  const createError=e=>Object.assign(new Error(e.message||e.statusMessage),e)
  const headers=(e,k)=>k==='origin'?'https://meditoos.ir':k==='content-type'?'application/json':'192.0.2.1'
- const exported=Function('createHash','randomBytes','getDB','currentUser','createError','setHeader','getHeader','getCookie','verifyPassword','resendPilotSender','normalizeProfileEmail','issueProfileEmail','markProfileEmailSent','finishProfileEmail',source+';return {beginProfileEmail,completeProfileEmail}')(
+ const exported=Function('createHash','randomBytes','getDB','currentUser','createError','setHeader','getHeader','getCookie','verifyPassword','resendPilotSender','normalizeProfileEmail','issueProfileEmail','markProfileEmailSent','finishProfileEmail','emailCodeHtml',source+';return {beginProfileEmail,completeProfileEmail}')(
   createHash,randomBytes,()=>x.db,e=>e.user,createError,()=>{},headers,()=>currentSession,async(p,s,h)=>p==='current-password'&&s==='salt'&&h===hash,()=>({send:async m=>sent.push(m)}),normalizeProfileEmail,issueProfileEmail,markProfileEmailSent,finishProfileEmail,emailCodeHtml)
  const event={user:u,context:{cloudflare:{env:{MEDITOOS_CUSTOMER_EMAIL_ENABLED:'1',MEDITOOS_CUSTOMER_EMAIL_PUBLIC_ENABLED:'1',MEDITOOS_CUSTOMER_EMAIL_PROVIDER:'resend',RESEND_FROM:'noreply@account.meditoos.ir',SMSIR_OTP_PEPPER:'de'.repeat(32)}}}}
  await assert.rejects(exported.beginProfileEmail(event,{email:'changed@example.test',currentPassword:'wrong'}),{statusCode:403})
