@@ -1,4 +1,7 @@
 <script setup>
+import SabaManagerNav from '../components/SabaManagerNav.vue'
+import {useSabaManagerNavigationScope} from '../composables/useSabaManagerNavigationScope.js'
+const navScope=useSabaManagerNavigationScope()
 import {computed,ref,onMounted,watch} from 'vue'
 import {tehranToday} from '../shared/saba-survey.mjs'
 import {hypotheticalHours,parallelTiming} from '../shared/saba-hourly-capacity.mjs'
@@ -57,7 +60,7 @@ function saveScenario(){if(!timing.value||!scenarioConfirmed.value)return;load({
 </script>
 <template>
  <main dir="rtl" class="hourly-page">
-  <nav><a href="/dashboard/saba-product-targets">هدف تولید کالاها</a> · <a href="/production">برنامه تولید</a> · <a href="/dashboard/planning">میز کار مدیریت</a></nav>
+  <SabaManagerNav :scope="navScope"/>
   <h1>ظرفیت واقعی و اسمی ساعتی</h1>
   <p v-if="state==='checking'">بررسی دسترسی…</p><p v-else-if="state==='error'">اطلاعات دریافت نشد. <button @click="initialize">تلاش دوباره</button></p><p v-else-if="state!=='ready'">دسترسی مدیر تولید لازم است.</p>
   <template v-else>
@@ -80,6 +83,7 @@ function saveScenario(){if(!timing.value||!scenarioConfirmed.value)return;load({
     </section>
    </template>
   </template>
+ <SabaManagerNav :scope="navScope" mode="footer"/>
  </main>
 </template>
 <style scoped>

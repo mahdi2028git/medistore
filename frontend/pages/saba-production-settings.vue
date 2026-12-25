@@ -1,4 +1,7 @@
 <script setup>
+import SabaManagerNav from '../components/SabaManagerNav.vue'
+import {useSabaManagerNavigationScope} from '../composables/useSabaManagerNavigationScope.js'
+const navScope=useSabaManagerNavigationScope()
 import {ref,onMounted} from 'vue'
 import SabaMonthly from '../components/SabaMonthly.vue'
 definePageMeta({path:'/dashboard/saba-production-settings'})
@@ -17,13 +20,14 @@ onMounted(load)
 </script>
 <template>
  <main class="settings-page" dir="rtl">
-  <nav><NuxtLink to="/dashboard/planning">میز کار مدیریت</NuxtLink><NuxtLink to="/production">مشاهده برنامه تولید</NuxtLink><NuxtLink to="/dashboard/saba-product-targets">هدف تولید کالاها</NuxtLink><NuxtLink :to="{path:'/dashboard/saba-hourly-capacity',query:{workshop:selectedWorkshop,...(initialMonth?{month:initialMonth}:{})}}">ظرفیت ساعتی تولید</NuxtLink></nav>
+  <SabaManagerNav :scope="navScope"/><nav v-if="navScope"><NuxtLink :to="{path:'/dashboard/saba-hourly-capacity',query:{workshop:selectedWorkshop,...(initialMonth?{month:initialMonth}:{})}}">ظرفیت همین کارگاه</NuxtLink></nav>
   <h1>تنظیمات برنامه تولید</h1>
   <p>ماه و کارگاه را انتخاب کنید. تنظیمات تأییدشده برای همین ماه و کارگاه ذخیره می‌شوند.</p>
   <SabaMonthly v-if="state==='ready'" :catalog="catalog" :snapshot="{jobs:[]}" :account="account" :initial-shop="selectedWorkshop" :initial-month="initialMonth" :standalone="true" :settings-mode="true"/>
   <p v-else-if="state==='checking'" role="status">بررسی دسترسی مدیریت…</p>
   <p v-else-if="state==='error'">فهرست تولید دریافت نشد. <button @click="load">تلاش مجدد</button></p>
   <p v-else>دسترسی مدیر لازم است.</p>
+ <SabaManagerNav :scope="navScope" mode="footer"/>
  </main>
 </template>
 <style scoped>

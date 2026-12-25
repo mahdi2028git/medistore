@@ -1,4 +1,5 @@
 <script setup>
+import SabaManagerNav from '../components/SabaManagerNav.vue'
 import {clearOperatorDrafts} from '../shared/saba-operator-draft.mjs'
 definePageMeta({path:"/dashboard/planning"})
 useHead({title:'میز کار تیمی صبا'})
@@ -105,9 +106,10 @@ function exportCsv(){
   <div><p class="brand">توسعه تجهیز صبا · Planning</p><h1>میز کار تیمی</h1><p>ثبت، تقسیم و پیگیری کارها در یک تابلو</p></div>
   <div class="top-actions" v-if="status&&status!=='guest'">
    <span>{{loaded.user?.name}}</span><button :disabled="busy" @click="signOut">خروج</button>
-   <a v-if="admin" href="/dashboard">داشبورد مدیریت</a><a v-if="active&&dashboardManager" href="/dashboard/saba-management">داشبورد تولید صبا</a>
+   <a v-if="admin" href="/dashboard">داشبورد مدیریت</a>
   </div>
  </header>
+ <SabaManagerNav v-if="active&&dashboardManager" :scope="{manager:true,admin}"/>
  <p v-if="error&&!edit" role="alert" class="alert">{{error}}</p>
  <p v-if="message&&!edit" role="status" class="feedback">{{message}}</p>
  <p v-if="!loaded&&busy" role="status">در حال بارگیری…</p>
@@ -136,9 +138,9 @@ function exportCsv(){
    <button :class="{tabOn:screen==='cards'}" :disabled="busy" @click="show('cards')">تابلوی کارها</button>
    <button :class="{tabOn:screen==='archive'}" :disabled="busy" @click="show('archive')">بایگانی</button>
    <button :class="{tabOn:screen==='daily'}" :disabled="busy" @click="show('daily')">کارهای روزانه</button>
-   <NuxtLink v-if="admin||daily?.role==='planning_manager'" to="/dashboard/saba-product-targets">هدف تولید کالاها</NuxtLink><NuxtLink v-if="admin||daily?.role==='planning_manager'" to="/dashboard/saba-hourly-capacity">ظرفیت واقعی و اسمی ساعتی</NuxtLink><NuxtLink v-if="daily?.role==='planning_manager'" to="/dashboard/saba-production-review">گزارش واقعی تولید و برنامهٔ ماهانه</NuxtLink>
-   <NuxtLink v-if="daily?.role==='planning_manager'" to="/dashboard/saba-flow-review">گردش پیشنهادی انبار و برنامه ده‌روزه</NuxtLink>
-   <NuxtLink v-if="['workshop1','workshop2'].includes(daily?.affiliation)||daily?.role==='planning_manager'" to="/dashboard/saba-daily-report">ثبت گزارش روزانه</NuxtLink>
+   <NuxtLink v-if="!dashboardManager&&(admin||daily?.role==='planning_manager')" to="/dashboard/saba-product-targets">هدف تولید کالاها</NuxtLink><NuxtLink v-if="admin||daily?.role==='planning_manager'" to="/dashboard/saba-hourly-capacity">ظرفیت واقعی و اسمی ساعتی</NuxtLink><NuxtLink v-if="!dashboardManager&&daily?.role==='planning_manager'" to="/dashboard/saba-production-review">گزارش واقعی تولید و برنامهٔ ماهانه</NuxtLink>
+   <NuxtLink v-if="!dashboardManager&&daily?.role==='planning_manager'" to="/dashboard/saba-flow-review">گردش پیشنهادی انبار و برنامه ده‌روزه</NuxtLink>
+   <NuxtLink v-if="!dashboardManager&&(['workshop1','workshop2'].includes(daily?.affiliation)||daily?.role==='planning_manager')" to="/dashboard/saba-daily-report">ثبت گزارش روزانه</NuxtLink>
    <button v-if="admin" :class="{tabOn:screen==='members'}" :disabled="busy" @click="show('members')">اعضا و درخواست‌ها</button>
    <a v-if="admin" href="/dashboard/planning-legacy">کارهای قبلی مدیر</a>
   </nav>
@@ -249,7 +251,8 @@ function exportCsv(){
    </div>
   </section>
  </div>
-</main>
+<SabaManagerNav v-if="active&&dashboardManager" :scope="{manager:true,admin}" mode="footer"/>
+ </main>
 </template>
 
 <style scoped>
