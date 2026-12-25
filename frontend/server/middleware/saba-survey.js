@@ -3,7 +3,7 @@ import {scopedWorkshop} from '../../shared/saba-internal-access.mjs'
 import {currentImedAdmin} from '../utils/imed-integration'
 export default defineEventHandler(async event=>{
  const path=getRequestURL(event).pathname.replace(/\/+$/,'')
- if(['/dashboard/saba-product-targets','/dashboard/saba-hourly-capacity','/dashboard/saba-production-settings'].includes(path)){
+ if(['/dashboard/saba-product-targets','/dashboard/saba-hourly-capacity','/dashboard/saba-production-settings','/dashboard/saba-production-cost'].includes(path)){
   const scope=await requireInternalProduction(event)
   if(!scope.manager)throw createError({statusCode:403,statusMessage:'دسترسی مدیر تولید لازم است'})
   return

@@ -280,3 +280,25 @@ jobs:
           case "$page_status" in 401|403) ;; *) exit 1 ;; esac
           status="$(curl -sS --max-time 25 -o /dev/null -w '%{http_code}' "$base/api/admin/saba-hourly-capacity?workshop=1&month=1405%2F10&code=4010001&unit=%D8%B3%D8%AA&stage=finished")"
           case "$status" in 401|403) ;; *) exit 1 ;; esac
+
+      - name: Verify private production cost simulator denial
+        run: |
+          set -eu
+          base=https://meditoos.ir
+          for attempt in $(seq 1 8); do
+            page_status="$(curl -sS --max-time 25 -o /dev/null -w '%{http_code}' "$base/dashboard/saba-production-cost" || true)"
+            status="$(curl -sS --max-time 25 -o /tmp/saba-cost-denial.json -w '%{http_code}' "$base/api/admin/saba-production-cost?code=3010002&mode=pack&quantity=2000" || true)"
+            if [ "$page_status" = 401 ] || [ "$page_status" = 403 ]; then
+              if [ "$status" = 401 ] || [ "$status" = 403 ]; then break; fi
+            fi
+            sleep 3
+          done
+          case "$page_status" in 401|403) ;; *) exit 1 ;; esac
+          case "$status" in 401|403) ;; *) exit 1 ;; esac
+          node --input-type=module <<'JS'
+          import fs from 'node:fs'
+          import assert from 'node:assert/strict'
+          const x=JSON.parse(fs.readFileSync('/tmp/saba-cost-denial.json','utf8'))
+          for(const privateField of ['products','costRates','gross','evidence','historicalFinished']) assert.ok(!Object.hasOwn(x,privateField))
+          console.log('Anonymous manager cost scenario denied; no order or cost write.')
+          JS
