@@ -183,8 +183,8 @@ export async function accountForMobile(db,mobile,name,allowCreate){
  const found=await query()
  if(found)return found
  if(!allowCreate)fail(404,'برای این شماره حسابی نیست. از گزینهٔ ثبت‌نام با پیامک استفاده کنید.')
- const clean=typeof name==='string'?name.trim():''
- if(clean.length<2||clean.length>100)fail(400,'نام کامل را وارد کنید.')
+ const supplied=typeof name==='string'?name.trim():''
+ const clean=supplied.length>=2&&supplied.length<=100?supplied:'کاربر مدیتوس'
  const email='phone-'+randomUUID()+SMS_EMAIL_SUFFIX
  try{
   await db.batch([
