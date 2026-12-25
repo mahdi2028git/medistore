@@ -82,7 +82,7 @@ onBeforeUnmount(()=>{currentPassword.value='';code.value='';clearPassword()})
   <template v-else-if="error||!profile"><p role="status">ابتدا وارد حساب مشتری شوید یا دوباره تلاش کنید.</p><a href="/login">ورود به مدیتوس</a> <button type="button" class="secondary" @click="refresh()">تلاش دوباره</button></template>
   <template v-else>
    <p v-if="profile.mobile" class="password-optional-note">می‌توانید با شماره همراه و کد تأیید وارد شوید. ساخت رمز عبور و افزودن ایمیل اجباری نیست.</p>
-   <a v-if="profile.emailVerified&&!changing" class="password-jump page-link" href="#password-settings">تنظیم / تغییر رمز عبور (اختیاری)</a>
+   <a v-if="profile.emailVerified&&!changing" class="password-jump page-link" href="#password-settings">تنظیم / تغییر رمز عبور</a>
    <section>
     <h2>اطلاعات شخصی و نشانی</h2>
     <p>اطلاعات را هر زمان خواستید تکمیل کنید. لازم نیست همه فیلدها را پر کنید.</p>
@@ -124,7 +124,7 @@ onBeforeUnmount(()=>{currentPassword.value='';code.value='';clearPassword()})
     </form>
    </section>
    <section v-if="profile.emailVerified&&!changing" id="password-settings">
-    <h2>تنظیم / تغییر رمز عبور (اختیاری)</h2>
+    <h2>تنظیم / تغییر رمز عبور</h2>
     <p>{{profile.hasPassword?'رمز عبور برای این حساب تنظیم شده است. در صورت تمایل آن را تغییر دهید.':'هنوز رمز عبور تنظیم نشده است. در صورت تمایل برای ورود با ایمیل و رمز، یک رمز انتخاب کنید.'}}</p>
     <p>این کار برای ذخیره اطلاعات حساب اجباری نیست. پس از تأیید کد ایمیل و ذخیره رمز، برای امنیت دوباره وارد می‌شوید.</p>
     <form novalidate @submit.prevent="managePassword(passwordStage==='code'?'finish':'send')">
