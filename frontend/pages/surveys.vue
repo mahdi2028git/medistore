@@ -7,8 +7,7 @@ const chosenShop=computed(()=>{
  return value==='1'?1:value==='2'?2:null
 })
 useHead({link:[{rel:'icon',type:'image/svg+xml',sizes:'any',href:'/saba-surveys.svg?brand=1',tagPriority:'low'}],title:'پرسشنامه‌ها | تولیدیار صبا',meta:[{name:'robots',content:'noindex, nofollow'}]})
-const googleLinks=useState('saba-public-google-links',()=>useRequestEvent()?.context.publicWorkshopLinks??[])
-const shownGoogleLinks=computed(()=>chosenShop.value ? googleLinks.value.filter(link=>chosenShop.value === link.workshop) : googleLinks.value)
+const shownWorkshops=computed(()=>chosenShop.value?[chosenShop.value]:[1,2])
 const links=useState('survey-nav',()=>useRequestEvent()?.context.surveyLinks??null)
 </script>
 <template>
@@ -16,13 +15,14 @@ const links=useState('survey-nav',()=>useRequestEvent()?.context.surveyLinks??nu
    <a v-if="links" class="back" :href="links.planner">بازگشت به تولیدیار صبا</a>
    <div class="brand"><img src="/saba-surveys-company-logo.svg" width="1689" height="385" alt="نشان شرکت صبا"></div>
    <h1>پرسشنامه‌ها</h1>
-   <section v-if="shownGoogleLinks.length" aria-labelledby="google-workshop-title">
-    <h2 id="google-workshop-title">پرسشنامهٔ گوگل کارگاه‌ها</h2>
-    <p>کارگاه را انتخاب کنید تا فرم گزارش روزانهٔ گوگل باز شود. گزارش روزانه را فقط یک بار ارسال کنید.</p>
+   <section aria-labelledby="daily-workshop-title">
+    <h2 id="daily-workshop-title">ثبت گزارش روزانه تولید</h2>
+    <p>کارگاه را انتخاب کنید. پس از ورود، تعداد واقعی کار امروز را ثبت کنید؛ گزارش برای بررسی مسئول کارگاه ذخیره می‌شود.</p>
     <div class="choices">
-     <a v-for="link in shownGoogleLinks" :key="link.workshop" :href="link.url" rel="noreferrer">فرم گوگل کارگاه {{ link.workshop === 1 ? '۱' : '۲' }}</a>
+     <a v-for="shop in shownWorkshops" :key="shop" :href="'/workshop-daily-report?workshop='+shop">فرم روزانه کارگاه {{ shop === 1 ? '۱' : '۲' }}</a>
     </div>
    </section>
+   <div v-if="!chosenShop" class="choices"><a href="/surveys?workshop=1">گزارش‌های کارگاه ۱</a><a href="/surveys?workshop=2">گزارش‌های کارگاه ۲</a></div>
    <SabaWorkshopSummary v-if="chosenShop" :shop="chosenShop" :key="'summary-'+chosenShop"/>
  </main>
 </template>
