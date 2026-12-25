@@ -156,7 +156,8 @@ export function jointCapacityToPromise(input,candidates){
  const base=computeCommercialCapacity({...input,conservative:true})
  if(!base.ready||!base.finishable)return unknown('existing-commitments-or-input-unresolved')
  for(const c of candidates){const choices=input.context.recipes.filter(r=>r.code===c.code&&r.unit===c.unit&&r.stage!=='برش');if(choices.length!==1||!input.context.stock.some(s=>s.warehouse===choices[0].warehouse&&s.code===c.code&&s.unit===c.unit))return unknown('candidate-route-or-stock-unknown')}
- const simulate=(rows,date=null)=>computeCommercialCapacity({...input,conservative:true,candidates:date?rows.map(c=>({...c,dueDate:date})):rows})
+ let simulations=0
+ const simulate=(rows,date=null)=>{if(++simulations>40)return null;return computeCommercialCapacity({...input,conservative:true,candidates:date?rows.map(c=>({...c,dueDate:date})):rows})}
  const full=simulate(candidates),fullCartFeasible=full.finishable===true
  // Missing data is not a measured zero-capacity result.
  if(full.shortages?.some(s=>['stock-not-verified','cyclic-bom','finished-route-unknown'].includes(s.reason)))return unknown('candidate-input-unresolved')
@@ -164,23 +165,21 @@ export function jointCapacityToPromise(input,candidates){
  if(fullCartFeasible)accepted.push(...candidates)
  else for(const c of candidates){
   let lo=0,hi=c.quantity
-  while(lo<hi){const mid=Math.ceil((lo+hi)/2);if(simulate([...accepted,{...c,quantity:mid}]).finishable)lo=mid;else hi=mid-1}
+  while(lo<hi){const mid=Math.ceil((lo+hi)/2),trial=simulate([...accepted,{...c,quantity:mid}]);if(!trial)return unknown('scope-too-large-for-preview');if(trial.finishable)lo=mid;else hi=mid-1}
   if(lo>0)accepted.push({...c,quantity:lo})
  }
  const firstWorking=base.calendar.all.find(d=>d>=input.asOf)??null
- // Earliest complete cart date is joint: no independently promised dates.
- // Binary search against monotonic working-day deadline feasibility.
+ // The block scheduler places each selected task on its earliest
+ // available shared-resource day. Return the actual latest completion of one
+ // jointly feasible conservative schedule, not an optimal delivery guarantee.
  const days=base.calendar.all.filter(d=>d>=input.asOf)
- let low=0,high=days.length-1,earliest=null,earliestPlan=null
- if(days.length&&simulate(candidates,days.at(-1)).finishable){
-  while(low<high){const mid=Math.floor((low+high)/2);if(simulate(candidates,days[mid]).finishable)high=mid;else low=mid+1}
-  // The conservative scheduler sorts by due date, so due-date changes can
-  // reorder tasks. Confirm the selected date and check any earlier feasible
-  // dates if needed; avoid a claim of mathematically optimal earliest route.
-  earliestPlan=simulate(candidates,days[low]);if(earliestPlan.finishable)earliest=days[low]
- }
- const partial=accepted.length?simulate(accepted):null
+ const horizon=fullCartFeasible?full:days.length?simulate(candidates,days.at(-1)):null
+ if(!fullCartFeasible&&days.length&&!horizon)return unknown('scope-too-large-for-preview')
+ const earliestPlan=horizon?.finishable?horizon:null
+ const partial=fullCartFeasible?full:accepted.length?simulate(accepted):null
+ if(accepted.length&&!partial)return unknown('scope-too-large-for-preview')
  const finish=(p,id)=>{if(!p?.finishable)return null;const dates=p.assignments.filter(a=>a.purpose===id).map(a=>a.date).sort();return dates.at(-1)||firstWorking}
+ const allDates=earliestPlan?candidates.map(c=>finish(earliestPlan,c.id)):[],earliest=allDates.length&&allDates.every(Boolean)?allDates.sort().at(-1):null
  return {unknown:false,reason:fullCartFeasible?'':'joint-cart-shortfall',fullCartFeasible,earliestFeasibleDate:earliest,lowerCapacityScenario:true,earliestIsVerifiedScenarioNotOptimal:true,orderPriority:'cart-line-order',lines:candidates.map(c=>({id:c.id,code:c.code,name:c.name,unit:c.unit,requested:c.quantity,maxAcceptable:accepted.find(a=>a.id===c.id)?.quantity??0,earliestFeasibleDate:finish(earliestPlan,c.id),acceptedSubsetCompletionDate:accepted.some(a=>a.id===c.id)?finish(partial,c.id):null}))}
 }
 // Two workshop contexts may share an initial stock count or resource. Never
