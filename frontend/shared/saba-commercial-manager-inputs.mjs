@@ -32,7 +32,7 @@ export function csvOrSheetPaste(input){
  if(quote)return null;row.push(cell);rows.push(row);if(rows[0]?.[0]?.charCodeAt(0)===65279)rows[0][0]=rows[0][0].slice(1);return rows
 }
 export function requiredRecipeCodes(source,choices,extra=[]){
- const needed=new Set([...(source?.orders||[]).map(r=>r.code),...extra])
+ const needed=new Set([...(source?.orders||[]).map(r=>r.code),...(source?.candidates||[]).map(r=>r.code),...extra])
  const out=[];for(const c of needed){const g=source?.goods?.find(x=>x.code===c),choice=choices.find(x=>x.code===c),f=g?.variants.find(x=>x.key===choice?.formulaKey)
   out.push({code:c,good:g??null,variant:f??null})
   if(f)for(const m of f.materials){const mg=source.goods.find(x=>x.code===m.code);if(mg?.variants.length)needed.add(m.code)}

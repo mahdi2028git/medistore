@@ -2,7 +2,7 @@
 import {computed,ref,onMounted,watch} from 'vue'
 import SabaCommercialManagerInputs from './SabaCommercialManagerInputs.vue'
 import {actualOnlyStageProducts} from '../shared/saba-production-period-summary.mjs'
-const props=defineProps({month:{type:String,required:true},shop:{type:String,required:true},day:String,settingsMode:Boolean,actualRows:{type:Array,default:()=>[]}})
+const props=defineProps({month:{type:String,required:true},shop:{type:String,required:true},day:String,settingsMode:Boolean,actualRows:{type:Array,default:()=>[]},pendingRequest:{type:Object,default:null}})
 const state=ref(null),busy=ref(false),error=ref(''),context=ref(null),review=ref(false),notice=ref(''),scope=ref('day')
 const f=n=>n==null?'نامعلوم':new Intl.NumberFormat('fa-IR',{maximumFractionDigits:0}).format(n)
 const plan=computed(()=>state.value?.plan)
@@ -12,7 +12,7 @@ const q=()=>({month:props.month,workshop:String(props.shop)})
 let serial=0
 async function load(){const current=++serial;busy.value=true;error.value='';state.value=null;context.value=null;review.value=false
  try{const response=await $fetch('/api/admin/saba-commercial-plan',{query:q(),cache:'no-store',retry:0});if(current===serial&&response.month===props.month&&response.shop===String(props.shop))state.value=response}catch{if(current===serial)error.value='سفارش‌های تأییدشده دریافت نشد؛ نبود داده صفر نیست.'}finally{if(current===serial)busy.value=false}}
-onMounted(load);watch(()=>[props.month,props.shop],load)
+onMounted(load);watch(()=>[props.month,props.shop,props.pendingRequest?.id,props.pendingRequest?.revision,props.pendingRequest?.due],load)
 function prepared(value){context.value=value;review.value=false;notice.value='مبنای تأییدشده آماده است؛ آزمون برنامه را اجرا کنید.'}
 function invalidate(){context.value=null;review.value=false}
 async function make(action){if(busy.value||!state.value||!context.value||action==='save'&&!review.value)return;busy.value=true;notice.value=''
@@ -35,7 +35,7 @@ async function pdf(){if(!plan.value?.ready)return;const win=window.open('','_bla
   <summary>برنامه تولید از سفارش‌های تأییدشده</summary>
   <div class="top"><button type="button" class="secondary" :disabled="busy" @click="load">به‌روزرسانی سفارش‌ها</button><span v-if="state">نسخه {{f(state.revision)}} · {{state.asOf}}</span></div>
   <p v-if="busy">در حال بررسی…</p><p v-if="error" class="warn" role="alert">{{error}}</p>
-  <template v-if="plan">
+  <template v-if="plan"><p v-if="state.planStatus==='stale'" class="warn">سفارش‌های تأییدشده یا تاریخ مبنا تغییر کرده‌اند؛ هدف قطعی تازه نمایش داده می‌شود. تخصیص آینده فقط پیشنهاد است و باید نسخه جدید را مدیر تأیید کند. برنامه گذشته محفوظ است.</p><p v-else-if="state.planStatus==='proposal'" class="warn">پیش‌نمایش تازه؛ هنوز جایگزین نسخه ذخیره نشده است.</p>
    <h4>تقاضای قطعی ماه (قبل از کسر موجودی آزاد)</h4>
    <p v-if="!plan.targets?.length">سفارش تأییدشده با موعد این ماه ثبت نشده است.</p>
    <div v-for="r in plan.targets" :key="r.code+'|'+r.unit" class="entry"><span>{{r.name}}</span><b>{{f(r.quantity)}} {{r.unit}}</b></div>
@@ -53,7 +53,7 @@ async function pdf(){if(!plan.value?.ready)return;const win=window.open('','_bla
     <p v-if="plan.shortages?.length||plan.unallocated?.length" class="warn">کسری منابع/ظرفیت: {{f(plan.shortages?.length+plan.unallocated?.length)}} ردیف</p>
    </template>
   </template>
-  <div v-if="settingsMode&&state" class="config"><h4>به‌روزرسانی مبنای تأییدشده مدیر</h4><SabaCommercialManagerInputs :month="month" :shop="shop" @prepared="prepared" @invalidate="invalidate"/><button type="button" :disabled="busy||!context" @click="make('preview')">آزمون برنامه</button><label><input type="checkbox" v-model="review">منابع و برنامه را بررسی کردم</label><button type="button" :disabled="busy||!context||!review||!plan?.finishable" @click="make('save')">ذخیره نسخه</button><p v-if="notice" role="status">{{notice}}</p></div>
+  <div v-if="settingsMode&&state" class="config"><h4>به‌روزرسانی مبنای تأییدشده مدیر</h4><SabaCommercialManagerInputs :month="month" :shop="shop" :pending-request="pendingRequest" @prepared="prepared" @invalidate="invalidate"/><button type="button" :disabled="busy||!context" @click="make('preview')">آزمون برنامه</button><label><input type="checkbox" v-model="review">منابع و برنامه را بررسی کردم</label><button type="button" :disabled="busy||!context||!review||!plan?.finishable" @click="make('save')">ذخیره نسخه</button><p v-if="notice" role="status">{{notice}}</p></div>
  </details>
 </template>
 <style scoped>
