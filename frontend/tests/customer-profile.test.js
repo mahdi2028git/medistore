@@ -21,7 +21,7 @@ function fixture(){
 test('profile fields normalize Iranian postal digits and stay private per signed user',async()=>{
  const x=fixture(),p={name:' نام نمونه ',province:'تهران',city:'تهران',address:'خیابان نمونه',postalCode:'۱۲۳۴۵-۶۷۸۹۰'}
  const saved=await saveProfile(x.db,x.user(1),{...p,userId:2,role:'admin',email:'fake@example.test'})
- assert.deepEqual(saved,{name:'نام نمونه',province:'تهران',city:'تهران',address:'خیابان نمونه',postalCode:'1234567890',email:null,emailVerified:false,hasPassword:false,canChangeEmail:false})
+ assert.deepEqual(saved,{name:'نام نمونه',province:'تهران',city:'تهران',address:'خیابان نمونه',postalCode:'1234567890',email:null,mobile:'09120000123',emailVerified:false,hasPassword:false,canChangeEmail:false})
  const other=await getProfile(x.db,x.user(2));assert.equal(other.address,'');assert.equal(other.name,'other')
  assert.equal(x.user(1).role,'customer');assert.equal(x.user(1).email,'a@sms.meditoos.invalid')
  await assert.rejects(saveProfile(x.db,x.user(4),p),{statusCode:401})
@@ -67,13 +67,17 @@ test('email challenge expires, resending replaces token, and conflict after issu
 })
 test('profile page compiles, private API derives actor from session and shares email quotas',()=>{
  const read=p=>readFileSync(new URL(p,import.meta.url),'utf8')
- const page=read('../pages/customer-profile.vue'),{descriptor,errors}=parse(page)
+ const wrapper=read('../pages/customer-profile.vue'),page=read('../components/CustomerProfile.vue'),{descriptor,errors}=parse(page)
  assert.deepEqual(errors,[]);assert.deepEqual(compileTemplate({source:descriptor.template.content,filename:'customer-profile.vue',id:'profile'}).errors,[])
- assert.match(page,/تکمیل حساب/);assert.match(page,/نشانی کامل/);assert.match(page,/کد پستی/);assert.match(page,/ارسال کد تأیید ایمیل/);assert.match(page,/v-if="profile.emailVerified" href="\/email-access\?mode=reset&next=account"/);assert.match(page,/ساخت رمز عبور/)
+ assert.match(page,/تکمیل حساب/);assert.match(page,/نشانی کامل/);assert.match(page,/کد پستی/);assert.match(page,/ارسال کد تأیید ایمیل/);assert.match(page,/v-if="profile.emailVerified&&!changing"/);assert.match(page,/\/api\/customer-email\/start/);assert.match(page,/\/api\/customer-email\/finish/);assert.match(page,/ساخت رمز عبور/)
  const api=read('../server/utils/customer-profile-event.js'),mail=read('../server/utils/customer-email-pilot.js')
  assert.match(api,/await currentUser\(event\)/);assert.match(api,/emailPrivate\(event\)/);assert.match(api,/getHeader\(event,'origin'\)/)
  assert.match(mail,/quota\(db,'public-resend',70,86400\)/);assert.match(mail,/markProfileEmailSent\(db,user,h,true\)/)
- assert.match(read('../components/Storefront.vue'),/href="\/customer-profile">تکمیل حساب/)
+ assert.match(wrapper,/<Storefront view="customer-profile"/)
+ const store=read('../components/Storefront.vue'),details=read('../components/CustomerAccountDetails.vue')
+ assert.match(store,/CustomerProfile v-if="user\?\.role==='customer'"/);assert.match(store,/<header>/);assert.match(store,/<footer>/)
+ assert.match(store,/CustomerAccountDetails v-if="user.role==='customer'"/);assert.match(details,/onMounted\(load\)/);assert.match(details,/href="\/customer-profile">تکمیل حساب/);assert.match(details,/profile.mobile/);assert.match(details,/profile.emailVerified/);assert.doesNotMatch(details,/password_hash|sms\.meditoos\.invalid/)
+ assert.match(page,/server:false/);assert.match(page,/emit\('session-ended'\)/)
 })
 
 test('authenticated profile email uses existing transport, returns no code, and failed send cannot redeem',async()=>{
