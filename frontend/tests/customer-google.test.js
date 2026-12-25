@@ -29,7 +29,7 @@ test('real RSA verification requires verified Gmail, good state nonce and token 
  assert.equal(valid.email,'customer.test@gmail.com');assert.equal(valid.subject,'unique-google-id')
  const wrong=[await token({email_verified:false}),await token({email:'some@example.com'}),await token({nonce:'wrong'}),await token({azp:'other'}),await token({},'other'),await token({},client,'https://evil.test'),await token({},client,undefined,issued-60)]
  for(const t of wrong)await assert.rejects(identityFromToken(t,client,nonce,{keys,now}))
- const tampered=(await token()).split('.');tampered[2]='x'+tampered[2].slice(1);await assert.rejects(identityFromToken(tampered.join('.'),client,nonce,{keys,now}))
+ const tampered=(await token()).split('.');tampered[2]=(tampered[2][0]==='x'?'y':'x')+tampered[2].slice(1);await assert.rejects(identityFromToken(tampered.join('.'),client,nonce,{keys,now}))
 })
 test('server exchange is fixed to Google and binds code verifier, redirect and secret',async()=>{
  const record=challenge()
