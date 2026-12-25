@@ -106,5 +106,5 @@ test('SMS status retains public boolean contract; unauthenticated credit probe d
  assert.equal(status.status,200)
  const data=await status.json();assert.deepEqual(Object.keys(data).sort(),['enabled','resetEnabled']);assert.equal(typeof data.enabled,'boolean');assert.equal(typeof data.resetEnabled,'boolean')
  const admin=await get(base+'/api/admin/sms-provider-check',{method:'POST',headers:{origin:base,'content-type':'application/json'},body:'{}'})
- assert.ok([403,404].includes(admin.status))
+ assert.equal(admin.status,403)
 })
