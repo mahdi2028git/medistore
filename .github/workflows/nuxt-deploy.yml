@@ -150,6 +150,10 @@ jobs:
           base=https://meditoos.ir
           curl --fail --max-time 25 -sS "$base/workshop-daily-report?workshop=1&date=1405%2F10%2F05" -o /tmp/saba-native-report.html
           grep -q 'گزارش روزانه تولید' /tmp/saba-native-report.html
+          grep -q 'meditoos-connection-recovery' /tmp/saba-native-report.html
+          curl --fail --max-time 25 -sS -D /tmp/meditoos-login-headers -o /tmp/meditoos-login-recovery.html "$base/login"
+          grep -qi '^cache-control:.*no-store' /tmp/meditoos-login-headers
+          grep -q 'meditoos-connection-recovery' /tmp/meditoos-login-recovery.html
           native_get="$(curl -sS --max-time 25 -o /tmp/saba-native-denial.json -w '%{http_code}' "$base/api/planning/saba-operator-report?workshop=1")"
           review_get="$(curl -sS --max-time 25 -o /tmp/saba-review-denial.json -w '%{http_code}' "$base/api/admin/saba-operator-report-review")"
           native_post="$(curl -sS --max-time 25 -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' --data '{}' "$base/api/planning/saba-operator-report")"
