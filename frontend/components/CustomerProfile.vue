@@ -41,6 +41,7 @@ onBeforeUnmount(()=>{currentPassword.value='';code.value='';clearPassword()})
   <h1>تکمیل حساب</h1>
   <a href="/account">بازگشت به حساب من</a>
   <p v-if="pending" role="status">در حال دریافت اطلاعات…</p>
+  <template v-else-if="passwordStage==='done'"><p role="status">رمز عبور ذخیره شد. برای امنیت دوباره وارد شوید.</p><a href="/login?next=account">ورود دوباره</a></template>
   <template v-else-if="error||!profile"><p role="status">ابتدا وارد حساب مشتری شوید یا دوباره تلاش کنید.</p><a href="/login">ورود به مدیتوس</a> <button type="button" class="secondary" @click="refresh()">تلاش دوباره</button></template>
   <template v-else>
    <section>
@@ -82,8 +83,7 @@ onBeforeUnmount(()=>{currentPassword.value='';code.value='';clearPassword()})
    </section>
    <section v-if="profile.emailVerified&&!changing">
     <h2>{{profile.hasPassword?'تغییر رمز عبور':'ساخت رمز عبور (اختیاری)'}}</h2>
-    <p v-if="passwordStage==='done'" role="status">رمز عبور ذخیره شد. <a href="/login?next=account">ورود دوباره</a></p>
-    <template v-else>
+    <template>
      <p>با تأیید کد ایمیل می‌توانید رمز خود را انتخاب کنید. پیش از تغییر رمز، اطلاعات حساب را ذخیره کنید؛ سپس برای امنیت دوباره وارد می‌شوید.</p>
      <button v-if="!passwordStage" type="button" :disabled="busy" @click="managePassword('send')">ارسال کد تأیید برای {{profile.hasPassword?'تغییر رمز':'ساخت رمز'}}</button>
      <form v-else @submit.prevent="managePassword('finish')">
