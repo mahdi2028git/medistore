@@ -36,12 +36,15 @@ test('provider call matches the verified contract and never follows a redirect',
  const {config,mobile}=fixture()
  await smsIrSend(config,mobile,'032551',async (url,options)=>{
   assert.equal(url,'https://api.sms.ir/v1/send/verify')
-  assert.equal(options.redirect,'error')
+  assert.equal(options.redirect,'manual')
   assert.equal(options.headers['X-API-KEY'],config.key)
   assert.deepEqual(JSON.parse(options.body),{mobile:'9120000123',templateId:999999,parameters:[{name:'Code',value:'032551'}]})
   return Response.json({status:1,data:{messageId:1}})
  })
  await assert.rejects(smsIrSend(config,mobile,'032551',async()=>Response.json({status:0,message:'private provider info'})),{statusCode:503})
+ let outbound=0
+ await assert.rejects(smsIrSend(config,mobile,'032551',async(url,options)=>{outbound++;assert.equal(options.redirect,'manual');return new Response(null,{status:302,headers:{location:'https://other.invalid/private'}})}),e=>{assert.deepEqual(e.deliveryDiagnostic,{category:'provider_redirect_cross_origin',httpStatus:302,providerStatus:0});return e.statusCode===503})
+ assert.equal(outbound,1)
 })
 test('code never stored raw, single-use, time limited, and bad attempts counted',async()=>{
  const {sql,mobile,start,consume,messages}=fixture()
