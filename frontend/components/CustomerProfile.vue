@@ -19,6 +19,15 @@ async function run(action){
  finally{busy.value=false}
 }
 function setLocation(point){fields.latitude=point.latitude;fields.longitude=point.longitude}
+async function pasteCode(target){
+ try{
+  const value=(await navigator.clipboard.readText()).trim()
+  if(!/^(?:[0-9۰-۹٠-٩]{6}|[a-f0-9]{64})$/.test(value))throw Error()
+  if(target==='password')passwordToken.value=value
+  else code.value=value
+  problem.value=false;message.value=''
+ }catch{problem.value=true;message.value='کد را از ایمیل کپی کنید و در فیلد بچسبانید یا دستی بنویسید.'}
+}
 function changeEmail(){sent.value=false;code.value='';currentPassword.value='';message.value=''}
 function cancelEmailChange(){changeEmail();changing.value=false;email.value=''}
 function clearPassword(){passwordStage.value='';passwordToken.value='';newPassword.value='';repeatPassword.value=''}
@@ -78,7 +87,8 @@ onBeforeUnmount(()=>{currentPassword.value='';code.value='';clearPassword()})
      <button v-if="changing" type="button" class="secondary" :disabled="busy" @click="cancelEmailChange">انصراف</button>
     </form>
     <form v-else @submit.prevent="run('verify-email')">
-     <label>کد تأیید ایمیل<input v-model.trim="code" dir="ltr" autocomplete="off" required maxlength="64" pattern="[a-f0-9]{64}" autocapitalize="off" spellcheck="false"></label>
+     <label>کد ۶ رقمی ایمیل<input v-model.trim="code" dir="ltr" inputmode="numeric" autocomplete="one-time-code" required maxlength="64" pattern="[0-9۰-۹٠-٩]{6}|[a-f0-9]{64}" autocapitalize="off" spellcheck="false"></label>
+     <button type="button" class="secondary" :disabled="busy" @click="pasteCode('email')">چسباندن کد</button>
      <label v-if="changing">رمز فعلی<input v-model="currentPassword" type="password" autocomplete="current-password" maxlength="128" required dir="ltr"></label>
      <button :disabled="busy">{{changing?'تأیید و تغییر ایمیل':'تأیید و افزودن ایمیل'}}</button>
      <button v-if="changing" type="button" class="secondary" :disabled="busy" @click="cancelEmailChange">انصراف</button>
