@@ -43,7 +43,7 @@ test('ATP respects lower capacity and known inputs; absent/aggregate context nev
  const input={shop,month,asOf,orders:[first],context}
  const proposed={...second,confirmed:false}
  const a=capacityToPromise(input,proposed)
- assert.equal(a.unknown,false);assert.equal(a.maxAcceptable,2);assert.ok(a.earliestFeasibleDate<=dueDate)
+ assert.equal(a.unknown,false);assert.equal(a.maxAcceptable,2);assert.ok(a.remainingCapacity>=2);assert.ok(a.earliestFeasibleDate<=dueDate)
  const b=capacityToPromise({...input,context:{...context,stockConfirmed:false}},proposed)
  assert.equal(b.unknown,true);assert.equal(b.maxAcceptable,null)
  const blocked=capacityToPromise({...input,context:{...context,stock:context.stock.filter(r=>r.code===sets)}},proposed)
