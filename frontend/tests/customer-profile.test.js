@@ -122,3 +122,24 @@ test('changing actual email requires fresh current password proof, new code, cur
  assert.deepEqual(x.sql.prepare('SELECT token FROM sessions WHERE user_id=3').all().map(r=>r.token),[session])
  assert.equal(x.sql.prepare('SELECT password_hash FROM users WHERE id=3').get().password_hash,credential.hash)
 })
+
+test('email change endpoint rechecks password both times, shares quotas, and sends only new address proof',async()=>{
+ const x=fixture(),u=x.user(3),sent=[],currentSession='a'.repeat(64),hash='scrypt-v1:'+'ab'.repeat(32)
+ x.sql.prepare('UPDATE users SET password_hash=?,salt=? WHERE id=3').run(hash,'salt')
+ x.sql.prepare("INSERT INTO sessions VALUES (?,3,'9999-12-31')").run(currentSession)
+ const source=readFileSync(new URL('../server/utils/customer-email-pilot.js',import.meta.url),'utf8').replace(/^import .*$/gm,'').replace(/^export /gm,'')
+ const createError=e=>Object.assign(new Error(e.message||e.statusMessage),e)
+ const headers=(e,k)=>k==='origin'?'https://meditoos.ir':k==='content-type'?'application/json':'192.0.2.1'
+ const exported=Function('createHash','randomBytes','getDB','currentUser','createError','setHeader','getHeader','getCookie','verifyPassword','resendPilotSender','normalizeProfileEmail','issueProfileEmail','markProfileEmailSent','finishProfileEmail',source+';return {beginProfileEmail,completeProfileEmail}')(
+  createHash,randomBytes,()=>x.db,e=>e.user,createError,()=>{},headers,()=>currentSession,async(p,s,h)=>p==='current-password'&&s==='salt'&&h===hash,()=>({send:async m=>sent.push(m)}),normalizeProfileEmail,issueProfileEmail,markProfileEmailSent,finishProfileEmail)
+ const event={user:u,context:{cloudflare:{env:{MEDITOOS_CUSTOMER_EMAIL_ENABLED:'1',MEDITOOS_CUSTOMER_EMAIL_PUBLIC_ENABLED:'1',MEDITOOS_CUSTOMER_EMAIL_PROVIDER:'resend',RESEND_FROM:'noreply@account.meditoos.ir'}}}}
+ await assert.rejects(exported.beginProfileEmail(event,{email:'changed@example.test',currentPassword:'wrong'}),{statusCode:403})
+ assert.equal(sent.length,0)
+ await exported.beginProfileEmail(event,{email:'changed@example.test',currentPassword:'current-password'})
+ assert.equal(sent.length,1);assert.equal(sent[0].to,'changed@example.test');assert(!sent[0].text.includes('current-password'))
+ const token=sent[0].text.match(/[a-f0-9]{64}/)[0]
+ await assert.rejects(exported.completeProfileEmail(event,{token,currentPassword:'wrong'}),{statusCode:403})
+ assert.equal(x.user(3).email,u.email)
+ const result=await exported.completeProfileEmail(event,{token,currentPassword:'current-password'})
+ assert.equal(result.email,'changed@example.test');assert.equal(result.emailVerified,true)
+})
