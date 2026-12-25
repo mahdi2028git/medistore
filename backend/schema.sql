@@ -57,3 +57,8 @@ CREATE TABLE IF NOT EXISTS catalog_product_photos (
 CREATE TABLE IF NOT EXISTS customer_google_identities (subject TEXT PRIMARY KEY, user_id INTEGER NOT NULL UNIQUE REFERENCES users(id), email TEXT NOT NULL);
 
 CREATE TABLE IF NOT EXISTS customer_email_verified (user_id INTEGER PRIMARY KEY REFERENCES users(id), email TEXT NOT NULL, verified_at INTEGER NOT NULL);
+
+-- Bounded optional product embeddings (no raw query text).
+CREATE TABLE IF NOT EXISTS meditoos_search_vector_cache(cache_key TEXT PRIMARY KEY,vector TEXT NOT NULL,expires INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS meditoos_search_vector_cache_expiry ON meditoos_search_vector_cache(expires);
+CREATE TABLE IF NOT EXISTS meditoos_search_budget(day TEXT PRIMARY KEY,calls INTEGER NOT NULL,input_bytes INTEGER NOT NULL);
