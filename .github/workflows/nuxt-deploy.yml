@@ -213,3 +213,23 @@ jobs:
           stock="$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' --data '{}' "$base/stock")"
           test "$orders" = 401
           test "$stock" = 401
+
+      - name: Verify shared account completion shell and private profile denial after deployment
+        run: |
+          set -eu
+          base=https://meditoos.ir
+          for attempt in $(seq 1 8); do
+            if curl --fail --max-time 25 -sS "$base/customer-profile" -o /tmp/customer-profile-shell.html && grep -q '<header' /tmp/customer-profile-shell.html && grep -q '<footer' /tmp/customer-profile-shell.html && grep -q 'تکمیل حساب' /tmp/customer-profile-shell.html; then break; fi
+            sleep 4
+          done
+          grep -q '<header' /tmp/customer-profile-shell.html
+          grep -q '<footer' /tmp/customer-profile-shell.html
+          grep -q 'تکمیل حساب' /tmp/customer-profile-shell.html
+          ! grep -q '@sms.meditoos.invalid' /tmp/customer-profile-shell.html
+          for route in account customer-profile; do
+            curl --fail --max-time 25 -sS "$base/$route" -o /dev/null
+          done
+          read_status="$(curl -sS --max-time 25 -o /dev/null -w '%{http_code}' "$base/api/customer-profile")"
+          write_status="$(curl -sS --max-time 25 -o /dev/null -w '%{http_code}' -X POST -H 'Origin: https://meditoos.ir' -H 'Content-Type: application/json' --data '{"action":"save"}' "$base/api/customer-profile")"
+          test "$read_status" = 401
+          test "$write_status" = 401

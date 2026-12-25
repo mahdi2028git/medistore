@@ -20,10 +20,10 @@ export function normalizeProfileEmail(raw){
 }
 export async function getProfile(db,user){
  const id=actor(user)
- const row=await db.prepare("SELECT u.name,u.email,p.province,p.city,p.address,p.postal_code,((length(u.password_hash)=64 AND u.password_hash NOT GLOB '*[^0-9a-f]*') OR (length(u.password_hash)=74 AND substr(u.password_hash,1,10)='scrypt-v1:' AND substr(u.password_hash,11) NOT GLOB '*[^0-9a-f]*')) AS has_password,EXISTS(SELECT 1 FROM customer_google_identities g WHERE g.user_id=u.id) AS google_linked,EXISTS(SELECT 1 FROM customer_email_verified v WHERE v.user_id=u.id AND v.email=u.email) AS verified FROM users u LEFT JOIN customer_profile_details p ON p.user_id=u.id WHERE u.id=? AND u.role='customer'").bind(id).first()
+ const row=await db.prepare("SELECT u.name,u.email,(SELECT mobile FROM sms_customer_phones WHERE user_id=u.id) AS mobile,p.province,p.city,p.address,p.postal_code,((length(u.password_hash)=64 AND u.password_hash NOT GLOB '*[^0-9a-f]*') OR (length(u.password_hash)=74 AND substr(u.password_hash,1,10)='scrypt-v1:' AND substr(u.password_hash,11) NOT GLOB '*[^0-9a-f]*')) AS has_password,EXISTS(SELECT 1 FROM customer_google_identities g WHERE g.user_id=u.id) AS google_linked,EXISTS(SELECT 1 FROM customer_email_verified v WHERE v.user_id=u.id AND v.email=u.email) AS verified FROM users u LEFT JOIN customer_profile_details p ON p.user_id=u.id WHERE u.id=? AND u.role='customer'").bind(id).first()
  if(!row)fail(401,'ابتدا وارد حساب مشتری شوید.')
  const email=row.email.endsWith(suffix)?null:row.email
- return {name:row.name,province:row.province||'',city:row.city||'',address:row.address||'',postalCode:row.postal_code||'',email,emailVerified:!!email&&!!row.verified,hasPassword:!!email&&!!row.has_password,canChangeEmail:!!email&&!!row.has_password&&!row.google_linked}
+ return {name:row.name,province:row.province||'',city:row.city||'',address:row.address||'',postalCode:row.postal_code||'',email,mobile:row.mobile||null,emailVerified:!!email&&!!row.verified,hasPassword:!!email&&!!row.has_password,canChangeEmail:!!email&&!!row.has_password&&!row.google_linked}
 }
 export async function saveProfile(db,user,body){
  const id=actor(user),p=normalizeProfile(body)

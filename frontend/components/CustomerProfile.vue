@@ -1,0 +1,109 @@
+<script setup>
+const emit=defineEmits(['session-ended'])
+const {data:profile,pending,error,refresh}=useFetch('/api/customer-profile',{server:false})
+const fields=reactive({name:'',province:'',city:'',address:'',postalCode:''})
+let initialized=false
+watch(profile,value=>{if(value&&!initialized){initialized=true;for(const key of Object.keys(fields))fields[key]=key==='name'&&value.name==='کاربر مدیتوس'?'':value[key]||''}},{immediate:true})
+const passwordStage=ref(''),passwordToken=ref(''),newPassword=ref(''),repeatPassword=ref('')
+const email=ref(''),code=ref(''),currentPassword=ref(''),changing=ref(false),sent=ref(false),busy=ref(false),message=ref(''),problem=ref(false)
+async function run(action){
+ if(busy.value)return
+ busy.value=true;problem.value=false;message.value=''
+ try{
+  const result=await $fetch('/api/customer-profile',{method:'POST',body:action==='save'?{action,...fields}:action==='send-email'?{action,email:email.value,...(changing.value?{currentPassword:currentPassword.value}:{})}:{action,token:code.value.trim(),...(changing.value?{currentPassword:currentPassword.value}:{})}})
+  if(action==='save'){profile.value={...profile.value,...result};message.value='اطلاعات حساب ذخیره شد.'}
+  else if(action==='send-email'){sent.value=true;code.value='';currentPassword.value='';message.value='کد تأیید به ایمیل شما ارسال شد.'}
+  else{const changed=changing.value;sent.value=false;email.value='';code.value='';currentPassword.value='';changing.value=false;profile.value={...profile.value,...result};message.value=changed?'ایمیل جدید تأیید شد و جایگزین ایمیل قبلی شد.':'ایمیل تأیید و به حساب شما اضافه شد.'}
+ }catch(e){problem.value=true;message.value=e.data?.message||'درخواست انجام نشد. کمی بعد دوباره تلاش کنید.'}
+ finally{busy.value=false}
+}
+function changeEmail(){sent.value=false;code.value='';currentPassword.value='';message.value=''}
+function cancelEmailChange(){changeEmail();changing.value=false;email.value=''}
+function clearPassword(){passwordStage.value='';passwordToken.value='';newPassword.value='';repeatPassword.value=''}
+async function managePassword(action){
+ if(busy.value||!profile.value?.emailVerified||!profile.value.email)return
+ if(action==='finish'&&newPassword.value!==repeatPassword.value){problem.value=true;message.value='تکرار رمز جدید یکسان نیست.';return}
+ busy.value=true;problem.value=false;message.value=''
+ try{
+  if(action==='send'){
+   await $fetch('/api/customer-email/start',{method:'POST',body:{purpose:'reset',email:profile.value.email}})
+   passwordStage.value='code';message.value='در صورت فعال بودن سرویس، کد تأیید به ایمیل تأییدشده شما فرستاده می‌شود.'
+  }else{
+   await $fetch('/api/customer-email/finish',{method:'POST',body:{purpose:'reset',token:passwordToken.value.trim(),password:newPassword.value}})
+   clearPassword();passwordStage.value='done';message.value='رمز ذخیره شد. برای امنیت حساب دوباره وارد شوید.';emit('session-ended')
+  }
+ }catch(e){problem.value=true;message.value=action==='finish'?'کد یا رمز را بررسی کنید. کد ممکن است منقضی شده باشد.':'درخواست انجام نشد. کمی بعد دوباره تلاش کنید.'}
+ finally{busy.value=false}
+}
+onBeforeUnmount(()=>{currentPassword.value='';code.value='';clearPassword()})
+</script>
+<template>
+ <section dir="rtl" class="profile-page">
+  <h1>تکمیل حساب</h1>
+  <a href="/account">بازگشت به حساب من</a>
+  <p v-if="pending" role="status">در حال دریافت اطلاعات…</p>
+  <template v-else-if="passwordStage==='done'"><p role="status">رمز عبور ذخیره شد. برای امنیت دوباره وارد شوید.</p><a href="/login?next=account">ورود دوباره</a></template>
+  <template v-else-if="error||!profile"><p role="status">ابتدا وارد حساب مشتری شوید یا دوباره تلاش کنید.</p><a href="/login">ورود به مدیتوس</a> <button type="button" class="secondary" @click="refresh()">تلاش دوباره</button></template>
+  <template v-else>
+   <section>
+    <h2>اطلاعات شخصی و نشانی</h2>
+    <p>نشانی را برای خریدهای بعدی ذخیره کنید. تکمیل نشانی اختیاری است.</p>
+    <form @submit.prevent="run('save')">
+     <label>نام و نام خانوادگی<input v-model.trim="fields.name" autocomplete="name" required minlength="2" maxlength="100"></label>
+     <label>استان<input v-model.trim="fields.province" autocomplete="address-level1" maxlength="80"></label>
+     <label>شهر<input v-model.trim="fields.city" autocomplete="address-level2" maxlength="80"></label>
+     <label>نشانی کامل<textarea v-model.trim="fields.address" autocomplete="street-address" rows="3" maxlength="500" placeholder="خیابان، کوچه، پلاک و واحد"></textarea></label>
+     <label>کد پستی (اختیاری)<input v-model.trim="fields.postalCode" inputmode="numeric" autocomplete="postal-code" dir="ltr" maxlength="20"></label>
+     <button :disabled="busy">ذخیره اطلاعات</button>
+    </form>
+   </section>
+   <section>
+    <h2>ایمیل / جیمیل</h2>
+    <template v-if="profile.email&&!changing">
+     <p><bdi>{{profile.email}}</bdi></p>
+     <p v-if="profile.emailVerified">ایمیل تأیید شده است.</p>
+     <a v-else href="/email-access?next=account">تأیید ایمیل حساب</a>
+     <button v-if="profile.canChangeEmail&&profile.emailAvailable" type="button" class="secondary" :disabled="busy" @click="changing=true">تغییر ایمیل</button>
+     <p v-else-if="profile.emailAvailable&&!profile.canChangeEmail">برای تغییر ایمیل باید حساب رمز عبور داشته باشد و به ورود گوگل متصل نباشد.</p>
+    </template>
+    <p v-else-if="!profile.emailAvailable">افزودن ایمیل در حال حاضر در دسترس نیست.</p>
+    <form v-else-if="!sent" @submit.prevent="run('send-email')">
+     <p>{{changing?'برای تغییر ایمیل، رمز فعلی و کد تأیید ایمیل جدید لازم است.':'افزودن ایمیل اختیاری است. بعد از تأیید، ورود پیامکی همچنان فعال می‌ماند.'}}</p>
+     <label v-if="changing">رمز فعلی<input v-model="currentPassword" type="password" autocomplete="current-password" required maxlength="128" dir="ltr"></label>
+     <label>ایمیل یا جیمیل<input v-model.trim="email" type="email" dir="ltr" autocomplete="email" required maxlength="254"></label>
+     <button :disabled="busy">ارسال کد تأیید ایمیل</button>
+     <button v-if="changing" type="button" class="secondary" :disabled="busy" @click="cancelEmailChange">انصراف</button>
+    </form>
+    <form v-else @submit.prevent="run('verify-email')">
+     <label>کد تأیید ایمیل<input v-model.trim="code" dir="ltr" autocomplete="off" required maxlength="64" pattern="[a-f0-9]{64}" autocapitalize="off" spellcheck="false"></label>
+     <label v-if="changing">رمز فعلی<input v-model="currentPassword" type="password" autocomplete="current-password" maxlength="128" required dir="ltr"></label>
+     <button :disabled="busy">{{changing?'تأیید و تغییر ایمیل':'تأیید و افزودن ایمیل'}}</button>
+     <button v-if="changing" type="button" class="secondary" :disabled="busy" @click="cancelEmailChange">انصراف</button>
+     <button type="button" class="secondary" :disabled="busy" @click="changeEmail">تغییر ایمیل یا درخواست کد تازه</button>
+    </form>
+   </section>
+   <section v-if="profile.emailVerified&&!changing">
+    <h2>{{profile.hasPassword?'تغییر رمز عبور':'ساخت رمز عبور (اختیاری)'}}</h2>
+    <template>
+     <p>با تأیید کد ایمیل می‌توانید رمز خود را انتخاب کنید. پیش از تغییر رمز، اطلاعات حساب را ذخیره کنید؛ سپس برای امنیت دوباره وارد می‌شوید.</p>
+     <button v-if="!passwordStage" type="button" :disabled="busy" @click="managePassword('send')">ارسال کد تأیید برای {{profile.hasPassword?'تغییر رمز':'ساخت رمز'}}</button>
+     <form v-else @submit.prevent="managePassword('finish')">
+      <label>کد ایمیل<input v-model.trim="passwordToken" dir="ltr" autocomplete="off" required maxlength="64" pattern="[a-f0-9]{64}" autocapitalize="off" spellcheck="false"></label>
+      <label>رمز جدید (حداقل ۱۲ کاراکتر)<input v-model="newPassword" type="password" dir="ltr" autocomplete="new-password" minlength="12" maxlength="128" required></label>
+      <label>تکرار رمز جدید<input v-model="repeatPassword" type="password" dir="ltr" autocomplete="new-password" minlength="12" maxlength="128" required></label>
+      <button :disabled="busy">ذخیره رمز جدید</button>
+      <button type="button" class="secondary" :disabled="busy" @click="clearPassword">انصراف یا درخواست کد تازه</button>
+     </form>
+    </template>
+   </section>
+   <p v-if="message" :role="problem?'alert':'status'">{{message}}</p>
+  </template>
+ </section>
+</template>
+<style scoped>
+.profile-page{max-width:38rem;margin:1.5rem auto;padding:1rem}
+.profile-page section{margin:1rem 0;padding:1rem;border:1px solid #d5e5e8;border-radius:12px}
+.profile-page form,.profile-page label{display:grid;gap:.55rem;margin-block:.6rem}
+.profile-page input,.profile-page textarea{width:100%;min-height:44px;font-size:16px;padding:.5rem;box-sizing:border-box}
+.profile-page a{display:inline-block;margin:.4rem 0}
+</style>
