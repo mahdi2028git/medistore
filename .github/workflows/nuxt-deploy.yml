@@ -271,3 +271,12 @@ jobs:
           assert(html.includes('تعداد در بسته مادر')&&html.includes('product-order-mode'))
           console.log('Live mother-pack metadata and single/pack chooser verified; no order submitted.')
           JS
+
+      - name: Verify private hourly capacity page and API
+        run: |
+          set -eu
+          base=https://meditoos.ir
+          curl --fail --max-time 25 -sS "$base/dashboard/saba-hourly-capacity" -o /tmp/hourly-shell.html
+          grep -q 'ظرفیت واقعی و اسمی ساعتی' /tmp/hourly-shell.html
+          status="$(curl -sS --max-time 25 -o /dev/null -w '%{http_code}' "$base/api/admin/saba-hourly-capacity?workshop=1&month=1405%2F10&code=4010001&unit=%D8%B3%D8%AA&stage=finished")"
+          test "$status" = 403

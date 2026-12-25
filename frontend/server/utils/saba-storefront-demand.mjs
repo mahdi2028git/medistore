@@ -69,7 +69,9 @@ async function historicalReadiness(db,candidates,month){
  if(!prior.length)return null
  try{
   const {results}=await db.prepare("SELECT receipt_date AS date,SUM(receipt_quantity) AS quantity FROM saba_sepidar_daily_receipts WHERE workshop=? AND receipt_date>=? AND receipt_date<? AND product_code=? AND display_unit=? AND final_equivalent=1 GROUP BY receipt_date ORDER BY receipt_date LIMIT 100").bind(line.shop,prior.slice().sort()[0]+'/01',month+'/01',line.code,line.unit).all()
-  return historicalWorkdayEstimate(results||[],line,month)
+  const daily=historicalWorkdayEstimate(results||[],line,month)
+  const hourly=await readHourlyCustomerEstimate(db,line.shop,month,line.code,line.unit,line.quantity)
+  return daily?{...daily,hours:hourly?.hours??null,...(hourly?{hourSampleDays:hourly.sampleDays}:{})}:null
  }catch{return null}
 }
 export const pendingReadiness=()=>({status:'assessment-pending',earliestDate:null,calendarDays:null})
