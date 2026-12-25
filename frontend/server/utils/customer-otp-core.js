@@ -32,17 +32,45 @@ const otpDigest=(pepper,id,mobile,purpose,userId,code)=>hmac(pepper,['otp-v1',id
 function sameDigest(a,b){return typeof a==='string'&&/^[a-f0-9]{64}$/.test(a)&&timingSafeEqual(Buffer.from(a,'hex'),Buffer.from(b,'hex'))}
 export class SmsFlowError extends Error{constructor(statusCode,message){super(message);this.statusCode=statusCode}}
 const fail=(code,message)=>{throw new SmsFlowError(code,message)}
+const diagnosticStatuses=new Set(['network_timeout','network_failure','provider_authorization','provider_throttled','provider_unavailable','provider_request_rejected','provider_invalid_json','provider_rejected','provider_missing_receipt','accepted'])
+const safeStatus=n=>Number.isSafeInteger(n)&&n>=0&&n<=999?n:0
+const safeDiagnostic=(category,http=0,provider=0)=>({category:diagnosticStatuses.has(category)?category:'network_failure',httpStatus:safeStatus(http),providerStatus:safeStatus(provider)})
+async function smsIrRequest(config,url,options,request){
+ let response
+ try{response=await request(url,{...options,redirect:'error',signal:AbortSignal.timeout(7000),headers:{'Content-Type':'application/json','Accept':'application/json','X-API-KEY':config.key}})}
+ catch(e){return {diagnostic:safeDiagnostic(e?.name==='TimeoutError'||e?.name==='AbortError'?'network_timeout':'network_failure')}}
+ const status=safeStatus(response.status)
+ let result;try{const length=response.headers?.get?.('content-length');if(length&&Number(length)>8192)throw Error();result=await response.json()}catch{}
+ const provider=safeStatus(result?.status)
+ if(!response.ok)return {diagnostic:safeDiagnostic(status===401||status===403?'provider_authorization':status===429?'provider_throttled':status>=500?'provider_unavailable':'provider_request_rejected',status,provider)}
+ if(!result||!Number.isSafeInteger(result.status))return {diagnostic:safeDiagnostic('provider_invalid_json',status,provider)}
+ if(result.status!==1)return {diagnostic:safeDiagnostic('provider_rejected',status,provider)}
+ return {diagnostic:safeDiagnostic('accepted',status,provider),data:result.data}
+}
 export async function smsIrSend(config,phone,code,request=fetch){
- let response,result
+ const r=await smsIrRequest(config,'https://api.sms.ir/v1/send/verify',{method:'POST',body:JSON.stringify({mobile:phone.slice(1),templateId:config.templateId,parameters:[{name:config.name,value:code}]})},request)
+ let diagnostic=r.diagnostic
+ if(diagnostic.category==='accepted'&&!(Number.isSafeInteger(r.data?.messageId)&&r.data.messageId>0))diagnostic=safeDiagnostic('provider_missing_receipt',diagnostic.httpStatus,diagnostic.providerStatus)
+ if(diagnostic.category!=='accepted'){
+  const e=new SmsFlowError(503,'ارسال پیامک انجام نشد. کمی بعد دوباره تلاش کنید.')
+  e.deliveryDiagnostic=diagnostic;throw e
+ }
+}
+export async function smsIrCreditProbe(config,request=fetch){
+ const r=await smsIrRequest(config,'https://api.sms.ir/v1/credit',{method:'GET'},request)
+ const credit=typeof r.data==='number'&&Number.isFinite(r.data)&&r.data>=0?(r.data>0?'positive':'empty'):'unknown'
+ return {...r.diagnostic,credit}
+}
+async function recordSmsFailure(db,now,error){
+ const d=error?.deliveryDiagnostic
+ if(!d)return
+ const safe=safeDiagnostic(d.category,d.httpStatus,d.providerStatus)
+ // Only fixed numeric status codes and category. No phone, OTP, request id, key, response text or raw error.
+ console.warn('customer_sms_delivery_failed',safe.category,safe.httpStatus,safe.providerStatus)
  try{
-  response=await request('https://api.sms.ir/v1/send/verify',{
-   method:'POST',redirect:'error',signal:AbortSignal.timeout(7000),
-   headers:{'Content-Type':'application/json','Accept':'application/json','X-API-KEY':config.key},
-   body:JSON.stringify({mobile:phone.slice(1),templateId:config.templateId,parameters:[{name:config.name,value:code}]})
-  })
-  if(response.ok)result=await response.json()
+  await db.prepare('INSERT INTO sms_delivery_diagnostics(hour,category,http_status,provider_status,hits) VALUES(?,?,?,?,1) ON CONFLICT(hour,category,http_status,provider_status) DO UPDATE SET hits=hits+1').bind(Math.floor(now/3600),safe.category,safe.httpStatus,safe.providerStatus).run()
+  await db.prepare('DELETE FROM sms_delivery_diagnostics WHERE hour<?').bind(Math.floor(now/3600)-168).run()
  }catch{}
- if(!response?.ok||result?.status!==1)fail(503,'ارسال پیامک انجام نشد. کمی بعد دوباره تلاش کنید.')
 }
 
 export async function startChallenge({db,config,mobile,purpose='auth',userId=null,ip='',time,send=smsIrSend,waitUntil}){
@@ -68,7 +96,7 @@ export async function startChallenge({db,config,mobile,purpose='auth',userId=nul
  if(!claim)fail(429,'برای دریافت کد تازه کمی صبر کنید.')
  const deliver=async()=>{
   if(reset&&!target)return
-  await send(config,mobile,code)
+  try{await send(config,mobile,code)}catch(e){await recordSmsFailure(db,now,e);throw e}
   return db.prepare(`UPDATE ${table} SET delivered=1 WHERE mobile=? AND id=? RETURNING id`).bind(mobile,id).first()
  }
  if(reset){
