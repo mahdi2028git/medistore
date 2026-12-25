@@ -51,6 +51,7 @@ async function pasteCode(target){
 }
 function changeEmail(){sent.value=false;code.value='';currentPassword.value='';message.value=''}
 function cancelEmailChange(){changeEmail();changing.value=false;email.value=''}
+function startEmailChange(){clearPassword();changing.value=true}
 function clearPassword(){passwordStage.value='';passwordToken.value='';newPassword.value='';repeatPassword.value='';passwordMessage.value='';passwordProblem.value=false}
 async function managePassword(action){
  if(busy.value||!profile.value?.emailVerified||!profile.value.email)return
@@ -102,7 +103,7 @@ onBeforeUnmount(()=>{currentPassword.value='';code.value='';clearPassword()})
      <p><bdi>{{profile.email}}</bdi></p>
      <p v-if="profile.emailVerified">ایمیل تأیید شده است.</p>
      <a v-else href="/email-access?next=account">تأیید ایمیل حساب</a>
-     <button v-if="profile.canChangeEmail&&profile.emailAvailable" type="button" class="secondary" :disabled="busy" @click="changing=true">تغییر ایمیل</button>
+     <button v-if="profile.canChangeEmail&&profile.emailAvailable" type="button" class="secondary" :disabled="busy" @click="startEmailChange">تغییر ایمیل</button>
      <p v-else-if="profile.emailAvailable&&!profile.canChangeEmail">برای تغییر ایمیل باید حساب رمز عبور داشته باشد و به ورود گوگل متصل نباشد.</p>
     </template>
     <p v-else-if="!profile.emailAvailable">افزودن ایمیل در حال حاضر در دسترس نیست.</p>
