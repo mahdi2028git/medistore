@@ -4,7 +4,7 @@ import {searchCandidates,boundedPreparedSemanticSearch} from './public-semantic-
 // Deliberately finite generic vocabulary, never raw private SKU names or free text.
 // Customer/project/employee names, unknown brands, and arbitrary attributes are excluded.
 const tokens=x=>normalizeProductName(x).split(' ').filter(Boolean)
-const queryTerms=new Set(tokens('برش دوخت بسته بندی تولید گان شلوار کلاه شان روبالشی ملحفه ساک کیف اسکراب دستپوش روپوش پتو کاور زیرانداز ماسک لباس پوشاک بیمارستانی پزشکی بیمار جراحی درمانی درمان بیمارستان مصرف محصول کالا برای و از در به'))
+const queryTerms=new Set(tokens('برش دوخت بسته بندی تولید ست گان شلوار کلاه شان روبالشی ملحفه ساک کیف اسکراب دستپوش روپوش پتو کاور زیرانداز ماسک لباس پوشاک بیمارستانی پزشکی بیمار جراحی درمانی درمان بیمارستان مصرف محصول کالا برای و از در به'))
 const safeTerms=new Set([...queryTerms,...tokens('ساده پارچه ای پارچه اسپان تترون بیمارستان یک بار مصرف یکبار مصرف غیر استریل کشدار کش دار بدون کش اسلیو پرفوره سوراخدار سوراخ دار دو لایه دولایه تک لایه تکلایه دکمه دار زیپ دار شیردهی شیر دهی نوزاد اطفال کودک نوجوان زنانه مردانه سفید ابی نفتی روشن تیره سرمه سبز قرمز کرم مشکی خاکستری طوسی بنفش زرد نارنجی صورتی فیروزه گرم گرماژ متر سانتی میلی عرض طول mri ست')])
 const fallback={mode:'lexical',codes:[]}
 const exact=(x,keys)=>x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).length===keys.length&&keys.every(k=>Object.hasOwn(x,k))
