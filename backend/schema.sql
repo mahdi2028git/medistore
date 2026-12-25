@@ -93,3 +93,6 @@ CREATE INDEX IF NOT EXISTS order_items_order_v1 ON order_items(order_id,product_
 -- Optional manager-confirmed product-specific productive time; historical receipt counts remain immutable.
 CREATE TABLE IF NOT EXISTS saba_hourly_observation_v1(shop TEXT NOT NULL CHECK(shop IN ('1','2')),code TEXT NOT NULL,unit TEXT NOT NULL,stage TEXT NOT NULL CHECK(stage IN ('cut','intermediate','finished')),date TEXT NOT NULL,quantity INTEGER NOT NULL CHECK(quantity>0),minutes INTEGER NOT NULL CHECK(minutes BETWEEN 1 AND 1440),source TEXT NOT NULL,updated_at INTEGER NOT NULL,PRIMARY KEY(shop,code,unit,stage,date));
 CREATE TABLE IF NOT EXISTS saba_hourly_scenario_v1(shop TEXT NOT NULL CHECK(shop IN ('1','2')),code TEXT NOT NULL,unit TEXT NOT NULL,scenario TEXT NOT NULL CHECK(json_valid(scenario)),source TEXT NOT NULL,updated_at INTEGER NOT NULL,PRIMARY KEY(shop,code,unit));
+
+-- Manager-reported usual productive day, deliberately separate from each measured observation.
+CREATE TABLE IF NOT EXISTS saba_hourly_normal_day_v1(shop TEXT PRIMARY KEY CHECK(shop IN ('1','2')),minutes INTEGER NOT NULL CHECK(minutes BETWEEN 1 AND 1440),source TEXT NOT NULL,updated_at INTEGER NOT NULL);

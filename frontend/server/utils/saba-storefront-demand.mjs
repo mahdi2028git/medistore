@@ -5,6 +5,7 @@ import {customerOrderUnit} from '../../shared/saba-customer-production-order.mjs
 import {previousMonths,monthCalendar} from '../../shared/saba-order-plan.mjs'
 import {tehranToday,solar,monthDates} from '../../shared/saba-survey.mjs'
 import {validatePlanningContext,jointCapacityToPromise,contextsIndependent} from '../../shared/saba-commercial-capacity.mjs'
+import {receiptDaySummary,hypotheticalHours} from '../../shared/saba-hourly-capacity.mjs'
 import {selectedBomIsVerified} from './saba-commercial-bom-verification.mjs'
 // Convert a Persian month boundary to UTC timestamp without guessing Iran's offset.
 export function tehranMonthWindow(month){
@@ -71,7 +72,14 @@ async function historicalReadiness(db,candidates,month){
   const {results}=await db.prepare("SELECT receipt_date AS date,SUM(receipt_quantity) AS quantity FROM saba_sepidar_daily_receipts WHERE workshop=? AND receipt_date>=? AND receipt_date<? AND product_code=? AND display_unit=? AND final_equivalent=1 GROUP BY receipt_date ORDER BY receipt_date LIMIT 100").bind(line.shop,prior.slice().sort()[0]+'/01',month+'/01',line.code,line.unit).all()
   const daily=historicalWorkdayEstimate(results||[],line,month)
   const hourly=await readHourlyCustomerEstimate(db,line.shop,month,line.code,line.unit,line.quantity)
-  return daily?{...daily,hours:hourly?.hours??null,...(hourly?{hourSampleDays:hourly.sampleDays}:{})}:null
+  if(!daily)return null
+  if(hourly)return {...daily,hours:hourly.hours,hourSampleDays:hourly.sampleDays,hourMethod:'matched-productive-minutes'}
+  // Normal productive day is manager-confirmed planning input, not a measured
+  // duration for the historical receipts. Never call this actual measured rate.
+  const day=await readNormalDay(db,line.shop).catch(()=>null)
+  const mean=receiptDaySummary(results||[],month).mean
+  const estimate=day?hypotheticalHours(line.quantity,mean,day.minutes):null
+  return estimate?{...daily,hours:Math.max(1,Math.round(estimate.hours*60))/60,hourMethod:'usual-day-estimate'}:daily
  }catch{return null}
 }
 export const pendingReadiness=()=>({status:'assessment-pending',earliestDate:null,calendarDays:null})

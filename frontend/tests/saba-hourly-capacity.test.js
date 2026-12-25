@@ -4,7 +4,7 @@ import {DatabaseSync} from 'node:sqlite'
 import {readFileSync} from 'node:fs'
 import {parse,compileTemplate} from 'vue/compiler-sfc'
 import {receiptDaySummary,observedHourlyRates,hypotheticalHours,parallelTiming} from '../shared/saba-hourly-capacity.mjs'
-import {readHourlyEvidence,saveHourlyObservation,readHourlyCustomerEstimate,saveHourlyScenario} from '../server/utils/saba-hourly-capacity.mjs'
+import {readHourlyEvidence,saveHourlyObservation,readHourlyCustomerEstimate,saveHourlyScenario,readNormalDay,saveNormalDay} from '../server/utils/saba-hourly-capacity.mjs'
 const scope={shop:'1',month:'1405/10',code:'4010001',unit:'ست',stage:'finished'}
 const scenario={quantity:200,readyCut:true,efficiency:null,stages:[{stage:'elastic',seconds:25,resources:1},{stage:'sewing',seconds:30,resources:1},{stage:'packing',seconds:45,resources:1}]}
 test('nominal parallel pipeline is distinct from sequential person minutes, and noncontinuous efficiency is never assumed',()=>{
@@ -52,4 +52,14 @@ test('manager hourly page compiles, private API requires manager and origin chec
  assert.match(read('../server/api/admin/saba-hourly-capacity.js'),/await requireCatalogAdmin\(event,method==='POST'\)/)
  assert.match(read('../pages/saba-production-settings.vue'),/saba-hourly-capacity/)
  assert.match(read('../components/CustomerOrderReadiness.vue'),/hour|ساعت/)
+})
+
+test('usual productive day is manager-confirmed and scoped separately; no historical duration backfill',async()=>{
+ const {sql,db}=fixture()
+ assert.equal(await readNormalDay(db,'1'),null)
+ assert.equal(await saveNormalDay(db,'1',{minutes:480,source:'گزارش فرضی آزمون',confirmed:false}),false)
+ assert.equal(await saveNormalDay(db,'1',{minutes:480,source:'گزارش فرضی آزمون',confirmed:true}),true)
+ assert.equal((await readNormalDay(db,'1')).minutes,480)
+ assert.equal(await readNormalDay(db,'2'),null)
+ assert.equal(sql.prepare("SELECT count(*) n FROM saba_hourly_observation_v1").get().n,0)
 })
