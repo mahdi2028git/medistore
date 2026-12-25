@@ -157,7 +157,7 @@ export async function finishEmail(event,body){
  }
  let salt,hash
  if(purpose==='reset'){
-  if(typeof password!=='string'||password.length<12||password.length>128)throw createError({statusCode:400,statusMessage:'Password must have 12 to 128 characters'})
+  if(typeof password!=='string'||password.length<9||password.length>128)throw createError({statusCode:400,statusMessage:'Password must have 9 to 128 characters',message:'رمز عبور باید ۹ تا ۱۲۸ کاراکتر باشد.'})
   salt=crypto.randomUUID()
   hash=await passwordHash(password,salt)
  }
