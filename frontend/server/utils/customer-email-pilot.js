@@ -9,7 +9,7 @@ const site='https://meditoos.ir'
 const digest=x=>createHash('sha256').update(x).digest('hex')
 const now=()=>Math.floor(Date.now()/1000)
 const accepted={ok:true}
-const unavailable=()=>createError({statusCode:503,statusMessage:'Customer email unavailable'})
+const unavailable=()=>createError({statusCode:503,statusMessage:'Service unavailable',message:'ارسال ایمیل در حال حاضر انجام نشد. کمی بعد دوباره تلاش کنید.'})
 const invalid=()=>createError({statusCode:400,statusMessage:'Invalid or expired link'})
 const recipient=x=>typeof x==='string'&&x.length<=254&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x)&&!x.endsWith('@sms.meditoos.invalid')
 const config=event=>{
@@ -43,6 +43,22 @@ async function quota(db,key,limit,seconds=3600){
  const r=await db.prepare('INSERT INTO customer_email_rate(bucket,expires_at,hits) VALUES(?,?,1) ON CONFLICT(bucket) DO UPDATE SET hits=hits+1 WHERE hits<? RETURNING hits').bind(bucket,(window+1)*seconds,limit).first()
  return Boolean(r)
 }
+const deliveryCategories=['accepted','provider_authorization','provider_throttled','provider_unavailable','provider_request_rejected','provider_unexpected_status','network_timeout','network_failure','network_dns','network_tls','network_connection_lost','network_connection_refused','network_policy','provider_redirect_same_origin','provider_redirect_cross_origin','provider_redirect_unknown','provider_invalid_json','provider_missing_receipt','config_unavailable']
+const deliveryCodes=['restricted_api_key','invalid_api_key','missing_api_key','validation_error','invalid_from_address','invalid_to_address','rate_limit_exceeded','daily_quota_exceeded','monthly_quota_exceeded','domain_not_verified','invalid_access','not_found','internal_server_error']
+async function recordEmailDelivery(db,purpose,provider,result,error){
+ const detail=error?.deliveryDiagnostic||result
+ const category=error?(deliveryCategories.includes(detail?.category)?detail.category:deliveryCategories.includes(error.deliveryCategory)?error.deliveryCategory:'network_failure'):'accepted'
+ const http=Number.isSafeInteger(detail?.httpStatus)&&detail.httpStatus>=0&&detail.httpStatus<=599?detail.httpStatus:0
+ const code=deliveryCodes.includes(detail?.providerCode)?detail.providerCode:''
+ const scope=['verify','reset','profile'].includes(purpose)?purpose:'other'
+ const channel=['resend','gmail','mailjet','cloudflare'].includes(provider)?provider:'other'
+ if(category!=='accepted')console.warn('customer_email_delivery_failed',scope,channel,category,http,code)
+ try{
+  const hour=Math.floor(now()/3600)
+  await db.prepare('INSERT INTO customer_email_delivery_diagnostics(hour,purpose,provider,category,http_status,provider_code,hits) VALUES(?,?,?,?,?,?,1) ON CONFLICT(hour,purpose,provider,category,http_status,provider_code) DO UPDATE SET hits=hits+1').bind(hour,scope,channel,category,http,code).run()
+  await db.prepare('DELETE FROM customer_email_delivery_diagnostics WHERE hour<?').bind(hour-168).run()
+ }catch{}
+}
 export async function beginEmail(event,body){
  emailPrivate(event)
  requireSameOrigin(event)
@@ -73,12 +89,10 @@ export async function beginEmail(event,body){
    const title=purpose==='verify'?'تأیید ایمیل مدیتوس':'بازیابی رمز مدیتوس'
    const url=site+'/email-access#'+new URLSearchParams({purpose,token})
    const instructions=transport.provider!=='cloudflare'?'به '+site+'/email-access بروید و این کد را در قسمت «کد ایمیل» وارد کنید:\n'+token+'\nاین کد تا ۱۵ دقیقه معتبر است.':url+'\nاین لینک تا ۱۵ دقیقه معتبر است.'
-   await transport.binding.send({from:sender,to:user.email,subject:title,text:title+'\n'+instructions+' اگر این درخواست را ثبت نکرده‌اید، پیام را نادیده بگیرید.'})
+   const result=await transport.binding.send({from:sender,to:user.email,subject:title,text:title+'\n'+instructions+' اگر این درخواست را ثبت نکرده‌اید، پیام را نادیده بگیرید.'})
+   await recordEmailDelivery(db,purpose,transport.provider,result)
   }catch(e){
-   if(!transport.publicAccess&&transport.provider==='resend'&&event.context.cloudflare?.env?.MEDITOOS_CUSTOMER_EMAIL_DIAGNOSTICS==='1'){
-    const allowed=['provider_authorization','provider_throttled','provider_unavailable','provider_request_rejected','provider_unexpected_status','network_timeout','network_failure','provider_invalid_json','provider_missing_receipt']
-    console.warn('customer_email_delivery_failed',allowed.includes(e?.deliveryCategory)?e.deliveryCategory:'unknown')
-   }
+   await recordEmailDelivery(db,purpose,transport.provider,null,e)
    await db.prepare('DELETE FROM customer_email_challenges WHERE user_id=? AND purpose=? AND digest=?').bind(user.id,purpose,h).run()
   }
  }
@@ -138,8 +152,10 @@ export async function beginProfileEmail(event,body){
  const credential=await profileChangeCredential(db,user,body?.currentPassword)
  const {token,digest:h}=await issueProfileEmail(db,user,email,{credential})
  try{
-  await transport.binding.send({from:sender,to:email,subject:'تأیید ایمیل حساب مدیتوس',text:'کد تأیید ایمیل حساب مدیتوس:\n'+token+'\nکد را فقط در بخش تکمیل حساب مدیتوس وارد کنید. این کد تا ۱۵ دقیقه معتبر است. اگر این درخواست را ثبت نکرده‌اید، پیام را نادیده بگیرید.'})
- }catch{
+  const result=await transport.binding.send({from:sender,to:email,subject:'تأیید ایمیل حساب مدیتوس',text:'کد تأیید ایمیل حساب مدیتوس:\n'+token+'\nکد را فقط در بخش تکمیل حساب مدیتوس وارد کنید. این کد تا ۱۵ دقیقه معتبر است. اگر این درخواست را ثبت نکرده‌اید، پیام را نادیده بگیرید.'})
+  await recordEmailDelivery(db,'profile',transport.provider,result)
+ }catch(e){
+  await recordEmailDelivery(db,'profile',transport.provider,null,e)
   await markProfileEmailSent(db,user,h,false)
   throw unavailable()
  }

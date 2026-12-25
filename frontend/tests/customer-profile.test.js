@@ -87,14 +87,17 @@ test('authenticated profile email uses existing transport, returns no code, and 
  const createError=e=>Object.assign(new Error(e.message||e.statusMessage),e)
  const headers=(e,k)=>k==='origin'?(e.origin||'https://meditoos.ir'):k==='content-type'?'application/json':'192.0.2.1'
  const exported=Function('createHash','randomBytes','getDB','currentUser','createError','setHeader','getHeader','resendPilotSender','normalizeProfileEmail','issueProfileEmail','markProfileEmailSent','finishProfileEmail',source+';return {beginProfileEmail,completeProfileEmail}')(
-  createHash,randomBytes,()=>x.db,e=>e.user,createError,()=>{},headers,()=>({send:async m=>{if(reject)throw Error('offline');sent.push(m)}}),normalizeProfileEmail,issueProfileEmail,markProfileEmailSent,finishProfileEmail)
+  createHash,randomBytes,()=>x.db,e=>e.user,createError,()=>{},headers,()=>({send:async m=>{if(reject)throw Object.assign(Error('PRIVATE'),{deliveryDiagnostic:{category:'provider_authorization',httpStatus:403,providerCode:'domain_not_verified'}});sent.push(m)}}),normalizeProfileEmail,issueProfileEmail,markProfileEmailSent,finishProfileEmail)
  const event={user:x.user(1),context:{cloudflare:{env:{MEDITOOS_CUSTOMER_EMAIL_ENABLED:'1',MEDITOOS_CUSTOMER_EMAIL_PUBLIC_ENABLED:'1',MEDITOOS_CUSTOMER_EMAIL_PROVIDER:'resend',RESEND_FROM:'noreply@account.meditoos.ir'}}}}
  await assert.rejects(exported.beginProfileEmail({...event,origin:'https://other.invalid'},{email:'new@example.test'}),{statusCode:403})
  await assert.rejects(exported.beginProfileEmail({...event,user:null},{email:'new@example.test'}),{statusCode:401})
  reject=true;await assert.rejects(exported.beginProfileEmail(event,{email:'new@example.test'}),{statusCode:503})
  assert.equal(x.sql.prepare('SELECT count(*) n FROM customer_profile_email_challenges').get().n,0)
+ const failed=x.sql.prepare("SELECT purpose,provider,category,http_status,provider_code,hits FROM customer_email_delivery_diagnostics").get()
+ assert.deepEqual({...failed},{purpose:'profile',provider:'resend',category:'provider_authorization',http_status:403,provider_code:'domain_not_verified',hits:1})
  reject=false;assert.deepEqual(await exported.beginProfileEmail(event,{email:'new@example.test'}),{ok:true})
  assert.equal(sent.length,1);assert.equal(sent[0].to,'new@example.test')
+ assert.equal(x.sql.prepare("SELECT hits FROM customer_email_delivery_diagnostics WHERE category='accepted'").get().hits,1)
  assert.equal(x.user(1).email,event.user.email)
  const token=sent[0].text.match(/[a-f0-9]{64}/)[0]
  const done=await exported.completeProfileEmail(event,{token})
