@@ -19,3 +19,14 @@ test('untrusted destinations cannot open privileged paths; explicit cart/order n
  assert.equal(postCustomerAuth('cart'),'/cart');assert.equal(postCustomerAuth('orders'),'/orders')
  assert.equal(postCustomerAuth('account'),'/account');assert.equal(postCustomerAuth('/dashboard'),'/account?home=1')
 })
+
+test('role lookup derives account id from session, and all three auth methods land safely',async()=>{
+ const {readFileSync}=await import('node:fs')
+ const read=p=>readFileSync(new URL(p,import.meta.url),'utf8')
+ const api=read('../server/api/customer-home.get.js'),store=read('../components/Storefront.vue'),sms=read('../components/SmsCustomerEntry.vue'),google=read('../server/api/customer-google/callback.get.js')
+ assert.match(api,/await currentUser\(event\)/);assert.match(api,/bind\(user.id\)/);assert.doesNotMatch(api,/getQuery\(|readBody\(/)
+ assert.match(store,/roleProfile.value=await \$fetch\('\/api\/customer-home'\)/)
+ assert.match(store,/route.query.home==='1'&&assignedHome.value!=='\/account'/)
+ assert.match(store,/\/account\?home=1/);assert.match(sms,/\/account\?home=1/)
+ assert.match(google,/postCustomerAuth\(record.auto\?undefined:destination\(record.next\)\)/)
+})
