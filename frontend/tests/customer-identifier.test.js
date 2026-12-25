@@ -90,7 +90,8 @@ test('WebOTP accepts six digits only under secure browser capability and never s
 test('mobile-only account displays one welcoming greeting rather than its login method',()=>{
  const {template}=component('Storefront.vue')
  const section=template.content.slice(template.content.indexOf('<section v-if="view===\'account\'"'),template.content.indexOf('<section v-if="view===\'home\'" class="hospital-purchasing"'))
- assert.match(section,/v-else-if="user"><p v-if="user.email">خوش آمدید \{\{user.name\}\}<\/p><p v-if="user.email">\{\{user.email\}\}<\/p><p v-else>خوش آمدید<\/p>/)
+ assert.match(section,/v-else-if="user"><p>خوش آمدید<\/p>/)
+ assert.match(section,/CustomerAccountDetails v-if="user.role==='customer'"/)
  assert.doesNotMatch(section,/حساب پیامکی/)
  assert.match(section,/نقش حساب/)
  assert.doesNotMatch(section,/درخواست عضویت در کارگاه \/ پیگیری وضعیت/)
