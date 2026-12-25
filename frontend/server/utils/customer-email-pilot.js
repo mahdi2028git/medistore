@@ -122,8 +122,11 @@ export async function finishEmail(event,body){
  requireSameOrigin(event)
  const transport=config(event)
  if(!transport)throw unavailable()
- const {purpose,token,password}=body||{},short=normalizeEmailCode(token),legacy=typeof token==='string'&&/^[a-f0-9]{64}$/.test(token)
+ const {purpose,token,password,confirmPassword}=body||{},short=normalizeEmailCode(token),legacy=typeof token==='string'&&/^[a-f0-9]{64}$/.test(token)
  if(!['verify','reset'].includes(purpose)||(!short&&!legacy))throw invalid()
+ // Current six-digit password setup/reset requires both fields and checks them before spending an OTP attempt.
+ // Outstanding legacy high-entropy links remain compatible with older clients.
+ if(purpose==='reset'&&(short||confirmPassword!==undefined)&&(typeof confirmPassword!=='string'||confirmPassword!==password))throw createError({statusCode:400,message:'تکرار رمز عبور جدید با رمز عبور جدید یکسان نیست.'})
  const db=getDB(event),table=short?'customer_email_codes':'customer_email_challenges',claim=randomBytes(24).toString('hex')
  let h,signed=null
  if(short){
