@@ -120,8 +120,13 @@ export function capacityToPromise(input,candidate){
  const base=computeCommercialCapacity({...input,conservative:true})
  if(!base.ready||!base.finishable)return {...unknown,reason:'existing-commitments-or-input-unresolved'}
  const check=(amount,dueDate)=>amount===0?true:computeCommercialCapacity({...input,conservative:true,candidate:{...candidate,quantity:amount,dueDate}}).finishable
- let lo=0,hi=candidate.quantity
+ const routes=input.context.recipes.filter(r=>r.code===candidate.code&&r.unit===candidate.unit&&r.stage!=='برش')
+ if(routes.length!==1)return {...unknown,reason:'finished-route-unknown'}
+ const route=routes[0],opening=input.context.stock.find(r=>r.warehouse===route.warehouse&&r.code===candidate.code&&r.unit===candidate.unit)?.free
+ if(opening==null)return {...unknown,reason:'stock-not-verified'}
+ const upper=opening+base.calendar.all.filter(d=>d>input.asOf&&d<=candidate.dueDate).length*route.minimum
+ let lo=0,hi=Math.min(1000000,upper)
  while(lo<hi){const mid=Math.ceil((lo+hi)/2);if(check(mid,candidate.dueDate))lo=mid;else hi=mid-1}
  const earliest=base.calendar.all.filter(d=>d>=input.asOf).find(d=>check(candidate.quantity,d))??null
- return {unknown:false,maxAcceptable:lo,earliestFeasibleDate:earliest,remainingCapacity:null,requested:candidate.quantity,reason:'lower-confirmed-rate; maxAcceptable capped at requested quantity',stockSource:input.context.stockSource,bomSource:input.context.bomSource,capacitySource:input.context.capacitySource}
+ return {unknown:false,maxAcceptable:Math.min(lo,candidate.quantity),earliestFeasibleDate:earliest,remainingCapacity:lo,requested:candidate.quantity,capacityBounded:upper>1000000&&lo===1000000,reason:'lower-confirmed-rate; maxAcceptable capped at requested quantity; remainingCapacity is incremental for this SKU only',stockSource:input.context.stockSource,bomSource:input.context.bomSource,capacitySource:input.context.capacitySource}
 }
