@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {computeCommercialCapacity,capacityToPromise} from '../shared/saba-commercial-capacity.mjs'
+import {computeCommercialCapacity,capacityToPromise,jointCapacityToPromise,commercialDemandVersion,commercialPlanStatus,contextsIndependent} from '../shared/saba-commercial-capacity.mjs'
 const asOf='1405/10/04',month='1405/10',shop='1',dueDate='1405/10/30'
 const g='2040001',t='2050001',h='2070003',p='2140001',sets='4010001',pill='3050001',raw='1010001'
 const stock=(warehouse,code,unit,free)=>({warehouse,code,unit,free})
@@ -48,4 +48,30 @@ test('ATP respects lower capacity and known inputs; absent/aggregate context nev
  assert.equal(b.unknown,true);assert.equal(b.maxAcceptable,null)
  const blocked=capacityToPromise({...input,context:{...context,stock:context.stock.filter(r=>r.code===sets)}},proposed)
  assert.equal(blocked.unknown,true)
+})
+
+test('joint cart preview reserves shared stock and capacity together, not independently',()=>{
+ const input={shop,month,asOf,orders:[first],context}
+ const proposed=[{...second,confirmed:false},{...third,confirmed:false}]
+ const a=jointCapacityToPromise(input,proposed)
+ assert.equal(a.unknown,false);assert.equal(a.fullCartFeasible,true);assert.deepEqual(a.lines.map(x=>x.maxAcceptable),[2,1]);assert.ok(a.earliestFeasibleDate<=dueDate)
+ const limited={...context,buffer:[],stock:[stock('materials',raw,'متر',1),stock('finished-warehouse',sets,'ست',0),stock('finished-warehouse',pill,'عدد',0)],recipes:[final(sets,'ست','ست',[ingredient('materials',raw,'متر',1)]),final(pill,'روبالشی','عدد',[ingredient('materials',raw,'متر',1)])]}
+ const x=order('x',sets,1,false),y=order('y',pill,1,false),low={shop,month,asOf,orders:[],context:limited}
+ assert.equal(jointCapacityToPromise(low,[x]).lines[0].maxAcceptable,1)
+ assert.equal(jointCapacityToPromise(low,[y]).lines[0].maxAcceptable,1)
+ const joint=jointCapacityToPromise(low,[x,y]);assert.equal(joint.unknown,false);assert.equal(joint.fullCartFeasible,false)
+ assert.deepEqual(joint.lines.map(x=>x.maxAcceptable),[1,0]);assert.equal(joint.earliestFeasibleDate,null);assert.equal(joint.lines[1].acceptedSubsetCompletionDate,null)
+ assert.equal(jointCapacityToPromise({...input,context:null},proposed).unknown,true)
+ assert.equal(contextsIndependent([context,{...context,shop:'2'}]),false)
+})
+test('new approved quantities immediately refresh gross target and stale stored version, pending does neither',()=>{
+ const v=commercialDemandVersion([first]),saved={revision:1,context:{...context,demandVersion:v}}
+ const pending=[first,{...second,confirmed:false},{...third,confirmed:false}]
+ assert.equal(commercialPlanStatus(saved,pending,asOf),'current')
+ assert.equal(total(run(pending).targets,sets),5)
+ const approved=[first,second,third]
+ assert.equal(commercialPlanStatus(saved,approved,asOf),'stale')
+ const actual=run(approved);assert.equal(total(actual.targets,sets),7);assert.equal(total(actual.targets,pill),1)
+ assert.equal(commercialPlanStatus({revision:2,context:{...context,demandVersion:commercialDemandVersion(approved)}},approved,asOf),'current')
+ assert.equal(commercialPlanStatus(saved,[first],'1405/10/05'),'stale')
 })
