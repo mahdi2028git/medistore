@@ -86,5 +86,5 @@ test('native report uses one explicit searchable choice for product and addition
  assert.match(page,/<SabaSearchCombobox :id="'product-'\+r.key"/);assert.match(page,/<SabaSearchCombobox :id="'consumable-'\+a.key"/)
  assert.doesNotMatch(page,/<select v-model="r.productCode"|<select v-model="a.code"/)
  assert.match(page,/function clearProduct\(r\)\{r.productCode=''/);assert.match(page,/if\(r.productCode\)r.query=''/)
- assert.match(combo,/role="combobox"/);assert.match(combo,/role="listbox"/);assert.match(combo,/aria-activedescendant/);assert.match(combo,/ArrowDown/);assert.match(combo,/if\(active.value>=0\)pick/);assert.match(combo,/emit\('select',item\)/)
+ assert.match(combo,/role="combobox"/);assert.match(combo,/role="listbox"/);assert.match(combo,/aria-activedescendant/);assert.match(combo,/ArrowDown/);assert.match(combo,/if\(active.value>=0\)\{event.preventDefault\(\);pick/);assert.match(combo,/emit\('select',item\)/)
 })
