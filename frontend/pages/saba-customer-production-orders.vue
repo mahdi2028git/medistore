@@ -1,5 +1,6 @@
 <script setup>
 import SabaCommercialPlan from '../components/SabaCommercialPlan.vue'
+import SabaDecisionEvidence from '../components/SabaDecisionEvidence.vue'
 import {solar,tehranToday} from '../shared/saba-survey.mjs'
 definePageMeta({path:'/dashboard/saba-customer-production-orders'})
 useHead({title:'درخواست‌های مشتری برای تولید',meta:[{name:'robots',content:'noindex,nofollow'}]})
@@ -22,6 +23,7 @@ async function review(row,next){if(busy.value||row.status!=='pending')return;con
  <p :class="r.capacity.unknown||!r.capacity.fullCartFeasible?'capacity-warning':'capacity-ok'">{{r.capacity.unknown?(reasonLabels[r.capacity.reason]||'مبنای ظرفیت قابل تأیید نیست.'):(r.capacity.fullCartFeasible?'تمام سبد در موعد در سناریوی محافظه‌کارانه قابل برنامه‌ریزی است.':'تمام سبد در موعد جا نمی‌شود؛ سهم ممکن به ترتیب ردیف‌های سبد محاسبه شده است.')}}</p>
  <p v-if="!r.capacity.unknown">نزدیک‌ترین تاریخ برآوردشده برای تکمیل کل سبد: <b>{{r.capacity.earliestFeasibleDate||'در بازه تأییدشده یافت نشد'}}</b> · تضمین تحویل نیست.</p>
  <div v-for="l in r.capacity.lines" :key="l.line" class="capacity-line"><strong>{{l.name}}</strong> · کارگاه {{l.shop||'نامعلوم'}}<div>درخواست {{fa(l.requested)}} {{l.unit}} · حداکثر سهم قابل پذیرش {{fa(l.maxAcceptable)}} {{l.unit}}</div><div>تاریخ برآورد تکمیل کل مقدار این ردیف {{l.earliestFeasibleDate||'نامعلوم'}}<template v-if="l.acceptedSubsetCompletionDate&&l.maxAcceptable<l.requested"> · تاریخ سهم جزئی {{l.acceptedSubsetCompletionDate}}</template></div></div>
+ <template v-if="!r.capacity.unknown"><h3>تصمیم مدیرعامل</h3><p :class="r.capacity.fullCartFeasible?'capacity-ok':'capacity-warning'">{{r.capacity.fullCartFeasible?'پیشنهاد پذیرش کامل در موعد بررسی‌شده، مشروط به کنترل مدیر.':'پیشنهاد نپذیرفتن کل سفارش در موعد؛ کاهش مقدار یا تغییر موعد را بررسی کنید.'}}</p><div v-for="d in r.capacity.decisions||[]" :key="d.shop"><SabaDecisionEvidence :evidence="d.requested" :title="'کارگاه '+d.shop+' · نیاز منابع کل درخواست (سناریوی محاسبه‌شده)'" /><SabaDecisionEvidence v-if="!r.capacity.fullCartFeasible&&d.accepted" :evidence="d.accepted" :title="'کارگاه '+d.shop+' · منابع سهم جزئی قابل پذیرش'"/></div></template>
  <button v-if="r.capacity.shops?.length" type="button" class="capacity-check" @click="r.setupCapacity=!r.setupCapacity">{{r.setupCapacity?'بستن تنظیم مبنا':'آماده‌سازی / تطبیق مبنای ظرفیت این سفارش'}}</button>
  <div v-if="r.setupCapacity"><p>فرمول و مانده آزاد فعلی را برای این سبد تنظیم کنید. کالاهای در انتظار فقط برای تنظیم مبنا هستند؛ تقاضای قطعی اضافه نمی‌شود. پس از تأیید و ذخیره مبنا دوباره «بررسی ظرفیت» را بزنید.</p><SabaCommercialPlan v-for="shop in r.capacity.shops" :key="r.id+'-'+shop+'-'+r.capacity.month" :month="r.capacity.month" :shop="shop" :day="r.capacity.due" :settings-mode="true" :pending-request="{id:r.id,revision:r.revision,due:r.capacity.due}"/></div>
 </template>
