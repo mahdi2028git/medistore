@@ -29,13 +29,14 @@ test('Saba calculator and scoped manifest',async()=>{
  const m=await get(base+'/dashboard/saba-production-planner/saba-manifest.webmanifest');assert.equal(m.status,200);const j=await m.json();assert.equal(j.scope,'/dashboard/saba-production-planner/')
 })
 
-test('public Saba surveys show both Google forms without private planner links',async()=>{
+test('public Saba surveys show both native forms without private planner links',async()=>{
  const paths=['/surveys','/surveys?workshop=1','/surveys?workshop=2']
  for(const [i,path] of paths.entries()){
   const response=await get(base+path)
   assert.equal(response.status,200,path)
   const html=await response.text()
-  const matches=[...html.matchAll(/<a\b[^>]*\bhref="https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec#workshop=([12])(?:&amp;|&)key=/g)].map(x=>Number(x[1]))
+  const matches=[...html.matchAll(/<a\b[^>]*\bhref="\/workshop-daily-report\?workshop=([12])"/g)].map(x=>Number(x[1]))
+  assert.doesNotMatch(html,/<a\b[^>]*\bhref="https:\/\/script\.google\.com\/macros\/s\//)
   assert.deepEqual(matches,i?[i]:[1,2],path+' has incorrect workshop options')
   assert.equal(html.includes('href="/dashboard/saba-capacity-survey?monthly=1"'),false,'Private planning links must not render for visitors')
  }
@@ -49,4 +50,18 @@ test('catalog product URLs and cart open as separate public views',async()=>{
  assert.equal(detail.status,200);assert.equal(cart.status,200)
  assert.ok((await detail.text()).includes('/products/'+id),'Product detail did not include its catalog URL')
  assert.ok((await cart.text()).includes('سبد خرید'),'Cart view did not render')
+})
+
+test('Google customer login start either safely disabled or redirects to fixed Google authorization with PKCE',async()=>{
+ const r=await get(base+'/api/customer-google/start?next=%2Faccount')
+ if(r.status===503)return
+ assert.ok([302,303,307].includes(r.status))
+ const url=new URL(r.headers.get('location'))
+ assert.equal(url.origin,'https://accounts.google.com')
+ assert.equal(url.pathname,'/o/oauth2/v2/auth')
+ assert.equal(url.searchParams.get('redirect_uri'),base+'/api/customer-google/callback')
+ assert.equal(url.searchParams.get('code_challenge_method'),'S256')
+ for(const field of ['state','nonce','code_challenge'])assert.ok((url.searchParams.get(field)||'').length>=32)
+ assert.match(r.headers.get('set-cookie')||'',/HttpOnly/i)
+ assert.match(r.headers.get('set-cookie')||'',/Secure/i)
 })
