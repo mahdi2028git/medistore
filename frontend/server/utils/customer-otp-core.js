@@ -32,14 +32,27 @@ const otpDigest=(pepper,id,mobile,purpose,userId,code)=>hmac(pepper,['otp-v1',id
 function sameDigest(a,b){return typeof a==='string'&&/^[a-f0-9]{64}$/.test(a)&&timingSafeEqual(Buffer.from(a,'hex'),Buffer.from(b,'hex'))}
 export class SmsFlowError extends Error{constructor(statusCode,message){super(message);this.statusCode=statusCode}}
 const fail=(code,message)=>{throw new SmsFlowError(code,message)}
-const diagnosticStatuses=new Set(['network_timeout','network_failure','provider_authorization','provider_throttled','provider_unavailable','provider_request_rejected','provider_invalid_json','provider_rejected','provider_missing_receipt','accepted'])
+const diagnosticStatuses=new Set(['network_timeout','network_failure','network_dns','network_tls','network_connection_lost','network_connection_refused','network_policy','provider_redirect_same_origin','provider_redirect_cross_origin','provider_redirect_unknown','provider_authorization','provider_throttled','provider_unavailable','provider_request_rejected','provider_invalid_json','provider_rejected','provider_missing_receipt','accepted'])
 const safeStatus=n=>Number.isSafeInteger(n)&&n>=0&&n<=999?n:0
 const safeDiagnostic=(category,http=0,provider=0)=>({category:diagnosticStatuses.has(category)?category:'network_failure',httpStatus:safeStatus(http),providerStatus:safeStatus(provider)})
+// Match only predefined categories. Raw provider/network exception objects are never logged or returned.
+function networkCategory(e){
+ if(e?.name==='TimeoutError'||e?.name==='AbortError')return 'network_timeout'
+ const details=[e?.code,e?.message,e?.cause?.code,e?.cause?.message].filter(x=>typeof x==='string').join(' ').slice(0,1500)
+ if(/\b(?:ENOTFOUND|EAI_AGAIN|ENODATA)\b|dns|name resolution|getaddrinfo|host not found/i.test(details))return 'network_dns'
+ if(/certificate|\bTLS\b|\bSSL\b|handshake|ERR_(?:TLS|SSL)|CERT_/i.test(details))return 'network_tls'
+ if(/ECONNREFUSED|connection refused/i.test(details))return 'network_connection_refused'
+ if(/ECONNRESET|EHOSTUNREACH|connection (?:reset|lost|closed)|socket (?:hang up|closed|disconnected)/i.test(details))return 'network_connection_lost'
+ if(/blocked|not permitted|prohibited|access denied/i.test(details))return 'network_policy'
+ if(/ETIMEDOUT|timed?\s*out|timeout/i.test(details))return 'network_timeout'
+ return 'network_failure'
+}
 async function smsIrRequest(config,url,options,request){
  let response
- try{response=await request(url,{...options,redirect:'error',signal:AbortSignal.timeout(7000),headers:{'Content-Type':'application/json','Accept':'application/json','X-API-KEY':config.key}})}
- catch(e){return {diagnostic:safeDiagnostic(e?.name==='TimeoutError'||e?.name==='AbortError'?'network_timeout':'network_failure')}}
+ try{response=await request(url,{...options,redirect:options.method==='GET'?'manual':'error',signal:AbortSignal.timeout(7000),headers:{'Content-Type':'application/json','Accept':'application/json','X-API-KEY':config.key}})}
+ catch(e){return {diagnostic:safeDiagnostic(networkCategory(e))}}
  const status=safeStatus(response.status)
+ if(status>=300&&status<400){let category='provider_redirect_unknown';try{const location=response.headers?.get?.('location');if(location)category=new URL(location,url).origin===new URL(url).origin?'provider_redirect_same_origin':'provider_redirect_cross_origin'}catch{}return {diagnostic:safeDiagnostic(category,status)}}
  let result;try{const length=response.headers?.get?.('content-length');if(length&&Number(length)>8192)throw Error();result=await response.json()}catch{}
  const provider=safeStatus(result?.status)
  if(!response.ok)return {diagnostic:safeDiagnostic(status===401||status===403?'provider_authorization':status===429?'provider_throttled':status>=500?'provider_unavailable':'provider_request_rejected',status,provider)}

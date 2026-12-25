@@ -167,7 +167,7 @@ test('provider error categories expose no raw response or recipient and require 
 test('credit probe is GET only, no raw amount/body, one atomic arm claim even on failure',async()=>{
  const x=fixture();let calls=0
  const request=async(url,options)=>{
-  calls++;assert.equal(url,'https://api.sms.ir/v1/credit');assert.equal(options.method,'GET');assert.equal(options.redirect,'error');assert.equal(options.body,undefined)
+  calls++;assert.equal(url,'https://api.sms.ir/v1/credit');assert.equal(options.method,'GET');assert.equal(options.redirect,'manual');assert.equal(options.body,undefined)
   return Response.json({status:1,data:51.25,message:'PRIVATE'})
  }
  const config=x.config,db=x.db
@@ -182,4 +182,19 @@ test('credit probe is GET only, no raw amount/body, one atomic arm claim even on
  assert.equal(calls,2);assert.equal(x.sql.prepare("SELECT category FROM sms_credit_probes WHERE probe_id='synthetic-credit-02'").get().category,'network_failure')
  const result=await smsIrCreditProbe(config,async()=>Response.json({status:1,data:0}));assert.equal(result.credit,'empty')
  assert.equal(x.sql.prepare('SELECT count(*) n FROM sms_challenges').get().n,0)
+})
+
+test('credit probe distinguishes redirect and safe network categories without forwarding or logging secrets',async()=>{
+ const x=fixture();let calls=0
+ for(const [location,category] of [['/v1/credit/','provider_redirect_same_origin'],['https://other.invalid/private','provider_redirect_cross_origin'],['http://[','provider_redirect_unknown']]){
+  const r=await smsIrCreditProbe(x.config,async(url,options)=>{
+   calls++;assert.equal(url,'https://api.sms.ir/v1/credit');assert.equal(options.redirect,'manual');return new Response(null,{status:302,headers:{location}})
+  })
+  assert.deepEqual(r,{category,httpStatus:302,providerStatus:0,credit:'unknown'});assert(!JSON.stringify(r).includes(location))
+ }
+ assert.equal(calls,3)
+ for(const [code,category] of [['ENOTFOUND','network_dns'],['ERR_TLS_CERT_ALTNAME_INVALID','network_tls'],['ECONNRESET','network_connection_lost'],['ECONNREFUSED','network_connection_refused'],['ETIMEDOUT','network_timeout']]){
+  const r=await smsIrCreditProbe(x.config,async()=>{throw new TypeError('PRIVATE',{cause:Object.assign(Error('PRIVATE'),{code})})})
+  assert.deepEqual(r,{category,httpStatus:0,providerStatus:0,credit:'unknown'});assert(!JSON.stringify(r).includes('PRIVATE'))
+ }
 })
