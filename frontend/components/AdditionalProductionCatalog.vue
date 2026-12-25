@@ -1,11 +1,12 @@
 <script setup>
 import {computed,ref} from 'vue'
 import {additionalProductionProducts,additionalProductGroups,additionalProductBySlug,searchAdditionalProducts} from '../shared/saba-additional-public-catalog.mjs'
+import {storefrontSearchResults} from '../utils/storefront-header-search.mjs'
 const props=defineProps({query:{type:String,default:''},compact:{type:Boolean,default:false},detailSlug:{type:String,default:''}})
 const localQuery=ref(''),group=ref(''),limit=ref(6)
 const routeFor=p=>'/production-catalog?model='+encodeURIComponent(p.slug)
 const selected=computed(()=>additionalProductBySlug(props.detailSlug))
-const results=computed(()=>searchAdditionalProducts(props.compact?props.query:localQuery.value,group.value))
+const results=computed(()=>{const q=props.compact?props.query:localQuery.value;return q.trim()?storefrontSearchResults([],q,{group:group.value||'همه محصولات'}).map(r=>r.product):searchAdditionalProducts('',group.value)})
 const visible=computed(()=>props.compact&&!props.query.trim()?results.value.slice(0,limit.value):results.value)
 const count=n=>new Intl.NumberFormat('fa-IR').format(n)
 function printSheet(){if(import.meta.client)window.print()}
@@ -27,7 +28,7 @@ function printSheet(){if(import.meta.client)window.print()}
   </template>
   <template v-else>
    <header class="other-head"><div><small>توسعه تجهیز صبا</small><h2>{{compact?'سایر محصولات تولیدی':'کاتالوگ معرفی سایر محصولات تولیدی'}}</h2><p>مدل‌های دیگر پوشاک، منسوجات و کیف بیمار؛ برگه‌های معرفی اولیه، فقط برای مشاهده اطلاعات.</p></div><a v-if="compact" href="/production-catalog" class="all-link">همه مدل‌ها ({{count(additionalProductionProducts.length)}}) ←</a><a v-else href="/#catalog" class="all-link">بازگشت به محصولات اصلی ←</a></header>
-   <div v-if="!compact" class="other-controls"><label>جستجوی مدل یا مشخصات<input v-model="localQuery" type="search" placeholder="مثلاً لباس زنانه XL"/></label><label>دسته‌بندی<select v-model="group"><option value="">همه دسته‌ها</option><option v-for="g in additionalProductGroups" :key="g">{{g}}</option></select></label></div>
+   <div v-if="!compact" class="other-controls"><label>جستجو در برگه‌های معرفی<input v-model="localQuery" type="search" placeholder="مثلاً لباس زنانه XL"/></label><label>دسته‌بندی<select v-model="group"><option value="">همه دسته‌ها</option><option v-for="g in additionalProductGroups" :key="g">{{g}}</option></select></label></div>
    <p class="found">{{count(results.length)}} مدل{{compact&&query?' مطابق جستجو':''}}</p>
    <p v-if="!results.length" class="notice">مدلی مطابق این جستجو در برگه‌های معرفی دیگر پیدا نشد.</p>
    <div class="other-grid"><article v-for="p in visible" :key="p.slug" class="other-card">
