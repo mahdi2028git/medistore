@@ -3,7 +3,7 @@ import SabaMonthly from '../components/SabaMonthly.vue'
 import {publicCalendarSnapshot} from '../shared/saba-public-calendar-snapshot.mjs'
 useHead({title:'تولیدیار صبا | تقویم تولید',meta:[{name:'robots',content:'noindex,nofollow'}]})
 const plannerState=ref('checking'),plannerAccount=ref(null),plannerGoods=ref([]),view=ref('daily')
-const workshop=ref('1')
+const workshop=ref(useRoute().query.workshop==='2'?'2':'1')
 async function loadPlanner(){
  plannerState.value='checking'
  try{
