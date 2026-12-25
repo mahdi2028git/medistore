@@ -2,7 +2,7 @@
 import {computed,ref} from 'vue'
 import {proposedWorkshopForecast} from '../shared/saba-workshop-forecast.mjs'
 const props=defineProps({month:String,shop:String,day:String,history:Array,receiptHistory:Array,goods:Array,closed:Array})
-const scope=ref('day'),estimate=computed(()=>proposedWorkshopForecast(props))
+const scope=ref('month'),estimate=computed(()=>proposedWorkshopForecast(props))
 const f=n=>n==null?'نامعلوم':new Intl.NumberFormat('fa-IR',{maximumFractionDigits:0}).format(n)
 const amount=r=>scope.value==='month'?r.target:scope.value==='day'?r.byDay.find(d=>d.date===props.day)?.qty??null:r.decades.find(d=>d.decade===Number(scope.value))?.quantity??null
 const totals=computed(()=>estimate.value.totals.map(t=>({...t,quantity:scope.value==='day'&&!estimate.value.days.includes(props.day)?null:estimate.value.rows.filter(x=>x.unit===t.unit).reduce((s,r)=>s+(amount(r)??0),0)})))
