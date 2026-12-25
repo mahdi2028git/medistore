@@ -42,7 +42,7 @@ test('exact storefront month intake raises proposed target 1 set + 5 count once,
 test('customer estimate is owner only and unknown without current verified context',async()=>{
  const {db,sql}=fixture()
  assert.equal(await storefrontReadiness(db,2,order,today),null)
- assert.deepEqual(await storefrontReadiness(db,1,order,today),{status:'assessment-pending',earliestDate:null,calendarDays:null})
+ const pending=await storefrontReadiness(db,1,order,today);assert.equal(pending.status,'assessment-pending');assert.equal(pending.earliestDate,null);assert.equal(pending.calendarDays,null);assert.equal(pending.historicalLines.length,2);assert(pending.historicalLines.every(x=>x.estimate===null));assert.equal(pending.sequentialHours,null)
  // Isolated fixture only, no genuine availability assumed. Two independent
  // products, each with a verified selected recipe and ready finished stock.
  const recipes=goods.map(([code,name],i)=>({code,name,warehouse:'W1',unit:i===0?'ست':'عدد',stage:i===0?'ست':'محصول نیمه‌ساخته',formulaKey:'f'+i,output:1,resource:'r'+i,minimum:4,maximum:10,dailyTarget:6,materials:[{warehouse:'W1',code:'1010001',unit:'متر',quantity:1}]}))
@@ -86,4 +86,15 @@ test('single-model 200-set customer historical time uses normal-day setting as a
  assert.equal(Math.round(eta.historical.hours*60),83)
  assert.equal(await storefrontReadiness(db,2,order,today),null)
  assert.equal(sql.prepare("SELECT count(*) n FROM saba_hourly_observation_v1").get().n,0)
+})
+
+test('mixed cart shows per-line unknowns or historical estimate rather than treating independent throughput as delivery',async()=>{
+ const {db,sql}=fixture()
+ sql.exec("CREATE TABLE saba_sepidar_daily_receipts(workshop TEXT,receipt_date TEXT,product_code TEXT,display_unit TEXT,final_equivalent INTEGER,center_code TEXT,receipt_quantity REAL);INSERT INTO saba_sepidar_daily_receipts VALUES('1','1405/09/01','4020001','ست',1,'1005',60),('1','1405/09/02','4020001','ست',1,'1005',100);INSERT INTO saba_hourly_normal_day_v1 VALUES('1',480,'synthetic example',1)")
+ const r=await storefrontReadiness(db,1,order,today)
+ assert.equal(r.status,'assessment-pending');assert.equal(r.earliestDate,null)
+ assert.equal(r.historicalLines.length,2)
+ assert.equal(r.historicalLines.find(l=>l.unit==='ست').estimate.hourMethod,'usual-day-estimate')
+ assert.equal(r.historicalLines.find(l=>l.unit==='عدد').estimate,null)
+ assert.equal(r.sequentialHours,null)
 })
