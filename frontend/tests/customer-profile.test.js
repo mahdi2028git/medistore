@@ -5,6 +5,8 @@ import {createHash,randomBytes} from 'node:crypto'
 import {emailCodeHtml,emailCodeDigest} from '../server/utils/email-otp.mjs'
 import {DatabaseSync} from 'node:sqlite'
 import {parse,compileTemplate} from 'vue/compiler-sfc'
+import {createSSRApp,compile} from 'vue'
+import {renderToString} from 'vue/server-renderer'
 import {prepareProfileDraft,confirmedProfileSave} from '../utils/customer-profile-draft.mjs'
 import {normalizeProfile,normalizeLocation,normalizeProfileEmail,getProfile,saveProfile,issueProfileEmail,markProfileEmailSent,finishProfileEmail} from '../server/utils/customer-profile-core.mjs'
 function fixture(){
@@ -224,7 +226,7 @@ test('Leaflet native GPS control is accessible, bounded, and calls locate only o
 test('password setup and change are optional, have explicit matching inputs, and never block profile save',()=>{
  const read=p=>readFileSync(new URL(p,import.meta.url),'utf8')
  const page=read('../components/CustomerProfile.vue'),details=read('../components/CustomerAccountDetails.vue'),email=read('../pages/email-access.vue')
- assert.match(page,/تغییر رمز عبور \(اختیاری\)/);assert.match(page,/ساخت رمز عبور \(اختیاری\)/)
+ assert.match(page,/تنظیم \/ تغییر رمز عبور \(اختیاری\)/);assert.match(page,/هنوز رمز عبور تنظیم نشده است/)
  assert.match(page,/این کار برای ذخیره اطلاعات حساب اجباری نیست/)
  assert.match(page,/v-if="profile.mobile" class="password-optional-note"/)
  assert.match(details,/رمز عبور اختیاری است/)
@@ -278,4 +280,45 @@ test('actual authenticated save handler and UI save action report immediate prog
  fields.address='تغییر ذخیره‌نشده';mode='failure';await save();assert.equal(saving.value,false);assert(saveProblem.value);assert.match(saveMessage.value,/تأیید نشد/);assert.equal(fields.address,'تغییر ذخیره‌نشده')
  mode='unconfirmed';await save();assert(saveProblem.value);assert.equal(fields.address,'تغییر ذخیره‌نشده')
  assert.equal((await getProfile(x.db,user)).address,'نشانی نمونه')
+})
+
+test('verified-email account password card really renders fields in browser markup, including passwordless case',async()=>{
+ const x=fixture(),profilePage=readFileSync(new URL('../components/CustomerProfile.vue',import.meta.url),'utf8'),details=readFileSync(new URL('../components/CustomerAccountDetails.vue',import.meta.url),'utf8')
+ // A bare HTML <template> is inert in the browser; this was why the heading appeared with an empty body.
+ const start=profilePage.indexOf('<section v-if="profile.emailVerified&&!changing" id="password-settings">'),end=profilePage.indexOf('</section>',start)
+ assert(start>=0&&end>start)
+ const section=profilePage.slice(start,end+'</section>'.length)
+ assert.doesNotMatch(section,/<template\s*>/)
+ for(const hasPassword of [false,true]){
+  const render=compile(section),app=createSSRApp({data:()=>({profile:{emailVerified:true,hasPassword},changing:false,passwordStage:'',newPassword:'',repeatPassword:'',passwordToken:'',passwordBusy:false,busy:false,passwordMessage:'',passwordProblem:false}),methods:{managePassword(){},pasteCode(){},clearPassword(){}},render})
+  const html=await renderToString(app)
+  assert.match(html,/تنظیم \/ تغییر رمز عبور \(اختیاری\)/)
+  assert.match(html,/رمز عبور جدید/)
+  assert.match(html,/تکرار رمز عبور جدید/)
+  assert.match(html,/ارسال کد تأیید ایمیل/)
+  assert.equal((html.match(/type="password"/g)||[]).length,2)
+  assert.doesNotMatch(html,/<template(?:\s|>)/)
+ }
+ const hidden=await renderToString(createSSRApp({data:()=>({profile:{emailVerified:false,hasPassword:false},changing:false}),render:compile(section)}))
+ assert.doesNotMatch(hidden,/type="password"|ارسال کد تأیید ایمیل/)
+ assert.match(details,/v-if="profile\?\.emailVerified" class="page-link" href="\/customer-profile#password-settings"/)
+ assert.match(profilePage,/route.hash==='#password-settings'/)
+ assert.match(profilePage,/getElementById\('password-settings'\)\?\.scrollIntoView/)
+})
+test('actual optional password form starts email proof only on explicit valid input and submits matching passwords',async()=>{
+ const source=readFileSync(new URL('../components/CustomerProfile.vue',import.meta.url),'utf8'),script=source.slice(source.indexOf('function clearPassword()'),source.indexOf('onBeforeUnmount('))
+ const ref=value=>({value})
+ for(const hasPassword of [false,true]){
+  const profile=ref({emailVerified:true,email:'own@example.test',hasPassword}),busy=ref(false),passwordBusy=ref(false),passwordStage=ref(''),passwordToken=ref(''),newPassword=ref(''),repeatPassword=ref(''),passwordMessage=ref(''),passwordProblem=ref(false),calls=[],events=[]
+  const manage=Function('profile','busy','passwordBusy','passwordStage','passwordToken','newPassword','repeatPassword','passwordMessage','passwordProblem','$fetch','emit',script+';return managePassword')(profile,busy,passwordBusy,passwordStage,passwordToken,newPassword,repeatPassword,passwordMessage,passwordProblem,async(path,options)=>{calls.push({path,body:options.body});return {ok:true}},name=>events.push(name))
+  await manage('send');assert.equal(calls.length,0);assert(passwordProblem.value)
+  newPassword.value='long-password-123';repeatPassword.value='wrong'
+  await manage('send');assert.equal(calls.length,0);assert.match(passwordMessage.value,/یکسان نیست/)
+  repeatPassword.value=newPassword.value
+  await manage('send');assert.equal(calls.length,1);assert.deepEqual(calls[0],{path:'/api/customer-email/start',body:{purpose:'reset',email:'own@example.test'}});assert.equal(passwordStage.value,'code')
+  await manage('finish');assert.equal(calls.length,1);assert.match(passwordMessage.value,/کد تأیید/)
+  passwordToken.value='۱۲۳۴۵۶';await manage('finish');assert.equal(calls.length,2)
+  assert.deepEqual(calls[1],{path:'/api/customer-email/finish',body:{purpose:'reset',token:'۱۲۳۴۵۶',email:'own@example.test',password:'long-password-123',confirmPassword:'long-password-123'}})
+  assert.deepEqual(events,['session-ended']);assert.equal(newPassword.value,'');assert.equal(repeatPassword.value,'');assert.equal(passwordStage.value,'done')
+ }
 })
