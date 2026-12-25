@@ -230,7 +230,7 @@ test('password setup and change are optional, have explicit matching inputs, and
  assert.match(page,/این کار برای ذخیره اطلاعات حساب اجباری نیست/)
  assert.match(page,/v-if="profile.mobile" class="password-optional-note"/)
  assert.match(details,/رمز عبور اختیاری است/);assert.match(details,/تنظیم \/ تغییر رمز عبور/);assert.doesNotMatch(details,/تنظیم \/ تغییر رمز عبور \(اختیاری\)/)
- assert.match(page,/رمز عبور جدید \(حداقل ۱۲ کاراکتر\)<input v-model="newPassword"/)
+ assert.match(page,/رمز عبور جدید \(حداقل ۹ کاراکتر\)<input v-model="newPassword"/)
  assert.match(page,/تکرار رمز عبور جدید<input v-model="repeatPassword"/)
  assert.match(page,/newPassword.value!==repeatPassword.value/);assert.match(page,/confirmPassword:repeatPassword.value/)
  assert.match(email,/confirmPassword:purpose.value==='reset'\?repeat.value:undefined/)
@@ -312,13 +312,15 @@ test('actual optional password form starts email proof only on explicit valid in
   const profile=ref({emailVerified:true,email:'own@example.test',hasPassword}),busy=ref(false),passwordBusy=ref(false),passwordStage=ref(''),passwordToken=ref(''),newPassword=ref(''),repeatPassword=ref(''),passwordMessage=ref(''),passwordProblem=ref(false),calls=[],events=[]
   const manage=Function('profile','busy','passwordBusy','passwordStage','passwordToken','newPassword','repeatPassword','passwordMessage','passwordProblem','$fetch','emit',script+';return managePassword')(profile,busy,passwordBusy,passwordStage,passwordToken,newPassword,repeatPassword,passwordMessage,passwordProblem,async(path,options)=>{calls.push({path,body:options.body});return {ok:true}},name=>events.push(name))
   await manage('send');assert.equal(calls.length,0);assert(passwordProblem.value)
-  newPassword.value='long-password-123';repeatPassword.value='wrong'
+  newPassword.value='12345678';repeatPassword.value=newPassword.value
+  await manage('send');assert.equal(calls.length,0);assert.match(passwordMessage.value,/۹ تا ۱۲۸/)
+  newPassword.value='test-1234';repeatPassword.value='wrong'
   await manage('send');assert.equal(calls.length,0);assert.match(passwordMessage.value,/یکسان نیست/)
   repeatPassword.value=newPassword.value
   await manage('send');assert.equal(calls.length,1);assert.deepEqual(calls[0],{path:'/api/customer-email/start',body:{purpose:'reset',email:'own@example.test'}});assert.equal(passwordStage.value,'code')
   await manage('finish');assert.equal(calls.length,1);assert.match(passwordMessage.value,/کد تأیید/)
   passwordToken.value='۱۲۳۴۵۶';await manage('finish');assert.equal(calls.length,2)
-  assert.deepEqual(calls[1],{path:'/api/customer-email/finish',body:{purpose:'reset',token:'۱۲۳۴۵۶',email:'own@example.test',password:'long-password-123',confirmPassword:'long-password-123'}})
+  assert.deepEqual(calls[1],{path:'/api/customer-email/finish',body:{purpose:'reset',token:'۱۲۳۴۵۶',email:'own@example.test',password:'test-1234',confirmPassword:'test-1234'}})
   assert.deepEqual(events,['session-ended']);assert.equal(newPassword.value,'');assert.equal(repeatPassword.value,'');assert.equal(passwordStage.value,'done')
  }
 })
