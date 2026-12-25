@@ -1,6 +1,7 @@
 <script setup>
 import {computed,ref,onMounted} from 'vue'
 import {customerOrderUnit} from '../shared/saba-customer-production-order.mjs'
+import {usePublicSemanticSearch} from '../composables/usePublicSemanticSearch.js'
 import {rankProducts} from '../shared/product-name-search.mjs'
 import {digits,solar,tehranToday} from '../shared/saba-survey.mjs'
 useHead({title:'ثبت سفارش تولید مدیتوس',meta:[{name:'robots',content:'noindex,follow'},{name:'referrer',content:'no-referrer'}]})
@@ -9,7 +10,9 @@ const products=ref([]),loading=ref(true),catalogError=ref(''),query=ref(''),sele
 const busy=ref(false),message=ref(''),receipt=ref(''),pending=ref(null)
 const fa=v=>String(v??'').replace(/\d/g,d=>'۰۱۲۳۴۵۶۷۸۹'[d])
 const qty=v=>{const n=Number(digits(String(v)).trim());return Number.isSafeInteger(n)&&n>=1&&n<=1000000?n:null}
-const choices=computed(()=>rankProducts(products.value,query.value))
+const lexicalChoices=computed(()=>rankProducts(products.value,query.value))
+const {near:semanticChoices}=usePublicSemanticSearch(query,lexicalChoices,products,()=>!locked.value)
+const choices=computed(()=>lexicalChoices.value.length?lexicalChoices.value:semanticChoices.value)
 const picked=computed(()=>choices.value.find(p=>p.id===Number(selected.value)))
 const due=computed(()=>solar(delivery.value))
 const locked=computed(()=>busy.value||!!pending.value||!!receipt.value)
@@ -40,7 +43,7 @@ async function submit(){
    <section class="card"><h2>اطلاعات درخواست‌کننده</h2><label>نام مشتری / بیمارستان<input v-model="customer" maxlength="120" autocomplete="organization" :disabled="locked" required></label><label>شماره تماس<input v-model="phone" type="tel" inputmode="tel" maxlength="32" autocomplete="tel" :disabled="locked" required></label><label>تاریخ موردنیاز تحویل (شمسی)<input v-model="delivery" placeholder="۱۴۰۵/۱۰/۲۰" inputmode="numeric" maxlength="10" :disabled="locked" required></label><small>تاریخ موردنیاز شماست، نه تعهد تحویل.</small><label class="trap" aria-hidden="true">وب‌سایت<input v-model="website" tabindex="-1" autocomplete="off"></label></section>
    <section class="card"><h2>افزودن محصول</h2><p v-if="loading">در حال دریافت محصولات…</p><p v-else-if="catalogError" role="alert">{{catalogError}} <button :disabled="locked" @click="load">تلاش مجدد</button></p><template v-else>
     <label>جستجوی نام یا مدل کالا<input v-model="query" @input="selected=null" type="search" placeholder="مثلاً ست گان بیمار" :disabled="locked"></label>
-    <label>محصول<select v-model="selected" :disabled="locked"><option :value="null">انتخاب کنید</option><option v-for="p in choices" :key="p.id" :value="p.id">{{p.name}} · {{p.unit}}</option></select></label>
+    <small v-if="!lexicalChoices.length&&semanticChoices.length">محصولات نزدیک به عبارت جستجو</small><label>محصول<select v-model="selected" :disabled="locked"><option :value="null">انتخاب کنید</option><option v-for="p in choices" :key="p.id" :value="p.id">{{p.name}} · {{p.unit}}</option></select></label>
     <label>تعداد {{picked?.unit||''}}<input v-model="quantity" inputmode="numeric" :disabled="locked"></label>
     <details><summary>مشخصات سفارشی (اختیاری)</summary><label>رنگ<input v-model="color" maxlength="100" :disabled="locked"></label><label>اندازه<input v-model="size" maxlength="100" :disabled="locked"></label><label>چاپ / نوشته موردنیاز<input v-model="print" maxlength="180" :disabled="locked"></label></details>
     <button :disabled="locked||!picked||qty(quantity)===null" @click="add">افزودن محصول</button>
