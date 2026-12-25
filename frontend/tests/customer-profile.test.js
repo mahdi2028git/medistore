@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs'
 import {createHash,randomBytes} from 'node:crypto'
 import {DatabaseSync} from 'node:sqlite'
 import {parse,compileTemplate} from 'vue/compiler-sfc'
-import {normalizeProfile,normalizeProfileEmail,getProfile,saveProfile,issueProfileEmail,markProfileEmailSent,finishProfileEmail} from '../server/utils/customer-profile-core.mjs'
+import {normalizeProfile,normalizeLocation,normalizeProfileEmail,getProfile,saveProfile,issueProfileEmail,markProfileEmailSent,finishProfileEmail} from '../server/utils/customer-profile-core.mjs'
 function fixture(){
  const sql=new DatabaseSync(':memory:')
  sql.exec(readFileSync(new URL('../../backend/schema.sql',import.meta.url),'utf8'))
@@ -21,7 +21,7 @@ function fixture(){
 test('profile fields normalize Iranian postal digits and stay private per signed user',async()=>{
  const x=fixture(),p={name:' نام نمونه ',province:'تهران',city:'تهران',address:'خیابان نمونه',postalCode:'۱۲۳۴۵-۶۷۸۹۰'}
  const saved=await saveProfile(x.db,x.user(1),{...p,userId:2,role:'admin',email:'fake@example.test'})
- assert.deepEqual(saved,{name:'نام نمونه',province:'تهران',city:'تهران',address:'خیابان نمونه',postalCode:'1234567890',email:null,mobile:'09120000123',emailVerified:false,hasPassword:false,canChangeEmail:false})
+ assert.deepEqual(saved,{name:'نام نمونه',province:'تهران',city:'تهران',address:'خیابان نمونه',postalCode:'1234567890',latitude:null,longitude:null,email:null,mobile:'09120000123',emailVerified:false,hasPassword:false,canChangeEmail:false})
  const other=await getProfile(x.db,x.user(2));assert.equal(other.address,'');assert.equal(other.name,'other')
  assert.equal(x.user(1).role,'customer');assert.equal(x.user(1).email,'a@sms.meditoos.invalid')
  await assert.rejects(saveProfile(x.db,x.user(4),p),{statusCode:401})
@@ -149,4 +149,33 @@ test('email change endpoint rechecks password both times, shares quotas, and sen
  assert.equal(x.user(3).email,u.email)
  const result=await exported.completeProfileEmail(event,{token,currentPassword:'current-password'})
  assert.equal(result.email,'changed@example.test');assert.equal(result.emailVerified,true)
+})
+
+test('optional delivery point is validated and isolated by session; old clients preserve it and explicit clear leaves text address',async()=>{
+ const x=fixture(),body={name:'نمونه آزمایشی',province:'نمونه',city:'نمونه',address:'نشانی آزمایشی',postalCode:'1234567890'}
+ const bad=[{latitude:91,longitude:10},{latitude:10,longitude:181},{latitude:NaN,longitude:0},{latitude:Infinity,longitude:0},{latitude:'3',longitude:4},{latitude:null,longitude:4},{latitude:2},{longitude:3},{latitude:false,longitude:0}]
+ for(const point of bad){assert.throws(()=>normalizeLocation(point),{statusCode:400});await assert.rejects(saveProfile(x.db,x.user(1),{...body,...point}),{statusCode:400})}
+ assert.deepEqual(normalizeLocation({latitude:-90,longitude:180}),{latitude:-90,longitude:180})
+ let result=await saveProfile(x.db,x.user(1),{...body,userId:2,latitude:0,longitude:12.12345671})
+ assert.equal(result.latitude,0);assert.equal(result.longitude,12.123457)
+ assert.equal((await getProfile(x.db,x.user(2))).latitude,null)
+ assert.equal((await getProfile(x.db,x.user(2))).longitude,null)
+ assert.equal(x.sql.prepare('SELECT count(*) n FROM customer_profile_location').get().n,1)
+ await assert.rejects(saveProfile(x.db,x.user(4),{...body,latitude:1,longitude:2}),{statusCode:401})
+ await assert.rejects(saveProfile(x.db,null,{...body,latitude:1,longitude:2}),{statusCode:401})
+ assert.equal((await saveProfile(x.db,x.user(1),body)).longitude,12.123457)
+ result=await saveProfile(x.db,x.user(1),{...body,latitude:null,longitude:null})
+ assert.equal(result.latitude,null);assert.equal(result.longitude,null);assert.equal(result.address,body.address)
+ assert.equal(x.sql.prepare('SELECT count(*) n FROM customer_profile_location').get().n,0)
+})
+test('Leaflet picker is lazy, user initiated and confirmation-only; map and profile compile',()=>{
+ const read=p=>readFileSync(new URL(p,import.meta.url),'utf8')
+ const map=read('../components/CustomerAddressMap.vue'),profile=read('../components/CustomerProfile.vue')
+ const {descriptor,errors}=parse(map);assert.deepEqual(errors,[]);assert.deepEqual(compileTemplate({source:descriptor.template.content,filename:'CustomerAddressMap.vue',id:'map'}).errors,[])
+ assert.match(map,/async function openMap\(\)/);assert.match(map,/import\('leaflet'\)/);assert.doesNotMatch(map,/onMounted|watchPosition|localStorage|fetch\(/)
+ assert.equal((map.match(/getCurrentPosition\(/g)||[]).length,1)
+ assert.match(map,/function locate\(\)\{/);assert.match(map,/@click="locate"/);assert.match(map,/@click="confirm"/);assert.match(map,/emit\('select',candidate.value\);closeMap\(\)/)
+ assert.match(map,/https:\/\/tile\.openstreetmap\.org\//);assert.match(map,/openstreetmap\.org\/copyright/);assert.match(map,/referrerPolicy:'strict-origin-when-cross-origin'/)
+ assert.match(map,/height:clamp\(240px,45vh,340px\)/);assert.match(map,/حذف موقعیت/);assert.match(map,/نشانی نوشتاری/)
+ assert.match(profile,/<CustomerAddressMap/);assert.match(profile,/@select="setLocation"/);assert.match(profile,/latitude:null,longitude:null/);assert.match(profile,/server:false/)
 })

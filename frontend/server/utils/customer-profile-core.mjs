@@ -7,11 +7,19 @@ const fail=(s,m)=>{throw new ProfileError(s,m)}
 const invalid=()=>fail(400,'کد معتبر نیست یا منقضی شده است.')
 const actor=u=>{if(!Number.isSafeInteger(u?.id)||u.role!=='customer')fail(401,'ابتدا وارد حساب مشتری شوید.');return u.id}
 const text=(x,max,required=false)=>{if(typeof x!=='string'||x.length>max||/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(x))fail(400,'اطلاعات واردشده معتبر نیست.');const v=x.trim();if(required&&v.length<2)fail(400,'نام کامل را وارد کنید.');return v}
+// Undefined preserves a saved point for older clients; null/null explicitly clears it.
+export function normalizeLocation(body){
+ const lat=body?.latitude,lng=body?.longitude
+ if(lat===undefined&&lng===undefined)return undefined
+ if(lat===null&&lng===null)return null
+ if(typeof lat!=='number'||typeof lng!=='number'||!Number.isFinite(lat)||!Number.isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180)fail(400,'موقعیت روی نقشه معتبر نیست.')
+ return {latitude:Math.round(lat*1e6)/1e6,longitude:Math.round(lng*1e6)/1e6}
+}
 const digits='۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩'
 export function normalizeProfile(body){
  const name=text(body?.name,100,true),province=text(body?.province??'',80),city=text(body?.city??'',80),address=text(body?.address??'',500),postalCode=text(body?.postalCode??'',20).replace(/[۰-۹٠-٩]/g,x=>String(digits.indexOf(x)%10)).replace(/[\s-]/g,'')
  if(postalCode&&!/^\d{10}$/.test(postalCode))fail(400,'کد پستی باید ده رقم باشد.')
- return {name,province,city,address,postalCode}
+ return {name,province,city,address,postalCode,location:normalizeLocation(body)}
 }
 export function normalizeProfileEmail(raw){
  const value=typeof raw==='string'?raw.trim().toLowerCase():''
@@ -20,16 +28,17 @@ export function normalizeProfileEmail(raw){
 }
 export async function getProfile(db,user){
  const id=actor(user)
- const row=await db.prepare("SELECT u.name,u.email,(SELECT mobile FROM sms_customer_phones WHERE user_id=u.id) AS mobile,p.province,p.city,p.address,p.postal_code,((length(u.password_hash)=64 AND u.password_hash NOT GLOB '*[^0-9a-f]*') OR (length(u.password_hash)=74 AND substr(u.password_hash,1,10)='scrypt-v1:' AND substr(u.password_hash,11) NOT GLOB '*[^0-9a-f]*')) AS has_password,EXISTS(SELECT 1 FROM customer_google_identities g WHERE g.user_id=u.id) AS google_linked,EXISTS(SELECT 1 FROM customer_email_verified v WHERE v.user_id=u.id AND v.email=u.email) AS verified FROM users u LEFT JOIN customer_profile_details p ON p.user_id=u.id WHERE u.id=? AND u.role='customer'").bind(id).first()
+ const row=await db.prepare("SELECT u.name,u.email,(SELECT mobile FROM sms_customer_phones WHERE user_id=u.id) AS mobile,p.province,p.city,p.address,p.postal_code,l.latitude,l.longitude,((length(u.password_hash)=64 AND u.password_hash NOT GLOB '*[^0-9a-f]*') OR (length(u.password_hash)=74 AND substr(u.password_hash,1,10)='scrypt-v1:' AND substr(u.password_hash,11) NOT GLOB '*[^0-9a-f]*')) AS has_password,EXISTS(SELECT 1 FROM customer_google_identities g WHERE g.user_id=u.id) AS google_linked,EXISTS(SELECT 1 FROM customer_email_verified v WHERE v.user_id=u.id AND v.email=u.email) AS verified FROM users u LEFT JOIN customer_profile_details p ON p.user_id=u.id LEFT JOIN customer_profile_location l ON l.user_id=u.id WHERE u.id=? AND u.role='customer'").bind(id).first()
  if(!row)fail(401,'ابتدا وارد حساب مشتری شوید.')
  const email=row.email.endsWith(suffix)?null:row.email
- return {name:row.name,province:row.province||'',city:row.city||'',address:row.address||'',postalCode:row.postal_code||'',email,mobile:row.mobile||null,emailVerified:!!email&&!!row.verified,hasPassword:!!email&&!!row.has_password,canChangeEmail:!!email&&!!row.has_password&&!row.google_linked}
+ return {name:row.name,province:row.province||'',city:row.city||'',address:row.address||'',postalCode:row.postal_code||'',latitude:row.latitude??null,longitude:row.longitude??null,email,mobile:row.mobile||null,emailVerified:!!email&&!!row.verified,hasPassword:!!email&&!!row.has_password,canChangeEmail:!!email&&!!row.has_password&&!row.google_linked}
 }
 export async function saveProfile(db,user,body){
  const id=actor(user),p=normalizeProfile(body)
  const [changed]=await db.batch([
   db.prepare("UPDATE users SET name=? WHERE id=? AND role='customer'").bind(p.name,id),
-  db.prepare("INSERT INTO customer_profile_details(user_id,province,city,address,postal_code) SELECT id,?,?,?,? FROM users WHERE id=? AND role='customer' ON CONFLICT(user_id) DO UPDATE SET province=excluded.province,city=excluded.city,address=excluded.address,postal_code=excluded.postal_code").bind(p.province,p.city,p.address,p.postalCode,id)
+  db.prepare("INSERT INTO customer_profile_details(user_id,province,city,address,postal_code) SELECT id,?,?,?,? FROM users WHERE id=? AND role='customer' ON CONFLICT(user_id) DO UPDATE SET province=excluded.province,city=excluded.city,address=excluded.address,postal_code=excluded.postal_code").bind(p.province,p.city,p.address,p.postalCode,id),
+  ...(p.location===undefined?[]:p.location===null?[db.prepare("DELETE FROM customer_profile_location WHERE user_id=? AND EXISTS(SELECT 1 FROM users WHERE id=? AND role='customer')").bind(id,id)]:[db.prepare("INSERT INTO customer_profile_location(user_id,latitude,longitude) SELECT id,?,? FROM users WHERE id=? AND role='customer' ON CONFLICT(user_id) DO UPDATE SET latitude=excluded.latitude,longitude=excluded.longitude").bind(p.location.latitude,p.location.longitude,id)])
  ])
  if(changed.meta.changes!==1)fail(401,'ابتدا وارد حساب مشتری شوید.')
  return getProfile(db,user)
