@@ -54,24 +54,27 @@ export function stockRequirements(source,routeRows,extra=[]){
 export function makeManagerContext(source,draft){
  const fail=reason=>({ok:false,reason})
  if(!source||source.shop!==draft.shop||source.asOf!==draft.asOf||draft.confirmed!==true||!Array.isArray(draft.routes)||!Array.isArray(draft.stock)||!Array.isArray(draft.fulfilled)||!Array.isArray(draft.closed)||!Array.isArray(draft.extraCuts))return fail('manager-confirmation-required')
- const required=requiredRecipeCodes(source,draft.routes,draft.extraCuts),recipes=[],buffer=[]
+ const extraProducts=draft.extraProducts??[];if(!Array.isArray(extraProducts)||extraProducts.some(code=>!(source.finalProducts||[]).some(p=>p.code===code&&p.hasFormula)))return fail('final-product-invalid')
+ const extras=[...draft.extraCuts,...extraProducts],required=requiredRecipeCodes(source,draft.routes,extras),recipes=[],buffer=[]
  for(const item of required){
   const route=draft.routes.find(x=>x.code===item.code),g=item.good,f=item.variant
   if(!route||!g||!f||!text(route.warehouse)||!text(route.resource))return fail('route-required:'+item.code)
   const min=num(route.minimum,true),max=num(route.maximum,true),target=num(route.dailyTarget,true)
   if(min===null||max===null||target===null||min<=0||min>target||target>max)return fail('rate-required:'+item.code)
+  const workerText=text(route.workerDailyRate),workerDailyRate=workerText?num(workerText,true):null
+  if(workerText&&(workerDailyRate===null||workerDailyRate<=0||workerDailyRate>max))return fail('worker-rate-invalid:'+item.code)
   const materials=[]
-  for(const m of f.materials){const chosen=route.materials?.find(x=>x.code===m.code),materialRoute=draft.routes.find(x=>x.code===m.code&&required.some(q=>q.code===m.code));if(!text(chosen?.warehouse)||materialRoute&&text(chosen.warehouse)!==text(materialRoute.warehouse))return fail('material-warehouse-required:'+m.code);materials.push({code:m.code,unit:m.unit,quantity:m.quantity,warehouse:text(chosen.warehouse)})}
-  recipes.push({warehouse:text(route.warehouse),code:g.code,name:g.name,unit:g.unit,output:f.output,formulaKey:f.key,resource:text(route.resource),minimum:min,maximum:max,dailyTarget:target,stage:f.stage,materials})
+  for(const m of f.materials){const chosen=route.materials?.find(x=>x.code===m.code),materialRoute=draft.routes.find(x=>x.code===m.code&&required.some(q=>q.code===m.code));if(!text(chosen?.warehouse)||materialRoute&&text(chosen.warehouse)!==text(materialRoute.warehouse))return fail('material-warehouse-required:'+m.code);materials.push({code:m.code,unit:m.unit,quantity:m.quantity,warehouse:text(chosen.warehouse),...(typeof m.name==='string'&&m.name.length<=250&&!m.name.includes('|')?{name:m.name}:{})})}
+  recipes.push({warehouse:text(route.warehouse),code:g.code,name:g.name,unit:g.unit,output:f.output,formulaKey:f.key,resource:text(route.resource),minimum:min,maximum:max,dailyTarget:target,stage:f.stage,materials,...(workerDailyRate===null?{}:{workerDailyRate})})
   if(f.stage==='برش'){const q=num(route.buffer,true);if(q===null)return fail('buffer-required:'+g.code);buffer.push({warehouse:text(route.warehouse),code:g.code,unit:g.unit,quantity:q})}
  }
  const stock=[]
  for(const v of draft.stock){const free=num(v.free,!['متر','سانتی متر','گرم','کیلوگرم'].includes(v.unit));if(!text(v.warehouse)||!/^\d{7}$/.test(text(v.code))||!unitSet.has(text(v.unit))||free===null)return fail('stock-required:'+v.code);stock.push({warehouse:text(v.warehouse),code:text(v.code),unit:text(v.unit),free})}
  const ks=new Set(stock.map(x=>inputKey(x.warehouse,x.code,x.unit)));if(ks.size!==stock.length)return fail('duplicate-stock-row')
- for(const x of stockRequirements(source,draft.routes,draft.extraCuts)){if(!ks.has(inputKey(x.warehouse,x.code,x.unit)))return fail('stock-required:'+x.code)}
+ for(const x of stockRequirements(source,draft.routes,extras)){if(!ks.has(inputKey(x.warehouse,x.code,x.unit)))return fail('stock-required:'+x.code)}
  const fulfilled=[]
  for(const o of source.orders){const found=draft.fulfilled.find(x=>x.id===o.id),quantity=num(found?.quantity,true);if(quantity===null||quantity>o.quantity)return fail('fulfillment-required:'+o.code);fulfilled.push({id:o.id,quantity})}
- const c={shop:source.shop,asOf:source.asOf,stockAsOf:source.asOf,actualAsOf:source.asOf,coverageConfirmed:true,stockConfirmed:true,bomConfirmed:true,capacityConfirmed:true,fulfillmentConfirmed:true,stockSource:text(draft.stockSource),bomSource:source.bomSource,capacitySource:text(draft.capacitySource),fulfillmentSource:text(draft.fulfillmentSource),stock,recipes,buffer,fulfilled,closed:draft.closed.map(text)}
+ const c={shop:source.shop,asOf:source.asOf,stockAsOf:source.asOf,actualAsOf:source.asOf,coverageConfirmed:true,stockConfirmed:true,bomConfirmed:true,capacityConfirmed:true,fulfillmentConfirmed:true,stockSource:text(draft.stockSource),bomSource:source.bomSource,capacitySource:text(draft.capacitySource),fulfillmentSource:text(draft.fulfillmentSource),stock,recipes,buffer,fulfilled,capacityProducts:(source.finalProducts||[]).filter(p=>recipes.some(r=>r.code===p.code&&r.unit===p.unit&&r.stage!=='برش')).map(p=>({code:p.code,unit:p.unit})),closed:draft.closed.map(text)}
  if(!validatePlanningContext(c,{shop:source.shop,asOf:source.asOf}))return fail('invalid-confirmed-input')
  return {ok:true,context:c}
 }
