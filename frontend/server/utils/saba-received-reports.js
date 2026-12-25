@@ -35,6 +35,8 @@ export async function receivedWorkshopReports(db,names,month,workshop,today=tehr
   const {results}=await db.prepare(sql).bind(workshop,month).all()
   for(const raw of safeLimit(results)){const p=parse(raw.payload);if(!p||String(p.shop)!==workshop||!dateOK(p.date,month)||!Array.isArray(p.rows)||!p.rows.length){invalid=true;continue}
    if(p.version==='internal-report-v1'){
+    // Voided native reports retain their original payload and audit, but never project to production.
+    if(raw.status==='voided')continue
     const native=readNativeReport(raw,today);if(!native){invalid=true;continue}
     const rows=native.rows.map((r,i)=>nativeActualRow(r,raw.request_id,i));if(rows.some(r=>!r)){invalid=true;continue}
     const reviewed=nativeReviewStatus(raw);if(reviewed==='unknown')invalid=true

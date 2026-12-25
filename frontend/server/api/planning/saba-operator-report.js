@@ -35,7 +35,7 @@ export default defineEventHandler(async event=>{
   if(typeof q.receipt!=='string'||!/^([a-f0-9]{8})-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(q.receipt)||selected.mode!=='today'||!active.includes(q.workshop))fail(403,'رسید این کارگاه یا تاریخ مجاز نیست.')
   const t=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='saba_daily_inbox'").first();if(!t)return {ok:true,found:false}
   const prior=await db.prepare("SELECT status FROM saba_daily_inbox WHERE request_id=? AND json_valid(payload) AND json_extract(payload,'$.version')=? AND json_extract(payload,'$.submitterScope')=? AND json_extract(payload,'$.date')=? AND CAST(json_extract(payload,'$.shop') AS TEXT)=?").bind(q.receipt,reportVersion,submitterScope,today,q.workshop).first()
-  return prior&&['pending','approved','rejected'].includes(prior.status)?{ok:true,found:true,receipt:q.receipt,status:prior.status}:{ok:true,found:false}
+  return prior&&['pending','approved','rejected','voided'].includes(prior.status)?{ok:true,found:true,receipt:q.receipt,status:prior.status}:{ok:true,found:false}
  }
  if(method==='GET'&&(selected.mode!=='today'||!active.length))return {date,today,mode:selected.mode,readOnly:true,workshops:publicScope,stations:[],products:[],sourceDate:null}
  if(method==='POST'&&!active.length)fail(409,'امروز روز کاری تأییدشده برای این کارگاه نیست.')
