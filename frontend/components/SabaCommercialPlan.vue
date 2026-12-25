@@ -1,5 +1,6 @@
 <script setup>
 import {computed,ref,onMounted,watch} from 'vue'
+import SabaCommercialManagerInputs from './SabaCommercialManagerInputs.vue'
 import {actualOnlyStageProducts} from '../shared/saba-production-period-summary.mjs'
 const props=defineProps({month:{type:String,required:true},shop:{type:String,required:true},day:String,settingsMode:Boolean,actualRows:{type:Array,default:()=>[]}})
 const state=ref(null),busy=ref(false),error=ref(''),context=ref(null),review=ref(false),notice=ref(''),scope=ref('day')
@@ -12,9 +13,8 @@ let serial=0
 async function load(){const current=++serial;busy.value=true;error.value='';state.value=null;context.value=null;review.value=false
  try{const response=await $fetch('/api/admin/saba-commercial-plan',{query:q(),cache:'no-store',retry:0});if(current===serial&&response.month===props.month&&response.shop===String(props.shop))state.value=response}catch{if(current===serial)error.value='سفارش‌های تأییدشده دریافت نشد؛ نبود داده صفر نیست.'}finally{if(current===serial)busy.value=false}}
 onMounted(load);watch(()=>[props.month,props.shop],load)
-async function readContext(e){notice.value='';context.value=null;review.value=false
- const file=e.target.files?.[0];if(!file||file.size>500000){notice.value='فایل نامعتبر یا بیش از حد مجاز.';return}
- try{context.value=JSON.parse(await file.text());notice.value='فایل فقط برای بررسی خوانده شد؛ هنوز ذخیره نشده است.'}catch{notice.value='فایل ساختار معتبر ندارد.'}}
+function prepared(value){context.value=value;review.value=false;notice.value='مبنای تأییدشده آماده است؛ آزمون برنامه را اجرا کنید.'}
+function invalidate(){context.value=null;review.value=false}
 async function make(action){if(busy.value||!state.value||!context.value||action==='save'&&!review.value)return;busy.value=true;notice.value=''
  try{const next=await $fetch('/api/admin/saba-commercial-plan',{query:q(),method:'POST',body:{action,revision:state.value.revision,context:context.value,managerConfirmed:review.value},retry:0});if(next.month===props.month&&next.shop===String(props.shop)){state.value=next;notice.value=action==='save'?'نسخه جدید برنامه ذخیره شد.':'پیشنهاد برنامه محاسبه شد؛ هنوز ذخیره نشده است.'}}catch(e){notice.value=e.data?.statusMessage||'محاسبه یا ذخیره انجام نشد.'}finally{busy.value=false}}
 const show=x=>x==null?'نامعلوم':x
@@ -53,7 +53,7 @@ async function pdf(){if(!plan.value?.ready)return;const win=window.open('','_bla
     <p v-if="plan.shortages?.length||plan.unallocated?.length" class="warn">کسری منابع/ظرفیت: {{f(plan.shortages?.length+plan.unallocated?.length)}} ردیف</p>
    </template>
   </template>
-  <div v-if="settingsMode&&state" class="config"><h4>به‌روزرسانی مبنای تأییدشده مدیر</h4><p>فایل خصوصی ساختاریافته از مانده آزاد به تفکیک انبار، فرمول انتخابی، نرخ ظرفیت و تخصیص تولید واقعی همین روز. گزارش خام کاردکس، بدون تطبیق رزرو و تاریخ، پذیرفته نمی‌شود.</p><input type="file" accept=".json,application/json" @change="readContext"><button type="button" :disabled="busy||!context" @click="make('preview')">آزمون برنامه</button><label><input type="checkbox" v-model="review">منابع و برنامه را بررسی کردم</label><button type="button" :disabled="busy||!context||!review||!plan?.finishable" @click="make('save')">ذخیره نسخه</button><p v-if="notice" role="status">{{notice}}</p></div>
+  <div v-if="settingsMode&&state" class="config"><h4>به‌روزرسانی مبنای تأییدشده مدیر</h4><SabaCommercialManagerInputs :month="month" :shop="shop" @prepared="prepared" @invalidate="invalidate"/><button type="button" :disabled="busy||!context" @click="make('preview')">آزمون برنامه</button><label><input type="checkbox" v-model="review">منابع و برنامه را بررسی کردم</label><button type="button" :disabled="busy||!context||!review||!plan?.finishable" @click="make('save')">ذخیره نسخه</button><p v-if="notice" role="status">{{notice}}</p></div>
  </details>
 </template>
 <style scoped>
