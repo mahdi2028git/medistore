@@ -103,7 +103,8 @@ export async function finishProfileEmail(db,user,token,{time=clock(),credential,
   db.prepare(`INSERT INTO customer_email_verified(user_id,email,verified_at) SELECT c.user_id,c.target_email,? FROM ${table} c JOIN users u ON u.id=c.user_id AND u.email=c.target_email AND u.role='customer' WHERE c.user_id=? AND c.claim=? ON CONFLICT(user_id) DO UPDATE SET email=excluded.email,verified_at=excluded.verified_at`).bind(time,id,claim),
   ...(changing?[
    db.prepare(`DELETE FROM sessions WHERE user_id=? AND token<>? AND EXISTS(SELECT 1 FROM ${table} WHERE user_id=? AND claim=?)`).bind(id,sessionToken,id,claim),
-   db.prepare(`DELETE FROM customer_email_challenges WHERE user_id=? AND EXISTS(SELECT 1 FROM ${table} WHERE user_id=? AND claim=?)`).bind(id,id,claim)
+   db.prepare(`DELETE FROM customer_email_challenges WHERE user_id=? AND EXISTS(SELECT 1 FROM ${table} WHERE user_id=? AND claim=?)`).bind(id,id,claim),
+   db.prepare(`DELETE FROM customer_email_codes WHERE user_id=? AND EXISTS(SELECT 1 FROM ${table} WHERE user_id=? AND claim=?)`).bind(id,id,claim)
   ]:[]),
   db.prepare(`DELETE FROM ${table} WHERE user_id=? AND claim=?`).bind(id,claim)
  ])
