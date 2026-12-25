@@ -1,6 +1,7 @@
 import {sabaGoods} from './saba-goods.js'
 import {registeredCatalog} from './registered-catalog.js'
 import {registrationSeed} from './registration-seed.js'
+import {outerPackFor,normalizeOuterPack} from './catalog-outer-pack.mjs'
 export function mergeCatalog(updates,visibility,prices){
  const seedIds=new Set(registrationSeed.map(p=>p.id))
  const base=new Map(registeredCatalog.map(p=>[p.id,p]))
@@ -16,7 +17,7 @@ export function mergeCatalog(updates,visibility,prices){
   return {...p,visible,featured,orderable:approved&&p.orderable!==false,price_rial:priceMap.get(p.id)??null}
  })
 }
-const fields={name:'نام',group:'دسته‌بندی',model:'مدل',color:'رنگ',size:'اندازه',material:'جنس',usage:'نوع مصرف',sterility:'وضعیت استریل',pack:'تعداد در بسته',description:'توضیحات'}
+const fields={name:'نام',group:'دسته‌بندی',model:'مدل',color:'رنگ',size:'اندازه',material:'جنس',usage:'نوع مصرف',sterility:'وضعیت استریل',pack:'تعداد در بسته جزئی',outer_pack:'تعداد در بسته مادر',description:'توضیحات'}
 const detailKeys=['model','color','size','material','usage','sterility','pack']
 export function validateProductProfile(body){
  if(!body||!Number.isSafeInteger(body.id)||body.id<=0||!body.profile||typeof body.profile!=='object'||Array.isArray(body.profile)||!Object.hasOwn(body,'price_rial'))throw Error('اطلاعات محصول نامعتبر است')
@@ -25,6 +26,7 @@ export function validateProductProfile(body){
  const profile={}
  for(const k of Object.keys(fields)){
   if(!Object.hasOwn(body.profile,k))continue
+  if(k==='outer_pack'){profile[k]=normalizeOuterPack(body.profile[k]);continue}
   const v=body.profile[k];if(typeof v!=='string'||v.length>(k==='description'?1500:180))throw Error('مقدار '+fields[k]+' نامعتبر است')
   const s=v.trim()
   if(/\b(?:GTIN|IRC|IR[\s_-]*CODE)\b|کد\s*(?:کالا|ثبت|محصول)|\b[0-9۰-۹٠-٩]{13,16}\b/i.test(s))throw Error('شناسه داخلی را در مشخصات مشتری وارد نکنید')
@@ -46,6 +48,7 @@ export function customerProduct(p){
  const clean=v=>String(v??'').replace(/[۰-۹]/g,x=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(x))).replace(/[٠-٩]/g,x=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(x))).replace(/ي/g,'ی').replace(/ك/g,'ک').replace(/\s+/g,' ').trim();
  const safe=v=>clean(v).replace(/\b(?:GTIN|IRC|IR[\s_-]*CODE)\s*[:：]?\s*[A-Za-z0-9_-]+/gi,'').replace(/کد\s*(?:کالا|ثبت|محصول)\s*[:：]?\s*[0-9A-Za-z_-]+/g,'').trim();
  const name=safe(p.name),text=clean(name+' '+String(p.label??'')).replace(/‌/g,' ');
+ const outer=outerPackFor(p),packLabel=outer.unit==='ست'?'اجزای هر ست':'تعداد در بسته جزئی';
  const attrs=[];
  const add=(label,value)=>{if(value)attrs.push({label,value});};
  const tokens=(s)=>s.replace(/[-–ـ]/g,' ').replace(/\s+/g,' ');
@@ -64,12 +67,12 @@ export function customerProduct(p){
  const weight=text.match(/(?:^|[^0-9])([0-9]{1,3}(?:[.٫][0-9]+)?)\s*گرم(?:\s*بر\s*مترمربع)?/u);
  if(weight)add('وزن یا گرماژ درج‌شده',weight[1]+' گرم');
  const pack=clean(p.label).match(/(?:^|[،,\s])([0-9]{1,4})\s*عدد(?:[،,\s]|$)|(?:^|[،,\s])عدد\s*([0-9]{1,4})(?:[،,\s]|$)/u)||text.match(/بسته\s*([0-9]{1,4})\s*عددی/u);
- if(pack)add('تعداد در بسته',(pack[1]||pack[2])+' عدد');
+ if(pack)add(packLabel,(pack[1]||pack[2])+' عدد');
  if(/غیر\s*استریل/.test(text))add('وضعیت استریل','غیراستریل');
  if(/یک\s*بار\s*مصرف/.test(text))add('نوع مصرف','یک‌بارمصرف');
- const custom=p.profile||{},specs=attrs.filter(s=>!detailKeys.some(k=>Object.hasOwn(custom,k)&&s.label===fields[k]));
- for(const k of detailKeys)if(custom[k])specs.push({label:fields[k],value:safe(custom[k])});
- return {id:p.id,name:safe(custom.name)||name,group:safe(custom.group)||(safe(p.group)==='محصولات ثبت‌شده'?'سایر محصولات صبا':safe(p.group)),unit:safe(p.unit),orderable:p.orderable!==false,price_rial:p.price_rial??null,featured:!!p.featured,specs,description:safe(custom.description)};
+ const custom=p.profile||{},specs=attrs.filter(s=>!detailKeys.some(k=>Object.hasOwn(custom,k)&&s.label===(k==='pack'?packLabel:fields[k])));
+ for(const k of detailKeys)if(custom[k])specs.push({label:k==='pack'?packLabel:fields[k],value:safe(custom[k])});
+ return {id:p.id,name:safe(custom.name)||name,group:safe(custom.group)||(safe(p.group)==='محصولات ثبت‌شده'?'سایر محصولات صبا':safe(p.group)),unit:safe(p.unit),orderable:p.orderable!==false,price_rial:p.price_rial??null,featured:!!p.featured,specs,outer_pack_count:outer.count,outer_pack_unit:outer.unit,description:safe(custom.description)};
 }
 export function publicCatalog(rows){
  return rows.filter(p=>p.visible&&p.kind==='gtin'&&p.registration_status==='approved'&&typeof p.gtin==='string'&&p.gtin.trim()!=='').map(customerProduct)
