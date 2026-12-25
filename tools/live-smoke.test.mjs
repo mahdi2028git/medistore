@@ -52,9 +52,8 @@ test('catalog product URLs and cart open as separate public views',async()=>{
  assert.ok((await cart.text()).includes('سبد خرید'),'Cart view did not render')
 })
 
-test('Google customer login start either safely disabled or redirects to fixed Google authorization with PKCE',async()=>{
+test('Google customer login redirects to fixed Google authorization with PKCE',async()=>{
  const r=await get(base+'/api/customer-google/start?next=%2Faccount')
- if(r.status===503)return
  assert.ok([302,303,307].includes(r.status))
  const url=new URL(r.headers.get('location'))
  assert.equal(url.origin,'https://accounts.google.com')
