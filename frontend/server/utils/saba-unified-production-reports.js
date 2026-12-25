@@ -14,6 +14,8 @@ function historyStage(r){
  return 'other'
 }
 function registeredStage(r,x){
+ // Native source preserves the verified operator stage. Pending/rejected/unaudited status is not promoted.
+ if(r.source==='inbox'&&r.native===true)return x.stage==='cut'?'cut':x.stage==='work'?'intermediate':x.stage==='pack'?'finished':'other'
  const station=String(x.station||'')
  if(cutStations.has(station))return 'cut'
  if(midStations.has(station))return 'intermediate'
