@@ -144,8 +144,8 @@ test('cold catalog does not have artificial eight-second abort; late successful 
 test('warm catalog retains bounded background refresh when a copy exists',async()=>{
  let signal
  const c=catalogRequest((_,s)=>{signal=s;return new Promise((resolve,reject)=>s.addEventListener('abort',()=>reject(Error('aborted'))))},{cached:new Response('["saved"]')})
- for(let i=0;i<8;i++)await Promise.resolve()
- assert.equal(c.hasTimer(8000),true);c.tick(2500)
+ c.tick(2500)
  assert.equal(await (await c.response).text(),'["saved"]')
+ assert.equal(c.hasTimer(8000),true)
  c.tick(8000);await c.background;assert.equal(signal.aborted,true)
 })
