@@ -103,7 +103,7 @@ test('native report and login reachability and recovery diagnostics',async()=>{
 
 test('SMS status retains public boolean contract; unauthenticated credit probe denied',async()=>{
  const status=await get(base+'/api/customer-sms/status')
- assert.equal(status.status,200)
+ assert.equal(status.status,200);assert.match(status.headers.get('cache-control')||'',/no-store/)
  const data=await status.json();assert.deepEqual(Object.keys(data).sort(),['enabled','resetEnabled']);assert.equal(typeof data.enabled,'boolean');assert.equal(typeof data.resetEnabled,'boolean')
  const admin=await get(base+'/api/admin/sms-provider-check',{method:'POST',headers:{origin:base,'content-type':'application/json'},body:'{}'})
  assert.equal(admin.status,403)
