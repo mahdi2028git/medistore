@@ -29,7 +29,7 @@ test('isolated 7 sets + 1 pillowcase scenario: prefill, material standard, actua
  const cutRows=JSON.parse(cut.payload).rows,finishedRows=JSON.parse(finished.payload).rows
  assert.deepEqual(cutRows.map(x=>x.good),[7,14,7,1]);assert.deepEqual(finishedRows.map(x=>[x.good,x.unit]),[[7,'ست'],[1,'عدد']])
  assert.deepEqual(finishedRows[0].materials.slice(0,3).map(x=>x.expected),[7,14,7]);assert.equal(finishedRows[1].materials[0].expected,1);assert.equal(finishedRows[0].materials.find(x=>x.code==='1059999').expected,.07);assert.equal(finishedRows[0].materials.find(x=>x.code==='1059999').net,null)
- assert(cutRows.every(x=>x.netFabricMeters===null&&x.wasteMeters===null));assert.equal(cutRows[0].materials[0].expected+cutRows[1].materials[0].expected,14);assert.equal(cutRows[2].materials[0].expected,2.1);assert.equal(cutRows[3].materials[0].expected,.7)
+ assert(cutRows.every(x=>x.netFabricMeters===null&&x.wasteMeters===0));assert.equal(cutRows[0].materials[0].expected+cutRows[1].materials[0].expected,14);assert.equal(cutRows[2].materials[0].expected,2.1);assert.equal(cutRows[3].materials[0].expected,.7)
  const sql=new DatabaseSync(':memory:');sql.exec(schema+';'+reviewAuditSchema);const insert=sql.prepare('INSERT INTO saba_daily_inbox(request_id,received,status,payload) VALUES(?,?,?,?)')
  for(const r of [cut,finished,reject])insert.run(r.id,1,'pending',r.payload);insert.run(spoof.id,1,'approved',spoof.payload)
  const names=new Set(['saba_daily_inbox','saba_operator_report_review_audit'])
@@ -148,4 +148,14 @@ test('native approval preserves new roll measurements and legacy table measureme
  const input={...row(gown,2,'11'),cutLengthMeters:null,cutLengths:null,rollLengthMeters:10.54,rollCount:3}
  const report=make(ids[0],[input]);const p=JSON.parse(report.payload).rows[0];assert.equal(p.rollTotalMeters,31.62);assert.equal(p.layMeters,null);assert.equal(p.netFabricMeters,null)
  const raw={request_id:report.id,payload:report.payload,status:'pending',received:1};assert(verifyNativeForApproval(raw,snapshot,today));assert.equal(nativeReportForReview(raw,today).rows[0].rollCount,3)
+})
+
+test('review preserves previously submitted workshop 2 roll measurement records but rejects new operator roll entries',()=>{
+ const input={station:'21',stage:'',productCode:'2509999',quantity:1,formulaKey:'',materials:[],cutLengthMeters:null,cutLengths:null,cutUnknownNetMeters:2,cutUnknownWasteMeters:0,rollLengthMeters:10,rollCount:3}
+ const source={...snapshot,catalog:[...snapshot.catalog,c('2509999','برش کیف فرضی')]}
+ const body={id:ids[0],date:today,shop:'2',power:0,rows:[input]}
+ assert.equal(parseOperatorReport(body,{today,allowed:['2'],snapshot:source}),null)
+ const x=parseOperatorReport(body,{today,allowed:['2'],snapshot:source,reviewStored:true});assert(x);const {id,...report}=x
+ const raw={request_id:id,payload:JSON.stringify({...report,submittedBy:null,submittedVia:'workshop-link',submitterScope:'workshop-link-2'}),status:'pending',received:1}
+ assert(verifyNativeForApproval(raw,source,today));assert.equal(nativeReportForReview(raw,today).rows[0].rollCount,3)
 })

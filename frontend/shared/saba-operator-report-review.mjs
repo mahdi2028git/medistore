@@ -37,7 +37,7 @@ export function verifyNativeForApproval(raw,snapshot,today=tehranToday()){
  const p=readNativeReport(raw,today);if(!p||snapshot?.sourceSha256!==p.formulaSource)return false
  const rows=p.rows.map(r=>({station:r.station,stage:r.station==='41'?(r.stage==='cut'?'cut':'pack'):'',productCode:r.productCode,quantity:r.good,formulaKey:r.formula?.key??'',materials:r.materials.map(m=>({code:m.code,net:m.net,waste:m.waste})),...(r.consumables?.length?{consumables:r.consumables.map(m=>({code:m.code,net:m.net,waste:m.waste}))}:{}),cutLengthMeters:r.stage==='cut'?r.cutLengthMeters:null,cutLengths:r.stage==='cut'?r.cutLengths:null,cutUnknownNetMeters:r.stage==='cut'&&!r.formula?r.netFabricMeters??null:null,cutUnknownWasteMeters:r.stage==='cut'&&!r.formula?r.wasteMeters??null:null,...(Object.hasOwn(r,'rollCount')?{rollCount:r.rollCount,rollLengthMeters:r.rollLengthMeters}:{})}))
  // The original submission date is revalidated only for manager review, never a new backdated operator submission.
- const parsed=parseOperatorReport({id:raw.request_id,date:p.date,shop:String(p.shop),power:p.power,rows},{today:p.date,allowed:[String(p.shop)],snapshot,closed:[]})
+ const parsed=parseOperatorReport({id:raw.request_id,date:p.date,shop:String(p.shop),power:p.power,rows},{today:p.date,allowed:[String(p.shop)],snapshot,closed:[],reviewStored:true})
  if(!parsed)return false
  const {id,...report}=parsed
  return JSON.stringify({...report,submittedBy:p.submittedBy,submittedVia:p.submittedVia,submitterScope:p.submitterScope})===raw.payload
