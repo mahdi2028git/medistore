@@ -6,8 +6,9 @@ import {mailjetPilotSender} from '../server/utils/customer-email-mailjet.js'
 import {resendPilotSender} from '../server/utils/customer-email-resend.js'
 import {gmailPilotSender,GMAIL_SEND_SCOPE,gmailRawMessage} from '../server/utils/customer-email-gmail.js'
 import {createHash,randomBytes} from 'node:crypto'
+import {normalizeEmailCode,validEmailPepper,newEmailCode,emailCodeDigest,matchesEmailCode,EMAIL_OTP_ATTEMPTS,EMAIL_OTP_TTL,emailCodeHtml} from '../server/utils/email-otp.mjs'
 const source=readFileSync(new URL('../server/utils/customer-email-pilot.js',import.meta.url),'utf8').replace(/^import .*$/gm,'').replace(/^export /gm,'')
-const schema=readFileSync(new URL('../../backend/migrations/customer-email-pilot.sql',import.meta.url),'utf8')
+const schema=readFileSync(new URL('../../backend/migrations/customer-email-pilot.sql',import.meta.url),'utf8')+readFileSync(new URL('../../backend/schema.sql',import.meta.url),'utf8').split('\n').filter(l=>/^CREATE TABLE IF NOT EXISTS customer_email_(codes|delivery_diagnostics)\(/.test(l)).join('\n')
 function setup(resendForTest=resendPilotSender,gmailForTest=gmailPilotSender){
  const sqlite=new DatabaseSync(':memory:')
  sqlite.exec("CREATE TABLE users(id INTEGER PRIMARY KEY,email TEXT,role TEXT,password_hash TEXT,salt TEXT); CREATE TABLE sessions(user_id INTEGER); INSERT INTO users VALUES (1,'pilot@example.com','customer','old','salt'),(2,'other@example.com','customer','old','salt'); INSERT INTO sessions VALUES (1),(2);"+schema)
@@ -18,7 +19,7 @@ function setup(resendForTest=resendPilotSender,gmailForTest=gmailPilotSender){
   try{for(const p of list)results.push(await p.run());sqlite.exec('COMMIT');return results}
   catch(e){sqlite.exec('ROLLBACK');throw e}
  }}
- const exports=Function('createHash','randomBytes','getDB','currentUser','passwordHash','createError','setHeader','getHeader','mailjetPilotSender','resendPilotSender','gmailPilotSender',source+';return {beginEmail,finishEmail,emailPilotEnabled,emailPublicEnabled}')(createHash,randomBytes,()=>db,e=>e.user,async p=>'hashed:'+p,e=>Object.assign(new Error(e.statusMessage),e),()=>{},(e,k)=>k==='origin'?(e.origin||'https://meditoos.ir'):k==='content-type'?(e.type||'application/json'):'203.0.113.1',mailjetPilotSender,resendForTest,gmailForTest)
+ const exports=Function('createHash','randomBytes','getDB','currentUser','passwordHash','createError','setHeader','getHeader','mailjetPilotSender','resendPilotSender','gmailPilotSender','normalizeEmailCode','validEmailPepper','newEmailCode','emailCodeDigest','matchesEmailCode','EMAIL_OTP_ATTEMPTS','EMAIL_OTP_TTL','emailCodeHtml',source+';return {beginEmail,finishEmail,emailPilotEnabled,emailPublicEnabled}')(createHash,randomBytes,()=>db,e=>e.user,async p=>'hashed:'+p,e=>Object.assign(new Error(e.statusMessage),e),()=>{},(e,k)=>k==='origin'?(e.origin||'https://meditoos.ir'):k==='content-type'?(e.type||'application/json'):'203.0.113.1',mailjetPilotSender,resendForTest,gmailForTest,normalizeEmailCode,validEmailPepper,newEmailCode,emailCodeDigest,matchesEmailCode,EMAIL_OTP_ATTEMPTS,EMAIL_OTP_TTL,emailCodeHtml)
  const sent=[], event={user:{id:1,email:'pilot@example.com',role:'customer'},context:{cloudflare:{env:{MEDITOOS_CUSTOMER_EMAIL_PILOT:'pilot@example.com',MEDITOOS_CUSTOMER_EMAIL_ENABLED:'1',CUSTOMER_EMAIL:{send:async m=>sent.push(m)}}}}}
  const last=()=>new URLSearchParams(new URL(sent.at(-1).text.split('\n')[1]).hash.slice(1)).get('token')
  return {...exports,sqlite,event,sent,last}
@@ -208,4 +209,33 @@ test('Gmail remains single-recipient pilot unless independently ready and brande
  assert.equal(delivered[1].to,'other@example.com')
  await x.beginEmail({...signed,user:null},{purpose:'reset',email:'other@example.com'})
  assert.equal(delivered.length,2)
+})
+
+test('short email verification and reset code is HMAC-bound and copyable; wrong attempts and replay denied',async()=>{
+ const x=setup(),env=x.event.context.cloudflare.env
+ env.SMSIR_OTP_PEPPER='cd'.repeat(32)
+ await x.beginEmail(x.event,{purpose:'verify'})
+ const message=x.sent[0],code=message.text.match(/\n\n([0-9]{6})\n\n/)[1]
+ assert.match(message.html,new RegExp('>'+code+'<'));assert(!message.subject.includes(code));assert(!message.html.includes('<script'))
+ const row=x.sqlite.prepare("SELECT * FROM customer_email_codes WHERE purpose='verify'").get()
+ assert.notEqual(row.digest,createHash('sha256').update(code).digest('hex'))
+ assert.equal(row.digest,emailCodeDigest(env.SMSIR_OTP_PEPPER,'verify',1,'pilot@example.com',row.challenge_id,code))
+ assert.equal(row.delivered,1)
+ await assert.rejects(x.finishEmail({...x.event,user:{id:2,email:'other@example.com',role:'customer'}},{purpose:'verify',token:code}),{statusCode:400})
+ const wrong=code==='000000'?'000001':'000000'
+ for(let i=0;i<5;i++)await assert.rejects(x.finishEmail(x.event,{purpose:'verify',token:wrong}),{statusCode:400})
+ assert.equal(x.sqlite.prepare("SELECT attempts FROM customer_email_codes WHERE purpose='verify'").get().attempts,5)
+ await assert.rejects(x.finishEmail(x.event,{purpose:'verify',token:code}),{statusCode:400})
+ x.sqlite.prepare("UPDATE customer_email_codes SET created_at=0 WHERE purpose='verify'").run()
+ await x.beginEmail(x.event,{purpose:'verify'})
+ const fresh=x.sent[1].text.match(/\n\n([0-9]{6})\n\n/)[1],persian=fresh.replace(/[0-9]/g,n=>'۰۱۲۳۴۵۶۷۸۹'[+n])
+ await x.finishEmail(x.event,{purpose:'verify',token:persian})
+ await assert.rejects(x.finishEmail(x.event,{purpose:'verify',token:fresh}),{statusCode:400})
+ const guest={...x.event,user:null}
+ await x.beginEmail(guest,{purpose:'reset',email:'pilot@example.com'})
+ const reset=x.sent[2].text.match(/\n\n([0-9]{6})\n\n/)[1]
+ await assert.rejects(x.finishEmail(guest,{purpose:'reset',token:reset,email:'other@example.com',password:'safe-test-1234'}),{statusCode:400})
+ await x.finishEmail(guest,{purpose:'reset',token:reset,email:'pilot@example.com',password:'safe-test-1234'})
+ assert.equal(x.sqlite.prepare('SELECT password_hash FROM users WHERE id=1').get().password_hash,'hashed:safe-test-1234')
+ await assert.rejects(x.finishEmail(guest,{purpose:'reset',token:reset,email:'pilot@example.com',password:'safe-test-5678'}),{statusCode:400})
 })
