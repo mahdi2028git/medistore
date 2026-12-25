@@ -150,16 +150,17 @@ export async function beginProfileEmail(event,body){
  if(!(await quota(db,'ip:'+ip,15))||!(await quota(db,'customer:'+user.id,4))||!(await quota(db,'profile-email:'+email,4)))throw createError({statusCode:429,message:'کمی بعد دوباره تلاش کنید.'})
  if(transport.publicAccess&&!(await quota(db,'public-resend',70,86400)))throw unavailable()
  const credential=await profileChangeCredential(db,user,body?.currentPassword)
- const {token,digest:h}=await issueProfileEmail(db,user,email,{credential})
+ const pepper=event.context.cloudflare?.env?.SMSIR_OTP_PEPPER||''
+ const {token,digest:h,version}=await issueProfileEmail(db,user,email,{credential,pepper})
  try{
-  const result=await transport.binding.send({from:sender,to:email,subject:'تأیید ایمیل حساب مدیتوس',text:'کد تأیید ایمیل حساب مدیتوس:\n'+token+'\nکد را فقط در بخش تکمیل حساب مدیتوس وارد کنید. این کد تا ۱۵ دقیقه معتبر است. اگر این درخواست را ثبت نکرده‌اید، پیام را نادیده بگیرید.'})
+  const result=await transport.binding.send({from:sender,to:email,subject:'تأیید ایمیل حساب مدیتوس',text:'کد تأیید ایمیل حساب مدیتوس:\n\n'+token+'\n\nکد را فقط در بخش تکمیل حساب مدیتوس وارد کنید. این کد تا ۱۵ دقیقه معتبر است. اگر این درخواست را ثبت نکرده‌اید، پیام را نادیده بگیرید.'})
   await recordEmailDelivery(db,'profile',transport.provider,result)
  }catch(e){
   await recordEmailDelivery(db,'profile',transport.provider,null,e)
-  await markProfileEmailSent(db,user,h,false)
+  await markProfileEmailSent(db,user,h,false,version)
   throw unavailable()
  }
- await markProfileEmailSent(db,user,h,true)
+ await markProfileEmailSent(db,user,h,true,version)
  return accepted
 }
 export async function completeProfileEmail(event,body){
@@ -171,7 +172,7 @@ export async function completeProfileEmail(event,body){
  if(!user.email.endsWith('@sms.meditoos.invalid')){
   if(!(await quota(db,'profile-finish-ip:'+(getHeader(event,'CF-Connecting-IP')||'shared'),15))||!(await quota(db,'profile-finish-user:'+user.id,8)))throw createError({statusCode:429,message:'کمی بعد دوباره تلاش کنید.'})
   const credential=await profileChangeCredential(db,user,body?.currentPassword)
-  return finishProfileEmail(db,user,body?.token,{credential,sessionToken:getCookie(event,'medisession')})
+  return finishProfileEmail(db,user,body?.token,{credential,sessionToken:getCookie(event,'medisession'),pepper:event.context.cloudflare?.env?.SMSIR_OTP_PEPPER})
  }
- return finishProfileEmail(db,user,body?.token)
+ return finishProfileEmail(db,user,body?.token,{pepper:event.context.cloudflare?.env?.SMSIR_OTP_PEPPER})
 }
