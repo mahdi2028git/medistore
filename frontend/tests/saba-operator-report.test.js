@@ -68,7 +68,15 @@ test('three-step daily report preserves old and new drafts while validating prod
  assert.equal(restoredReportStep({v:1,step:2}),1);assert.equal(restoredReportStep({v:1,step:3}),3);assert.equal(restoredReportStep({v:2,step:2}),2);assert.equal(restoredReportStep({v:2,step:3},'bad product'),1);assert.equal(restoredReportStep({v:2,step:3},'','bad material'),2)
  const page=readFileSync(new URL('../pages/workshop-daily-report.vue',import.meta.url),'utf8'),production=page.slice(page.indexOf('<template v-if="step===1"'),page.indexOf('<template v-if="step===2"')),consumption=page.slice(page.indexOf('<template v-if="step===2"'),page.indexOf('<section v-if="step===3"'))
  assert.match(production,/افزودن محصول/);assert.doesNotMatch(production,/افزودن قلم مصرفی|v-model="materialActual/)
- assert.match(consumption,/افزودن قلم مصرفی/);assert.match(consumption,/مصرف استاندارد/);assert.match(consumption,/v-model="materialActual/);assert.match(consumption,/r.cutLengths/)
+ assert.match(consumption,/افزودن قلم مصرفی/);assert.match(consumption,/مصرف استاندارد/);assert.match(consumption,/v-model="materialActual/);assert.match(consumption,/r.rollLengthMeters/);assert.match(consumption,/r.rollCount/);assert.doesNotMatch(consumption,/v-model="r.cutLengthMeters"|v-model="r.cutLengths"/)
  assert.match(page,/step===3\?submit\(\):next\(\)/);assert.match(page,/const value=\{v:2/);assert.match(page,/restoredReportStep\(d,validateOutput\(\),validateRows\(\)\)/)
  assert.match(page,/pending.value=d.pending;step.value=3;await recoverReceipt\(\)/)
+})
+
+test('cut report records roll length/count, not editable cutting table dimensions or guessed consumption',()=>{
+ const legacy=row(cut,'11',2),input={...legacy,cutLengthMeters:null,cutLengths:null,rollLengthMeters:10.54,rollCount:3},p=parse(base([input]))
+ assert(p);assert.equal(p.rows[0].rollCount,3);assert.equal(p.rows[0].rollLengthMeters,10.54);assert.equal(p.rows[0].rollTotalMeters,31.62);assert.equal(p.rows[0].layMeters,null);assert.equal(p.rows[0].netFabricMeters,null)
+ assert.equal(parse(base([{...input,rollCount:0}])),null);assert.equal(parse(base([{...input,rollLengthMeters:0}])),null);assert.equal(parse(base([{...input,cutLengthMeters:10}])),null)
+ const mixed=parse(base([{...input,rollLengthMeters:null}]));assert(mixed);assert.equal(mixed.rows[0].rollTotalMeters,null)
+ assert(parse(base([legacy])));assert.equal(parse(base([{...row(setA,'13',2),rollLengthMeters:10,rollCount:1}])),null)
 })

@@ -15,8 +15,8 @@ test('survey hub shows report history and separate native form links',()=>{
  assert.ok(page.includes("'/workshop-daily-report?workshop='+shop"))
  assert.doesNotMatch(page,/shownGoogleLinks|publicWorkshopLinks|فرم گوگل/)
  assert.doesNotMatch(page,/ثبت گزارش روزانه در مدیتوس|SabaDailySend|ورود به پنل|دریافت برنامهٔ ماهانه|monthly=|saba-capacity-survey|saba-production-planner|script\.google|docs\.google/)
- assert.doesNotMatch(page,/localStorage|sessionStorage|<form|<input|SabaWorkshopSummary/)
- assert.match(page,/r.canVoid/);assert.match(page,/confirmed:true/)
+ assert.doesNotMatch(page,/localStorage|sessionStorage|<form|SabaWorkshopSummary/)
+ assert.match(page,/r.canVoid/);assert.match(page,/r.canApprove/);assert.match(page,/type="checkbox" v-model="approveConfirm"/);assert.match(page,/confirmed:true/)
 })
 test('internal guide gates destinations and preserves form protection',()=>{
  const middleware=read('server/middleware/saba-survey.js')
