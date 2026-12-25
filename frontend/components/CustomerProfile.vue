@@ -40,7 +40,7 @@ async function managePassword(action){
    await $fetch('/api/customer-email/start',{method:'POST',body:{purpose:'reset',email:profile.value.email}})
    passwordStage.value='code';message.value='در صورت فعال بودن سرویس، کد تأیید به ایمیل تأییدشده شما فرستاده می‌شود.'
   }else{
-   await $fetch('/api/customer-email/finish',{method:'POST',body:{purpose:'reset',token:passwordToken.value.trim(),password:newPassword.value}})
+   await $fetch('/api/customer-email/finish',{method:'POST',body:{purpose:'reset',token:passwordToken.value.trim(),email:profile.value.email,password:newPassword.value}})
    clearPassword();passwordStage.value='done';message.value='رمز ذخیره شد. برای امنیت حساب دوباره وارد شوید.';emit('session-ended')
   }
  }catch(e){problem.value=true;message.value=action==='finish'?'کد یا رمز را بررسی کنید. کد ممکن است منقضی شده باشد.':'درخواست انجام نشد. کمی بعد دوباره تلاش کنید.'}
@@ -101,7 +101,8 @@ onBeforeUnmount(()=>{currentPassword.value='';code.value='';clearPassword()})
      <p>با تأیید کد ایمیل می‌توانید رمز خود را انتخاب کنید. پیش از تغییر رمز، اطلاعات حساب را ذخیره کنید؛ سپس برای امنیت دوباره وارد می‌شوید.</p>
      <button v-if="!passwordStage" type="button" :disabled="busy" @click="managePassword('send')">ارسال کد تأیید برای {{profile.hasPassword?'تغییر رمز':'ساخت رمز'}}</button>
      <form v-else @submit.prevent="managePassword('finish')">
-      <label>کد ایمیل<input v-model.trim="passwordToken" dir="ltr" autocomplete="off" required maxlength="64" pattern="[a-f0-9]{64}" autocapitalize="off" spellcheck="false"></label>
+      <label>کد ۶ رقمی ایمیل<input v-model.trim="passwordToken" dir="ltr" inputmode="numeric" autocomplete="one-time-code" required maxlength="64" pattern="[0-9۰-۹٠-٩]{6}|[a-f0-9]{64}" autocapitalize="off" spellcheck="false"></label>
+      <button type="button" class="secondary" :disabled="busy" @click="pasteCode('password')">چسباندن کد</button>
       <label>رمز جدید (حداقل ۱۲ کاراکتر)<input v-model="newPassword" type="password" dir="ltr" autocomplete="new-password" minlength="12" maxlength="128" required></label>
       <label>تکرار رمز جدید<input v-model="repeatPassword" type="password" dir="ltr" autocomplete="new-password" minlength="12" maxlength="128" required></label>
       <button :disabled="busy">ذخیره رمز جدید</button>
