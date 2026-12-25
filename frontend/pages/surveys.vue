@@ -1,4 +1,5 @@
 <script setup>
+definePageMeta({key:route=>route.fullPath})
 import {computed} from 'vue'
 import SabaWorkshopSummary from '../components/SabaWorkshopSummary.vue'
 const route=useRoute()

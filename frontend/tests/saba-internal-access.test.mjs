@@ -18,3 +18,16 @@ test('authorized workshop is isolated, manager can view both',()=>{
  assert.deepEqual(internalProductionScope({admin:true},null,null).allowed,['1','2'])
  assert.equal(scopedWorkshop(scope,['1','2']),null)
 })
+
+import {readFileSync} from 'node:fs'
+test('actual hub middleware fails closed and leaves public order page alone',async()=>{
+ const raw=readFileSync(new URL('../server/middleware/saba-survey.js',import.meta.url),'utf8')
+ const run=new Function('defineEventHandler','getRequestURL','currentImedAdmin','setHeader','sendRedirect','requireInternalProduction','scopedWorkshop','getQuery','createError',raw.replace(/^import .*$/gm,'').replace('export default','return'))(f=>f,e=>e,e=>e.admin,()=>{},()=>{},async e=>{if(!e.scope)throw Object.assign(Error('denied'),{statusCode:403});return e.scope},scopedWorkshop,e=>e.query??{},e=>Object.assign(Error('denied'),e))
+ for(const path of ['/production','/surveys']){
+  await assert.rejects(run({pathname:path}),{statusCode:403})
+  const scope=internalProductionScope(active,'workshop_lead','workshop1')
+  await assert.rejects(run({pathname:path,scope,query:{workshop:'2'}}),{statusCode:403})
+  assert.equal(await run({pathname:path,scope,context:{},query:{workshop:'1'}}),undefined)
+ }
+ assert.equal(await run({pathname:'/production-order'}),undefined)
+})
