@@ -1,0 +1,72 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {DatabaseSync} from 'node:sqlite'
+import {readFileSync} from 'node:fs'
+import {parse,compileTemplate} from 'vue/compiler-sfc'
+import {storefrontMonthDemand,storefrontReadiness,tehranMonthWindow,mergeReviewTargets,historicalWorkdayEstimate} from '../server/utils/saba-storefront-demand.mjs'
+import {tehranToday} from '../shared/saba-survey.mjs'
+const order='00000000-0000-5000-8000-000000000001',today='1405/10/04'
+const goods=[['4020001','ست ملحفه ساده و روبالشتی','ست ملحفه ها','عدد'],['3010027','گان اسلیو (تک)','گان ها','عدد']]
+function fixture(){
+ const sql=new DatabaseSync(':memory:')
+ sql.exec(readFileSync(new URL('../../backend/schema.sql',import.meta.url),'utf8'))
+ sql.exec(readFileSync(new URL('../../backend/saba-customer-production-orders.sql',import.meta.url),'utf8'))
+ sql.exec("CREATE TABLE goods_master(code TEXT PRIMARY KEY,name TEXT,group_name TEXT,unit TEXT,active INTEGER,saleable INTEGER); CREATE TABLE saba_commercial_plan_state_v1(shop TEXT,month TEXT,context TEXT,assignments TEXT); CREATE TABLE saba_operator_bom_snapshot(id INTEGER PRIMARY KEY,payload TEXT);")
+ for(const g of goods)sql.prepare("INSERT INTO goods_master VALUES(?,?,?,?,1,1)").run(...g)
+ sql.exec("INSERT INTO users VALUES(1,'owner','owner@example.test','!','!','customer'),(2,'other','other@example.test','!','!','customer'); INSERT INTO products VALUES(2078923,'ست ملحفه ساده و روبالشتی',NULL),(2078046,'گان بیمار اسلیو',NULL);")
+ sql.prepare("INSERT INTO orders(id,user_id,status,created_at) VALUES(?,1,'pending','2026-12-25 20:19:04')").run(order)
+ sql.prepare("INSERT INTO order_items VALUES(?,?,?)").run(order,2078923,1);sql.prepare("INSERT INTO order_items VALUES(?,?,?)").run(order,2078046,5)
+ const db={prepare(q){const stmt=sql.prepare(q);const wrap=(v=[])=>({bind(...v){return wrap(v)},first:async()=>stmt.get(...v)||null,all:async()=>({results:stmt.all(...v)})});return wrap()}}
+ return {sql,db}
+}
+test('exact storefront month intake raises proposed target 1 set + 5 count once, not confirmed; cancellation and exact approved link excluded',async()=>{
+ const x=fixture(),[from,to]=tehranMonthWindow('1405/10')
+ assert.equal(tehranToday(new Date(from.replace(' ','T')+'Z')),'1405/10/01')
+ assert.equal(tehranToday(new Date(to.replace(' ','T')+'Z')),'1405/11/01')
+ const confirmed=[{code:'3010027',name:'گان اسلیو (تک)',unit:'عدد',quantity:7}]
+ const a=await storefrontMonthDemand(x.db,'1','1405/10',confirmed)
+ assert.equal(a.known,true);assert.equal(a.unmatched,0)
+ assert.deepEqual(a.targets.map(r=>[r.code,r.unit,r.quantity]),[['3010027','عدد',5],['4020001','ست',1]])
+ assert.deepEqual(a.combined.map(r=>[r.code,r.confirmed,r.storefront,r.quantity]),[['3010027',7,5,12],['4020001',0,1,1]])
+ assert.deepEqual(await storefrontMonthDemand(x.db,'1','1405/10',confirmed),a)
+ assert.equal((await storefrontMonthDemand(x.db,'2','1405/10',[])).targets.length,0)
+ assert.equal((await storefrontMonthDemand(x.db,'1','1405/11',[])).targets.length,0)
+ assert.equal(x.sql.prepare("SELECT count(*) n FROM saba_commercial_demand_v1").get().n,0)
+ x.sql.prepare("UPDATE orders SET status='cancelled' WHERE id=?").run(order)
+ assert.equal((await storefrontMonthDemand(x.db,'1','1405/10',[])).targets.length,0)
+ x.sql.prepare("UPDATE orders SET status='approved' WHERE id=?").run(order)
+ assert.equal((await storefrontMonthDemand(x.db,'1','1405/10',[])).targets.length,2)
+ x.sql.prepare("INSERT INTO saba_commercial_demand_v1 VALUES(?,1,'1','4020001','set','ست',1,'1405/10/20',0,'storefront',1)").run(order)
+ assert.equal((await storefrontMonthDemand(x.db,'1','1405/10',[])).targets.length,0)
+})
+test('customer estimate is owner only and unknown without current verified context',async()=>{
+ const {db,sql}=fixture()
+ assert.equal(await storefrontReadiness(db,2,order,today),null)
+ assert.deepEqual(await storefrontReadiness(db,1,order,today),{status:'assessment-pending',earliestDate:null,calendarDays:null})
+ // Isolated fixture only, no genuine availability assumed. Two independent
+ // products, each with a verified selected recipe and ready finished stock.
+ const recipes=goods.map(([code,name],i)=>({code,name,warehouse:'W1',unit:i===0?'ست':'عدد',stage:i===0?'ست':'محصول نیمه‌ساخته',formulaKey:'f'+i,output:1,resource:'r'+i,minimum:4,maximum:10,dailyTarget:6,materials:[{warehouse:'W1',code:'1010001',unit:'متر',quantity:1}]}))
+ const context={shop:'1',asOf:today,stockAsOf:today,actualAsOf:today,coverageConfirmed:true,stockConfirmed:true,bomConfirmed:true,capacityConfirmed:true,fulfillmentConfirmed:true,stockSource:'test',bomSource:'test',capacitySource:'test',fulfillmentSource:'test',stock:recipes.map((r,i)=>({warehouse:r.warehouse,code:r.code,unit:r.unit,free:i===0?1:5})),recipes,buffer:[],fulfilled:[],closed:[]}
+ const snapshot={schema:1,sourceSha256:'test',catalog:recipes.map(r=>({code:r.code,name:r.name,active:true})),variants:recipes.map(r=>({key:r.formulaKey,productCode:r.code,outputQuantity:1,outputUnit:r.unit,scope:'whole-product',materials:r.materials.map(m=>({code:m.code,quantity:m.quantity,unit:m.unit}))}))}
+ sql.prepare("INSERT INTO saba_commercial_plan_state_v1 VALUES('1','1405/10',?,'[]')").run(JSON.stringify(context))
+ sql.prepare("INSERT INTO saba_operator_bom_snapshot VALUES(1,?)").run(JSON.stringify(snapshot))
+ const eta=await storefrontReadiness(db,1,order,today)
+ assert.deepEqual(eta,{status:'estimated',earliestDate:'1405/10/05',calendarDays:1})
+ assert.equal(await storefrontReadiness(db,2,order,today),null)
+ assert.equal((await storefrontReadiness(db,1,order,'1405/10/05')).status,'assessment-pending')
+ assert.equal(sql.prepare("SELECT status FROM orders").get().status,'pending')
+})
+test('private workshop target and owner estimate components compile; no customer detail exposed',()=>{
+ const read=p=>readFileSync(new URL(p,import.meta.url),'utf8')
+ for(const p of ['../components/SabaCommercialPlan.vue','../components/CustomerOrderReadiness.vue']){const {descriptor,errors}=parse(read(p));assert.deepEqual(errors,[]);assert.deepEqual(compileTemplate({source:descriptor.template.content,filename:p,id:'test'}).errors,[])}
+ const view=read('../components/SabaCommercialPlan.vue'),store=read('../components/Storefront.vue'),api=read('../server/api/order-readiness.get.js')
+ assert.match(view,/هدف پیشنهادی از درخواست‌های خرید سایت/);assert.match(view,/r.confirmed/);assert.match(view,/r.storefront/)
+ assert.match(store,/CustomerOrderReadiness v-if="user\?\.role==='customer'&&visibleOrderDetails\[o.id\]"/)
+ assert.match(api,/user_id=\?/);assert.match(api,/private, no-store/);assert.match(api,/user\?\.role!=='customer'/)
+})
+
+test('historical single-model 200 sets fit within one lower-rate observed day, without an invented hours figure',()=>{
+ const rows=[{date:'1405/09/01',quantity:1400},{date:'1405/09/02',quantity:1200},{date:'1405/09/03',quantity:900},{date:'1405/09/04',quantity:600},{date:'1405/09/08',quantity:1200},{date:'1405/09/09',quantity:400},{date:'1405/09/10',quantity:800},{date:'1405/09/14',quantity:500},{date:'1405/09/15',quantity:1000}]
+ const estimate=historicalWorkdayEstimate(rows,{quantity:200},'1405/10');assert.equal(estimate.workdays,1);assert.equal(estimate.hours,null);assert.ok(estimate.sampleDays>=2)
+ assert.equal(historicalWorkdayEstimate(rows.slice(0,1),{quantity:200},'1405/10'),null)
+})

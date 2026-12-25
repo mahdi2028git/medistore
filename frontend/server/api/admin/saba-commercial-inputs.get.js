@@ -1,3 +1,4 @@
+import {storefrontMonthDemand} from '../../utils/saba-storefront-demand.mjs'
 import {mappedCustomerDemand} from '../../utils/saba-customer-commercial-mapping.mjs'
 import {readPlannerGoods} from '../../utils/saba-planner-goods.js'
 import {sabaGoods} from '../../utils/saba-goods.js'
@@ -24,6 +25,8 @@ export default defineEventHandler(async event=>{
  const orders=results.map(r=>({id:r.request_id+':'+r.line_number,code:r.product_code,name:r.product_name,unit:r.unit,quantity:r.quantity,dueDate:r.due_date}))
  let candidates=[]
  if(q.pendingId!==undefined){const revision=Number(q.pendingRevision),today=tehranToday(),due=typeof q.pendingDue==='string'?solar(q.pendingDue):null;if(typeof q.pendingId!=='string'||!requestKey.test(q.pendingId)||!Number.isSafeInteger(revision)||revision<1||!due||due<today||!due.startsWith(month+'/'))fail(400,'درخواست مبنای ظرفیت معتبر نیست.');const pending=await db.prepare('SELECT status,revision,payload FROM saba_customer_order_requests_v1 WHERE request_id=?').bind(q.pendingId).first();if(!pending||pending.status!=='pending'||pending.revision!==revision)fail(409,'سفارش تغییر کرده؛ دوباره بررسی کنید.');const mapped=await mappedCustomerDemand(db,JSON.parse(pending.payload),due,today,false);if(!mapped)fail(422,'کالاهای درخواست نیازمند تطبیق دقیق‌اند.');candidates=mapped.filter(x=>x.shop===shop).map(l=>({code:l.code,name:l.name,unit:l.unit,quantity:l.quantity,dueDate:l.dueDate}))}
+ const storefront=await storefrontMonthDemand(db,shop,month,[]).catch(()=>({known:false,lines:[]}))
+ if(storefront.known)candidates.push(...storefront.lines.map(l=>({code:l.code,name:l.name,unit:l.unit,quantity:l.quantity,dueDate:last,source:'storefront-proposal'})))
  let bom;try{const row=await db.prepare('SELECT payload FROM saba_operator_bom_snapshot WHERE id=1').first();bom=JSON.parse(row?.payload||'null')}catch{}
  if(!bom||bom.schema!==1||!/^[a-f0-9]{64}$/.test(bom.sourceSha256)||!Array.isArray(bom.catalog)||bom.catalog.length>2000||!Array.isArray(bom.variants)||bom.variants.length>2000)fail(503,'فرمول ساخت خصوصی هنوز آماده نیست.')
  const catalog=new Map(bom.catalog.filter(g=>code(g.code)&&g.active===true).map(g=>[g.code,g]))

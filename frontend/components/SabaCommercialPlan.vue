@@ -8,6 +8,8 @@ const headroom=ref({}),headroomBusy=ref(false),headroomNotice=ref('');let headro
 const state=ref(null),busy=ref(false),error=ref(''),context=ref(null),review=ref(false),notice=ref(''),scope=ref('day')
 const f=n=>n==null?'نامعلوم':new Intl.NumberFormat('fa-IR',{maximumFractionDigits:6}).format(n)
 const plan=computed(()=>state.value?.plan)
+const storefront=computed(()=>state.value?.storefront)
+const proposedTable=computed(()=>scope.value==='month'?storefront.value?.proposedPeriods?.month||[]:scope.value.startsWith('decade')?storefront.value?.proposedPeriods?.decades?.[Number(scope.value.slice(-1))-1]?.rows||[]:storefront.value?.proposedPeriods?.days?.find(d=>d.date===props.day)?.rows||[])
 const days=computed(()=>plan.value?.periods?.days||[])
 const table=computed(()=>scope.value==='month'?plan.value?.periods?.month||[]:scope.value.startsWith('decade')?plan.value?.periods?.decades?.[Number(scope.value.slice(-1))-1]?.rows||[]:days.value.find(d=>d.date===props.day)?.rows||[])
 const q=()=>({month:props.month,workshop:String(props.shop)})
@@ -18,7 +20,7 @@ onMounted(load);watch(()=>[props.month,props.shop,props.pendingRequest?.id,props
 function prepared(value){context.value=value;review.value=false;headroomEpoch++;headroom.value={};headroomNotice.value='';notice.value='مبنای تأییدشده آماده است؛ آزمون برنامه را اجرا کنید.'}
 function invalidate(){context.value=null;review.value=false;headroomEpoch++;headroom.value={};headroomNotice.value=''}
 async function make(action){if(busy.value||!state.value||!context.value||action==='save'&&!review.value)return;busy.value=true;notice.value=''
- try{const next=await $fetch('/api/admin/saba-commercial-plan',{query:q(),method:'POST',body:{action,revision:state.value.revision,context:context.value,managerConfirmed:review.value},retry:0});if(next.month===props.month&&next.shop===String(props.shop)){state.value=next;headroomEpoch++;headroom.value={};headroomNotice.value='';notice.value=action==='save'?'نسخه جدید برنامه ذخیره شد.':'پیشنهاد برنامه محاسبه شد؛ هنوز ذخیره نشده است.'}}catch(e){notice.value=e.data?.statusMessage||'محاسبه یا ذخیره انجام نشد.'}finally{busy.value=false}}
+ try{const next=await $fetch('/api/admin/saba-commercial-plan',{query:q(),method:'POST',body:{action,revision:state.value.revision,context:context.value,managerConfirmed:review.value},retry:0});if(next.month===props.month&&next.shop===String(props.shop)){state.value={...state.value,...next};headroomEpoch++;headroom.value={};headroomNotice.value='';notice.value=action==='save'?'نسخه جدید برنامه ذخیره شد.':'پیشنهاد برنامه محاسبه شد؛ هنوز ذخیره نشده است.';if(action==='save')await load()}}catch(e){notice.value=e.data?.statusMessage||'محاسبه یا ذخیره انجام نشد.'}finally{busy.value=false}}
 const headKey=p=>p.code+'|'+p.unit
 const headroomAvailable=computed(()=>!!plan.value?.ready&&(!!context.value||state.value?.planStatus==='current'))
 async function checkHeadroom(product=null){if(headroomBusy.value||!state.value||!headroomAvailable.value)return;const epoch=headroomEpoch,start=serial,revision=state.value.revision,products=product?[product]:(state.value.capacityProducts||[]).filter(p=>!headroom.value[headKey(p)]).slice(0,30);headroomBusy.value=true;headroomNotice.value=''
@@ -40,8 +42,8 @@ async function excel(){if(!plan.value?.ready)return;const m=await import('../sha
 async function pdf(){if(!plan.value?.ready)return;const win=window.open('','_blank');if(!win)return;try{const m=await import('../shared/saba-production-export.mjs');win.opener=null;win.document.write(m.printableProduction(sheets(),props.shop,props.month));win.document.close();win.focus();setTimeout(()=>win.print(),350)}catch{win.close()}}
 </script>
 <template>
- <details class="commercial" :open="settingsMode||undefined" dir="rtl">
-  <summary>برنامه تولید از سفارش‌های تأییدشده</summary>
+ <details class="commercial" open dir="rtl">
+  <summary>برنامه تولید و اهداف سفارش‌ها</summary>
   <div class="top"><button type="button" class="secondary" :disabled="busy" @click="load">به‌روزرسانی سفارش‌ها</button><span v-if="state">نسخه {{f(state.revision)}} · {{state.asOf}}</span></div>
   <p v-if="busy">در حال بررسی…</p><p v-if="error" class="warn" role="alert">{{error}}</p>
   <template v-if="plan"><p v-if="state.planStatus==='stale'" class="warn">سفارش‌های تأییدشده یا تاریخ مبنا تغییر کرده‌اند؛ هدف قطعی تازه نمایش داده می‌شود. تخصیص آینده فقط پیشنهاد است و باید نسخه جدید را مدیر تأیید کند. برنامه گذشته محفوظ است.</p><p v-else-if="state.planStatus==='proposal'" class="warn">پیش‌نمایش تازه؛ هنوز جایگزین نسخه ذخیره نشده است.</p>
@@ -49,7 +51,16 @@ async function pdf(){if(!plan.value?.ready)return;const win=window.open('','_bla
    <p v-if="!plan.targets?.length">سفارش تأییدشده با موعد این ماه ثبت نشده است.</p>
    <div v-for="r in plan.targets" :key="r.code+'|'+r.unit" class="entry"><span>{{r.name}}</span><b>{{f(r.quantity)}} {{r.unit}}</b></div>
    <template v-if="plan.backlog?.length"><h4>اصل سفارش ماه‌های قبل (پیش از کسر تخصیص)</h4><div v-for="r in plan.backlog" :key="r.code+'|'+r.unit" class="entry"><span>{{r.name}}</span><b>{{f(r.quantity)}} {{r.unit}}</b></div></template>
-   <p>درخواست‌های در انتظار بررسی روی هدف قطعی اثری ندارند. ظرفیت پیشنهادی روز و تقاضای واقعی یکی نیستند.</p>
+   <h4>هدف پیشنهادی از درخواست‌های خرید سایت (ماه ثبت)</h4>
+   <p v-if="!storefront?.known" class="warn">درخواست‌های خرید سایت قابل بررسی نیست؛ هدف پیشنهادی صفر فرض نمی‌شود.</p>
+   <template v-else>
+    <p v-if="storefront.unmatched" class="warn">{{f(storefront.unmatched)}} ردیف نیازمند تطبیق دقیق کالاست؛ هنوز در اعداد هدف وارد نشده است.</p>
+    <p v-if="!storefront.targets.length">برای این ماه درخواست خریدِ مرتبط دیگری ثبت نشده است.</p>
+    <div v-for="r in storefront.combined" :key="r.code+'|'+r.unit" class="entry"><span>{{r.name}} · {{r.code}}<small>قطعی {{f(r.confirmed)}} + درخواست خرید سایت {{f(r.storefront)}}</small></span><b>هدف بررسی نهایی {{f(r.quantity)}} {{r.unit}}</b></div>
+    <p>درخواست خرید به هدف پیشنهادی اضافه می‌شود، اما تا تأیید بازرگانی تعهد قطعی یا موعد تحویل نیست. این هدف پیش از کسر موجودی آزاد است و با پیش‌بینی تاریخی جمع نمی‌شود.</p>
+    <template v-if="storefront.proposedPeriods"><label>بازهٔ پیشنهادی سفارش سایت<select v-model="scope"><option value="day">روز انتخابی</option><option value="decade1">دهه اول</option><option value="decade2">دهه دوم</option><option value="decade3">دهه سوم</option><option value="month">ماهانه</option></select></label><div v-for="(r,i) in proposedTable" :key="i" class="entry"><span>{{r.name}} · {{r.stage}}</span><b>{{f(r.quantity)}} {{r.unit}}</b></div><p v-if="!proposedTable.length">در این بازه تولید پیشنهادی تخصیص نیافته است.</p></template>
+    <p v-else-if="storefront.targets.length" class="warn">تخصیص روزانه و زمان آماده‌سازی این درخواست‌ها نیازمند مبنای تأییدشده موجودی و ظرفیت است. <a :href="'/dashboard/saba-production-settings?workshop='+shop+'&month='+encodeURIComponent(month)">بررسی مبنای برنامه</a></p>
+   </template>
    <p v-if="!plan.ready" class="warn">مقدار قابل تولید و سفارش جدید هنوز نامعلوم است؛ موجودی آزادِ انبارها، فرمول، ظرفیت مشترک و تخصیص گزارش واقعی باید برای همین روز تأیید شوند. مانده تجمیعی یا تاریخ نامشخص کاردکس به‌تنهایی موجودی آزاد نیست.</p>
    <template v-if="!plan.ready&&state.frozen?.length"><h4>برنامه ذخیره‌شده روزهای سپری‌شده</h4><div v-for="(r,i) in state.frozen" :key="i" class="entry"><span>{{r.date}} · {{r.name||r.code}} · {{r.stage}}</span><b>{{f(r.quantity)}} {{r.unit}}</b></div></template>
    <template v-if="plan.ready">

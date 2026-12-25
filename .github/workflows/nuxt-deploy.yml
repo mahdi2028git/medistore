@@ -237,3 +237,10 @@ jobs:
           write_status="$(curl -sS --max-time 25 -o /dev/null -w '%{http_code}' -X POST -H 'Origin: https://meditoos.ir' -H 'Content-Type: application/json' --data '{"action":"save"}' "$base/api/customer-profile")"
           test "$read_status" = 401
           test "$write_status" = 401
+
+      - name: Verify customer order readiness remains owner-only
+        run: |
+          set -eu
+          base=https://meditoos.ir
+          status="$(curl -sS --max-time 25 -o /dev/null -w '%{http_code}' "$base/api/order-readiness?id=00000000-0000-5000-8000-000000000001")"
+          test "$status" = 401
