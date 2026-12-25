@@ -1,8 +1,8 @@
 <script setup>
-import { computed, onMounted, onUnmounted, ref } from 'vue'
-const props=defineProps({linkMode:Boolean,online:{type:Boolean,default:true}})
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+const props=defineProps({linkMode:Boolean,online:{type:Boolean,default:true},embedded:Boolean,embeddedPhone:{type:String,default:''},embeddedRegistration:Boolean})
 const route=useRoute()
-const emit=defineEmits(['availability'])
+const emit=defineEmits(['availability','registration-required','busy-change'])
 const repeat=ref('')
 function recover(){
  if(!props.linkMode&&enabled.value&&resetEnabled.value&&!busy.value){
@@ -10,8 +10,9 @@ function recover(){
   expanded.value=true
  }
 }
-defineExpose({recover})
-const resetEnabled=ref(false),recovery=ref(false)
+function closeEmbedded(){if(props.embedded){reset();done.value=false;recovery.value=false;expanded.value=false;phone.value=''}}
+defineExpose({recover,closeEmbedded})
+const resetEnabled=ref(false),recovery=ref(false),statusLoaded=ref(false)
 const enabled=ref(false),expanded=ref(false),registration=ref(false),phone=ref(''),code=ref(''),name=ref(''),password=ref('')
 const challenge=ref(null),validUntil=ref(0),retryAt=ref(0),now=ref(Date.now()),busy=ref(false),notice=ref(''),error=ref(''),done=ref(false)
 const seconds=computed(()=>Math.max(0,Math.ceil((retryAt.value-now.value)/1000)))
@@ -20,9 +21,18 @@ const purpose=computed(()=>props.linkMode?'link':recovery.value?'reset':'auth')
 let timer
 onMounted(async()=>{
  timer=setInterval(()=>{now.value=Date.now()},1000)
- try{const status=await $fetch('/api/customer-sms/status');enabled.value=status.enabled===true;resetEnabled.value=status.resetEnabled===true;emit("availability",enabled.value&&resetEnabled.value)}catch{}
+ try{const status=await $fetch('/api/customer-sms/status');enabled.value=status.enabled===true;resetEnabled.value=status.resetEnabled===true;emit("availability",enabled.value&&resetEnabled.value)}catch{}finally{statusLoaded.value=true}
 })
 onUnmounted(()=>clearInterval(timer))
+watch(()=>props.embeddedPhone, value=>{
+ if(!props.embedded)return
+ if(!value){closeEmbedded();return}
+ reset();done.value=false;recovery.value=false;phone.value=value;registration.value=props.embeddedRegistration;expanded.value=true
+},{immediate:true})
+watch(()=>props.embeddedRegistration,value=>{if(props.embedded&&!recovery.value)registration.value=value})
+watch(busy,value=>emit('busy-change',value))
+watch([()=>props.embeddedPhone,enabled],([value,ready])=>{if(props.embedded&&value&&ready&&!recovery.value&&!challenge.value&&!busy.value)void send()})
+
 function clear(){error.value='';notice.value=''}
 function changeMode(value){reset();done.value=false;recovery.value=value==='reset';registration.value=value===true}
 function reset(){clear();repeat.value='';challenge.value=null;code.value='';password.value='';validUntil.value=0}
@@ -60,16 +70,16 @@ async function verify(){
   }
  }catch(err){
   report(err,'تأیید کد انجام نشد.')
-  if(!recovery.value&&(err.statusCode===404||err.response?.status===404)){challenge.value=null;code.value='';registration.value=true}
+  if(!recovery.value&&(err.statusCode===404||err.response?.status===404)){challenge.value=null;code.value='';registration.value=true;emit('registration-required')}
  }finally{busy.value=false}
 }
 </script>
 <template>
- <section v-if="enabled" class="sms" dir="rtl" aria-label="حساب پیامکی">
-  <button type="button" class="secondary" :aria-expanded="expanded" @click="expanded=!expanded">{{linkMode?'افزودن ورود پیامکی به این حساب':'ورود یا ثبت‌نام با پیامک'}}</button>
+ <section v-if="enabled&&(!embedded||expanded)" class="sms" dir="rtl" aria-label="حساب پیامکی">
+  <button v-if="!embedded" type="button" class="secondary" :aria-expanded="expanded" @click="expanded=!expanded">{{linkMode?'افزودن ورود پیامکی به این حساب':'ورود یا ثبت‌نام با پیامک'}}</button>
   <div v-if="expanded">
    <p v-if="linkMode&&!done">شمارهٔ همراه را به همین حساب وصل کنید تا سفارش‌های قبلی‌تان حفظ شود.</p>
-   <div v-else-if="!linkMode" class="sms-tabs" aria-label="نوع حساب">
+   <div v-else-if="!linkMode&&!embedded" class="sms-tabs" aria-label="نوع حساب">
     <button type="button" class="secondary" :aria-pressed="!registration&&!recovery" :disabled="busy" @click="changeMode(false)">ورود</button>
     <button type="button" class="secondary" :aria-pressed="registration" :disabled="busy" @click="changeMode(true)">ثبت‌نام پیامکی</button>
     <button v-if="resetEnabled" type="button" class="secondary" :aria-pressed="recovery" :disabled="busy" @click="changeMode('reset')">فراموشی رمز با پیامک</button>
@@ -78,7 +88,7 @@ async function verify(){
    <p v-if="!online" class="sms-hint">برای دریافت یا تأیید کد به اینترنت وصل شوید.</p>
    <form v-if="!done&&!challenge" class="sms-form" @submit.prevent="send">
     <p v-if="recovery">شماره‌ای را وارد کنید که قبلاً به حساب ایمیلی خود وصل کرده‌اید.</p>
-    <label>شماره همراه<input v-model.trim="phone" type="tel" autocomplete="tel" dir="ltr" maxlength="24" placeholder="09123456789" required></label>
+    <label v-if="!embedded||recovery">شماره همراه<input v-model.trim="phone" type="tel" autocomplete="tel" dir="ltr" maxlength="24" placeholder="09123456789" required></label>
     <label v-if="linkMode">رمز فعلی حساب<input v-model="password" type="password" autocomplete="current-password" maxlength="128" dir="ltr" required></label>
     <button :disabled="busy||!!seconds||!online">{{busy?'در حال ارسال…':seconds?'دریافت دوباره تا '+seconds.toLocaleString('fa-IR')+' ثانیه':'دریافت کد تأیید'}}</button>
    </form>
@@ -91,12 +101,13 @@ async function verify(){
     <p v-if="expired" class="sms-hint">مهلت کد تمام شد. یک کد تازه بگیرید.</p>
     <button :disabled="busy||expired||!online">{{busy?'در حال بررسی…':linkMode?'تأیید شماره':recovery?'تغییر رمز':registration?'تأیید و ساخت حساب':'تأیید و ورود'}}</button>
     <button v-if="!linkMode" type="button" class="secondary" :disabled="busy||!!seconds||!online" @click="send">{{seconds?'ارسال مجدد تا '+seconds.toLocaleString('fa-IR')+' ثانیه':'ارسال دوباره'}}</button>
-    <button type="button" class="secondary" :disabled="busy" @click="reset">{{linkMode?'بازگشت یا درخواست کد تازه':'تغییر شماره'}}</button>
+    <button type="button" class="secondary" :disabled="busy" @click="reset">{{linkMode||embedded?'بازگشت یا درخواست کد تازه':'تغییر شماره'}}</button>
    </form>
    <p v-if="notice" role="status">{{notice}}</p>
    <p v-if="error" role="alert" class="sms-error">{{error}}</p>
   </div>
  </section>
+ <p v-else-if="embedded&&embeddedPhone" role="status">{{statusLoaded?'ورود پیامکی در حال حاضر در دسترس نیست؛ دوباره تلاش کنید.':'در حال بررسی ورود پیامکی…'}}</p>
 </template>
 <style scoped>
 .sms{margin-top:16px;padding-top:14px;border-top:1px solid #d5e5e8}.sms-form{display:grid;gap:10px;margin-top:12px}.sms-form label{display:grid;gap:4px;font-weight:700}.sms-form input{width:100%;min-height:44px}.sms-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.sms-tabs [aria-pressed=true]{border:2px solid #08786d}.sms-hint{font-size:.92rem;color:#31576a}.sms-error{color:#8e1638}
