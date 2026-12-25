@@ -49,3 +49,16 @@ test('semantic workshop selection is scoped to the exact authorized station, no 
  assert(api.indexOf('!shop||!shop.working')<api.indexOf('if(semantic)return boundedWorkshopSearch'))
  assert(api.indexOf('if(semantic)return boundedWorkshopSearch')<api.indexOf('parseOperatorReport(body'))
 })
+
+test('extra declared consumables use exact active raw catalogue and unit, no duplicated formula ingredient',()=>{
+ const raw=structuredClone(snapshot);raw.catalog.push(c('1059999','بسته فرضی','عدد'))
+ const goods=reportCatalog(raw,['1']).consumables
+ assert(goods.some(g=>g.code==='1059999'&&g.unit==='عدد'));assert(!goods.some(g=>g.code==='2049999'));assert.equal(reportCatalog(raw,[]).consumables.length,0)
+ const r={...row(cut),consumables:[{code:'1119999',net:2.5,waste:0.1},{code:'1059999',net:2,waste:0}]}
+ const x=parse(base([r]),{snapshot:raw});assert(x);assert.deepEqual(x.rows[0].consumables.map(a=>[a.code,a.unit,a.net,a.waste,a.gross]),[['1119999','متر',2.5,0.1,2.6],['1059999','عدد',2,0,2]])
+ assert.equal(x.rows[0].materials[0].expected,1.5);assert(!('stockMovementDraft' in x.rows[0]))
+ for(const extras of [[{code:'1019999',net:1,waste:0}],[{code:'2049999',net:1,waste:0}],[{code:'1059999',net:1.5,waste:0}],[{code:'1059999',net:null,waste:1}],[{code:'1059999',net:0,waste:0}],[{code:'1119999',net:2,waste:0},{code:'1119999',net:1,waste:0}],null])assert.equal(parse(base([{...r,consumables:extras}]),{snapshot:raw}),null)
+ const unknown={station:'22',stage:'',productCode:'4209998',quantity:1,formulaKey:'',materials:[],consumables:[{code:'1119999',net:1.1,waste:null}],cutLengthMeters:null,cutLengths:null,cutUnknownNetMeters:null,cutUnknownWasteMeters:null}
+ assert.equal(parse({...base([unknown]),shop:'2'},{snapshot:raw}).rows[0].consumables[0].gross,null)
+ const old=parse(base([row(cut)]));assert.equal(Object.hasOwn(old.rows[0],'consumables'),false)
+})

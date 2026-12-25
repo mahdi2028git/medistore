@@ -1,3 +1,5 @@
+import {issueReportSession,verifyReportSession,accountDraftContext,capabilityDraftContext,reportSessionCookieName,reportSessionPath} from '../../utils/saba-operator-draft.js'
+import {validReportTab} from '../../../shared/saba-operator-draft.mjs'
 import {boundedWorkshopSearch} from '../../utils/workshop-semantic-search.mjs'
 import {identity} from '../../utils/planning-team.js'
 import {savedProductionPlan} from '../../utils/saba-production-settings.js'
@@ -11,12 +13,17 @@ export default defineEventHandler(async event=>{
  setHeader(event,'Cache-Control','private, no-store');setHeader(event,'Referrer-Policy','no-referrer')
  const method=getMethod(event);if(!['GET','POST'].includes(method))fail(405,'درخواست نامعتبر.')
  if(method==='POST'&&getRequestHeader(event,'origin')!==getRequestURL(event).origin)fail(403,'مبدأ درخواست معتبر نیست.')
- const env=event.context.cloudflare?.env,headerShop=getRequestHeader(event,'x-saba-workshop'),token=getRequestHeader(event,'x-saba-report-key')
- let db,who=null,access,submitterScope,via
- if(headerShop||token){const shop=await capabilityWorkshop(headerShop,token,env);if(!shop)fail(403,'لینک اختصاصی کارگاه معتبر نیست.');db=env?.DB;access={allowed:[shop]};submitterScope='workshop-link-'+shop;via='workshop-link'}
- else{const actor=await identity(event,method==='POST');if(!actor.user?.id)fail(403,'برای ثبت گزارش، حساب فعال کارگاه لازم است.');db=actor.db;who=actor.user.id;const role=(await db.prepare('SELECT role FROM planning_daily_roles WHERE user_id=?').bind(who).first())?.role;const affiliation=(await db.prepare('SELECT affiliation FROM planning_daily_profiles WHERE user_id=?').bind(who).first())?.affiliation;access=stationAccess(actor,role,affiliation);submitterScope='account-'+who;via='account'}
+ const env=event.context.cloudflare?.env,headerShop=getRequestHeader(event,'x-saba-workshop'),token=getRequestHeader(event,'x-saba-report-key'),tab=getRequestHeader(event,'x-saba-report-tab'),browserSession=getCookie(event,'medisession')??'',today=tehranToday()
+ let db,who=null,access,submitterScope,via,role,affiliation
+ if(headerShop||token||tab){
+  let shop=null
+  if(token){shop=await capabilityWorkshop(headerShop,token,env);if(shop&&method==='GET'&&validReportTab(tab)){const cookie=await issueReportSession(env,shop,today,tab,browserSession);if(cookie)setCookie(event,reportSessionCookieName(shop),cookie,{httpOnly:true,secure:true,sameSite:'strict',path:reportSessionPath,maxAge:86400})}}
+  else if(['1','2'].includes(headerShop)&&await verifyReportSession(env,headerShop,today,tab,browserSession,getCookie(event,reportSessionCookieName(headerShop))))shop=headerShop
+  if(!shop)fail(403,'لینک اختصاصی کارگاه معتبر نیست.');db=env?.DB;access={allowed:[shop]};submitterScope='workshop-link-'+shop;via='workshop-link'
+ }
+ else{const actor=await identity(event,method==='POST');if(!actor.user?.id)fail(403,'برای ثبت گزارش، حساب فعال کارگاه لازم است.');db=actor.db;who=actor.user.id;role=(await db.prepare('SELECT role FROM planning_daily_roles WHERE user_id=?').bind(who).first())?.role;affiliation=(await db.prepare('SELECT affiliation FROM planning_daily_profiles WHERE user_id=?').bind(who).first())?.affiliation;access=stationAccess(actor,role,affiliation);submitterScope='account-'+who;via='account'}
  if(!db)fail(503,'ذخیره گزارش موقتاً در دسترس نیست.');if(!access.allowed.length)fail(403,'دسترسی ثبت گزارش کارگاه فعال نیست.')
- const today=tehranToday(),q=getQuery(event),selected=selectedReportDay(method==='GET'?q.date:undefined,today)
+ const q=getQuery(event),selected=selectedReportDay(method==='GET'?q.date:undefined,today)
  if(!selected)fail(400,'تاریخ انتخاب‌شده معتبر نیست.')
  if(method==='GET'&&q.workshop!==undefined&&(!['1','2'].includes(q.workshop)||!access.allowed.includes(q.workshop)))fail(403,'دسترسی به کارگاه انتخاب‌شده مجاز نیست.')
  const semantic=method==='POST'&&q.action==='semantic-search'
@@ -24,12 +31,18 @@ export default defineEventHandler(async event=>{
  const date=selected.date,allowed=method==='GET'&&q.workshop?[q.workshop]:access.allowed
  const scope=await Promise.all(allowed.map(async shop=>{const saved=await savedProductionPlan(db,date.slice(0,7),shop);const closed=saved?.plan?.closed??[];const working=workingReportDay(date,closed);return {shop,closed,working,canSubmit:selected.mode==='today'&&working}})),active=scope.filter(s=>s.canSubmit).map(s=>s.shop)
  const publicScope=scope.map(({shop,working,canSubmit})=>({shop,working,canSubmit}))
+ if(method==='GET'&&q.receipt!==undefined){
+  if(typeof q.receipt!=='string'||!/^([a-f0-9]{8})-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(q.receipt)||selected.mode!=='today'||!active.includes(q.workshop))fail(403,'رسید این کارگاه یا تاریخ مجاز نیست.')
+  const t=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='saba_daily_inbox'").first();if(!t)return {ok:true,found:false}
+  const prior=await db.prepare("SELECT status FROM saba_daily_inbox WHERE request_id=? AND json_valid(payload) AND json_extract(payload,'$.version')=? AND json_extract(payload,'$.submitterScope')=? AND json_extract(payload,'$.date')=? AND CAST(json_extract(payload,'$.shop') AS TEXT)=?").bind(q.receipt,reportVersion,submitterScope,today,q.workshop).first()
+  return prior&&['pending','approved','rejected'].includes(prior.status)?{ok:true,found:true,receipt:q.receipt,status:prior.status}:{ok:true,found:false}
+ }
  if(method==='GET'&&(selected.mode!=='today'||!active.length))return {date,today,mode:selected.mode,readOnly:true,workshops:publicScope,stations:[],products:[],sourceDate:null}
  if(method==='POST'&&!active.length)fail(409,'امروز روز کاری تأییدشده برای این کارگاه نیست.')
  if(method==='POST'&&(!/^application\/json(?:;\s*charset=utf-8)?$/i.test(getRequestHeader(event,'content-type')||'')||getRequestHeader(event,'content-encoding')))fail(415,'نوع درخواست معتبر نیست.')
  const declared=getRequestHeader(event,'content-length');if(method==='POST'&&declared&&(!/^\d+$/.test(declared)||Number(declared)>(semantic?512:40960)))fail(413,'گزارش بیش از حد بزرگ است.')
  let snapshot;try{snapshot=await readOperatorBom(db)}catch{fail(503,'فهرست کالا و فرمول‌ها موقتاً قابل دریافت نیست؛ دوباره تلاش کنید.')}
- if(method==='GET'){const catalog=reportCatalog(snapshot,active);if(!catalog.products.length)fail(503,'فهرست کالاهای کارگاه آماده نیست.');return {date,today,mode:'today',readOnly:false,workshops:publicScope,...catalog}}
+ if(method==='GET'){const catalog=reportCatalog(snapshot,active);if(!catalog.products.length)fail(503,'فهرست کالاهای کارگاه آماده نیست.');const draftContext=via==='account'?await accountDraftContext(browserSession,who,role,affiliation,access.allowed,today):await capabilityDraftContext(env,access.allowed[0],today,tab,browserSession);return {date,today,mode:'today',readOnly:false,workshops:publicScope,...catalog,draftContext}}
  const raw=await readRawBody(event,false);if(!raw||raw.length<2||raw.length>(semantic?512:40960)||declared&&Number(declared)!==raw.length)fail(413,'اندازه گزارش معتبر نیست.')
  let body;try{body=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(raw))}catch{fail(400,'گزارش معتبر نیست.')}
  const shop=scope.find(s=>s.shop===body?.shop);if(!shop||!shop.working)fail(403,'کارگاه یا روز گزارش مجاز نیست.')

@@ -1,4 +1,5 @@
 <script setup>
+import {clearOperatorDrafts} from '../shared/saba-operator-draft.mjs'
 definePageMeta({path:"/dashboard/planning"})
 useHead({title:'میز کار تیمی صبا'})
 const route=useRoute()
@@ -56,7 +57,7 @@ async function authenticate(){await run(async()=>{
  if(register.value&&status.value==='unregistered'){await $fetch('/api/planning/team',{method:'POST',body:{action:'join',affiliation:selectedAff.value}});await load()}
  })}
 async function signOut(){await run(async()=>{
- await $fetch(admin.value?'/dashboard/imed-manager/api/logout':'/api/logout',{method:'POST'})
+ await $fetch(admin.value?'/dashboard/imed-manager/api/logout':'/api/logout',{method:'POST'});clearOperatorDrafts()
  edit.value=null;screen.value='cards';daily.value=null;dailyPending.value=null;selectedAff.value='';reportForm.value=dailyBlank();await load()
  })}
 async function selectBoard(id){await run(async()=>{board.value=id;screen.value='cards';edit.value=null;await load()})}

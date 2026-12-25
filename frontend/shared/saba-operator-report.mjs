@@ -65,15 +65,17 @@ export function expectedQuantity(produced,batch,ingredient){
  if(rounded>10000000000000n)return null
  return Number(rounded)/1e6
 }
+export function isExtraConsumable(g){return !!g&&g.active===true&&g.group>=101&&g.group<=199&&sku(g.code)&&units.has(g.unit)}
 export function reportCatalog(snapshot,allowed){
  const activeStations=stations.filter(s=>allowed.includes(s.workshop));const products=[]
  for(const g of snapshot.catalog){const choices=activeStations.flatMap(s=>(s.rollOnly?['cut','pack']:['']).filter(stage=>eligibleDailyGood(g,s,stage)).map(stage=>({station:s.code,stage,mode:modeOf(g,s,stage),unit:unitFor(g,modeOf(g,s,stage)),variants:variantsFor(snapshot,g,s,stage).map(f=>({key:f.key,formulaCode:f.formulaCode,version:f.version,outputUnit:f.outputUnit,outputQuantity:f.outputQuantity,scope:f.scope,materials:f.materials.map(({code,name,unit,quantity})=>({code,name,unit,quantity,kind:ingredientKind(snapshot,code)}))}))})));if(choices.length)products.push({code:g.code,name:g.name,choices})}
- return {stations:activeStations,products,sourceDate:snapshot.sourceDate}
+ return {stations:activeStations,products,consumables:allowed.length?snapshot.catalog.filter(isExtraConsumable).map(g=>({code:g.code,name:g.name,unit:g.unit})):[],sourceDate:snapshot.sourceDate}
 }
 export function parseOperatorReport(body,{today=tehranToday(),allowed=[],snapshot,closed=[]}={}){
  if(!snapshot||!exact(body,['id','date','shop','power','rows'])||!uuid(body.id)||body.date!==today||solar(body.date)!==body.date||!allowed.includes(body.shop)||!workingReportDay(today,closed)||!count(body.power,1440)||!Array.isArray(body.rows)||!body.rows.length||body.rows.length>12)return null
  const seen=new Set(),rows=[];for(const raw of body.rows){
-  if(!exact(raw,['station','stage','productCode','quantity','formulaKey','materials','cutLengthMeters','cutLengths','cutUnknownNetMeters','cutUnknownWasteMeters'])||!positive(raw.quantity)||!sku(raw.productCode)||!Array.isArray(raw.materials)||typeof raw.formulaKey!=='string')return null
+  const rowKeys=['station','stage','productCode','quantity','formulaKey','materials','cutLengthMeters','cutLengths','cutUnknownNetMeters','cutUnknownWasteMeters'];if(raw&&Object.hasOwn(raw,'consumables'))rowKeys.push('consumables')
+  if(!exact(raw,rowKeys)||!positive(raw.quantity)||!sku(raw.productCode)||!Array.isArray(raw.materials)||typeof raw.formulaKey!=='string')return null
   const s=stations.find(s=>s.workshop===body.shop&&s.code===raw.station),g=snapshot.catalog.find(g=>g.code===raw.productCode),mode=modeOf(g,s,raw.stage)
   if(!mode||!eligibleDailyGood(g,s,raw.stage))return null
   const key=[raw.station,raw.stage,raw.productCode].join('|');if(seen.has(key))return null;seen.add(key)
@@ -83,6 +85,8 @@ export function parseOperatorReport(body,{today=tehranToday(),allowed=[],snapsho
   if(f){for(const m of f.materials){const matches=raw.materials.filter(x=>x?.code===m.code);if(matches.length!==1)return null;const a=matches[0];if(!exact(a,['code','net','waste'])||!actualMaterial(a.net,m.unit)||!actualMaterial(a.waste,m.unit))return null
    const expected=expectedQuantity(raw.quantity,f.outputQuantity,m.quantity);if(expected===null)return null
    materialRows.push({code:m.code,name:m.name,unit:m.unit,kind:ingredientKind(snapshot,m.code),formulaQuantity:m.quantity,expected,net:a.net,waste:a.waste,gross:a.net===null||a.waste===null?null:Math.round((a.net+a.waste)*1e6)/1e6,sourceRow:m.sourceRow})}}
+  const extra=Object.hasOwn(raw,'consumables')?raw.consumables:[];if(!Array.isArray(extra)||extra.length>12)return null
+  const consumed=[],materialSeen=new Set(materialRows.map(m=>m.code));for(const a of extra){if(!exact(a,['code','net','waste'])||materialSeen.has(a.code))return null;const item=snapshot.catalog.find(c=>c.code===a.code);if(!isExtraConsumable(item)||a.net===null||!actualMaterial(a.net,item.unit)||!actualMaterial(a.waste,item.unit)||!(a.net>0||a.waste>0))return null;materialSeen.add(a.code);consumed.push({code:item.code,name:item.name,unit:item.unit,net:a.net,waste:a.waste,gross:a.waste===null?null:Math.round((a.net+a.waste)*1e6)/1e6})}
   const row={station:s.code,stage:mode,productCode:g.code,productName:g.name,unit:unitFor(g,mode),good:raw.quantity,waste:null,rework:null,formula:f?{key:f.key,code:f.formulaCode,version:f.version,outputQuantity:f.outputQuantity,outputUnit:f.outputUnit,scope:f.scope}:null,materials:materialRows}
   if(mode==='cut'){
    if(f&&(raw.cutUnknownNetMeters!==null||raw.cutUnknownWasteMeters!==null)||!f&&(!maybe(raw.cutUnknownNetMeters)||!maybe(raw.cutUnknownWasteMeters)))return null
@@ -93,6 +97,7 @@ export function parseOperatorReport(body,{today=tehranToday(),allowed=[],snapsho
    // Only a single metered input permits the legacy fabric summary. Never infer zero or combine distinct materials.
    const meter=materialRows.filter(m=>m.unit==='متر');if(meter.length===1)Object.assign(row,{materialCode:meter[0].code,materialName:meter[0].name,netFabricMeters:meter[0].net,wasteMeters:meter[0].waste,consumedMeters:meter[0].gross})
   }else if(raw.cutLengthMeters!==null||raw.cutLengths!==null||raw.cutUnknownNetMeters!==null||raw.cutUnknownWasteMeters!==null)return null
+  if(consumed.length)row.consumables=consumed
   rows.push(row)
  }
  return {id:body.id,date:today,shop:Number(body.shop),power:body.power,shift:'کل روز',version:reportVersion,formulaSource:snapshot.sourceSha256,rows}
