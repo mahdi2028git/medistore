@@ -1,4 +1,5 @@
 <script setup>
+const emit=defineEmits(['session-ended'])
 const {data:profile,pending,error,refresh}=useFetch('/api/customer-profile',{server:false})
 const fields=reactive({name:'',province:'',city:'',address:'',postalCode:''})
 let initialized=false
@@ -29,7 +30,7 @@ async function managePassword(action){
    passwordStage.value='code';message.value='در صورت فعال بودن سرویس، کد تأیید به ایمیل تأییدشده شما فرستاده می‌شود.'
   }else{
    await $fetch('/api/customer-email/finish',{method:'POST',body:{purpose:'reset',token:passwordToken.value.trim(),password:newPassword.value}})
-   clearPassword();passwordStage.value='done';message.value='رمز ذخیره شد. برای امنیت حساب دوباره وارد شوید.'
+   clearPassword();passwordStage.value='done';message.value='رمز ذخیره شد. برای امنیت حساب دوباره وارد شوید.';emit('session-ended')
   }
  }catch(e){problem.value=true;message.value=action==='finish'?'کد یا رمز را بررسی کنید. کد ممکن است منقضی شده باشد.':'درخواست انجام نشد. کمی بعد دوباره تلاش کنید.'}
  finally{busy.value=false}
