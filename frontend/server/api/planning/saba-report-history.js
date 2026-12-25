@@ -1,0 +1,44 @@
+import {requireInternalProduction,requireSabaPlanningManager} from '../../utils/saba-internal-access.js'
+import {identity} from '../../utils/planning-team.js'
+import {receivedWorkshopReports} from '../../utils/saba-received-reports.js'
+import {solar,tehranToday} from '../../../shared/saba-survey.mjs'
+import {readNativeReport,reviewLookupSql} from '../../../shared/saba-operator-report-review.mjs'
+import {parseVoid,canVoid,validVoid,voidReplay,pendingVoidStatus,voidAuditSchema,voidInsertSql,voidUpdateSql,voidLookupSql} from '../../../shared/saba-report-history.mjs'
+const fail=(statusCode,statusMessage)=>{throw createError({statusCode,statusMessage})}
+export default defineEventHandler(async event=>{
+ const method=getMethod(event);if(!['GET','POST'].includes(method))fail(405,'درخواست نامعتبر')
+ const scope=method==='POST'?await requireSabaPlanningManager(event,true):await requireInternalProduction(event)
+ const db=event.context.cloudflare?.env?.DB;if(!db)fail(503,'گزارش‌ها موقتاً قابل دریافت نیست')
+ const today=tehranToday(),q=getQuery(event),month=q.month??today.slice(0,7)
+ if(typeof month!=='string'||solar(month+'/01')!==month+'/01'||month>today.slice(0,7))fail(400,'ماه معتبر نیست')
+ if(q.workshop!==undefined&&!scope.allowed.includes(q.workshop))fail(403,'دسترسی این کارگاه مجاز نیست')
+ const names=new Set((await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('saba_cutting_daily','saba_daily_inbox','saba_google_approved','saba_operator_report_review_audit','saba_operator_report_void_audit_v1')").all()).results.map(r=>r.name))
+ if(method==='GET'){
+  const shops=q.workshop?[q.workshop]:scope.allowed,reports=[];let truncated=false,invalid=false
+  for(const shop of shops){
+   const data=await receivedWorkshopReports(db,names,month,shop,today);truncated||=data.truncated;invalid||=data.invalid
+   for(const r of data.reports)reports.push({id:r.recordId,shop,date:r.date,status:r.status,received:r.received,source:r.source,canVoid:canVoid(scope,r),rows:r.rows.map(x=>({code:x.code,name:x.name,quantity:x.quantity,unit:x.unit,station:x.station,stage:x.stage??null}))})
+  }
+  reports.sort((a,b)=>b.date.localeCompare(a.date)||Number(b.received??0)-Number(a.received??0))
+  return {today,month,allowed:scope.allowed,manager:scope.manager,reports,truncated,invalid}
+ }
+ if(!/^application\/json(?:;\s*charset=utf-8)?$/i.test(getRequestHeader(event,'content-type')||'')||getRequestHeader(event,'content-encoding'))fail(415,'نوع درخواست معتبر نیست')
+ const length=getRequestHeader(event,'content-length');if(length&&(!/^\d+$/.test(length)||Number(length)>4096))fail(413,'درخواست بیش از حد بزرگ است')
+ const body=await readRawBody(event,false);if(!body||body.length>4096||length&&Number(length)!==body.length)fail(413,'اندازه درخواست معتبر نیست')
+ let input;try{input=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(body))}catch{fail(400,'درخواست نامعتبر')}
+ const d=parseVoid(input,today);if(!d||!scope.allowed.includes(d.shop))fail(400,'گزارش و دلیل ابطال را بررسی کنید')
+ if(!names.has('saba_daily_inbox'))fail(404,'گزارش پیدا نشد')
+ // A separate immutable audit preserves the original report. Never void an approved report.
+ await db.prepare(voidAuditSchema).run()
+ const raw=await db.prepare(voidLookupSql).bind(d.id).first()
+ if(!validVoid(raw,d,today))fail(404,'گزارش پیدا نشد')
+ if(voidReplay(raw,d))return {ok:true,id:d.id,status:'voided'}
+ const reviewed=names.has('saba_operator_report_review_audit')?await db.prepare(reviewLookupSql).bind(d.id).first():raw
+ if(!['pending','rejected'].includes(pendingVoidStatus(reviewed)))fail(409,'گزارش تأییدشده یا دارای سابقه نامعتبر قابل ابطال نیست؛ اصلاح مدیر لازم است')
+ const actor=await identity(event,true),actorId=actor.admin?'legacy-admin':'account-'+actor.user.id
+ const now=Math.floor(Date.now()/1000)
+ await db.batch([db.prepare(voidInsertSql).bind(d.reason,now,actorId,d.id,raw.status,raw.payload),db.prepare(voidUpdateSql).bind(d.id,raw.status,raw.payload,d.reason)])
+ const final=await db.prepare(voidLookupSql).bind(d.id).first()
+ if(!voidReplay(final,d))fail(409,'وضعیت گزارش تغییر کرده است؛ دوباره بررسی کنید')
+ return {ok:true,id:d.id,status:'voided'}
+})

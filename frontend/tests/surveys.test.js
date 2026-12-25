@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 const read=file=>readFileSync(new URL('../'+file,import.meta.url),'utf8')
-test('survey menu uses native report and retains summary',()=>{
+test('survey hub shows report history and separate native form links',()=>{
  const page=read('pages/surveys.vue')
  for(const q of ['workshop=1','workshop=2','monthly=1'])
   assert.ok(read('server/middleware/saba-survey.js').includes('/dashboard/saba-capacity-survey?'+q))
@@ -10,11 +10,12 @@ test('survey menu uses native report and retains summary',()=>{
   const menu=read(file)
   assert.ok(menu.includes('/surveys')&&menu.includes('/dashboard/saba-capacity-survey?monthly=1'))
  }
- assert.ok(page.includes('context.surveyLinks')&&page.includes('shownWorkshops')&&page.includes('SabaWorkshopSummary'))
+ assert.ok(page.includes('context.surveyLinks')&&page.includes('shownWorkshops')&&page.includes('/api/planning/saba-report-history')&&page.includes('گزارش‌های ثبت‌شده'))
  assert.ok(page.includes("'/workshop-daily-report?workshop='+shop"))
  assert.doesNotMatch(page,/shownGoogleLinks|publicWorkshopLinks|فرم گوگل/)
  assert.doesNotMatch(page,/ثبت گزارش روزانه در مدیتوس|SabaDailySend|ورود به پنل|دریافت برنامهٔ ماهانه|monthly=|saba-capacity-survey|saba-production-planner|script\.google|docs\.google/)
- assert.doesNotMatch(page,/localStorage|sessionStorage|<form|<input/)
+ assert.doesNotMatch(page,/localStorage|sessionStorage|<form|<input|SabaWorkshopSummary/)
+ assert.match(page,/r.canVoid/);assert.match(page,/confirmed:true/)
 })
 test('internal guide gates destinations and preserves form protection',()=>{
  const middleware=read('server/middleware/saba-survey.js')
