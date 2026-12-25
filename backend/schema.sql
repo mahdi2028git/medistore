@@ -73,3 +73,7 @@ CREATE TABLE IF NOT EXISTS sms_send_probes(probe_id TEXT PRIMARY KEY,created_at 
 -- Customer-owned private profile; addresses are never part of public catalog.
 CREATE TABLE IF NOT EXISTS customer_profile_details(user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,province TEXT NOT NULL DEFAULT '',city TEXT NOT NULL DEFAULT '',address TEXT NOT NULL DEFAULT '',postal_code TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS customer_profile_email_challenges(user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,base_email TEXT NOT NULL,target_email TEXT NOT NULL,digest TEXT NOT NULL,expires_at INTEGER NOT NULL,created_at INTEGER NOT NULL,delivered INTEGER NOT NULL CHECK(delivered IN (0,1)),claim TEXT);
+
+-- No customer identities, recipient addresses, message bodies, codes, or provider receipts are retained in diagnostics.
+CREATE TABLE IF NOT EXISTS customer_email_delivery_diagnostics(hour INTEGER NOT NULL,purpose TEXT NOT NULL,provider TEXT NOT NULL,category TEXT NOT NULL,http_status INTEGER NOT NULL,provider_code TEXT NOT NULL,hits INTEGER NOT NULL,PRIMARY KEY(hour,purpose,provider,category,http_status,provider_code));
+CREATE TABLE IF NOT EXISTS customer_email_connectivity_probes(probe_id TEXT PRIMARY KEY,created_at INTEGER NOT NULL,completed_at INTEGER,category TEXT NOT NULL,http_status INTEGER,provider_code TEXT,domain_verified TEXT NOT NULL);
