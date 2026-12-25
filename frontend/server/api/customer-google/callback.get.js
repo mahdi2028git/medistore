@@ -1,5 +1,6 @@
 import {accountForGoogle,cookie,cookieOptions,destination,exchange,googleConfig,identityFromToken,origin,privateHeaders,validChallenge} from '../../utils/customer-google.js'
 import {createSession,currentUser,getDB} from '../../utils/db.js'
+import {postCustomerAuth} from '../../../shared/customer-landing.mjs'
 export default defineEventHandler(async event=>{
  privateHeaders(event)
  const config=googleConfig(event.context.cloudflare?.env)
@@ -15,6 +16,6 @@ export default defineEventHandler(async event=>{
   const identity=await identityFromToken(token,config.client,record.nonce)
   const user=await accountForGoogle(getDB(event),identity)
   await createSession(event,user)
-  return sendRedirect(event,'/'+destination(record.next),303)
+  return sendRedirect(event,postCustomerAuth(record.auto?undefined:destination(record.next)),303)
  }catch{return sendRedirect(event,'/login?google=failed',303)}
 })
