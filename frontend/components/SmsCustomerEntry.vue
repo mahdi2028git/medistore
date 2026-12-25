@@ -67,6 +67,7 @@ async function send(){
 }
 async function verify(){
  if(busy.value||!challenge.value||expired.value||!props.online)return
+ if(recovery.value&&(password.value.length<9||password.value.length>128)){error.value='رمز جدید باید ۹ تا ۱۲۸ کاراکتر باشد.';return}
  if(recovery.value&&password.value!==repeat.value){error.value='تکرار رمز جدید یکسان نیست.';return}
  cancelAutofill();clear();busy.value=true
  try{
@@ -107,8 +108,8 @@ async function verify(){
    </form>
    <form v-else-if="!done" class="sms-form" @submit.prevent="verify">
     <label>کد شش‌رقمی<input v-model.trim="code" inputmode="numeric" autocomplete="one-time-code" dir="ltr" maxlength="6" minlength="6" required></label>
-    <label v-if="recovery">رمز جدید<input v-model="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" dir="ltr" required></label>
-    <label v-if="recovery">تکرار رمز جدید<input v-model="repeat" type="password" autocomplete="new-password" minlength="12" maxlength="128" dir="ltr" required></label>
+    <label v-if="recovery">رمز جدید (حداقل ۹ کاراکتر)<input v-model="password" type="password" autocomplete="new-password" minlength="9" maxlength="128" dir="ltr" required></label>
+    <label v-if="recovery">تکرار رمز جدید<input v-model="repeat" type="password" autocomplete="new-password" minlength="9" maxlength="128" dir="ltr" required></label>
     <p v-if="expired" class="sms-hint">مهلت کد تمام شد. یک کد تازه بگیرید.</p>
     <button :disabled="busy||expired||!online">{{busy?'در حال بررسی…':linkMode?'تأیید شماره':recovery?'تغییر رمز':'تأیید و ورود'}}</button>
     <button v-if="!linkMode" type="button" class="secondary" :disabled="busy||!!seconds||!online" @click="send">{{seconds?'ارسال مجدد تا '+seconds.toLocaleString('fa-IR')+' ثانیه':'ارسال دوباره'}}</button>
