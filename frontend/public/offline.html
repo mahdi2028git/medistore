@@ -39,7 +39,16 @@ function rankProducts(rows,query='',{text=productSearchText,retain=null}={}){
   if(matched!==wordsToMatch.length)return [];
   if(contains(d.title,q))score+=12;if(normalizeProductName(d.r?.name||d.r?.title||'')===q)score+=25;score+=cosine(queryVector,d.vector)*4;return [{...d,score}];
  }).sort((a,b)=>b.score-a.score||a.index-b.index).map(d=>d.r);
- return [...ranked,...selected.filter(r=>!ranked.includes(r))];
+ // A bare sleeve lookup can also mean the catalog's patient sleeve protector.
+ // This is a one-way related suggestion, not an interchangeable SKU, synonym
+ // expansion, or match for a query carrying a model/size/code constraint.
+ // Keep literal/fuzzy matches ahead and never add rows from outside this scope.
+ const related=['استین','اسیتن'].includes(q)?docs.filter(d=>{
+  const label=normalizeProductName(d.r?.name??d.r?.title??d.r?.productName??d.r?.product_name??'');
+  return !ranked.includes(d.r)&&['دستپوش','دست پوش','محافظ اسیتن','کاور اسیتن'].some(term=>contains(label,term));
+ }).map(d=>d.r):[];
+ const results=[...ranked,...related];
+ return [...results,...selected.filter(r=>!results.includes(r))];
 }
 /* END PRODUCT NAME SEARCH MIRROR */
 

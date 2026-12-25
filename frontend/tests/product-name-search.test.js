@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {rankProducts} from '../shared/product-name-search.mjs'
+import {reportCatalog} from '../shared/saba-operator-report.mjs'
 const rows=[
  {code:'2040022',name:'برش گان بیمار (اطفال) آبی نفتی 38گرم',model:'اسلیو'},
  {code:'2050010',name:'برش شلوار بیمار (MRI) آبی نفتی 25 گرم',gtin:'62600000000001',irc_code:'6430990262525945'},
@@ -20,3 +21,42 @@ test('keep preexisting selection separately; never offer unrelated entries',()=>
 test('public planner and offline shell share engine bytes, offline uses no additional request',()=>{const engine=readFileSync(new URL('../shared/product-name-search.mjs',import.meta.url),'utf8'),publicEngine=readFileSync(new URL('../public/product-name-search.mjs',import.meta.url),'utf8'),offline=readFileSync(new URL('../public/offline.html',import.meta.url),'utf8');assert.equal(publicEngine,engine);assert.equal(offline.split('/* BEGIN PRODUCT NAME SEARCH MIRROR */\n')[1].split('/* END PRODUCT NAME SEARCH MIRROR */')[0],engine.replaceAll('export ',''));assert.match(offline,/rankProducts\(goods,query\)/);})
 
 test('safe Persian aliases for perforated drape and pillow cover, never plain drape as perforated',()=>{const catalog=[{code:'1',name:'شان پرفوره ۶۰×۶۰'},{code:'2',name:'شان ساده ۶۰×۶۰'},{code:'3',name:'روبالشی'}];assert.deepEqual(rankProducts(catalog,'شان سوراخدار ۶۰×۶۰').map(x=>x.code),['1']);assert.deepEqual(rankProducts(catalog,'روکش بالش').map(x=>x.code),['3'])})
+
+test('bare Persian sleeve lookup includes real patient sleeve protectors after literal product names',()=>{
+ const catalog=[
+  {code:'3090004',name:'دستپوش  بيمار آبي نفتي 38 گرم'},
+  {code:'2180004',name:'برش دستپوش  بيمار آبي نفتي 38 گرم'},
+  {code:'3090002',name:'دستپوش بیمار سفید 30 گرم'},
+  {code:'1',name:'محافظ آستین آبی 38 گرم'},
+  {code:'2',name:'دستکش جراحی'},
+  {code:'3',name:'گان بیمار آبی 38 گرم'},
+  {code:'4',name:'کاور آسيتن بیمار'},
+ ];
+ for(const q of ['استین','آستین','آستين']){
+  const found=ids(q,catalog);
+  assert.equal(found[0],'1');for(const code of ['3090004','2180004','3090002','4'])assert.ok(found.includes(code));
+  assert.ok(!found.includes('2'));assert.ok(!found.includes('3'));
+ }
+ assert.deepEqual(ids('3090004',catalog),['3090004']);
+ assert.deepEqual(ids('آستین ۳۰ گرم',catalog),[]);
+ assert.deepEqual(ids('آستین ۳۸ گرم',catalog),['1']);
+ assert.deepEqual(ids('3090004 آستین 30 گرم',catalog),[]);
+ assert.ok(!ids('دستپوش',catalog).includes('1'));
+ assert.deepEqual(ids('استین',catalog.slice(4,6)),[]);
+})
+
+test('native workshop station catalog keeps sleeve suggestions in the selected authorized stage',()=>{
+ const snapshot={sourceDate:'1405/10/02',variants:[],catalog:[
+  {code:'3090004',name:'دستپوش  بيمار آبي نفتي 38 گرم',group:309,active:true,unit:'عدد'},
+  {code:'2180004',name:'برش دستپوش  بيمار آبي نفتي 38 گرم',group:218,active:true,unit:'عدد'},
+  {code:'3090002',name:'دستپوش بیمار سفید 30 گرم',group:309,active:false,unit:'عدد'},
+  {code:'4200001',name:'کیف بیمار',group:420,active:true,unit:'عدد'},
+ ]};
+ const options=(allowed,station)=>reportCatalog(snapshot,allowed).products.filter(p=>p.choices.some(c=>c.station===station&&c.stage===''));
+ assert.deepEqual(ids('استین',options(['1'],'11')),['2180004']);
+ assert.deepEqual(ids('آستین',options(['1'],'13')),['3090004']);
+ assert.deepEqual(ids('استین',options(['2'],'13-W2')),['3090004']);
+ assert.deepEqual(ids('استین',options(['2'],'22')),[]);
+ assert.deepEqual(ids('استین',options(['2'],'11')),[]);
+ assert.deepEqual(ids('استین',options([],'13')),[]);
+})
