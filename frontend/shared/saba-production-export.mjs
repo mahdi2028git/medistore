@@ -48,7 +48,7 @@ export function productionExport({shop,month,start,calendar,closed=[],rows,resul
   return actualToday?(scope?observedPeriodCapacityAt(model,date,actualToday,month,scope):observedCapacityAt(model,date,actualToday)):null
  }
  const notes=[['عنوان','اطلاعات'],['کارگاه',shop],['ماه',month],['گزارش تا',dateNow??'بدون گزارش'],['روزهای کاری ماه',calendar.known?workingDays.length:'نامعلوم'],['روزهای برنامه',calendar.known?calendar.days.length:'نامعلوم'],['هدف',historyMonth?'هدف تاریخی ثبت نشده است.':'برنامه تأییدشده یا پیشنهادی، طبق وضعیت هر ردیف.'],['سفارش','مقدار درخواستی سفارش جدا از تولید ثبت‌شده نمایش داده می‌شود.'],['ظرفیت','کمترین و بیشترین تولید ثبت‌شده در سوابق قبل از تاریخ ردیف؛ ظرفیت ماه/دهه از مجموع دوره‌های قبلی دارای سابقه. پوشش داده ممکن است ناقص باشد.'],['تقویم','پنجشنبه، جمعه، تعطیلی رسمی و تعطیلی شرکت از برنامه حذف شده‌اند.'],['ثبت','عدد صفر فقط برای مقدار ثبت‌شده؛ ثبت نشده یعنی نامعلوم.']]
- const daily=[['تاریخ شمسی','مرحله','کد کالا','نام کالا','واحد','هدف روز','سفارش روز','تعداد ثبت‌شده','باقی‌مانده','میانگین حد پایین','میانگین حد بالا','شماره سفارش','وضعیت هدف']]
+ const daily=[['تاریخ شمسی','مرحله','کد کالا','نام کالا','واحد','هدف روز','سفارش روز','تعداد ثبت‌شده','باقی‌مانده','حداقل ظرفیت تولید','حداکثر ظرفیت تولید','شماره سفارش','وضعیت هدف']]
  for(const r of data){
   const cap=rangeAt(r,r.date)
   daily.push([r.date,stageLabel[r.stage],r.code,r.name,r.unit,show(r.goal),show(r.requested),show(r.actual),show(numberKnown(r.goal)&&numberKnown(r.actual)?Math.max(0,r.goal-r.actual):null),show(cap?.minimum),show(cap?.maximum),[...r.orders].join('، '),r.goal===null?'هدف ثبت نشده':r.provisional?'پیشنهادی':'برنامه'])
@@ -62,7 +62,7 @@ export function productionExport({shop,month,start,calendar,closed=[],rows,resul
   }
   return [...groups.values()].map(g=>{const cap=rangeAt(g,date,scope);return [heading,stageLabel[g.stage],g.code,g.name,g.unit,show(g.goal),show(g.requested),show(g.actual),show(g.goal!==null&&g.actual!==null&&g.planned===g.covered?Math.max(0,g.goal-g.actual):null),show(cap?.minimum),show(cap?.maximum),g.goal===null?'هدف ثبت نشده':g.provisional?'پیشنهادی':'برنامه']})
  }
- const headings=['مرحله','کد کالا','نام کالا','واحد','هدف','سفارش','تعداد ثبت‌شده','باقی‌مانده','میانگین حد پایین','میانگین حد بالا','وضعیت هدف']
+ const headings=['مرحله','کد کالا','نام کالا','واحد','هدف','سفارش','تعداد ثبت‌شده','باقی‌مانده','حداقل ظرفیت تولید','حداکثر ظرفیت تولید','وضعیت هدف']
  const monthRows=[['ماه',...headings],...summarize(data,month,dateNow||dates.at(-1),'month')]
  const decade=[['دهه',...headings]]
  for(let n=1;n<=3;n++){const part=data.filter(r=>Math.min(3,Math.ceil(Number(r.date.slice(-2))/10))===n),last=dates.filter(d=>Math.min(3,Math.ceil(Number(d.slice(-2))/10))===n).at(-1);decade.push(...summarize(part,n,dateNow&&dateNow<last?dateNow:last,String(n)))}

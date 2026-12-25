@@ -15,3 +15,9 @@ export function filterCatalog(products,{query='',group='همه محصولات',f
 }
 export function validCartItem(item,products){return Number.isSafeInteger(item?.id)&&Number.isInteger(item.quantity)&&item.quantity>=1&&item.quantity<=1000&&products.some(p=>p.id===item.id&&p.orderable!==false)}
 export function cartSummary(items,products){let total=0n,unpriced=0,unavailable=0;for(const i of items){const p=products.find(p=>p.id===i.id);if(!validCartItem(i,products)){unavailable++;continue}if(!Number.isSafeInteger(p.price_rial)||p.price_rial<0){unpriced++;continue}total+=BigInt(p.price_rial)*BigInt(i.quantity)}return {total:total.toString(),unpriced,unavailable}}
+
+// Display rounding only: the exact rial amount remains authoritative for cart math,
+// sorting, API payloads and commercial/accounting records.
+export function roundedRetailToman(rials){const value=BigInt(rials);return value>=0n?(value+5n)/10n:-((-value+5n)/10n)}
+export function displayRetailToman(rials){return new Intl.NumberFormat('fa-IR',{maximumFractionDigits:0}).format(roundedRetailToman(rials))+' تومان'}
+export function clampRetailQuantity(value){const n=Number(value);return Number.isFinite(n)?Math.max(1,Math.min(1000,Math.trunc(n))):1}

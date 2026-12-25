@@ -108,6 +108,19 @@ jobs:
           test -s /tmp/saba-production-smoke.html
           status="$(curl -sS --max-time 25 -o /dev/null -w '%{http_code}' 'https://meditoos.ir/api/admin/saba-production-timeline?month=1405%2F09&workshop=1')"
           test "$status" = 403
+      - name: Verify public customer request and private commercial inbox without writing an order
+        run: |
+          set -eu
+          base=https://meditoos.ir
+          curl --fail --max-time 25 -sS "$base/production-order" -o /tmp/saba-production-order.html
+          grep -q 'ثبت سفارش تولید' /tmp/saba-production-order.html
+          public_get="$(curl -sS --max-time 25 -o /dev/null -w '%{http_code}' "$base/api/saba-customer-production-order")"
+          admin_get="$(curl -sS --max-time 25 -o /dev/null -w '%{http_code}' "$base/api/admin/saba-customer-production-orders?status=pending")"
+          invalid_post="$(curl -sS --max-time 25 -o /dev/null -w '%{http_code}' -X POST -H 'Origin: https://meditoos.ir' -H 'Content-Type: application/json' --data '{}' "$base/api/saba-customer-production-order")"
+          case "$public_get" in 403|404|405) ;; *) exit 1 ;; esac
+          test "$admin_get" = 403
+          test "$invalid_post" = 400
+          echo 'Customer order page, anonymous denial and invalid request validation verified; no order submitted.'
       - name: Verify live Livo catalog
         run: |
           node --input-type=module <<'JS'
