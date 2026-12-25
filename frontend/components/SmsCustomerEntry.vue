@@ -56,7 +56,7 @@ async function verify(){
    const me=await $fetch('/api/me')
    if(me?.id!==r.user.id)throw Error('session not confirmed')
    const next=typeof route.query.next==='string'&&['cart','orders','account'].includes(route.query.next)?route.query.next:'account'
-   window.location.assign('/'+next)
+   window.location.assign(next==='account'&&route.query.next!=='account'?'/account?home=1':'/'+next)
   }
  }catch(err){
   report(err,'تأیید کد انجام نشد.')
