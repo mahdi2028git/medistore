@@ -33,5 +33,8 @@ test('actual hub middleware fails closed and leaves public order page alone',asy
  await assert.rejects(run({pathname:'/dashboard/saba-product-targets'}),{statusCode:403})
  await assert.rejects(run({pathname:'/dashboard/saba-product-targets',scope:worker}),{statusCode:403})
  assert.equal(await run({pathname:'/dashboard/saba-product-targets',scope:manager}),undefined)
+ await assert.rejects(run({pathname:'/dashboard/saba-hourly-capacity'}),{statusCode:403})
+ await assert.rejects(run({pathname:'/dashboard/saba-hourly-capacity',scope:worker}),{statusCode:403})
+ assert.equal(await run({pathname:'/dashboard/saba-hourly-capacity',scope:manager}),undefined)
  assert.equal(await run({pathname:'/production-order'}),undefined)
 })

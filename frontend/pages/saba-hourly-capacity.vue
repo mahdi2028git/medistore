@@ -4,7 +4,7 @@ import {tehranToday} from '../shared/saba-survey.mjs'
 import {hypotheticalHours,parallelTiming} from '../shared/saba-hourly-capacity.mjs'
 definePageMeta({path:'/dashboard/saba-hourly-capacity'})
 useHead({title:'ظرفیت ساعتی تولید صبا',meta:[{name:'robots',content:'noindex,nofollow'}]})
-const route=useRoute(),shop=ref(route.query.workshop==='2'?'2':'1'),month=ref(typeof route.query.month==='string'?route.query.month:tehranToday().slice(0,7)),code=ref(typeof route.query.code==='string'?route.query.code:''),unit=ref('ست'),stage=ref('finished')
+const route=useRoute(),shop=ref(route.query.workshop==='2'?'2':'1'),month=ref(typeof route.query.month==='string'?route.query.month:tehranToday().slice(0,7)),code=ref(typeof route.query.code==='string'?route.query.code:''),unit=ref(['ست','عدد','قطعه','برش'].includes(route.query.unit)?route.query.unit:'ست'),stage=ref('finished')
 const state=ref('checking'),goods=ref([]),busy=ref(false),error=ref(''),data=ref(null),qty=ref(''),assumedMinutes=ref(''),edit=ref({})
 const normalSource=ref(''),normalConfirmed=ref(false)
 const readyCut=ref(false),efficiency=ref(''),scenarioSource=ref(''),scenarioConfirmed=ref(false)
@@ -20,14 +20,14 @@ const q=()=>({workshop:shop.value,month:month.value,code:code.value,unit:unit.va
 let epoch=0
 async function initialize(){
  state.value='checking'
- try{const session=await $fetch('/api/admin/session',{cache:'no-store',retry:0});if(session?.role!=='admin'){state.value='denied';return}
-  const x=await $fetch('/api/admin/saba-planner-goods',{cache:'no-store',retry:0});goods.value=x.rows||[];state.value='ready'
+ try{const x=await $fetch('/api/admin/saba-hourly-capacity',{query:{workshop:shop.value,month:month.value,catalog:'1'},cache:'no-store',retry:0});if(x?.canManage!==true){state.value='denied';return}goods.value=x.rows||[];state.value='ready'
   if(code.value)await load()
- }catch{state.value='denied'}
+ }catch(e){const status=e.statusCode||e.response?.status;state.value=status===401||status===403?'denied':'error'}
 }
 onMounted(initialize)
 const displayGoods=computed(()=>goods.value.filter(g=>String(g.shop)===shop.value||g.kind==='برش و اقلام میانی'))
 function setProduct(e){const g=goods.value.find(x=>x.code===e.target.value);if(g?.basis)unit.value=g.basis}
+watch(shop,async()=>{if(state.value!=='ready')return;try{const x=await $fetch('/api/admin/saba-hourly-capacity',{query:{workshop:shop.value,month:month.value,catalog:'1'},cache:'no-store',retry:0});if(x.shop===shop.value)goods.value=x.rows||[]}catch{goods.value=[]}})
 watch([shop,month,code,unit,stage],()=>{epoch++;data.value=null;edit.value={};error.value='';scenarioConfirmed.value=false;normalConfirmed.value=false;assumedMinutes.value='';normalSource.value='';resetScenario()})
 function resetScenario(){readyCut.value=false;efficiency.value='';scenarioSource.value='';stages.value=stageKeys.map(stage=>({stage,seconds:'',resources:''}))}
 function applyScenario(s){
@@ -57,9 +57,9 @@ function saveScenario(){if(!timing.value||!scenarioConfirmed.value)return;load({
 </script>
 <template>
  <main dir="rtl" class="hourly-page">
-  <nav><a href="/dashboard/saba-production-settings">تنظیمات برنامه تولید</a> · <a href="/dashboard">مدیریت</a></nav>
+  <nav><a href="/dashboard/saba-product-targets">هدف تولید کالاها</a> · <a href="/production">برنامه تولید</a> · <a href="/dashboard/planning">میز کار مدیریت</a></nav>
   <h1>ظرفیت واقعی و اسمی ساعتی</h1>
-  <p v-if="state==='checking'">بررسی دسترسی…</p><p v-else-if="state!=='ready'">دسترسی مدیر لازم است.</p>
+  <p v-if="state==='checking'">بررسی دسترسی…</p><p v-else-if="state==='error'">اطلاعات دریافت نشد. <button @click="initialize">تلاش دوباره</button></p><p v-else-if="state!=='ready'">دسترسی مدیر تولید لازم است.</p>
   <template v-else>
    <div class="grid"><label>کارگاه<select v-model="shop"><option value="1">۱</option><option value="2">۲</option></select></label><label>ماه برنامه<input v-model.trim="month" dir="ltr" placeholder="1405/10"></label><label>کد کالا<input v-model.trim="code" list="hourly-goods" inputmode="numeric" dir="ltr" maxlength="7" @change="setProduct"><datalist id="hourly-goods"><option v-for="g in displayGoods" :key="g.code" :value="g.code">{{g.name}}</option></datalist></label><label>واحد<select v-model="unit"><option>ست</option><option>عدد</option><option>قطعه</option><option>برش</option></select></label><label>مرحله رسید<select v-model="stage"><option value="finished">محصول نهایی</option><option value="intermediate">نیمه‌ساخته</option><option value="cut">برش</option></select></label></div>
    <button type="button" :disabled="busy||!/^\d{7}$/.test(code)" @click="load()">دریافت سوابق دقیق کالا</button><p v-if="error" role="alert">{{error}}</p>
