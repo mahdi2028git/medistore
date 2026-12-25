@@ -47,9 +47,9 @@ function networkCategory(e){
  if(/ETIMEDOUT|timed?\s*out|timeout/i.test(details))return 'network_timeout'
  return 'network_failure'
 }
-async function smsIrRequest(config,url,options,request,diagnosticOnly=false){
+async function smsIrRequest(config,url,options,request){
  let response
- try{response=await request(url,{...options,redirect:options.method==='GET'||diagnosticOnly?'manual':'error',signal:AbortSignal.timeout(7000),headers:{'Content-Type':'application/json','Accept':'application/json','X-API-KEY':config.key}})}
+ try{response=await request(url,{...options,redirect:'manual',signal:AbortSignal.timeout(7000),headers:{'Content-Type':'application/json','Accept':'application/json','X-API-KEY':config.key}})}
  catch(e){return {diagnostic:safeDiagnostic(networkCategory(e))}}
  const status=safeStatus(response.status)
  if(status>=300&&status<400){let category='provider_redirect_unknown';try{const location=response.headers?.get?.('location');if(location)category=new URL(location,url).origin===new URL(url).origin?'provider_redirect_same_origin':'provider_redirect_cross_origin'}catch{}return {diagnostic:safeDiagnostic(category,status)}}
@@ -60,8 +60,8 @@ async function smsIrRequest(config,url,options,request,diagnosticOnly=false){
  if(result.status!==1)return {diagnostic:safeDiagnostic('provider_rejected',status,provider)}
  return {diagnostic:safeDiagnostic('accepted',status,provider),data:result.data}
 }
-export async function smsIrSend(config,phone,code,request=fetch,diagnosticOnly=false){
- const r=await smsIrRequest(config,'https://api.sms.ir/v1/send/verify',{method:'POST',body:JSON.stringify({mobile:phone.slice(1),templateId:config.templateId,parameters:[{name:config.name,value:code}]})},request,diagnosticOnly)
+export async function smsIrSend(config,phone,code,request=fetch){
+ const r=await smsIrRequest(config,'https://api.sms.ir/v1/send/verify',{method:'POST',body:JSON.stringify({mobile:phone.slice(1),templateId:config.templateId,parameters:[{name:config.name,value:code}]})},request)
  let diagnostic=r.diagnostic
  if(diagnostic.category==='accepted'&&!(Number.isSafeInteger(r.data?.messageId)&&r.data.messageId>0))diagnostic=safeDiagnostic('provider_missing_receipt',diagnostic.httpStatus,diagnostic.providerStatus)
  if(diagnostic.category!=='accepted'){
@@ -96,7 +96,7 @@ export async function runArmedSmsSendProbe({db,config,probeId,testMobile,request
   const claim=await db.prepare("INSERT INTO sms_send_probes(probe_id,created_at,category) VALUES(?,?,'pending') ON CONFLICT(probe_id) DO NOTHING RETURNING probe_id").bind(probeId,now).first()
   if(!claim)return
   let result
-  try{result=await smsIrSend(config,mobile,String(randomInt(1000000)).padStart(6,'0'),request,true)}
+  try{result=await smsIrSend(config,mobile,String(randomInt(1000000)).padStart(6,'0'),request)}
   catch(e){const d=e?.deliveryDiagnostic;result=safeDiagnostic(d?.category,d?.httpStatus,d?.providerStatus)}
   await db.prepare('UPDATE sms_send_probes SET completed_at=?,category=?,http_status=?,provider_status=? WHERE probe_id=?').bind(time??Math.floor(Date.now()/1000),result.category,result.httpStatus,result.providerStatus,probeId).run()
   console.warn('customer_sms_send_probe',result.category,result.httpStatus,result.providerStatus)
