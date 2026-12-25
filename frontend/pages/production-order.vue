@@ -9,7 +9,14 @@ const products=ref([]),loading=ref(true),catalogError=ref(''),query=ref(''),sele
 const busy=ref(false),message=ref(''),receipt=ref(''),pending=ref(null)
 const fa=v=>String(v??'').replace(/\d/g,d=>'۰۱۲۳۴۵۶۷۸۹'[d])
 const qty=v=>{const n=Number(digits(String(v)).trim());return Number.isSafeInteger(n)&&n>=1&&n<=1000000?n:null}
-const choices=computed(()=>rankProducts(products.value,query.value))
+const semantic=ref(null),semanticBusy=ref(false);let semanticEpoch=0
+function clearSemantic(){semanticEpoch++;semantic.value=null;semanticBusy.value=false}
+const localChoices=computed(()=>rankProducts(products.value,query.value))
+const choices=computed(()=>{const list=localChoices.value,ids=semantic.value?.mode==='rerank'?semantic.value.ids:[];return [...ids.map(id=>list.find(p=>p.id===id)).filter(Boolean),...list.filter(p=>!ids.includes(p.id))]})
+const similarChoices=computed(()=>semantic.value?.mode==='similar'&&!localChoices.value.length?semantic.value.ids.map(id=>products.value.find(p=>p.id===id)).filter(Boolean):[])
+async function checkSimilar(){if(semanticBusy.value)return;const q=query.value.trim(),epoch=++semanticEpoch;if(!q)return;semanticBusy.value=true;semantic.value=null;try{const data=await $fetch('/api/product-semantic-search',{method:'POST',body:{query:q},retry:0});if(epoch===semanticEpoch&&q===query.value.trim()&&Array.isArray(data?.ids))semantic.value=data}catch{}finally{if(epoch===semanticEpoch)semanticBusy.value=false}}
+function chooseSimilar(p){clearSemantic();query.value=p.name;selected.value=p.id}
+
 const picked=computed(()=>choices.value.find(p=>p.id===Number(selected.value)))
 const due=computed(()=>solar(delivery.value))
 const locked=computed(()=>busy.value||!!pending.value||!!receipt.value)
@@ -21,7 +28,7 @@ function add(){
  const p=picked.value,c=color.value.trim(),s=size.value.trim(),pr=print.value.trim()
  if(lines.value.some(l=>l.productId===p.id&&l.color===c&&l.size===s&&l.print===pr)){message.value='این مشخصات قبلاً اضافه شده؛ تعداد همان ردیف را اصلاح کنید.';return}
  lines.value.push({productId:p.id,name:p.name,unit:p.unit,quantity:String(qty(quantity.value)),color:c,size:s,print:pr})
- selected.value=null;query.value='';quantity.value='';color.value='';size.value='';print.value='';message.value=''
+ clearSemantic();selected.value=null;query.value='';quantity.value='';color.value='';size.value='';print.value='';message.value=''
 }
 async function submit(){
  if(busy.value||receipt.value||!pending.value&&!valid.value)return
@@ -39,7 +46,7 @@ async function submit(){
   <template v-if="!receipt">
    <section class="card"><h2>اطلاعات درخواست‌کننده</h2><label>نام مشتری / بیمارستان<input v-model="customer" maxlength="120" autocomplete="organization" :disabled="locked" required></label><label>شماره تماس<input v-model="phone" type="tel" inputmode="tel" maxlength="32" autocomplete="tel" :disabled="locked" required></label><label>تاریخ موردنیاز تحویل (شمسی)<input v-model="delivery" placeholder="۱۴۰۵/۱۰/۲۰" inputmode="numeric" maxlength="10" :disabled="locked" required></label><small>تاریخ موردنیاز شماست، نه تعهد تحویل.</small><label class="trap" aria-hidden="true">وب‌سایت<input v-model="website" tabindex="-1" autocomplete="off"></label></section>
    <section class="card"><h2>افزودن محصول</h2><p v-if="loading">در حال دریافت محصولات…</p><p v-else-if="catalogError" role="alert">{{catalogError}} <button :disabled="locked" @click="load">تلاش مجدد</button></p><template v-else>
-    <label>جستجوی نام یا مدل کالا<input v-model="query" @input="selected=null" type="search" placeholder="مثلاً ست گان بیمار" :disabled="locked"></label>
+    <label>جستجوی نام یا مدل کالا<input v-model="query" @input="selected=null;clearSemantic()" type="search" placeholder="مثلاً ست گان بیمار" :disabled="locked"></label><button v-if="query.trim().includes(' ')" type="button" class="secondary" :disabled="locked||semanticBusy" @click="checkSimilar">{{semanticBusy?'در حال بررسی…':'بررسی نتایج مشابه'}}</button><p v-if="semantic?.mode==='lexical'">نتیجه بر اساس جستجوی معمول نمایش داده می‌شود.</p><div v-if="similarChoices.length"><p>کالاهای مشابه (انتخاب باید با بررسی شما باشد):</p><button v-for="p in similarChoices" :key="p.id" type="button" @click="chooseSimilar(p)" :disabled="locked">{{p.name}}</button></div>
     <label>محصول<select v-model="selected" :disabled="locked"><option :value="null">انتخاب کنید</option><option v-for="p in choices" :key="p.id" :value="p.id">{{p.name}} · {{p.unit}}</option></select></label>
     <label>تعداد {{picked?.unit||''}}<input v-model="quantity" inputmode="numeric" :disabled="locked"></label>
     <details><summary>مشخصات سفارشی (اختیاری)</summary><label>رنگ<input v-model="color" maxlength="100" :disabled="locked"></label><label>اندازه<input v-model="size" maxlength="100" :disabled="locked"></label><label>چاپ / نوشته موردنیاز<input v-model="print" maxlength="180" :disabled="locked"></label></details>
