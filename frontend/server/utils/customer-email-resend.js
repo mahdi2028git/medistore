@@ -25,7 +25,7 @@ function networkCategory(e){
 }
 const senderOk=x=>x==='onboarding@resend.dev'||/^[a-z0-9._+-]+@(?:[a-z0-9-]+\.)*meditoos\.ir$/i.test(x)
 const keyOk=key=>typeof key==='string'&&/^re_[a-zA-Z0-9_-]+$/.test(key)
-async function requestResend(key,url,options,send){
+async function requestResend(key,url,options,send,expectedDomain=''){
  let res
  try{res=await send(url,{...options,redirect:'manual',signal:AbortSignal.timeout(8000),headers:{authorization:'Bearer '+key,...(options.method==='POST'?{'content-type':'application/json'}:{})}})}
  catch(e){return {diagnostic:safeEmailDiagnostic(networkCategory(e))}}
@@ -37,9 +37,17 @@ async function requestResend(key,url,options,send){
   return {diagnostic:safeEmailDiagnostic(category,status)}
  }
  if(res.ok&&options.method==='GET'){
-  // Connectivity only: never retrieve or parse domain/account content.
-  try{await res.body?.cancel()}catch{}
-  return {diagnostic:safeEmailDiagnostic('accepted',status)}
+  // Inspect only an exact configured sender domain if present on this bounded page.
+  // Never return domain names, records, IDs, other account data, or response text.
+  let domainVerified='unknown'
+  try{
+   const len=res.headers?.get?.('content-length')
+   if(len&&Number(len)>8192)throw Error()
+   const result=await res.json(),match=Array.isArray(result?.data)?result.data.find(x=>typeof x.name==='string'&&x.name.toLowerCase()===expectedDomain):null
+   if(match?.status==='verified')domainVerified='yes'
+   else if(['not_started','pending','failed','temporary_failure'].includes(match?.status))domainVerified='no'
+  }catch{}
+  return {diagnostic:safeEmailDiagnostic('accepted',status),domainVerified}
  }
  let result
  try{const len=res.headers?.get?.('content-length');if(len&&Number(len)>8192)throw Error();result=await res.json()}catch{}
@@ -66,6 +74,7 @@ export function resendPilotSender(env,send=fetch){
 }
 export async function resendConnectivityProbe(env,send=fetch){
  if(!keyOk(env?.RESEND_API_KEY))return safeEmailDiagnostic('config_unavailable')
- const {diagnostic}=await requestResend(env.RESEND_API_KEY,'https://api.resend.com/domains?limit=1',{method:'GET'},send)
- return diagnostic
+ const expectedDomain=typeof env.RESEND_FROM==='string'?env.RESEND_FROM.trim().toLowerCase().split('@')[1]||'':''
+ const {diagnostic,domainVerified}=await requestResend(env.RESEND_API_KEY,'https://api.resend.com/domains?limit=1',{method:'GET'},send,expectedDomain)
+ return {...diagnostic,domainVerified:domainVerified||'unknown'}
 }
