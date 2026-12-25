@@ -1,5 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import readExcel from 'read-excel-file/node'
+import {productionWorkbook} from '../shared/saba-production-export.mjs'
 import {csvOrSheetPaste,readWarehouseRows,requiredRecipeCodes,stockRequirements,makeManagerContext} from '../shared/saba-commercial-manager-inputs.mjs'
 const asOf='1405/10/04',shop='1',set='4010001',cut='2040001',material='1010001'
 const source={shop,month:'1405/10',asOf,bomSource:'synthetic-source-hash',orders:[{id:'sample:1',code:set,name:'ست آزمایشی',unit:'ست',quantity:5,dueDate:'1405/10/30'}],goods:[{code:set,name:'ست آزمایشی',unit:'ست',variants:[{key:'synthetic-set',output:1,stage:'ست',materials:[{code:cut,name:'برش آزمایشی',unit:'عدد',quantity:1}]}]},{code:cut,name:'برش آزمایشی',unit:'عدد',variants:[{key:'synthetic-cut',output:1,stage:'برش',materials:[{code:material,name:'پارچه آزمایشی',unit:'متر',quantity:1.2}]}]},{code:material,name:'پارچه آزمایشی',unit:'متر',variants:[]}],reference:{rows:[{warehouse:'cut-warehouse',code:cut,unit:'عدد',balance:900,reconciled:true}]}}
@@ -26,4 +28,16 @@ test('selected formula brings exact components, not historical balance or arbitr
  assert.equal(makeManagerContext(source,{...draft,fulfilled:[{id:'sample:1',quantity:''}]}).ok,false)
  const wrongRoute=[{...routes[0],materials:[{code:cut,warehouse:'wrong-warehouse'}]},routes[1]]
  assert.equal(makeManagerContext(source,{...draft,routes:wrongRoute}).reason,'material-warehouse-required:'+cut)
+})
+
+test('real XLSX round trip and exported historical balance cannot be imported as free stock',async()=>{
+ const workbook=productionWorkbook([{name:'stock',rows:[['انبار','کد کالا','واحد','موجودی آزاد'],['11',cut,'عدد',0],['مواد',material,'متر',20.5]]}])
+ const rows=await readExcel(Buffer.from(workbook))
+ const loaded=readWarehouseRows(rows)
+ assert.equal(loaded.ok,true)
+ assert.equal(loaded.rows[0].free,0);assert.equal(loaded.rows[1].free,20.5)
+ const oldHistoricalColumns=[['انبار','کد کالا','واحد','موجودی انبار'],['11',cut,'عدد',900]]
+ assert.equal(readWarehouseRows(oldHistoricalColumns).reason,'stock-header-required')
+ const noFree=makeManagerContext({...source,reference:{...source.reference,asOf:null,rows:[{warehouse:'cut-warehouse',code:cut,unit:'عدد',balance:900,reconciled:true}]}},{...draft,stock:draft.stock.filter(x=>x.code!==cut)})
+ assert.equal(noFree.ok,false);assert.equal(noFree.reason,'stock-required:'+cut)
 })
