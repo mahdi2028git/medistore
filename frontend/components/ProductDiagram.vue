@@ -3,11 +3,12 @@ import {computed,ref,watch,useId} from 'vue'
 import {packageTitle} from '../utils/storefront-product-media.mjs'
 import {previewPhotoCandidates,samplePreviewCandidates,inlinePreviewFor} from '../utils/storefront-inline-thumbnails.mjs'
 import {productParts} from '../utils/product-diagrams.js'
-const props=defineProps({product:{type:Object,required:true},compact:Boolean,preferPhoto:Boolean})
+const props=defineProps({product:{type:Object,required:true},compact:Boolean,preferPhoto:Boolean,photoOnly:Boolean})
+const emit=defineEmits(['photo-unavailable'])
 const failed=ref([])
-const photoUrls=computed(()=>props.preferPhoto?previewPhotoCandidates(props.product,props.compact):[])
+const photoUrls=computed(()=>(props.preferPhoto||props.photoOnly)?previewPhotoCandidates(props.product,props.compact):[])
 const photo=computed(()=>photoUrls.value.find(url=>!failed.value.includes(url))||null)
-const markPhotoFailed=()=>{if(photo.value)failed.value=[...failed.value,photo.value]}
+const markPhotoFailed=()=>{if(photo.value)failed.value=[...failed.value,photo.value];if(props.photoOnly&&!photo.value)emit('photo-unavailable',props.product.id)}
 const sampleFailed=ref([])
 const sampleUrls=computed(()=>samplePreviewCandidates(props.compact))
 const samplePhoto=computed(()=>sampleUrls.value.find(url=>!sampleFailed.value.includes(url))||null)
@@ -34,13 +35,13 @@ function choose(key){if(!props.compact){active.value=active.value===key?null:key
   <span v-if="photo" class="pv-original">
   <img :class="{'pv-set':isStaticPhoto('/media/products/2078834-set.webp'),'pv-drape':isStaticPhoto('/media/products/2078097-drape.webp')}" :key="photo" :src="photo" class="catalog-product-photo" :alt="product.name" width="600" height="600" :loading="compact?'lazy':'eager'" decoding="async" @error="markPhotoFailed">
   </span>
-  <span v-else-if="sample" class="pv-pack" role="img" :aria-label="'نمونه بسته‌بندی '+sample">
+  <span v-else-if="!photoOnly&&sample" class="pv-pack" role="img" :aria-label="'نمونه بسته‌بندی '+sample">
     <span class="pv-print"><img class="pv-pack-base"  :src="samplePhoto" :key="samplePhoto" alt="" width="1536" height="1152" :loading="compact?'lazy':'eager'" @error="markSampleFailed">
     <span class="pv-title" dir="rtl" :class="{'pv-long':sample.length>30}">{{ sample }}</span>
     </span>
     <span class="pv-tag" dir="rtl">نمونه بسته‌بندی</span>
   </span>
-  <template v-else-if="parts.length">
+  <template v-else-if="!photoOnly&&parts.length">
     <div v-if="!compact" class="pv-heading"><div><small>تصویر شماتیک اجزای محصول</small><h3>{{product.name}}</h3></div><span>{{count.toLocaleString('fa-IR')}} جزء</span></div>
     <div class="pv-stage"><div v-if="!compact" class="pv-stagebar"><span>● {{selected?'نمای نزدیک جزء':'نمای تفکیکی محصول'}}</span><span>{{count.toLocaleString('fa-IR')}} جزء</span></div><div class="pv-art" :class="{'pv-zoomed':zoom>1}">
       <svg :viewBox="'0 0 '+(displayed.length*166)+' 176'" :aria-label="'طرح شماتیک '+product.name" :role="compact?'img':'group'" xmlns="http://www.w3.org/2000/svg" :style="!compact?{width:(zoom*100)+'%'}:undefined">
@@ -90,9 +91,9 @@ function choose(key){if(!props.compact){active.value=active.value===key?null:key
     <small v-if="compact && preferPhoto" class="diagram-caption">تصویر شماتیک</small>
     <small v-if="!compact" class="pv-note">طرح شماتیک برای شناخت محصول است؛ عکس واقعی، رنگ قطعی یا الگوی برش نیست. ابعاد و جزئیات فقط بر اساس مشخصات ثبت‌شده نمایش داده می‌شوند.</small>
   </template>
-  <div v-else class="pv-empty">نمای تصویری این محصول هنوز ثبت نشده است.</div>
-  <button v-if="!compact && (failed.length||sampleFailed.length) && !photo" type="button" class="pv-retry" @click="retryPhoto">بارگذاری دوباره عکس</button>
-  <small v-if="sample && !compact" class="pv-caption">نام کالا روی عکس نمونه درج شده است. تعداد، سری ساخت و تاریخ روی عکس مربوط به بستهٔ نمونه است.</small>
+  <div v-else-if="!photoOnly" class="pv-empty">نمای تصویری این محصول هنوز ثبت نشده است.</div>
+  <button v-if="!photoOnly && !compact && (failed.length||sampleFailed.length) && !photo" type="button" class="pv-retry" @click="retryPhoto">بارگذاری دوباره عکس</button>
+  <small v-if="!photoOnly && sample && !compact" class="pv-caption">نام کالا روی عکس نمونه درج شده است. تعداد، سری ساخت و تاریخ روی عکس مربوط به بستهٔ نمونه است.</small>
 </div>
 </template>
 <style scoped>
