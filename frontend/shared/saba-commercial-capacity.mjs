@@ -149,7 +149,7 @@ export function commercialPlanStatus(saved,orders,asOf){
 // subset in the stable cart order, not independent per-line capacities that
 // could be incorrectly added together. Bounded for free-tier execution.
 export function jointCapacityToPromise(input,candidates){
- const unknown=(reason)=>({unknown:true,reason,fullCartFeasible:null,earliestFeasibleDate:null,lines:(candidates||[]).map(c=>({id:c.id,code:c.code,name:c.name,unit:c.unit,requested:c.quantity,maxAcceptable:null,earliestFeasibleDate:null}))})
+ const unknown=(reason)=>({unknown:true,reason,fullCartFeasible:null,earliestFeasibleDate:null,lines:(Array.isArray(candidates)?candidates:[]).map(c=>({id:c.id,code:c.code,name:c.name,unit:c.unit,requested:c.quantity,maxAcceptable:null,earliestFeasibleDate:null}))})
  if(!validatePlanningContext(input.context,input)||!Array.isArray(candidates)||!candidates.length||candidates.length>12)return unknown('verified-context-or-cart-required')
  if(!Array.isArray(input.orders)||input.orders.length>150||input.context.recipes.length>300)return unknown('scope-too-large-for-preview')
  if(!unique(candidates,c=>c.id)||candidates.some(c=>c.confirmed!==false||c.shop!==input.shop||!safeName(c.id)||!safeName(c.name)||!validCode(c.code)||!['عدد','ست'].includes(c.unit)||!qty(c.quantity)||c.quantity<=0||!validDate(c.dueDate)||c.dueDate<input.asOf||!c.dueDate.startsWith(input.month+'/')||input.orders.some(o=>o.id===c.id)))return unknown('invalid-candidate')
@@ -181,7 +181,7 @@ export function jointCapacityToPromise(input,candidates){
  }
  const partial=accepted.length?simulate(accepted):null
  const finish=(p,id)=>{if(!p?.finishable)return null;const dates=p.assignments.filter(a=>a.purpose===id).map(a=>a.date).sort();return dates.at(-1)||firstWorking}
- return {unknown:false,reason:fullCartFeasible?'':'joint-cart-shortfall',fullCartFeasible,earliestFeasibleDate:earliest,lowerCapacityScenario:true,orderPriority:'cart-line-order',lines:candidates.map(c=>({id:c.id,code:c.code,name:c.name,unit:c.unit,requested:c.quantity,maxAcceptable:accepted.find(a=>a.id===c.id)?.quantity??0,earliestFeasibleDate:finish(earliestPlan,c.id),acceptedSubsetCompletionDate:finish(partial,c.id)}))}
+ return {unknown:false,reason:fullCartFeasible?'':'joint-cart-shortfall',fullCartFeasible,earliestFeasibleDate:earliest,lowerCapacityScenario:true,earliestIsVerifiedScenarioNotOptimal:true,orderPriority:'cart-line-order',lines:candidates.map(c=>({id:c.id,code:c.code,name:c.name,unit:c.unit,requested:c.quantity,maxAcceptable:accepted.find(a=>a.id===c.id)?.quantity??0,earliestFeasibleDate:finish(earliestPlan,c.id),acceptedSubsetCompletionDate:accepted.some(a=>a.id===c.id)?finish(partial,c.id):null}))}
 }
 // Two workshop contexts may share an initial stock count or resource. Never
 // independently promise both if a common constraint is present.
