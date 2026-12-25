@@ -168,7 +168,7 @@ async function loadFooterMap(){
 }
 onBeforeUnmount(()=>{footerMapClosed=true;clearTimeout(footerTileTimer);footerMap?.remove()})
 </script>
-<template><header><div class="store-contact-bar" aria-label="تماس با فروشگاه"><a href="tel:+982191015246"><span>شماره تماس فروشگاه و پشتیبانی:</span> <bdi dir="ltr">02191015246</bdi></a><a href="/contact-us">تماس با ما</a></div><nav><a class="brand" href="/"><img src="/meditoos-icon.png" alt="" width="44" height="44"> مدی‌طوس<small>پوشاک و ملزومات پزشکی</small></a><button class="nav-button" @click="go('catalog')">محصولات</button><a class="nav-button" :href="user?'/account':'/login'">{{user?'حساب من':'ورود / ثبت‌نام'}}</a><a v-if="!customerApp" href="/dashboard">پنل مدیریت</a><a class="cart-button page-link" href="/cart">سبد خرید ({{qty}})</a></nav><div class="store-searchbar"><form @submit.prevent="searchSite" @focusout="e=>{if(!e.currentTarget.contains(e.relatedTarget))closeSearch()}" @keydown.esc="closeSearch"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><input v-model="headerQuery" type="search" aria-label="جستجوی سراسری کالا" placeholder="نام کالا، مدل یا اندازه را جستجو کنید" @focus="searchOpen=true" @input="searchOpen=true;loadSearchCatalog()" :aria-expanded="searchOpen&&!!headerQuery.trim()" aria-controls="search-suggestions"><button type="submit">جستجو</button><div v-if="searchOpen&&headerQuery.trim()" id="search-suggestions" class="search-suggestions"><small>پیشنهادهای جستجو</small><a v-for="p in suggestions" :key="p.id" :href="'/products/'+p.id"><ProductDiagram :product="p" compact prefer-photo/><span><strong>{{p.name}}</strong><small>{{p.group}}</small></span><span aria-hidden="true">←</span></a><p v-if="catalogPending" role="status">در حال دریافت محصولات…</p><p v-else-if="error" role="status">دریافت محصولات ممکن نشد؛ جستجو را دوباره امتحان کنید.</p><p v-else-if="!suggestions.length">محصول مشابهی پیدا نشد.</p><button type="submit" class="suggest-all">مشاهده همه نتایج</button></div></form><a href="/#buying-guide">راهنمای خرید</a><a href="/orders">پیگیری سفارش</a><a href="/about">درباره ما</a><a href="/services">خدمات</a><a href="/contact-us">تماس با ما</a></div></header><main><p v-if="!online" role="status" class="muted">ارتباط اینترنت قطع است؛ سبد خرید روی دستگاه نگه داشته می‌شود. پس از اتصال، برای ثبت نهایی به سبد برگردید.</p><p v-if="localWarning" role="alert">{{localWarning}}</p><section v-if="view==='home'&&!installed" class="install-banner"><button @click="installApp">نصب اپ مدیتوس</button><small role="status">{{installMessage}}</small></section><section v-if="view==='home'" class="hero editorial"><div><small>MEDI TOOS · PROFESSIONAL MEDICAL WEAR</small><h1>{{heroText.title}}</h1><p>{{heroText.description}}</p><div class="hero-actions"><button class="hero-button" @click="showCatalog">مشاهده محصولات صبا</button><a class="hospital-hero-link" href="#hospital-purchasing">خرید عمدهٔ بیمارستانی</a><a v-if="heroProduct" class="hero-detail-link" :href="'/products/'+heroProduct.id">جزئیات محصول ←</a><a href="#contact-info" class="hero-contact-link"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.9v2.8a2 2 0 0 1-2.2 2A19.8 19.8 0 0 1 11 18.6a19.5 19.5 0 0 1-6-6 19.8 19.8 0 0 1-3.1-8.8A2 2 0 0 1 4 1.7h2.8a2 2 0 0 1 2 1.7l.5 2.8a2 2 0 0 1-.6 2l-1.2 1.2a16 16 0 0 0 6 6l1.2-1.2a2 2 0 0 1 2-.6l2.8.5a2 2 0 0 1 2.5 2.8z"/></svg> ارتباط با ما</a></div></div><div class="hero-showcase"><div class="hero-visual-label">کاتالوگ تصویری صبا</div><ProductDiagram v-if="heroProduct" :product="heroProduct" compact/><div class="hero-visual-caption"><strong>{{heroProduct?.name||'پوشاک پزشکی'}}</strong><small>تصویر شماتیک محصول</small></div><button v-if="heroProduct" class="hero-visual-button" @click="openVisual(heroProduct)">مشاهده اجزای محصول ←</button><div v-if="heroSlides.length>1" class="hero-pager"><button type="button" aria-label="ویترین قبلی" @click="moveHero(-1)">‹</button><button v-for="(slide,i) in heroSlides" :key="slide.id" type="button" class="hero-dot" :aria-label="slide.label" :aria-pressed="heroIndex===i" @click="heroIndex=i"></button><button type="button" aria-label="ویترین بعدی" @click="moveHero(1)">›</button></div></div></section><div v-if="view==='home'" class="benefits"><div>کاتالوگ اصلی صبا<small>محصولات قابل فروش</small></div><div>ثبت درخواست خرید<small>استعلام و بررسی قیمت</small></div><div>پیگیری سفارش<small>از طریق حساب کاربری</small></div></div><section v-if="view==='login'" id="account" class="account standalone-login"><h2>{{register?'ایجاد حساب کاربری':'ورود به مدیتوس'}}</h2><template v-if="user"><p>شما وارد حساب خود شده‌اید.</p><a class="page-link" href="/account">حساب من</a></template><form v-else @submit.prevent="authenticate"><input v-if="register" v-model.trim="name" autocomplete="name" aria-label="نام کامل" required maxlength="100" placeholder="نام"><input v-model.trim="email" autocomplete="email" aria-label="ایمیل" type="email" maxlength="254" required placeholder="ایمیل"><input v-model="password" :autocomplete="register?'new-password':'current-password'" aria-label="رمز عبور" maxlength="128" :type="showPassword?'text':'password'" required minlength="8" placeholder="رمز عبور"><input v-if="register" v-model="confirmPassword" :type="showPassword?'text':'password'" autocomplete="new-password" aria-label="تکرار رمز عبور" required minlength="8" maxlength="128" placeholder="تکرار رمز عبور"><button type="button" class="secondary" @click="showPassword=!showPassword">{{showPassword?'پنهان کردن رمز':'نمایش رمز'}}</button><button :disabled="authBusy">{{authBusy?'در حال ارسال…':register?'ایجاد حساب کاربری':'ورود'}}</button><button type="button"  :disabled="authBusy" @click="register=!register;authMessage='';confirmPassword='';password='';showPassword=false">{{register?'حساب دارم':'ثبت نام'}}</button></form><p role="status">{{authMessage}}</p><div v-if="signupVerifyNext" class="notice"><p>برای فعال شدن امکان بازیابی رمز با ایمیل، نشانی ایمیل‌تان را تأیید کنید.</p><a class="page-link" :href="'/email-access?next='+signupVerifyNext.slice(1)">تأیید ایمیل</a> <a class="page-link" :href="signupVerifyNext">ادامه بدون تأیید</a></div><details v-if="!user&&!register" class="recovery"><summary>رمز عبورم را فراموش کرده‌ام</summary>
+<template><header><div class="store-contact-bar" aria-label="تماس با فروشگاه"><a href="tel:+982191015246"><span>شماره تماس فروشگاه و پشتیبانی:</span> <bdi dir="ltr">02191015246</bdi></a><a href="/contact-us">تماس با ما</a></div><nav><a class="brand" href="/"><img src="/meditoos-icon.png" alt="" width="44" height="44"> <span class="brand-wordmark">مدی‌طوس<small>پوشاک و ملزومات پزشکی</small></span></a><button class="nav-button" @click="go('catalog')">محصولات</button><a class="nav-button" :href="user?'/account':'/login'">{{user?'حساب من':'ورود / ثبت‌نام'}}</a><a v-if="!customerApp" href="/dashboard">پنل مدیریت</a><a class="cart-button page-link" href="/cart">سبد خرید ({{qty}})</a></nav><div class="store-searchbar"><form @submit.prevent="searchSite" @focusout="e=>{if(!e.currentTarget.contains(e.relatedTarget))closeSearch()}" @keydown.esc="closeSearch"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><input v-model="headerQuery" type="search" aria-label="جستجوی سراسری کالا" placeholder="نام کالا، مدل یا اندازه را جستجو کنید" @focus="searchOpen=true" @input="searchOpen=true;loadSearchCatalog()" :aria-expanded="searchOpen&&!!headerQuery.trim()" aria-controls="search-suggestions"><button type="submit">جستجو</button><div v-if="searchOpen&&headerQuery.trim()" id="search-suggestions" class="search-suggestions"><small>پیشنهادهای جستجو</small><a v-for="p in suggestions" :key="p.id" :href="'/products/'+p.id"><ProductDiagram :product="p" compact prefer-photo/><span><strong>{{p.name}}</strong><small>{{p.group}}</small></span><span aria-hidden="true">←</span></a><p v-if="catalogPending" role="status">در حال دریافت محصولات…</p><p v-else-if="error" role="status">دریافت محصولات ممکن نشد؛ جستجو را دوباره امتحان کنید.</p><p v-else-if="!suggestions.length">محصول مشابهی پیدا نشد.</p><button type="submit" class="suggest-all">مشاهده همه نتایج</button></div></form><a href="/#buying-guide">راهنمای خرید</a><a href="/orders">پیگیری سفارش</a><a href="/about">درباره ما</a><a href="/services">خدمات</a><a href="/contact-us">تماس با ما</a></div></header><main :class="{'storefront-home':view==='home'}"><p v-if="!online" role="status" class="muted">ارتباط اینترنت قطع است؛ سبد خرید روی دستگاه نگه داشته می‌شود. پس از اتصال، برای ثبت نهایی به سبد برگردید.</p><p v-if="localWarning" role="alert">{{localWarning}}</p><section v-if="view==='home'&&!installed" class="install-banner"><button @click="installApp">نصب اپ مدیتوس</button><small role="status">{{installMessage}}</small></section><section v-if="view==='home'" class="hero editorial"><div><small>MEDI TOOS · PROFESSIONAL MEDICAL WEAR</small><h1>{{heroText.title}}</h1><p>{{heroText.description}}</p><div class="hero-actions"><button class="hero-button" @click="showCatalog">مشاهده محصولات صبا</button><a class="hospital-hero-link" href="#hospital-purchasing">خرید عمدهٔ بیمارستانی</a><a v-if="heroProduct" class="hero-detail-link" :href="'/products/'+heroProduct.id">جزئیات محصول ←</a><a href="#contact-info" class="hero-contact-link"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.9v2.8a2 2 0 0 1-2.2 2A19.8 19.8 0 0 1 11 18.6a19.5 19.5 0 0 1-6-6 19.8 19.8 0 0 1-3.1-8.8A2 2 0 0 1 4 1.7h2.8a2 2 0 0 1 2 1.7l.5 2.8a2 2 0 0 1-.6 2l-1.2 1.2a16 16 0 0 0 6 6l1.2-1.2a2 2 0 0 1 2-.6l2.8.5a2 2 0 0 1 2.5 2.8z"/></svg> ارتباط با ما</a></div></div><div class="hero-showcase"><div class="hero-visual-label">کاتالوگ تصویری صبا</div><ProductDiagram v-if="heroProduct" :product="heroProduct" compact/><div class="hero-visual-caption"><strong>{{heroProduct?.name||'پوشاک پزشکی'}}</strong><small>تصویر شماتیک محصول</small></div><button v-if="heroProduct" class="hero-visual-button" @click="openVisual(heroProduct)">مشاهده اجزای محصول ←</button><div v-if="heroSlides.length>1" class="hero-pager"><button type="button" aria-label="ویترین قبلی" @click="moveHero(-1)">‹</button><button v-for="(slide,i) in heroSlides" :key="slide.id" type="button" class="hero-dot" :aria-label="slide.label" :aria-pressed="heroIndex===i" @click="heroIndex=i"></button><button type="button" aria-label="ویترین بعدی" @click="moveHero(1)">›</button></div></div></section><div v-if="view==='home'" class="benefits"><div><span class="benefit-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 7h8M8 11h8M8 15h5"/></svg></span><span class="benefit-copy">کاتالوگ اصلی صبا<small>محصولات قابل فروش</small></span></div><div><span class="benefit-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 4h2l2.4 11h10.8l2.5-8H6"/><circle cx="9" cy="19" r="1"/><circle cx="18" cy="19" r="1"/></svg></span><span class="benefit-copy">ثبت درخواست خرید<small>استعلام و بررسی قیمت</small></span></div><div><span class="benefit-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12l3 3 5-6"/></svg></span><span class="benefit-copy">پیگیری سفارش<small>از طریق حساب کاربری</small></span></div></div><section v-if="view==='login'" id="account" class="account standalone-login"><h2>{{register?'ایجاد حساب کاربری':'ورود به مدیتوس'}}</h2><template v-if="user"><p>شما وارد حساب خود شده‌اید.</p><a class="page-link" href="/account">حساب من</a></template><form v-else @submit.prevent="authenticate"><input v-if="register" v-model.trim="name" autocomplete="name" aria-label="نام کامل" required maxlength="100" placeholder="نام"><input v-model.trim="email" autocomplete="email" aria-label="ایمیل" type="email" maxlength="254" required placeholder="ایمیل"><input v-model="password" :autocomplete="register?'new-password':'current-password'" aria-label="رمز عبور" maxlength="128" :type="showPassword?'text':'password'" required minlength="8" placeholder="رمز عبور"><input v-if="register" v-model="confirmPassword" :type="showPassword?'text':'password'" autocomplete="new-password" aria-label="تکرار رمز عبور" required minlength="8" maxlength="128" placeholder="تکرار رمز عبور"><button type="button" class="secondary" @click="showPassword=!showPassword">{{showPassword?'پنهان کردن رمز':'نمایش رمز'}}</button><button :disabled="authBusy">{{authBusy?'در حال ارسال…':register?'ایجاد حساب کاربری':'ورود'}}</button><button type="button"  :disabled="authBusy" @click="register=!register;authMessage='';confirmPassword='';password='';showPassword=false">{{register?'حساب دارم':'ثبت نام'}}</button></form><p role="status">{{authMessage}}</p><div v-if="signupVerifyNext" class="notice"><p>برای فعال شدن امکان بازیابی رمز با ایمیل، نشانی ایمیل‌تان را تأیید کنید.</p><a class="page-link" :href="'/email-access?next='+signupVerifyNext.slice(1)">تأیید ایمیل</a> <a class="page-link" :href="signupVerifyNext">ادامه بدون تأیید</a></div><details v-if="!user&&!register" class="recovery"><summary>رمز عبورم را فراموش کرده‌ام</summary>
 <p v-if="!emailAccessEnabled&&!smsResetReady">بازیابی خودکار رمز در حال حاضر فعال نیست. از پشتیبانی راهنمایی بگیرید و رمز یا کد تأییدتان را برای کسی نفرستید.</p>
 <a v-if="emailAccessEnabled" class="page-link" :href="'/email-access?mode=reset&next='+(['cart','orders','account'].includes(route.query.next)?route.query.next:'account')">{{emailAccessPublic?'بازیابی با ایمیل تأییدشده':'بازیابی آزمایشی با ایمیل'}}</a><p v-if="emailAccessEnabled&&!emailAccessPublic" class="muted">فعلاً فقط حساب آزمایشی مجاز که ایمیل خود را تأیید کرده است می‌تواند از این روش استفاده کند.</p>
 <button v-if="smsResetReady" type="button" class="secondary" @click="smsEntry?.recover()">بازیابی با شمارهٔ متصل به حساب</button>
@@ -293,4 +293,169 @@ footer{padding-bottom:calc(92px + env(safe-area-inset-bottom,0px))}
 
 <style scoped>
 .product-label-reference{display:flex;align-items:flex-start;gap:1rem;flex-wrap:wrap;margin:1.75rem 0;padding:1rem;border:1px solid #dce5eb;border-radius:12px}.product-label-reference img{display:block;width:min(100%,180px);height:auto;border-radius:8px}.product-label-reference figcaption{display:grid;gap:.45rem;max-width:28rem;line-height:1.7}.product-label-reference small{color:#405164}
+</style>
+
+<style scoped>
+/* Storefront-only presentation refinement. No shared or dashboard styles. */
+header{padding:9px clamp(12px,4vw,48px) 2px;background:#fff;box-shadow:0 6px 26px #153d4b0d}
+header>.store-contact-bar{padding:4px 0 8px;font-size:12px;border-bottom:1px solid #e8eff1}
+header>.store-contact-bar a{font-weight:600;color:#28576a}
+header>nav{min-height:64px;gap:clamp(10px,2vw,24px);padding:8px 0}
+header>nav .brand{display:flex;align-items:center;gap:10px;line-height:1.35;color:#123b4d;font-size:25px;text-decoration:none}
+header>nav .brand img{width:44px;height:44px;border-radius:12px;flex-shrink:0}
+.brand-wordmark{display:flex;flex-direction:column;gap:3px}
+.brand-wordmark small{font-size:11px;color:#52717b;line-height:1.5}
+header>nav .nav-button{font-weight:600;border-radius:9px}
+header>nav .cart-button{border:1px solid #cfe7e5;background:#edf8f7;color:#08635f;font-weight:700;min-height:44px;padding:8px 14px;white-space:nowrap;box-shadow:none}
+header>nav .cart-button:hover{background:#dff3f1;text-decoration:none}
+header>.store-searchbar{padding:2px 0 10px;gap:clamp(9px,1.4vw,17px)}
+.store-searchbar form{background:#f0f6f7;border:1px solid #e0eaed;border-radius:13px;padding:5px 8px 5px 10px;min-height:49px}
+.store-searchbar form input{padding:6px 0;line-height:1.6}
+.store-searchbar form button{min-height:36px;border-radius:9px;padding:5px 13px;background:#087d79;font-weight:650}
+.store-searchbar>a{font-weight:600;color:#365b69}
+.storefront-home{padding-top:18px}
+.storefront-home>section{margin-block:22px;border-color:#e0e9ec;box-shadow:0 8px 28px #152f4106}
+.storefront-home>.install-banner{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:6px 11px;margin:0 0 12px;border:1px solid #dfeaed;border-radius:12px;background:#fff;box-shadow:none}
+.storefront-home>.install-banner button{background:#e8f4f3;color:#0c615e;padding:5px 12px;border-radius:8px;font-size:12px;min-height:34px;font-weight:700}
+.storefront-home>.hero.editorial{position:relative;display:grid;grid-template-columns:1.05fr minmax(0,.95fr);align-items:center;gap:clamp(22px,4.5vw,56px);padding:clamp(24px,4vw,48px);min-height:380px;margin-top:12px;background:radial-gradient(ellipse at 2% 12%,#1c7981 0%,transparent 62%),linear-gradient(130deg,#102c45,#075f64);border:1px solid #1b6571;border-radius:28px;box-shadow:0 14px 36px #103d4a20}
+.hero.editorial>div:first-child{min-width:0}
+.hero.editorial>div:first-child>small{display:inline-block;background:#ffffff14;border:1px solid #b2e3e03b;border-radius:999px;padding:6px 13px;color:#d4fcf5;font-size:11px;font-weight:700;letter-spacing:.065em;line-height:1.6}
+.hero.editorial h1{font-size:clamp(28px,4vw,46px);line-height:1.48;margin:16px 0 12px;font-weight:800;text-wrap:balance}
+.hero.editorial>div:first-child>p{margin:0 0 20px;max-width:43rem;line-height:1.95;color:#e4f4f7;font-size:clamp(14px,1.4vw,16px)}
+.hero-actions{gap:9px;align-items:stretch}
+.hero-actions .hero-button,.hero-actions .hospital-hero-link,.hero-actions .hero-detail-link,.hero-actions .hero-contact-link{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:9px 14px;font-size:13px;line-height:1.65;text-decoration:none;border-radius:11px;font-weight:700}
+.hero-actions .hero-button{background:#fff;color:#0b5e5e;border:1px solid #fff;box-shadow:0 5px 16px #042c3630}
+.hero-actions .hero-button:hover{background:#e5f7f4;color:#075452}
+.hero-actions .hospital-hero-link{background:#d8f1ee;color:#123e47;border:1px solid #d8f1ee}
+.hero-actions .hero-detail-link,.hero-actions .hero-contact-link{background:#ffffff10;color:#fff;border:1px solid #cde9e888}
+.hero-actions .hero-detail-link:hover,.hero-actions .hero-contact-link:hover{background:#ffffff24;text-decoration:none}
+.hero-showcase{isolation:isolate;align-content:center;gap:10px;padding:16px 22px;background:radial-gradient(ellipse at 50% 40%,#fff 0%,#edf6f6 70%,#dfedee 100%);border-radius:24px;border:1px solid #ffffffa9;box-shadow:0 16px 44px #062d3c35}
+.hero-showcase .hero-visual-label{justify-self:start;padding:4px 10px;background:#fff;border:1px solid #dae9e8;border-radius:8px;font-size:11px;color:#285b64;line-height:1.65}
+.hero-showcase .hero-visual-caption{padding-block:3px;border-top:1px solid #ccdedf}
+.hero-showcase .hero-visual-caption strong{font-size:16px;line-height:1.65;color:#123b4b}
+.hero-showcase .hero-visual-caption small{font-size:12px;color:#496b76;letter-spacing:normal}
+.hero-showcase .hero-visual-button{padding:8px 13px;min-height:42px;border-radius:10px;font-size:13px;font-weight:650;background:#126364}
+.hero-showcase .hero-pager{gap:5px;min-height:42px}
+.hero-showcase .hero-pager button{min-width:42px;width:42px;height:42px;padding:0;border-radius:11px}
+.hero-showcase .hero-pager .hero-dot{position:relative;width:24px;min-width:24px;height:42px;background:transparent;border:0;box-shadow:none}
+.hero-showcase .hero-pager .hero-dot[aria-pressed=true]{width:34px;min-width:34px;background:transparent}
+.hero-showcase .hero-pager .hero-dot::after{content:'';position:absolute;inset:auto 50% 50% auto;transform:translate(50%,50%);width:9px;height:9px;background:#b1c9cc;border-radius:999px;pointer-events:none}
+.hero-showcase .hero-pager .hero-dot[aria-pressed=true]::after{width:23px;background:#087d79}
+.storefront-home .benefits{gap:12px;margin:2px 0 24px}
+.storefront-home .benefits>div{display:flex;align-items:center;gap:11px;text-align:start;padding:12px 15px;border:1px solid #dce8e9;box-shadow:0 3px 14px #143d4c07;border-radius:14px;min-width:0;font-size:14px}
+.benefit-icon{flex:0 0 40px;display:grid;place-items:center;width:40px;height:40px;background:#e6f4f2;color:#176966;border-radius:11px}
+.benefit-icon svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.benefit-copy{min-width:0;line-height:1.65}
+.benefit-copy small{margin-top:3px;font-size:11px}
+.storefront-home .section-title{gap:12px;margin-bottom:12px;align-items:center}
+.storefront-home .section-title h2{margin:3px 0 0;font-size:clamp(20px,2.4vw,26px);font-weight:800;line-height:1.5;color:#173c4c}
+.storefront-home .section-title>div>small{color:#176965;font-weight:600;font-size:12px}
+.storefront-home .visual-collections{padding:clamp(16px,2.4vw,24px);border-radius:22px}
+.visual-collection-grid{gap:clamp(8px,1.5vw,14px)}
+.visual-collection{background:#f7fbfb;border:1px solid #dae9e8;border-radius:16px;padding:12px;gap:5px;min-height:0}
+.visual-collection strong{font-size:15px;line-height:1.6}
+.visual-collection small{font-size:11px;line-height:1.7}
+.visual-collection:hover,.visual-collection:focus-visible{background:#fff;border-color:#98c9c4;box-shadow:0 8px 22px #193c5015}
+.storefront-home .hospital-purchasing{background:#f5faf9;border-color:#dbeae7;border-radius:22px}
+.hospital-steps li{border-radius:14px;box-shadow:0 3px 12px #16394407}
+.storefront-home .garment-gallery{border-radius:22px;background:#fff}
+.garment-gallery figure{border-radius:16px;box-shadow:0 3px 12px #1639440b}
+.storefront-home .featured-shelf{background:linear-gradient(135deg,#102f45,#11666b);border:1px solid #266f75;border-radius:24px;padding:clamp(16px,2.6vw,28px)}
+.storefront-home .featured-shelf .section-title h2{color:#fff}
+.storefront-home .featured-shelf .section-title small{color:#d2f3ef}
+.shelf-item,.recent-tile{border-radius:14px;padding:11px;margin:0;gap:8px;box-shadow:0 4px 16px #132f4111;min-width:184px;width:184px;flex-basis:184px}
+.shelf-item strong,.recent-tile strong{font-size:13px;font-weight:750;line-height:1.7}
+.shelf-item small{font-size:13px;font-weight:700;color:#0a665f}
+.shelf-item button{min-height:42px;font-weight:650}
+.storefront-home #catalog{border-radius:22px;padding:clamp(14px,2.8vw,28px)}
+#catalog .section-title input{min-height:45px;border-color:#cfe1e4;background:#f8fbfc}
+#catalog .catalog-controls{padding:10px 0;border-top:1px solid #e7eef0;border-bottom:1px solid #e7eef0;gap:8px}
+#catalog .catalog-controls select,#catalog .product-filters select{border:1px solid #d3e2e4;background:#fbfdfd;border-radius:9px;min-height:40px}
+#catalog .categories{scrollbar-width:thin;padding-block:12px}
+#catalog .chip{background:#eff6f6;color:#28505d;border:1px solid #e1ecec;min-height:40px;font-weight:600}
+#catalog .chip.chosen,#catalog .chip[aria-pressed=true]{background:#087d79;color:#fff;border-color:#087d79}
+#catalog .product-filters label{color:#315667;font-weight:600}
+#catalog .product-filters button{min-height:40px}
+#catalog .goods-grid{gap:clamp(10px,1.5vw,18px)}
+#catalog .goods-card{min-width:0;border:1px solid #dce8e8;background:#fff;border-radius:18px;box-shadow:0 3px 14px #193c5008}
+#catalog .goods-card:hover,#catalog .goods-card:focus-within{border-color:#9fcfc8;box-shadow:0 9px 24px #193c5014}
+#catalog .product-art{margin:7px;min-height:165px;border-radius:13px;background:radial-gradient(ellipse at 50% 38%,#fff 0%,#f0f7f7 65%,#e4f1f0 100%)!important;width:calc(100% - 14px);padding:8px}
+#catalog .product-art :deep(.pv-mini .catalog-product-photo){height:144px;width:100%;max-width:100%;object-fit:contain;opacity:1;border-radius:10px}
+#catalog .product-art :deep(.pv-mini .pv-pack){max-width:172px;width:100%}
+#catalog .product-art :deep(.pv-mini .pv-art svg){height:134px;max-width:100%;width:100%}
+#catalog .goods-body{padding:11px 13px 15px;gap:8px}
+#catalog .card-top>small{padding:3px 7px;border-radius:7px;background:#eef5f5;color:#446977;font-size:11px;line-height:1.65;overflow-wrap:anywhere;min-width:0}
+#catalog .favorite{flex-shrink:0;padding:0 7px;min-width:38px;min-height:38px;line-height:1;color:#087d79;background:#f0f8f6;border:1px solid #dfeeea;border-radius:11px;font-size:23px}
+#catalog .favorite[aria-pressed=true]{color:#a73555;background:#fff0f3;border-color:#efd3dd}
+#catalog .goods-body h3{margin:0;min-height:44px;line-height:1.6}
+#catalog .goods-body h3 a{font-size:15px;font-weight:750;line-height:1.65;color:#173849;text-decoration:none}
+#catalog .goods-body h3 a:hover{color:#087d79;text-decoration:underline}
+#catalog .goods-body>small{font-size:11px;color:#4d6c78;line-height:1.6}
+#catalog .catalog-price{display:block;width:100%;align-self:stretch;margin-top:auto;padding:7px 10px;border:1px solid #dceee9;background:#f0f8f5;border-radius:9px;color:#075d55;font-size:14px;line-height:1.6}
+#catalog .card-actions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px}
+#catalog .card-actions a,#catalog .card-actions button{line-height:1.6;min-height:42px;padding:6px 7px;text-align:center;justify-content:center;display:inline-flex;align-items:center;font-size:12px;font-weight:700;white-space:normal;overflow-wrap:anywhere;border-radius:9px}
+#catalog .card-actions .product-more{grid-column:1/-1;background:#f4f8fa;border:1px solid #dce9ec;color:#22596b;text-decoration:none}
+#catalog .card-actions .product-more:hover{background:#e6f2f4}
+#catalog .card-actions .add{background:#087d79;color:white}
+.product-page{border-radius:24px;box-shadow:0 8px 28px #152f4108}
+.product-purchase{border-radius:18px;background:#f8fbfb;border-color:#dce9e9}
+.product-purchase .product-price{padding:9px 14px;background:#eaf7f4;border-radius:11px;width:fit-content;max-width:100%;font-size:clamp(18px,2.8vw,23px)}
+.product-purchase .purchase-action{border-radius:13px}
+@media(max-width:850px){
+  header>.store-searchbar>a{display:none}
+}
+@media(max-width:760px){
+  .storefront-home>.hero.editorial{grid-template-columns:minmax(0,1fr);gap:20px;padding:22px;min-height:0;border-radius:22px}
+  .hero-showcase :deep(.pv-mini .pv-art svg){height:160px}
+  .storefront-home .benefits{gap:7px}
+  .storefront-home .benefits>div{padding:9px 7px;gap:5px;flex-direction:column;text-align:center;font-size:11px}
+  .benefit-icon{flex-basis:32px;width:32px;height:32px}
+  .benefit-icon svg{width:19px;height:19px}
+  .benefit-copy small{font-size:10px}
+  .hero-actions .hero-button,.hero-actions .hospital-hero-link{flex:1 1 43%}
+}
+@media(max-width:600px){
+  header{padding:5px 12px 0}
+  header>.store-contact-bar{padding:3px 0 5px;gap:5px;font-size:11px}
+  header>.store-contact-bar a{padding:4px 0;font-size:11px}
+  header>nav{padding:6px 0;min-height:52px;gap:7px;flex-wrap:nowrap}
+  header>nav .brand{gap:7px;font-size:21px}
+  header>nav .brand img{width:36px;height:36px;border-radius:9px}
+  .brand-wordmark small{font-size:10px}
+  header>nav>a.cart-button{display:inline-flex;font-size:11px;min-height:40px;padding:6px 9px}
+  header>.store-searchbar{padding:1px 0 8px}
+  .store-searchbar form{min-height:45px}
+  .store-searchbar form input{font-size:16px;padding:5px 0}
+  .storefront-home{padding-top:10px}
+  .storefront-home>section{margin-block:15px}
+  .storefront-home>.hero.editorial{padding:18px;gap:16px}
+  .hero.editorial h1{font-size:clamp(25px,6.6vw,32px);margin:11px 0 8px}
+  .hero.editorial>div:first-child>p{font-size:13px;margin-bottom:13px}
+  .hero-actions{gap:7px}
+  .hero-actions .hero-button,.hero-actions .hospital-hero-link,.hero-actions .hero-detail-link,.hero-actions .hero-contact-link{font-size:12px;padding:8px 9px;min-height:44px}
+  .hero-actions .hero-detail-link,.hero-actions .hero-contact-link{flex:1 1 43%}
+  .hero-showcase{padding:12px 13px;border-radius:18px}
+  .hero-showcase :deep(.pv-mini .pv-art svg){height:134px}
+  .hero-showcase .hero-visual-caption strong{font-size:14px}
+  .hero-showcase .hero-pager{min-height:40px}
+  .visual-collection{padding:9px}
+  .visual-collection strong{font-size:13px}
+  .visual-collection small{font-size:10px}
+  .shelf-item,.recent-tile{min-width:150px;width:150px;flex-basis:150px;padding:9px}
+  #catalog .goods-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+  #catalog .goods-card{border-radius:14px}
+  #catalog .product-art{min-height:123px;margin:5px;width:calc(100% - 10px);padding:5px;border-radius:10px}
+  #catalog .product-art :deep(.pv-mini .catalog-product-photo){height:105px}
+  #catalog .product-art :deep(.pv-mini .pv-art svg){height:97px}
+  #catalog .product-art :deep(.pv-mini .pv-pack){max-width:138px}
+  #catalog .goods-body{padding:8px;gap:6px}
+  #catalog .goods-body h3{min-height:44px}
+  #catalog .goods-body h3 a{font-size:12px}
+  #catalog .goods-body>small,#catalog .card-top>small{font-size:10px}
+  #catalog .favorite{min-width:34px;min-height:34px;font-size:20px}
+  #catalog .catalog-price{font-size:12px;padding:6px}
+  #catalog .card-actions{gap:5px}
+  #catalog .card-actions a,#catalog .card-actions button{font-size:10px;min-height:42px;padding:5px 4px}
+}
+@media(prefers-reduced-motion:reduce){.hero-actions button,.visual-collection,.goods-card{transition:none!important}}
 </style>
