@@ -181,7 +181,7 @@ onBeforeUnmount(()=>{footerMapClosed=true;clearTimeout(footerTileTimer);footerMa
     <h2 id="hospital-purchasing-title">برای خرید عمده، با مشخصات روشن تصمیم بگیرید</h2>
     <p>مدل و تعداد موردنیاز را مشخص کنید. پیش از سفارش نهایی، موجودی، قیمت و زمان تحویل را از واحد فروش بپرسید.</p></div>
     <div class="hospital-actions">
-      <a class="hospital-primary" href="/cart">بررسی و ثبت درخواست خرید</a>
+      <a class="hospital-primary" href="/cart">بررسی و ثبت درخواست خرید</a><a class="hospital-primary" href="/production-order">ثبت سفارش تولید</a>
       <a class="hospital-secondary" href="tel:+982191015246">تماس برای خرید عمده <bdi>۰۲۱ ۹۱۰۱۵۲۴۶</bdi></a>
     </div>
   </div>
