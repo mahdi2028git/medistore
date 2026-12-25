@@ -175,9 +175,9 @@ test('Leaflet picker is lazy, user initiated and confirmation-only; map and prof
  const {descriptor,errors}=parse(map);assert.deepEqual(errors,[]);assert.deepEqual(compileTemplate({source:descriptor.template.content,filename:'CustomerAddressMap.vue',id:'map'}).errors,[])
  assert.match(map,/async function openMap\(\)/);assert.match(map,/import\('leaflet'\)/);assert.doesNotMatch(map,/onMounted|watchPosition|localStorage|fetch\(/)
  assert.equal((map.match(/getCurrentPosition\(/g)||[]).length,1)
- assert.match(map,/function locate\(\)\{/);assert.match(map,/@click="locate"/);assert.match(map,/@click="confirm"/);assert.match(map,/emit\('select',candidate.value\);closeMap\(\)/)
+ assert.match(map,/function locate\(\)\{/);assert.match(map,/addAddressGpsControl\(L,map,locate\)/);assert.match(map,/@click="confirm"/);assert.match(map,/emit\('select',candidate.value\);closeMap\(\)/)
  assert.match(map,/https:\/\/tile\.openstreetmap\.org\//);assert.match(map,/openstreetmap\.org\/copyright/);assert.match(map,/referrerPolicy:'strict-origin-when-cross-origin'/)
- assert.match(map,/height:clamp\(240px,45vh,340px\)/);assert.match(map,/حذف موقعیت/);assert.match(map,/نشانی نوشتاری/)
+ assert.match(map,/height:clamp\(180px,32vh,255px\)/);assert.match(map,/background:transparent/);assert.match(map,/max-width:100%/);assert.match(map,/حذف موقعیت/);assert.match(map,/نشانی نوشتاری/)
  assert.match(profile,/<CustomerAddressMap/);assert.match(profile,/@select="setLocation"/);assert.match(profile,/latitude:null,longitude:null/);assert.match(profile,/server:false/)
 })
 
@@ -201,4 +201,21 @@ test('short profile codes replace outstanding legacy on resend, use scoped HMAC 
  const result=await finishProfileEmail(x.db,u,arabic,{time:223,pepper})
  assert.equal(result.email,'new@example.test');assert.equal(result.emailVerified,true)
  await assert.rejects(finishProfileEmail(x.db,u,final.token,{time:223,pepper}),{statusCode:400})
+})
+
+test('Leaflet native GPS control is accessible, bounded, and calls locate only on explicit click',async()=>{
+ const {addAddressGpsControl}=await import('../shared/address-gps-control.mjs')
+ let button,cb,removed=false,clickStopped=false,calls=0
+ const map={}
+ const L={
+  control(opts){assert.deepEqual(opts,{position:'topright'});return {addTo(target){assert.equal(target,map);this.onAdd()},remove(){this.onRemove();removed=true}}},
+  DomUtil:{create(tag,cls){const node={tag,cls,attrs:{},setAttribute(k,v){this.attrs[k]=v}};if(tag==='button')button=node;return node}},
+  DomEvent:{stop(){clickStopped=true},disableClickPropagation(){},disableScrollPropagation(){},on(el,event,fn){assert.equal(event,'click');cb=fn},off(el,event,fn){assert.equal(fn,cb);cb=null}}
+ }
+ const gps=addAddressGpsControl(L,map,()=>calls++)
+ assert.equal(calls,0);assert.equal(button.type,'button');assert.match(button.attrs['aria-label'],/GPS/)
+ gps.update(false,true);cb({});assert.equal(calls,0);assert.equal(button.attrs['aria-busy'],'true')
+ gps.update(false,false);cb({});assert.equal(calls,1);assert.equal(clickStopped,true)
+ gps.update(true,false);cb({});assert.equal(calls,1)
+ gps.remove();assert.equal(removed,true);assert.equal(cb,null)
 })
