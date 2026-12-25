@@ -93,4 +93,7 @@ test('mobile-only account displays one welcoming greeting rather than its login 
  assert.match(section,/v-else-if="user"><p v-if="user.email">خوش آمدید \{\{user.name\}\}<\/p><p v-if="user.email">\{\{user.email\}\}<\/p><p v-else>خوش آمدید<\/p>/)
  assert.doesNotMatch(section,/حساب پیامکی/)
  assert.match(section,/نقش حساب/)
+ assert.doesNotMatch(section,/درخواست عضویت در کارگاه \/ پیگیری وضعیت/)
+ assert.match(section,/ورود به بخش کاری من/)
+ assert.match(section,/سفارش‌های من/)
 })
