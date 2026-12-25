@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
-import { mobileNumber,normalizedCode,smsConfig,smsIrSend,smsIrCreditProbe,runArmedSmsCreditProbe,startChallenge,consumeChallenge,accountForMobile,linkMobile,finishSmsReset } from '../server/utils/customer-otp-core.js'
+import { mobileNumber,normalizedCode,smsConfig,smsIrSend,smsIrCreditProbe,runArmedSmsCreditProbe,runArmedSmsSendProbe,startChallenge,consumeChallenge,accountForMobile,linkMobile,finishSmsReset } from '../server/utils/customer-otp-core.js'
 function fixture(){
  const sql=new DatabaseSync(':memory:')
  sql.exec(readFileSync(new URL('../../backend/schema.sql',import.meta.url),'utf8'))
@@ -197,4 +197,32 @@ test('credit probe distinguishes redirect and safe network categories without fo
   const r=await smsIrCreditProbe(x.config,async()=>{throw new TypeError('PRIVATE',{cause:Object.assign(Error('PRIVATE'),{code})})})
   assert.deepEqual(r,{category,httpStatus:0,providerStatus:0,credit:'unknown'});assert(!JSON.stringify(r).includes('PRIVATE'))
  }
+})
+
+test('operator SMS send probe claims once, needs both arms, never makes login state or retains recipient/code',async()=>{
+ const x=fixture();let calls=0,code
+ const request=async(url,options)=>{
+  calls++;assert.equal(url,'https://api.sms.ir/v1/send/verify');assert.equal(options.method,'POST');assert.equal(options.redirect,'manual')
+  const body=JSON.parse(options.body);assert.deepEqual(body,{mobile:x.mobile.slice(1),templateId:x.config.templateId,parameters:[{name:x.config.name,value:body.parameters[0].value}]})
+  code=body.parameters[0].value;assert.match(code,/^\d{6}$/);return Response.json({status:1,data:{messageId:987654321},message:'PRIVATE'})
+ }
+ const probe=opts=>runArmedSmsSendProbe({db:x.db,config:x.config,time:10810,request,probeId:'synthetic-send-check-1',testMobile:x.mobile,...opts})
+ await probe({probeId:''});await probe({testMobile:undefined});await probe({testMobile:'invalid'});await probe({config:{...x.config,pilotMobile:'09120099999'}});assert.equal(calls,0)
+ await Promise.all([probe({}),probe({}),probe({})]);assert.equal(calls,1)
+ const row=x.sql.prepare('SELECT * FROM sms_send_probes').get()
+ assert.deepEqual({...row},{probe_id:'synthetic-send-check-1',created_at:10810,completed_at:10810,category:'accepted',http_status:200,provider_status:1})
+ for(const table of ['sms_challenges','sms_reset_challenges','sms_customer_phones','users','sessions','sms_rate'])assert.equal(x.sql.prepare('SELECT count(*) n FROM '+table).get().n,0)
+ const cases=[
+  [async()=>Response.json({status:1,data:{}}),'provider_missing_receipt'],
+  [async()=>Response.json({status:113,message:'PRIVATE'}),'provider_rejected'],
+  [async()=>new Response(null,{status:302,headers:{location:'https://other.invalid/private'}}),'provider_redirect_cross_origin'],
+  [async()=>{throw Error('PRIVATE')},'network_failure']
+ ]
+ for(let i=0;i<cases.length;i++){
+  const [send,category]=cases[i],id='synthetic-send-failure-'+i
+  const sendOnce=async(...args)=>{calls++;return send(...args)}
+  await probe({probeId:id,request:sendOnce});await probe({probeId:id,request:sendOnce})
+  assert.equal(x.sql.prepare('SELECT category FROM sms_send_probes WHERE probe_id=?').get(id).category,category)
+ }
+ assert.equal(calls,5)
 })

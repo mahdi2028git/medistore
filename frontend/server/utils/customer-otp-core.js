@@ -47,9 +47,9 @@ function networkCategory(e){
  if(/ETIMEDOUT|timed?\s*out|timeout/i.test(details))return 'network_timeout'
  return 'network_failure'
 }
-async function smsIrRequest(config,url,options,request){
+async function smsIrRequest(config,url,options,request,diagnosticOnly=false){
  let response
- try{response=await request(url,{...options,redirect:options.method==='GET'?'manual':'error',signal:AbortSignal.timeout(7000),headers:{'Content-Type':'application/json','Accept':'application/json','X-API-KEY':config.key}})}
+ try{response=await request(url,{...options,redirect:options.method==='GET'||diagnosticOnly?'manual':'error',signal:AbortSignal.timeout(7000),headers:{'Content-Type':'application/json','Accept':'application/json','X-API-KEY':config.key}})}
  catch(e){return {diagnostic:safeDiagnostic(networkCategory(e))}}
  const status=safeStatus(response.status)
  if(status>=300&&status<400){let category='provider_redirect_unknown';try{const location=response.headers?.get?.('location');if(location)category=new URL(location,url).origin===new URL(url).origin?'provider_redirect_same_origin':'provider_redirect_cross_origin'}catch{}return {diagnostic:safeDiagnostic(category,status)}}
@@ -60,14 +60,15 @@ async function smsIrRequest(config,url,options,request){
  if(result.status!==1)return {diagnostic:safeDiagnostic('provider_rejected',status,provider)}
  return {diagnostic:safeDiagnostic('accepted',status,provider),data:result.data}
 }
-export async function smsIrSend(config,phone,code,request=fetch){
- const r=await smsIrRequest(config,'https://api.sms.ir/v1/send/verify',{method:'POST',body:JSON.stringify({mobile:phone.slice(1),templateId:config.templateId,parameters:[{name:config.name,value:code}]})},request)
+export async function smsIrSend(config,phone,code,request=fetch,diagnosticOnly=false){
+ const r=await smsIrRequest(config,'https://api.sms.ir/v1/send/verify',{method:'POST',body:JSON.stringify({mobile:phone.slice(1),templateId:config.templateId,parameters:[{name:config.name,value:code}]})},request,diagnosticOnly)
  let diagnostic=r.diagnostic
  if(diagnostic.category==='accepted'&&!(Number.isSafeInteger(r.data?.messageId)&&r.data.messageId>0))diagnostic=safeDiagnostic('provider_missing_receipt',diagnostic.httpStatus,diagnostic.providerStatus)
  if(diagnostic.category!=='accepted'){
   const e=new SmsFlowError(503,'ارسال پیامک انجام نشد. کمی بعد دوباره تلاش کنید.')
   e.deliveryDiagnostic=diagnostic;throw e
  }
+ return diagnostic
 }
 export async function smsIrCreditProbe(config,request=fetch){
  const r=await smsIrRequest(config,'https://api.sms.ir/v1/credit',{method:'GET'},request)
@@ -84,6 +85,21 @@ export async function runArmedSmsCreditProbe({db,config,probeId,request=fetch,ti
   const result=await smsIrCreditProbe(config,request)
   await db.prepare('UPDATE sms_credit_probes SET completed_at=?,category=?,http_status=?,provider_status=?,credit=? WHERE probe_id=?').bind(time??Math.floor(Date.now()/1000),result.category,result.httpStatus,result.providerStatus,result.credit,probeId).run()
   console.warn('customer_sms_credit_probe',result.category,result.httpStatus,result.providerStatus,result.credit)
+ }catch{}
+}
+// Operator-armed one-shot send, deliberately no account, challenge, or session.
+export async function runArmedSmsSendProbe({db,config,probeId,testMobile,request=fetch,time}){
+ const mobile=mobileNumber(testMobile)
+ if(!db||!config||!mobile||(config.pilotMobile&&config.pilotMobile!==mobile)||typeof probeId!=='string'||!/^[a-zA-Z0-9_-]{16,80}$/.test(probeId))return
+ const now=time??Math.floor(Date.now()/1000)
+ try{
+  const claim=await db.prepare("INSERT INTO sms_send_probes(probe_id,created_at,category) VALUES(?,?,'pending') ON CONFLICT(probe_id) DO NOTHING RETURNING probe_id").bind(probeId,now).first()
+  if(!claim)return
+  let result
+  try{result=await smsIrSend(config,mobile,String(randomInt(1000000)).padStart(6,'0'),request,true)}
+  catch(e){const d=e?.deliveryDiagnostic;result=safeDiagnostic(d?.category,d?.httpStatus,d?.providerStatus)}
+  await db.prepare('UPDATE sms_send_probes SET completed_at=?,category=?,http_status=?,provider_status=? WHERE probe_id=?').bind(time??Math.floor(Date.now()/1000),result.category,result.httpStatus,result.providerStatus,probeId).run()
+  console.warn('customer_sms_send_probe',result.category,result.httpStatus,result.providerStatus)
  }catch{}
 }
 async function recordSmsFailure(db,now,error){

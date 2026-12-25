@@ -66,3 +66,6 @@ CREATE TABLE IF NOT EXISTS meditoos_search_budget(day TEXT PRIMARY KEY,calls INT
 -- SMS delivery diagnostics: no recipient, OTP, key, response text or request id.
 CREATE TABLE IF NOT EXISTS sms_delivery_diagnostics(hour INTEGER NOT NULL,category TEXT NOT NULL,http_status INTEGER NOT NULL,provider_status INTEGER NOT NULL,hits INTEGER NOT NULL,PRIMARY KEY(hour,category,http_status,provider_status));
 CREATE TABLE IF NOT EXISTS sms_credit_probes(probe_id TEXT PRIMARY KEY,created_at INTEGER NOT NULL,completed_at INTEGER,category TEXT NOT NULL,http_status INTEGER,provider_status INTEGER,credit TEXT NOT NULL);
+
+-- Operator-armed one-shot SMS test; no recipient, code, message ID, or raw provider response.
+CREATE TABLE IF NOT EXISTS sms_send_probes(probe_id TEXT PRIMARY KEY,created_at INTEGER NOT NULL,completed_at INTEGER,category TEXT NOT NULL,http_status INTEGER,provider_status INTEGER);
