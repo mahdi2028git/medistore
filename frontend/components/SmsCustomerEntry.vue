@@ -19,9 +19,9 @@ const challenge=ref(null),validUntil=ref(0),retryAt=ref(0),now=ref(Date.now()),b
 const seconds=computed(()=>Math.max(0,Math.ceil((retryAt.value-now.value)/1000)))
 const expired=computed(()=>challenge.value&&validUntil.value<=now.value)
 const purpose=computed(()=>props.linkMode?'link':recovery.value?'reset':'auth')
-let timer,stopWebOtp=()=>{}
-function cancelAutofill(){stopWebOtp();stopWebOtp=()=>{}}
-watch(challenge,id=>{cancelAutofill();if(!id||typeof window==='undefined')return;stopWebOtp=beginWebOtp({navigator:window.navigator,secure:window.isSecureContext,OtpCredential:window.OTPCredential,accept:value=>{if(challenge.value===id&&!expired.value&&!busy.value&&!code.value)code.value=value}})})
+let timer,stopWebOtp=()=>{},autofillGeneration=0
+function cancelAutofill(){autofillGeneration++;stopWebOtp();stopWebOtp=()=>{}}
+watch(expanded,value=>{if(!value)cancelAutofill()})
 watch(expired,value=>{if(value)cancelAutofill()})
 watch(()=>props.online,value=>{if(!value)cancelAutofill()})
 onMounted(async()=>{
@@ -45,11 +45,20 @@ function report(err,fallback){error.value=err.data?.message||fallback}
 async function send(){
  if(busy.value||seconds.value||!props.online)return
  cancelAutofill();clear();busy.value=true
+ const generation=autofillGeneration
+ let issuedId=null,earlyCode=''
+ // Start listening before requesting SMS; accept early result only after the new challenge succeeds.
+ if(typeof window!=='undefined')stopWebOtp=beginWebOtp({navigator:window.navigator,secure:window.isSecureContext,OtpCredential:window.OTPCredential,accept:value=>{
+  if(generation!==autofillGeneration)return
+  if(!issuedId){earlyCode=value;return}
+  if(challenge.value===issuedId&&!expired.value&&!code.value)code.value=value
+ }})
  try{
   const x=await $fetch('/api/customer-sms/start',{method:'POST',body:{phone:phone.value,purpose:purpose.value,...(props.linkMode?{password:password.value}:{})}})
-  challenge.value=x.challengeId;code.value='';now.value=Date.now();validUntil.value=now.value+x.expiresIn*1000;retryAt.value=now.value+x.retryAfter*1000
+  issuedId=x.challengeId;challenge.value=issuedId;code.value=generation===autofillGeneration?earlyCode:'';now.value=Date.now();validUntil.value=now.value+x.expiresIn*1000;retryAt.value=now.value+x.retryAfter*1000
   notice.value=recovery.value?'اگر این شماره قبلاً به حساب ایمیلی وصل و تأیید شده باشد، پیامک بازیابی می‌رسد.':'کد تأیید برای این شماره ارسال شد.'
  }catch(err){
+  cancelAutofill()
   const status=err.statusCode||err.response?.status
   if(status===429||!status||status>=500){now.value=Date.now();retryAt.value=Math.max(retryAt.value,now.value+60000)}
   if(!status||status>=500){providerUnavailable.value=true;error.value='ارسال کد پیامکی فعلاً ممکن نیست. شماره واردشده حفظ شده است.'}
@@ -103,7 +112,7 @@ async function verify(){
     <p v-if="expired" class="sms-hint">مهلت کد تمام شد. یک کد تازه بگیرید.</p>
     <button :disabled="busy||expired||!online">{{busy?'در حال بررسی…':linkMode?'تأیید شماره':recovery?'تغییر رمز':'تأیید و ورود'}}</button>
     <button v-if="!linkMode" type="button" class="secondary" :disabled="busy||!!seconds||!online" @click="send">{{seconds?'ارسال مجدد تا '+seconds.toLocaleString('fa-IR')+' ثانیه':'ارسال دوباره'}}</button>
-    <button type="button" class="secondary" :disabled="busy" @click="changeNumber">{{linkMode?'بازگشت':'تغییر شماره'}}</button>
+    <button v-if="!embedded||recovery" type="button" class="secondary" :disabled="busy" @click="changeNumber">{{linkMode?'بازگشت':'تغییر شماره'}}</button>
    </form>
    <p v-if="notice" role="status">{{notice}}</p>
    <p v-if="error" role="alert" class="sms-error">{{error}}</p><div v-if="providerUnavailable&&!linkMode" class="sms-hint"><p>اگر قبلاً با ایمیل یا گوگل حساب ساخته‌اید، از همان روش وارد شوید. پیامک خودکار دوباره ارسال نمی‌شود.</p><button v-if="embedded" type="button" class="secondary" :disabled="busy" @click="emit('use-email')">تغییر به ورود با ایمیل</button></div>
