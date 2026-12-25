@@ -6,7 +6,7 @@ import {sabaGoods} from '../../utils/saba-goods.js'
 import {registrationSeed} from '../../utils/registration-seed.js'
 import {plannerCatalog} from '../../saba/planner-catalog.mjs'
 import {selectedBomIsVerified} from '../../utils/saba-commercial-bom-verification.mjs'
-import {requireCatalogAdmin} from '../../utils/catalog-admin'
+import {requireSabaPlanningManager as requireCatalogAdmin} from '../../utils/saba-internal-access.js'
 import {solar,tehranToday,monthDates} from '../../../shared/saba-survey.mjs'
 import {computeCommercialCapacity,capacityToPromise,validatePlanningContext,commercialDemandVersion,commercialPlanStatus,periodRows} from '../../../shared/saba-commercial-capacity.mjs'
 const fail=(statusCode,statusMessage)=>{throw createError({statusCode,statusMessage})}

@@ -4,7 +4,7 @@ import {readPlannerGoods} from '../../utils/saba-planner-goods.js'
 import {sabaGoods} from '../../utils/saba-goods.js'
 import {registrationSeed} from '../../utils/registration-seed.js'
 import {plannerCatalog} from '../../saba/planner-catalog.mjs'
-import {requireCatalogAdmin} from '../../utils/catalog-admin'
+import {requireSabaPlanningManager as requireCatalogAdmin} from '../../utils/saba-internal-access.js'
 import {solar,tehranToday,monthDates} from '../../../shared/saba-survey.mjs'
 const fail=(statusCode,statusMessage)=>{throw createError({statusCode,statusMessage})}
 const requestKey=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/
@@ -15,7 +15,7 @@ const finite=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0
 // Private catalogue of exact formula choices, never a public stock endpoint.
 // The BOM and optional warehouse reference snapshots are bounded single rows.
 export default defineEventHandler(async event=>{
- setHeader(event,'Referrer-Policy','no-referrer');await requireCatalogAdmin(event)
+ setHeader(event,'Referrer-Policy','no-referrer');const access=await requireCatalogAdmin(event)
  const q=getQuery(event),shop=q.workshop,month=q.month
  if(!['1','2'].includes(shop)||typeof month!=='string'||month.length!==7||!date(month+'/01'))fail(400,'ماه یا کارگاه نامعتبر.')
  const db=event.context.cloudflare?.env?.DB;if(!db)fail(503,'اطلاعات در دسترس نیست.')
@@ -24,7 +24,7 @@ export default defineEventHandler(async event=>{
  if(!results||results.length>1000)fail(409,'سفارش‌های باز نیازمند بستن و تخصیص‌اند.')
  const orders=results.map(r=>({id:r.request_id+':'+r.line_number,code:r.product_code,name:r.product_name,unit:r.unit,quantity:r.quantity,dueDate:r.due_date}))
  let candidates=[]
- if(q.pendingId!==undefined){const revision=Number(q.pendingRevision),today=tehranToday(),due=typeof q.pendingDue==='string'?solar(q.pendingDue):null;if(typeof q.pendingId!=='string'||!requestKey.test(q.pendingId)||!Number.isSafeInteger(revision)||revision<1||!due||due<today||!due.startsWith(month+'/'))fail(400,'درخواست مبنای ظرفیت معتبر نیست.');const pending=await db.prepare('SELECT status,revision,payload FROM saba_customer_order_requests_v1 WHERE request_id=?').bind(q.pendingId).first();if(!pending||pending.status!=='pending'||pending.revision!==revision)fail(409,'سفارش تغییر کرده؛ دوباره بررسی کنید.');const mapped=await mappedCustomerDemand(db,JSON.parse(pending.payload),due,today,false);if(!mapped)fail(422,'کالاهای درخواست نیازمند تطبیق دقیق‌اند.');candidates=mapped.filter(x=>x.shop===shop).map(l=>({code:l.code,name:l.name,unit:l.unit,quantity:l.quantity,dueDate:l.dueDate}))}
+ if(q.pendingId!==undefined){if(!access.admin)fail(403,'دسترسی سفارش مشتری لازم است.');const revision=Number(q.pendingRevision),today=tehranToday(),due=typeof q.pendingDue==='string'?solar(q.pendingDue):null;if(typeof q.pendingId!=='string'||!requestKey.test(q.pendingId)||!Number.isSafeInteger(revision)||revision<1||!due||due<today||!due.startsWith(month+'/'))fail(400,'درخواست مبنای ظرفیت معتبر نیست.');const pending=await db.prepare('SELECT status,revision,payload FROM saba_customer_order_requests_v1 WHERE request_id=?').bind(q.pendingId).first();if(!pending||pending.status!=='pending'||pending.revision!==revision)fail(409,'سفارش تغییر کرده؛ دوباره بررسی کنید.');const mapped=await mappedCustomerDemand(db,JSON.parse(pending.payload),due,today,false);if(!mapped)fail(422,'کالاهای درخواست نیازمند تطبیق دقیق‌اند.');candidates=mapped.filter(x=>x.shop===shop).map(l=>({code:l.code,name:l.name,unit:l.unit,quantity:l.quantity,dueDate:l.dueDate}))}
  const storefront=await storefrontMonthDemand(db,shop,month,[]).catch(()=>({known:false,lines:[]}))
  if(storefront.known)candidates.push(...storefront.lines.map(l=>({code:l.code,name:l.name,unit:l.unit,quantity:l.quantity,dueDate:last,source:'storefront-proposal'})))
  let bom;try{const row=await db.prepare('SELECT payload FROM saba_operator_bom_snapshot WHERE id=1').first();bom=JSON.parse(row?.payload||'null')}catch{}

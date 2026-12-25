@@ -7,18 +7,17 @@ const selectedWorkshop=useRoute().query.workshop==='2'?'2':'1',initialMonth=type
 const state=ref('checking'),account=ref(null),catalog=ref([])
 async function load(){
  state.value='checking'
- try{const session=await $fetch('/api/admin/session',{cache:'no-store',retry:0});if(session?.role!=='admin'){state.value='denied';return}
-  if(typeof session.sabaDraftId==='string')account.value=session.sabaDraftId
+ try{
   const result=await $fetch('/api/admin/saba-planner-goods',{cache:'no-store',retry:0})
   catalog.value=result.rows.filter(g=>[1,2].includes(g.shop))
   state.value=catalog.value.length?'ready':'error'
- }catch{state.value='denied'}
+ }catch(e){state.value=[401,403].includes(e?.statusCode??e?.response?.status)?'denied':'error'}
 }
 onMounted(load)
 </script>
 <template>
  <main class="settings-page" dir="rtl">
-  <nav><NuxtLink to="/dashboard">بازگشت به مدیریت</NuxtLink><NuxtLink to="/production">مشاهده برنامه تولید</NuxtLink><NuxtLink to="/dashboard/saba-product-targets">هدف تولید کالاها</NuxtLink><NuxtLink :to="{path:'/dashboard/saba-hourly-capacity',query:{workshop:selectedWorkshop,...(initialMonth?{month:initialMonth}:{})}}">ظرفیت ساعتی تولید</NuxtLink></nav>
+  <nav><NuxtLink to="/dashboard/planning">میز کار مدیریت</NuxtLink><NuxtLink to="/production">مشاهده برنامه تولید</NuxtLink><NuxtLink to="/dashboard/saba-product-targets">هدف تولید کالاها</NuxtLink><NuxtLink :to="{path:'/dashboard/saba-hourly-capacity',query:{workshop:selectedWorkshop,...(initialMonth?{month:initialMonth}:{})}}">ظرفیت ساعتی تولید</NuxtLink></nav>
   <h1>تنظیمات برنامه تولید</h1>
   <p>ماه و کارگاه را انتخاب کنید. تنظیمات تأییدشده برای همین ماه و کارگاه ذخیره می‌شوند.</p>
   <SabaMonthly v-if="state==='ready'" :catalog="catalog" :snapshot="{jobs:[]}" :account="account" :initial-shop="selectedWorkshop" :initial-month="initialMonth" :standalone="true" :settings-mode="true"/>
