@@ -22,11 +22,11 @@ onMounted(()=>{readLink();ready.value=true;window.addEventListener('hashchange',
 onBeforeUnmount(()=>window.removeEventListener('hashchange',readLink))
 async function run(action){
  if(busy.value||!status.value?.enabled)return
- if(action==='finish'&&purpose.value==='reset'&&password.value!==repeat.value){message.value='تکرار رمز جدید یکسان نیست.';return}
+ if(action==='finish'&&purpose.value==='reset'&&password.value!==repeat.value){message.value='تکرار رمز عبور جدید با رمز عبور جدید یکسان نیست.';return}
  busy.value=true;message.value=''
  try{
   if(action==='finish'){
-   await $fetch('/api/customer-email/finish',{method:'POST',body:{purpose:purpose.value,token:token.value,email:purpose.value==='reset'?email.value:undefined,password:purpose.value==='reset'?password.value:undefined}})
+   await $fetch('/api/customer-email/finish',{method:'POST',body:{purpose:purpose.value,token:token.value,email:purpose.value==='reset'?email.value:undefined,password:purpose.value==='reset'?password.value:undefined,confirmPassword:purpose.value==='reset'?repeat.value:undefined}})
    completed.value=purpose.value
    message.value=purpose.value==='reset'?'رمز تغییر کرد. دوباره وارد حساب شوید.':'ایمیل حساب تأیید شد.'
    token.value='';password.value='';repeat.value=''
@@ -47,8 +47,8 @@ async function run(action){
   <template v-else-if="completed"><p role="status">{{message}}</p><a v-if="completed==='reset'" :href="'/login?next='+next">ورود با رمز جدید</a><a v-else :href="'/'+next">ادامه به حساب یا خرید</a></template>
   <form v-else-if="token" @submit.prevent="run('finish')">
    <label v-if="purpose==='reset'&&shortCode(token)">ایمیل حساب<input v-model.trim="email" type="email" autocomplete="email" dir="ltr" required maxlength="254"></label>
-   <label v-if="purpose==='reset'">رمز جدید (حداقل ۱۲ کاراکتر)<input v-model="password" type="password" autocomplete="new-password" required minlength="12" maxlength="128"></label>
-   <label v-if="purpose==='reset'">تکرار رمز جدید<input v-model="repeat" type="password" autocomplete="new-password" required minlength="12" maxlength="128"></label>
+   <label v-if="purpose==='reset'">رمز عبور جدید (حداقل ۱۲ کاراکتر)<input v-model="password" type="password" autocomplete="new-password" required minlength="12" maxlength="128"></label>
+   <label v-if="purpose==='reset'">تکرار رمز عبور جدید<input v-model="repeat" type="password" autocomplete="new-password" required minlength="12" maxlength="128"></label>
    <button type="button" class="secondary" :disabled="busy" @click="token='';password='';repeat='';message=''">درخواست لینک تازه</button>
    <button :disabled="busy">{{ purpose==='reset'?'ثبت رمز جدید':'تأیید ایمیل' }}</button>
   </form>

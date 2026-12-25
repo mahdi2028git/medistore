@@ -25,6 +25,7 @@ onBeforeUnmount(()=>{active=false;profile.value=null})
    <div><dt>موقعیت روی نقشه</dt><dd>{{profile.latitude!==null&&profile.latitude!==undefined&&profile.longitude!==null&&profile.longitude!==undefined?'ثبت شده':'ثبت نشده'}}</dd></div>
    <div><dt>کد پستی</dt><dd><bdi>{{profile.postalCode||'ثبت نشده'}}</bdi></dd></div>
   </dl>
+  <p v-if="profile?.mobile">رمز عبور اختیاری است؛ با شماره همراه و کد تأیید نیز می‌توانید وارد شوید.</p>
   <a class="page-link" href="/customer-profile">تکمیل حساب / ویرایش اطلاعات</a>
  </section>
 </template>

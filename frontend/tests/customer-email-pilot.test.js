@@ -234,8 +234,11 @@ test('short email verification and reset code is HMAC-bound and copyable; wrong 
  const guest={...x.event,user:null}
  await x.beginEmail(guest,{purpose:'reset',email:'pilot@example.com'})
  const reset=x.sent[2].text.match(/\n\n([0-9]{6})\n\n/)[1]
- await assert.rejects(x.finishEmail(guest,{purpose:'reset',token:reset,email:'other@example.com',password:'safe-test-1234'}),{statusCode:400})
- await x.finishEmail(guest,{purpose:'reset',token:reset,email:'pilot@example.com',password:'safe-test-1234'})
+ await assert.rejects(x.finishEmail(guest,{purpose:'reset',token:reset,email:'other@example.com',password:'safe-test-1234',confirmPassword:'safe-test-1234'}),{statusCode:400})
+ await assert.rejects(x.finishEmail(guest,{purpose:'reset',token:reset,email:'pilot@example.com',password:'safe-test-1234'}),{statusCode:400})
+ await assert.rejects(x.finishEmail(guest,{purpose:'reset',token:reset,email:'pilot@example.com',password:'safe-test-1234',confirmPassword:'safe-test-1235'}),{statusCode:400})
+ assert.equal(x.sqlite.prepare("SELECT attempts FROM customer_email_codes WHERE purpose='reset'").get().attempts,0)
+ await x.finishEmail(guest,{purpose:'reset',token:reset,email:'pilot@example.com',password:'safe-test-1234',confirmPassword:'safe-test-1234'})
  assert.equal(x.sqlite.prepare('SELECT password_hash FROM users WHERE id=1').get().password_hash,'hashed:safe-test-1234')
- await assert.rejects(x.finishEmail(guest,{purpose:'reset',token:reset,email:'pilot@example.com',password:'safe-test-5678'}),{statusCode:400})
+ await assert.rejects(x.finishEmail(guest,{purpose:'reset',token:reset,email:'pilot@example.com',password:'safe-test-5678',confirmPassword:'safe-test-5678'}),{statusCode:400})
 })

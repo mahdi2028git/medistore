@@ -33,14 +33,14 @@ function cancelEmailChange(){changeEmail();changing.value=false;email.value=''}
 function clearPassword(){passwordStage.value='';passwordToken.value='';newPassword.value='';repeatPassword.value=''}
 async function managePassword(action){
  if(busy.value||!profile.value?.emailVerified||!profile.value.email)return
- if(action==='finish'&&newPassword.value!==repeatPassword.value){problem.value=true;message.value='تکرار رمز جدید یکسان نیست.';return}
+ if(action==='finish'&&newPassword.value!==repeatPassword.value){problem.value=true;message.value='تکرار رمز عبور جدید با رمز عبور جدید یکسان نیست.';return}
  busy.value=true;problem.value=false;message.value=''
  try{
   if(action==='send'){
    await $fetch('/api/customer-email/start',{method:'POST',body:{purpose:'reset',email:profile.value.email}})
    passwordStage.value='code';message.value='در صورت فعال بودن سرویس، کد تأیید به ایمیل تأییدشده شما فرستاده می‌شود.'
   }else{
-   await $fetch('/api/customer-email/finish',{method:'POST',body:{purpose:'reset',token:passwordToken.value.trim(),email:profile.value.email,password:newPassword.value}})
+   await $fetch('/api/customer-email/finish',{method:'POST',body:{purpose:'reset',token:passwordToken.value.trim(),email:profile.value.email,password:newPassword.value,confirmPassword:repeatPassword.value}})
    clearPassword();passwordStage.value='done';message.value='رمز ذخیره شد. برای امنیت حساب دوباره وارد شوید.';emit('session-ended')
   }
  }catch(e){problem.value=true;message.value=action==='finish'?'کد یا رمز را بررسی کنید. کد ممکن است منقضی شده باشد.':'درخواست انجام نشد. کمی بعد دوباره تلاش کنید.'}
@@ -56,6 +56,7 @@ onBeforeUnmount(()=>{currentPassword.value='';code.value='';clearPassword()})
   <template v-else-if="passwordStage==='done'"><p role="status">رمز عبور ذخیره شد. برای امنیت دوباره وارد شوید.</p><a href="/login?next=account">ورود دوباره</a></template>
   <template v-else-if="error||!profile"><p role="status">ابتدا وارد حساب مشتری شوید یا دوباره تلاش کنید.</p><a href="/login">ورود به مدیتوس</a> <button type="button" class="secondary" @click="refresh()">تلاش دوباره</button></template>
   <template v-else>
+   <p v-if="profile.mobile" class="password-optional-note">می‌توانید با شماره همراه و کد تأیید وارد شوید. ساخت رمز عبور و افزودن ایمیل اجباری نیست.</p>
    <section>
     <h2>اطلاعات شخصی و نشانی</h2>
     <p>نشانی را برای خریدهای بعدی ذخیره کنید. تکمیل نشانی اختیاری است.</p>
@@ -96,15 +97,15 @@ onBeforeUnmount(()=>{currentPassword.value='';code.value='';clearPassword()})
     </form>
    </section>
    <section v-if="profile.emailVerified&&!changing">
-    <h2>{{profile.hasPassword?'تغییر رمز عبور':'ساخت رمز عبور (اختیاری)'}}</h2>
+    <h2>{{profile.hasPassword?'تغییر رمز عبور (اختیاری)':'ساخت رمز عبور (اختیاری)'}}</h2>
     <template>
-     <p>با تأیید کد ایمیل می‌توانید رمز خود را انتخاب کنید. پیش از تغییر رمز، اطلاعات حساب را ذخیره کنید؛ سپس برای امنیت دوباره وارد می‌شوید.</p>
+     <p>فقط اگر می‌خواهید رمز عبور بسازید یا تغییر دهید، کد تأیید ایمیل را درخواست کنید. این کار برای ذخیره اطلاعات حساب اجباری نیست. پس از تغییر رمز، برای امنیت دوباره وارد می‌شوید.</p>
      <button v-if="!passwordStage" type="button" :disabled="busy" @click="managePassword('send')">ارسال کد تأیید برای {{profile.hasPassword?'تغییر رمز':'ساخت رمز'}}</button>
      <form v-else @submit.prevent="managePassword('finish')">
       <label>کد ۶ رقمی ایمیل<input v-model.trim="passwordToken" dir="ltr" inputmode="numeric" autocomplete="one-time-code" required maxlength="64" pattern="[0-9۰-۹٠-٩]{6}|[a-f0-9]{64}" autocapitalize="off" spellcheck="false"></label>
       <button type="button" class="secondary" :disabled="busy" @click="pasteCode('password')">چسباندن کد</button>
-      <label>رمز جدید (حداقل ۱۲ کاراکتر)<input v-model="newPassword" type="password" dir="ltr" autocomplete="new-password" minlength="12" maxlength="128" required></label>
-      <label>تکرار رمز جدید<input v-model="repeatPassword" type="password" dir="ltr" autocomplete="new-password" minlength="12" maxlength="128" required></label>
+      <label>رمز عبور جدید (حداقل ۱۲ کاراکتر)<input v-model="newPassword" type="password" dir="ltr" autocomplete="new-password" minlength="12" maxlength="128" required></label>
+      <label>تکرار رمز عبور جدید<input v-model="repeatPassword" type="password" dir="ltr" autocomplete="new-password" minlength="12" maxlength="128" required></label>
       <button :disabled="busy">ذخیره رمز جدید</button>
       <button type="button" class="secondary" :disabled="busy" @click="clearPassword">انصراف یا درخواست کد تازه</button>
      </form>
