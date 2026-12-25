@@ -47,7 +47,7 @@ export function periodRows(assignments,month){
  const days=monthDates(month+'/01').map(date=>({date,rows:grouped(rows.filter(r=>r.date===date)).map(r=>({...r,date}))}))
  return {days,decades:[1,2,3].map(decade=>({decade,rows:grouped(rows.filter(r=>Math.min(3,Math.ceil(Number(r.date.slice(-2))/10))===decade))})),month:grouped(rows)}
 }
-export function computeCommercialCapacity({shop,month,asOf,orders,context,previousAssignments=[],candidate=null,conservative=false}={}){
+export function computeCommercialCapacity({shop,month,asOf,orders,context,previousAssignments=[],candidate=null,candidates=[],conservative=false}={}){
  const confirmed=normalizeConfirmedDemand(orders,{shop,month}),cal=validDate(asOf)&&monthCalendar(month+'/01',context?.closed||[])
  if(!confirmed||!cal?.known)return {ready:false,reason:'invalid-demand-or-calendar',targets:[],assignments:[]}
  const targets=aggregate(confirmed.filter(r=>r.dueDate.startsWith(month+'/')),r=>r.code+'|'+r.unit)
@@ -90,7 +90,8 @@ export function computeCommercialCapacity({shop,month,asOf,orders,context,previo
   tasks.push({id,shop,code:r.code,name:r.name,unit:r.unit,stage:r.stage,remaining:count,resource:r.resource,dailyCapacity:conservative?r.minimum:r.dailyTarget,capacityConfirmed:true,dependencies:[...new Set(deps)],dueDate,purpose})
   return {deps:[id],ok:true,stock:spent.used}
  }
- const active=(candidate?[...confirmed,candidate]:confirmed).sort((a,b)=>a.dueDate.localeCompare(b.dueDate)||Number(b.urgent===true)-Number(a.urgent===true)||a.id.localeCompare(b.id))
+ const proposed=candidates.length?candidates:candidate?[candidate]:[]
+ const active=[...confirmed,...proposed].sort((a,b)=>a.dueDate.localeCompare(b.dueDate)||Number(b.urgent===true)-Number(a.urgent===true)||a.id.localeCompare(b.id))
  for(const o of active){
   const remaining=o.quantity-(fulfil.get(o.id)||0)
   const choices=context.recipes.filter(r=>r.code===o.code&&r.unit===o.unit&&r.stage!=='برش')
@@ -129,4 +130,65 @@ export function capacityToPromise(input,candidate){
  while(lo<hi){const mid=Math.ceil((lo+hi)/2);if(check(mid,candidate.dueDate))lo=mid;else hi=mid-1}
  const earliest=base.calendar.all.filter(d=>d>=input.asOf).find(d=>check(candidate.quantity,d))??null
  return {unknown:false,maxAcceptable:Math.min(lo,candidate.quantity),earliestFeasibleDate:earliest,remainingCapacity:lo,requested:candidate.quantity,capacityBounded:upper>1000000&&lo===1000000,reason:'lower-confirmed-rate; maxAcceptable capped at requested quantity; remainingCapacity is incremental for this SKU only',stockSource:input.context.stockSource,bomSource:input.context.bomSource,capacitySource:input.context.capacitySource}
+}
+
+// Canonical approved inputs: pending candidates are never part of a saved
+// demand version. No customer fields or mutable browser timestamps included.
+export function commercialDemandVersion(orders){
+ if(!Array.isArray(orders))return null
+ const rows=orders.filter(o=>o.confirmed===true).map(o=>[o.id,o.shop,o.code,o.unit,o.quantity,o.dueDate,o.urgent===true]).sort((a,b)=>a[0].localeCompare(b[0]))
+ return JSON.stringify(rows)
+}
+export function commercialPlanStatus(saved,orders,asOf){
+ if(!saved?.revision)return 'unsaved'
+ if(saved.context?.asOf!==asOf||saved.context?.demandVersion!==commercialDemandVersion(orders))return 'stale'
+ return 'current'
+}
+// All candidates are simulated together against a single stock ledger and
+// shared resource calendar. If the full cart cannot fit, report a feasible
+// subset in the stable cart order, not independent per-line capacities that
+// could be incorrectly added together. Bounded for free-tier execution.
+export function jointCapacityToPromise(input,candidates){
+ const unknown=(reason)=>({unknown:true,reason,fullCartFeasible:null,earliestFeasibleDate:null,lines:(Array.isArray(candidates)?candidates:[]).map(c=>({id:c.id,code:c.code,name:c.name,unit:c.unit,requested:c.quantity,maxAcceptable:null,earliestFeasibleDate:null}))})
+ if(!validatePlanningContext(input.context,input)||!Array.isArray(candidates)||!candidates.length||candidates.length>12)return unknown('verified-context-or-cart-required')
+ if(!Array.isArray(input.orders)||input.orders.length>150||input.context.recipes.length>300)return unknown('scope-too-large-for-preview')
+ if(!unique(candidates,c=>c.id)||candidates.some(c=>c.confirmed!==false||c.shop!==input.shop||!safeName(c.id)||!safeName(c.name)||!validCode(c.code)||!['عدد','ست'].includes(c.unit)||!qty(c.quantity)||c.quantity<=0||!validDate(c.dueDate)||c.dueDate<input.asOf||!c.dueDate.startsWith(input.month+'/')||input.orders.some(o=>o.id===c.id)))return unknown('invalid-candidate')
+ const base=computeCommercialCapacity({...input,conservative:true})
+ if(!base.ready||!base.finishable)return unknown('existing-commitments-or-input-unresolved')
+ for(const c of candidates){const choices=input.context.recipes.filter(r=>r.code===c.code&&r.unit===c.unit&&r.stage!=='برش');if(choices.length!==1||!input.context.stock.some(s=>s.warehouse===choices[0].warehouse&&s.code===c.code&&s.unit===c.unit))return unknown('candidate-route-or-stock-unknown')}
+ let simulations=0
+ const simulate=(rows,date=null)=>{if(++simulations>40)return null;return computeCommercialCapacity({...input,conservative:true,candidates:date?rows.map(c=>({...c,dueDate:date})):rows})}
+ const full=simulate(candidates),fullCartFeasible=full.finishable===true
+ // Missing data is not a measured zero-capacity result.
+ if(full.shortages?.some(s=>['stock-not-verified','cyclic-bom','finished-route-unknown'].includes(s.reason)))return unknown('candidate-input-unresolved')
+ const accepted=[]
+ if(fullCartFeasible)accepted.push(...candidates)
+ else for(const c of candidates){
+  let lo=0,hi=c.quantity
+  while(lo<hi){const mid=Math.ceil((lo+hi)/2),trial=simulate([...accepted,{...c,quantity:mid}]);if(!trial)return unknown('scope-too-large-for-preview');if(trial.finishable)lo=mid;else hi=mid-1}
+  if(lo>0)accepted.push({...c,quantity:lo})
+ }
+ const firstWorking=base.calendar.all.find(d=>d>=input.asOf)??null
+ // The block scheduler places each selected task on its earliest
+ // available shared-resource day. Return the actual latest completion of one
+ // jointly feasible conservative schedule, not an optimal delivery guarantee.
+ const days=base.calendar.all.filter(d=>d>=input.asOf)
+ const horizon=fullCartFeasible?full:days.length?simulate(candidates,days.at(-1)):null
+ if(!fullCartFeasible&&days.length&&!horizon)return unknown('scope-too-large-for-preview')
+ const earliestPlan=horizon?.finishable?horizon:null
+ const partial=fullCartFeasible?full:accepted.length?simulate(accepted):null
+ if(accepted.length&&!partial)return unknown('scope-too-large-for-preview')
+ const finish=(p,id)=>{if(!p?.finishable)return null;const dates=p.assignments.filter(a=>a.purpose===id).map(a=>a.date).sort();return dates.at(-1)||firstWorking}
+ const allDates=earliestPlan?candidates.map(c=>finish(earliestPlan,c.id)):[],earliest=allDates.length&&allDates.every(Boolean)?allDates.sort().at(-1):null
+ return {unknown:false,reason:fullCartFeasible?'':'joint-cart-shortfall',fullCartFeasible,earliestFeasibleDate:earliest,lowerCapacityScenario:true,earliestIsVerifiedScenarioNotOptimal:true,orderPriority:'cart-line-order',lines:candidates.map(c=>({id:c.id,code:c.code,name:c.name,unit:c.unit,requested:c.quantity,maxAcceptable:accepted.find(a=>a.id===c.id)?.quantity??0,earliestFeasibleDate:finish(earliestPlan,c.id),acceptedSubsetCompletionDate:accepted.some(a=>a.id===c.id)?finish(partial,c.id):null}))}
+}
+// Two workshop contexts may share an initial stock count or resource. Never
+// independently promise both if a common constraint is present.
+export function contextsIndependent(contexts){
+ const seenStock=new Set(),seenResource=new Set()
+ for(const c of contexts){if(!c)return false;const keys=new Set(c.stock.map(s=>key(s.warehouse,s.code,s.unit))),resources=new Set(c.recipes.map(r=>r.resource))
+  if([...keys].some(k=>seenStock.has(k))||[...resources].some(k=>seenResource.has(k)))return false
+  keys.forEach(k=>seenStock.add(k));resources.forEach(k=>seenResource.add(k))
+ }
+ return true
 }
