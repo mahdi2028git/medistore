@@ -1,4 +1,5 @@
 import {readHourlyCustomerEstimate,readNormalDay} from './saba-hourly-capacity.mjs'
+import {registeredCatalog} from './registered-catalog.js'
 import {plannerCatalog,productionCodeForCatalogId} from '../saba/planner-catalog.mjs'
 import {registrationSeed} from './registration-seed.js'
 import {sabaGoods} from './saba-goods.js'
@@ -61,11 +62,12 @@ export function historicalWorkdayEstimate(rows,line,month){
  const prior=previousMonths(month,3),working=new Set(prior.flatMap(m=>monthCalendar(m+'/01',m==='1405/10'?['1405/10/01']:[]).all||[]))
  const amounts=rows.filter(r=>working.has(r.date)&&Number.isSafeInteger(r.quantity)&&r.quantity>0).map(r=>r.quantity).sort((a,b)=>a-b)
  const low=amounts.slice(0,Math.floor(amounts.length/2))
- if(amounts.length<2||!low.length)return null
+ if(!amounts.length)return null
+ if(amounts.length===1)return {workdays:Math.ceil(line.quantity/amounts[0]),sampleDays:1,hours:null,confidence:'single-observation'}
  const avg=low.reduce((a,b)=>a+b,0)/low.length
  return {workdays:Math.ceil(line.quantity/avg),sampleDays:amounts.length,hours:null}
 }
-async function historicalLineReadiness(db,line,month){
+async function exactHistoricalReadiness(db,line,month){
  const prior=previousMonths(month,3)
  if(!prior.length)return null
  try{
@@ -80,6 +82,42 @@ async function historicalLineReadiness(db,line,month){
   const mean=receiptDaySummary(results||[],month).mean
   const estimate=day?hypotheticalHours(line.quantity,mean,day.minutes):null
   return estimate?{...daily,hours:Math.max(1,Math.round(estimate.hours*60))/60,hourMethod:'usual-day-estimate'}:daily
+ }catch{return null}
+}
+// Public registered label for the two-piece plain sheet set identifies both
+// exact component models, dimensions and count. Verify the current master
+// codes and matching plain/white 25g scope before using any partial proxy.
+// This is NOT a complete set recipe or assembly/packing time.
+const normalizeLabel=x=>String(x??'').replace(/ي/g,'ی').replace(/ك/g,'ک').replace(/[×xX]/g,'*').replace(/\s+/g,' ').trim()
+async function knownPlainSheetComponents(db,line){
+ if(line.shop!=='1'||line.code!=='4020001'||line.unit!=='ست')return null
+ const label=normalizeLabel(registeredCatalog.find(p=>p.id===2078923)?.label)
+ if(!/ملحفه ساده 120\*220/.test(label)||!/روبالشتی 50\*70/.test(label)||!/عدد 2/.test(label))return null
+ const codes=['4020001','3060005','3050001']
+ if(productionCodeForCatalogId(2078923)!==codes[0]||productionCodeForCatalogId(2078929)!==codes[1]||productionCodeForCatalogId(2078798)!==codes[2])return null
+ const {results}=await db.prepare("SELECT code,name,group_name,unit,active,saleable FROM goods_master WHERE code IN (?,?,?)").bind(...codes).all()
+ if(!results||results.length!==3||results.some(g=>!g.active||!g.saleable))return null
+ const catalog=plannerCatalog(results,sabaGoods,registrationSeed)
+ if(codes.some((c,i)=>!catalog.some(g=>g.code===c&&String(g.shop)==='1'&&g.kind==='محصول تولیدی'&&g.basis===(i===0?'ست':'عدد'))))return null
+ const names=codes.map(c=>normalizeLabel(results.find(g=>String(g.code)===c)?.name))
+ const common=n=>/سفید/.test(n)&&/25\s*گرم/.test(n)
+ const sheet=n=>/(120\*220|220\*120)/.test(n),pillow=n=>/(50\*70|70\*50)/.test(n)
+ if(!names.every(common)||!sheet(names[0])||!pillow(names[0])||!/ساده/.test(names[0])||!sheet(names[1])||!/(بدون کش|ساده)/.test(names[1])||!pillow(names[2])||!/روبالشتی/.test(names[2]))return null
+ return [{code:codes[1],name:'ملحفه ساده',shop:'1',unit:'عدد',quantity:line.quantity},{code:codes[2],name:'روبالشتی',shop:'1',unit:'عدد',quantity:line.quantity}]
+}
+async function historicalLineReadiness(db,line,month){
+ const exact=await exactHistoricalReadiness(db,line,month)
+ if(exact)return exact
+ try{
+  const components=await knownPlainSheetComponents(db,line)
+  if(!components)return null
+  const estimates=[]
+  for(const component of components){
+   const evidence=await exactHistoricalReadiness(db,component,month)
+   if(evidence?.hours==null)return null
+   estimates.push({name:component.name,quantity:component.quantity,hours:evidence.hours,sampleDays:evidence.sampleDays})
+  }
+  return {kind:'component-only',hours:estimates.reduce((sum,c)=>sum+c.hours,0),confidence:estimates.some(c=>c.sampleDays===1)?'single-observation':'multi-day',components:estimates}
  }catch{return null}
 }
 export const pendingReadiness=()=>({status:'assessment-pending',earliestDate:null,calendarDays:null})
@@ -109,8 +147,10 @@ export async function storefrontReadiness(db,userId,orderId,today=tehranToday())
    const estimate=await historicalLineReadiness(db,c,month)
    historicalLines.push({name:String(results[i].name||'').slice(0,200),quantity:c.quantity,unit:c.unit,estimate})
   }
-  const sequentialHours=shops.length===1&&historicalLines.every(x=>Number.isFinite(x.estimate?.hours))?historicalLines.reduce((a,x)=>a+x.estimate.hours,0):null
-  return {...pendingReadiness(),historicalLines,sequentialHours}
+  const known=historicalLines.filter(x=>Number.isFinite(x.estimate?.hours))
+  const sequentialHours=shops.length===1&&known.length===historicalLines.length&&known.every(x=>x.estimate.kind!=='component-only')?known.reduce((a,x)=>a+x.estimate.hours,0):null
+  const partialWorkHours=shops.length===1&&sequentialHours===null&&known.length?known.reduce((a,x)=>a+x.estimate.hours,0):null
+  return {...pendingReadiness(),historicalLines,sequentialHours,...(partialWorkHours!==null?{partialWorkHours}:{})}
  }
  const states=[]
  for(const shop of shops){

@@ -68,7 +68,7 @@ test('private workshop target and owner estimate components compile; no customer
 test('historical single-model 200 sets fit within one lower-rate observed day, without an invented hours figure',()=>{
  const rows=[{date:'1405/09/01',quantity:1400},{date:'1405/09/02',quantity:1200},{date:'1405/09/03',quantity:900},{date:'1405/09/04',quantity:600},{date:'1405/09/08',quantity:1200},{date:'1405/09/09',quantity:400},{date:'1405/09/10',quantity:800},{date:'1405/09/14',quantity:500},{date:'1405/09/15',quantity:1000}]
  const estimate=historicalWorkdayEstimate(rows,{quantity:200},'1405/10');assert.equal(estimate.workdays,1);assert.equal(estimate.hours,null);assert.ok(estimate.sampleDays>=2)
- assert.equal(historicalWorkdayEstimate(rows.slice(0,1),{quantity:200},'1405/10'),null)
+ const one=historicalWorkdayEstimate(rows.slice(0,1),{quantity:200},'1405/10');assert.equal(one.confidence,'single-observation');assert.equal(one.sampleDays,1);assert.equal(one.hours,null);assert.equal(historicalWorkdayEstimate([],{quantity:200},'1405/10'),null)
 })
 
 test('single-model 200-set customer historical time uses normal-day setting as an estimate, never a promise or measured historical minutes',async()=>{
@@ -97,4 +97,35 @@ test('mixed cart shows per-line unknowns or historical estimate rather than trea
  assert.equal(r.historicalLines.find(l=>l.unit==='ست').estimate.hourMethod,'usual-day-estimate')
  assert.equal(r.historicalLines.find(l=>l.unit==='عدد').estimate,null)
  assert.equal(r.sequentialHours,null)
+})
+
+test('one valid exact receipt day gives low-confidence workload; two exact registered components are only a partial workload, never a set ETA',async()=>{
+ const {db,sql}=fixture()
+ // The fixture uses synthetic counts and the approved public component
+ // dimensions, not current live inventory or production data.
+ sql.exec("UPDATE goods_master SET name='ست ملحفه 220*120 ساده و روبالشتی 70*50 سفید 25 گرم' WHERE code='4020001';INSERT INTO goods_master VALUES('3060005','ملحفه بدون کش 120*220 سفید 25 گرم','ملحفه','عدد',1,1),('3050001','روبالشتی 50*70 سفید 25گرم','روبالشتی ها','عدد',1,1);CREATE TABLE saba_sepidar_daily_receipts(workshop TEXT,receipt_date TEXT,product_code TEXT,display_unit TEXT,final_equivalent INTEGER,center_code TEXT,receipt_quantity REAL);")
+ sql.exec("INSERT INTO saba_sepidar_daily_receipts VALUES('1','1405/09/17','3010027','عدد',1,'1005',240),('1','1405/09/17','3060005','عدد',1,'1005',650),('1','1405/09/17','3050001','عدد',1,'1005',1300);INSERT INTO saba_hourly_normal_day_v1 VALUES('1',480,'synthetic example',1)")
+ const r=await storefrontReadiness(db,1,order,today)
+ assert.equal(r.status,'assessment-pending');assert.equal(r.earliestDate,null)
+ const gown=r.historicalLines.find(l=>l.unit==='عدد').estimate,set=r.historicalLines.find(l=>l.unit==='ست').estimate
+ assert.equal(gown.confidence,'single-observation');assert.equal(Math.round(gown.hours*60),10)
+ assert.equal(set.kind,'component-only');assert.equal(set.confidence,'single-observation');assert.equal(Math.round(set.hours*60),2)
+ assert.equal(r.sequentialHours,null);assert.equal(Math.round(r.partialWorkHours*60),12)
+ sql.prepare("UPDATE goods_master SET active=0 WHERE code='3060005'").run()
+ const mismatch=await storefrontReadiness(db,1,order,today)
+ assert.equal(mismatch.historicalLines.find(l=>l.unit==='ست').estimate,null)
+ assert.equal(mismatch.sequentialHours,null);assert.equal(Math.round(mismatch.partialWorkHours*60),10)
+ assert.equal(await storefrontReadiness(db,2,order,today),null)
+ assert.equal(sql.prepare("SELECT status FROM orders").get().status,'pending')
+})
+test('same-workshop mixed exact models with one-day evidence produce workload subtotal only, no readiness date',async()=>{
+ const {db,sql}=fixture()
+ sql.exec("INSERT INTO goods_master VALUES('3010002','گان بیمار ساده','گان ها','عدد',1,1);INSERT INTO products VALUES(2078033,'گان بیمار ساده',NULL);CREATE TABLE saba_sepidar_daily_receipts(workshop TEXT,receipt_date TEXT,product_code TEXT,display_unit TEXT,final_equivalent INTEGER,center_code TEXT,receipt_quantity REAL);INSERT INTO saba_sepidar_daily_receipts VALUES('1','1405/09/17','3010027','عدد',1,'1005',240),('1','1405/09/17','3010002','عدد',1,'1005',1800);INSERT INTO saba_hourly_normal_day_v1 VALUES('1',480,'synthetic example',1)")
+ sql.prepare("DELETE FROM order_items WHERE order_id=?").run(order)
+ sql.prepare("INSERT INTO order_items VALUES(?,?,1)").run(order,2078033);sql.prepare("INSERT INTO order_items VALUES(?,?,2)").run(order,2078046)
+ sql.prepare("UPDATE orders SET status='approved' WHERE id=?").run(order)
+ const r=await storefrontReadiness(db,1,order,today)
+ assert.equal(r.status,'assessment-pending');assert.equal(r.earliestDate,null)
+ assert.equal(Math.round(r.sequentialHours*60),5);assert(r.historicalLines.every(l=>l.estimate.confidence==='single-observation'))
+ assert.equal(r.partialWorkHours,undefined);assert.equal(sql.prepare('SELECT status FROM orders').get().status,'approved')
 })
