@@ -334,7 +334,7 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
    <p v-if="!activePeriod.asOf" class="calendar-hint">این بازه هنوز شروع نشده است.</p>
   </section>
   <SabaProductionTimeline v-if="!settingsMode&&!publicSnapshot&&!selectedCell?.closure" :timeline="timeline" :month="month" :shop="shop" :day="day" :busy="timelineBusy" :error="timelineError"/>
-  <SabaForecastPlan v-if="!publicSnapshot&&!historicalDay&&loaded&&!error" :month="month" :shop="shop" :day="day" :history="history" :receipt-history="receiptHistory" :goods="items" :closed="plan.closed"/>
+  <SabaForecastPlan v-if="!publicSnapshot&&loaded&&!error" :historical="historicalDay" :month="month" :shop="shop" :day="day" :history="history" :receipt-history="receiptHistory" :goods="items" :closed="plan.closed"/>
   <SabaCommercialPlan v-if="!publicSnapshot&&(settingsMode||!selectedCell?.closure)" :month="month" :shop="shop" :day="day" :settings-mode="settingsMode" :actual-rows="timeline?.productionReports?.rows??[]"/>
   <div v-if="!settingsMode" class="kpis">
    <article><span>روز کاری</span><strong>{{report.calendar.known?f(report.calendar.all.length):'نامعلوم'}}</strong></article>
