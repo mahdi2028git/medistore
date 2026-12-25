@@ -29,7 +29,7 @@ test('new route only writes protected pending inbox, one private snapshot read, 
 
 test('selected working date remains exact; future or past cannot become today actual',()=>{assert.deepEqual(selectedReportDay('1405/10/05',ctx.today),{date:ctx.today,today:ctx.today,mode:'today'});assert.equal(selectedReportDay('1405/10/06',ctx.today).mode,'future');assert.equal(selectedReportDay('1405/10/01',ctx.today).mode,'past');assert.equal(selectedReportDay('1405/13/01',ctx.today),null);assert.equal(selectedReportDay(['1405/10/05'],ctx.today),null);assert.equal(parse({...base([row(cut)]),date:'1405/10/06'}),null);assert.equal(parse({...base([row(cut)]),date:'1405/10/01'}),null)});
 
-test('calendar context starts at station/product and never asks for date/workshop twice',()=>{const page=readFileSync(new URL('../pages/workshop-daily-report.vue',import.meta.url),'utf8'),api=readFileSync(new URL('../server/api/planning/saba-operator-report.js',import.meta.url),'utf8');assert.match(page,/step.value=data.workshops.length===1\?2:1/);assert.match(page,/fixedContext.value\?2:1/);assert.match(page,/query.date=route.query.date/);assert.match(page,/query.workshop=route.query.workshop/);assert.match(page,/config.readOnly/);assert.match(page,/کارگاه \{\{fa\(headerShop\)\}\} ·/);assert.match(page,/stepNumber/);assert.doesNotMatch(page,/label>تاریخ گزارش/);assert.match(page,/ثبت گزارش تولید/);assert.match(api,/selected.mode!=='today'\|\|!active.length/);assert.match(api,/!access.allowed.includes\(q.workshop\)/);assert.match(api,/parseOperatorReport\(body,\{today,/);assert.match(api,/readOnly:true/)});
+test('calendar context starts at station/product and never asks for date/workshop twice',()=>{const page=readFileSync(new URL('../pages/workshop-daily-report.vue',import.meta.url),'utf8'),api=readFileSync(new URL('../server/api/planning/saba-operator-report.js',import.meta.url),'utf8');assert.match(page,/step.value=1/);assert.match(page,/v-if="!fixedContext"/);assert.match(page,/stepTotal=3/);assert.match(page,/validateOutput\(\)\|\|\(step.value===2\?validateMaterials\(\)/);assert.match(page,/query.date=route.query.date/);assert.match(page,/query.workshop=route.query.workshop/);assert.match(page,/config.readOnly/);assert.match(page,/کارگاه \{\{fa\(headerShop\)\}\} ·/);assert.match(page,/stepNumber/);assert.doesNotMatch(page,/label>تاریخ گزارش/);assert.match(page,/ثبت گزارش تولید/);assert.match(api,/selected.mode!=='today'\|\|!active.length/);assert.match(api,/!access.allowed.includes\(q.workshop\)/);assert.match(api,/parseOperatorReport\(body,\{today,/);assert.match(api,/readOnly:true/)});
 
 test('semantic workshop selection is scoped to the exact authorized station, no raw private names',async()=>{
  const {workshopSearchScope}=await import('../server/utils/workshop-semantic-search.mjs')
@@ -61,4 +61,14 @@ test('extra declared consumables use exact active raw catalogue and unit, no dup
  const unknown={station:'22',stage:'',productCode:'4209998',quantity:1,formulaKey:'',materials:[],consumables:[{code:'1119999',net:1.1,waste:null}],cutLengthMeters:null,cutLengths:null,cutUnknownNetMeters:null,cutUnknownWasteMeters:null}
  assert.equal(parse({...base([unknown]),shop:'2'},{snapshot:raw}).rows[0].consumables[0].gross,null)
  const old=parse(base([row(cut)]));assert.equal(Object.hasOwn(old.rows[0],'consumables'),false)
+})
+
+test('three-step daily report preserves old and new drafts while validating production and then consumption',async()=>{
+ const {restoredReportStep}=await import('../shared/saba-operator-steps.mjs')
+ assert.equal(restoredReportStep({v:1,step:2}),1);assert.equal(restoredReportStep({v:1,step:3}),3);assert.equal(restoredReportStep({v:2,step:2}),2);assert.equal(restoredReportStep({v:2,step:3},'bad product'),1);assert.equal(restoredReportStep({v:2,step:3},'','bad material'),2)
+ const page=readFileSync(new URL('../pages/workshop-daily-report.vue',import.meta.url),'utf8'),production=page.slice(page.indexOf('<template v-if="step===1"'),page.indexOf('<template v-if="step===2"')),consumption=page.slice(page.indexOf('<template v-if="step===2"'),page.indexOf('<section v-if="step===3"'))
+ assert.match(production,/افزودن محصول/);assert.doesNotMatch(production,/افزودن قلم مصرفی|v-model="materialActual/)
+ assert.match(consumption,/افزودن قلم مصرفی/);assert.match(consumption,/مصرف استاندارد/);assert.match(consumption,/v-model="materialActual/);assert.match(consumption,/r.cutLengths/)
+ assert.match(page,/step===3\?submit\(\):next\(\)/);assert.match(page,/const value=\{v:2/);assert.match(page,/restoredReportStep\(d,validateOutput\(\),validateRows\(\)\)/)
+ assert.match(page,/pending.value=d.pending;step.value=3;await recoverReceipt\(\)/)
 })
