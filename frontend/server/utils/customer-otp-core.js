@@ -61,6 +61,18 @@ export async function smsIrCreditProbe(config,request=fetch){
  const credit=typeof r.data==='number'&&Number.isFinite(r.data)&&r.data>=0?(r.data>0?'positive':'empty'):'unknown'
  return {...r.diagnostic,credit}
 }
+// Operator-armed one-time diagnostic, never accepts a caller-provided probe id.
+export async function runArmedSmsCreditProbe({db,config,probeId,request=fetch,time}){
+ if(!db||!config||typeof probeId!=='string'||!/^[a-zA-Z0-9_-]{16,80}$/.test(probeId))return
+ const now=time??Math.floor(Date.now()/1000)
+ try{
+  const claim=await db.prepare("INSERT INTO sms_credit_probes(probe_id,created_at,category,credit) VALUES(?,?,'pending','unknown') ON CONFLICT(probe_id) DO NOTHING RETURNING probe_id").bind(probeId,now).first()
+  if(!claim)return
+  const result=await smsIrCreditProbe(config,request)
+  await db.prepare('UPDATE sms_credit_probes SET completed_at=?,category=?,http_status=?,provider_status=?,credit=? WHERE probe_id=?').bind(time??Math.floor(Date.now()/1000),result.category,result.httpStatus,result.providerStatus,result.credit,probeId).run()
+  console.warn('customer_sms_credit_probe',result.category,result.httpStatus,result.providerStatus,result.credit)
+ }catch{}
+}
 async function recordSmsFailure(db,now,error){
  const d=error?.deliveryDiagnostic
  if(!d)return
