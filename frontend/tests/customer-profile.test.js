@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
+import {createHash,randomBytes} from 'node:crypto'
 import {DatabaseSync} from 'node:sqlite'
 import {parse,compileTemplate} from 'vue/compiler-sfc'
 import {normalizeProfile,normalizeProfileEmail,getProfile,saveProfile,issueProfileEmail,markProfileEmailSent,finishProfileEmail} from '../server/utils/customer-profile-core.mjs'
@@ -69,4 +70,26 @@ test('profile page compiles, private API derives actor from session and shares e
  assert.match(api,/await currentUser\(event\)/);assert.match(api,/emailPrivate\(event\)/);assert.match(api,/getHeader\(event,'origin'\)/)
  assert.match(mail,/quota\(db,'public-resend',70,86400\)/);assert.match(mail,/markProfileEmailSent\(db,user,h,true\)/)
  assert.match(read('../components/Storefront.vue'),/href="\/customer-profile">تکمیل حساب/)
+})
+
+test('authenticated profile email uses existing transport, returns no code, and failed send cannot redeem',async()=>{
+ const x=fixture(),sent=[]
+ let reject=false
+ const source=readFileSync(new URL('../server/utils/customer-email-pilot.js',import.meta.url),'utf8').replace(/^import .*$/gm,'').replace(/^export /gm,'')
+ const createError=e=>Object.assign(new Error(e.message||e.statusMessage),e)
+ const headers=(e,k)=>k==='origin'?(e.origin||'https://meditoos.ir'):k==='content-type'?'application/json':'192.0.2.1'
+ const exported=Function('createHash','randomBytes','getDB','currentUser','createError','setHeader','getHeader','resendPilotSender','normalizeProfileEmail','issueProfileEmail','markProfileEmailSent','finishProfileEmail',source+';return {beginProfileEmail,completeProfileEmail}')(
+  createHash,randomBytes,()=>x.db,e=>e.user,createError,()=>{},headers,()=>({send:async m=>{if(reject)throw Error('offline');sent.push(m)}}),normalizeProfileEmail,issueProfileEmail,markProfileEmailSent,finishProfileEmail)
+ const event={user:x.user(1),context:{cloudflare:{env:{MEDITOOS_CUSTOMER_EMAIL_ENABLED:'1',MEDITOOS_CUSTOMER_EMAIL_PUBLIC_ENABLED:'1',MEDITOOS_CUSTOMER_EMAIL_PROVIDER:'resend',RESEND_FROM:'noreply@account.meditoos.ir'}}}}
+ await assert.rejects(exported.beginProfileEmail({...event,origin:'https://other.invalid'},{email:'new@example.test'}),{statusCode:403})
+ await assert.rejects(exported.beginProfileEmail({...event,user:null},{email:'new@example.test'}),{statusCode:401})
+ reject=true;await assert.rejects(exported.beginProfileEmail(event,{email:'new@example.test'}),{statusCode:503})
+ assert.equal(x.sql.prepare('SELECT count(*) n FROM customer_profile_email_challenges').get().n,0)
+ reject=false;assert.deepEqual(await exported.beginProfileEmail(event,{email:'new@example.test'}),{ok:true})
+ assert.equal(sent.length,1);assert.equal(sent[0].to,'new@example.test')
+ assert.equal(x.user(1).email,event.user.email)
+ const token=sent[0].text.match(/[a-f0-9]{64}/)[0]
+ const done=await exported.completeProfileEmail(event,{token})
+ assert.equal(done.emailVerified,true);assert.equal(done.email,'new@example.test')
+ assert(!JSON.stringify(done).includes(token))
 })
