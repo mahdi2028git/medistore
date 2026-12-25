@@ -77,6 +77,6 @@ test('cut report records roll length/count, not editable cutting table dimension
  const legacy=row(cut,'11',2),input={...legacy,cutLengthMeters:null,cutLengths:null,rollLengthMeters:10.54,rollCount:3},p=parse(base([input]))
  assert(p);assert.equal(p.rows[0].rollCount,3);assert.equal(p.rows[0].rollLengthMeters,10.54);assert.equal(p.rows[0].rollTotalMeters,31.62);assert.equal(p.rows[0].layMeters,null);assert.equal(p.rows[0].netFabricMeters,null)
  assert.equal(parse(base([{...input,rollCount:0}])),null);assert.equal(parse(base([{...input,rollLengthMeters:0}])),null);assert.equal(parse(base([{...input,cutLengthMeters:10}])),null)
- const mixed=parse(base([{...input,rollLengthMeters:null}]));assert(mixed);assert.equal(mixed.rows[0].rollTotalMeters,null)
+ const mixed=parse(base([{...input,rollLengthMeters:null}]));assert(mixed);assert.equal(mixed.rows[0].rollTotalMeters,null);const countUnknown=parse(base([{...input,rollCount:null}]));assert(countUnknown);assert.equal(countUnknown.rows[0].rollTotalMeters,null);assert(parse(base([{...input,rollCount:null,rollLengthMeters:null}])))
  assert(parse(base([legacy])));assert.equal(parse(base([{...row(setA,'13',2),rollLengthMeters:10,rollCount:1}])),null)
 })

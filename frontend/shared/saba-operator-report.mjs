@@ -92,8 +92,8 @@ export function parseOperatorReport(body,{today=tehranToday(),allowed=[],snapsho
    if(f&&(raw.cutUnknownNetMeters!==null||raw.cutUnknownWasteMeters!==null)||!f&&(!maybe(raw.cutUnknownNetMeters)||!maybe(raw.cutUnknownWasteMeters)))return null
    if(hasRoll){
     // New reports record roll count/length, not editable table dimensions. Do not invent laid layers.
-    if(raw.cutLengthMeters!==null||raw.cutLengths!==null||!positive(raw.rollCount)||raw.rollLengthMeters!==null&&(!decimal(raw.rollLengthMeters)||raw.rollLengthMeters<=0))return null
-    const rollTotal=raw.rollLengthMeters===null?null:Math.round(raw.rollLengthMeters*raw.rollCount*1e6)/1e6;if(rollTotal!==null&&!decimal(rollTotal))return null
+    if(raw.cutLengthMeters!==null||raw.cutLengths!==null||raw.rollCount!==null&&!positive(raw.rollCount)||raw.rollLengthMeters!==null&&(!decimal(raw.rollLengthMeters)||raw.rollLengthMeters<=0))return null
+    const rollTotal=raw.rollLengthMeters===null||raw.rollCount===null?null:Math.round(raw.rollLengthMeters*raw.rollCount*1e6)/1e6;if(rollTotal!==null&&!decimal(rollTotal))return null
     Object.assign(row,{cutLengthMeters:null,cutLengths:null,layMeters:null,rollCount:raw.rollCount,rollLengthMeters:raw.rollLengthMeters,rollTotalMeters:rollTotal})
    }else{
     // Preserve the exact old report shape for immutable audit and pending retry.

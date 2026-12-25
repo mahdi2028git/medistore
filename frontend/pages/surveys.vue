@@ -41,7 +41,7 @@ const links=useState('survey-nav',()=>useRequestEvent()?.context.surveyLinks??nu
    <p v-if="data.truncated||data.invalid" class="notice">بخشی از گزارش‌ها نیازمند بررسی است.</p>
    <article v-for="r in data.reports" :key="r.shop+'|'+r.source+'|'+r.id" class="report">
     <div class="row"><strong>کارگاه {{fa(r.shop)}} · {{fa(r.date)}}</strong><span :class="['status',r.status]">{{statusLabel(r.status)}}</span></div>
-    <details><summary>{{fa(r.rows.length)}} قلم کالا · دیدن جزئیات</summary><ul><li v-for="(item,i) in r.rows" :key="i"><span>{{item.name||item.code}} <small v-if="stages[item.stage]">· {{stages[item.stage]}}</small><small v-if="item.rollCount!==null"> · {{fa(item.rollCount)}} طاقه، قد {{fa(item.rollLengthMeters)}} متر</small></span><b>{{fa(item.quantity)}} {{item.unit}}</b></li></ul></details>
+    <details><summary>{{fa(r.rows.length)}} قلم کالا · دیدن جزئیات</summary><ul><li v-for="(item,i) in r.rows" :key="i"><span>{{item.name||item.code}} <small v-if="stages[item.stage]">· {{stages[item.stage]}}</small><small v-if="item.rollCount!==null||item.rollLengthMeters!==null"> · {{fa(item.rollCount)}} طاقه، قد {{fa(item.rollLengthMeters)}} متر</small></span><b>{{fa(item.quantity)}} {{item.unit}}</b></li></ul></details>
     <button v-if="r.canApprove" class="approve" type="button" :disabled="busy||reviewLoading" @click="beginApprove(r)">تأیید گزارش</button><button v-if="r.canVoid" class="void" type="button" :disabled="busy||reviewLoading" @click="beginVoid(r)">ابطال گزارش</button>
    </article>
    <div v-if="approveSelected" class="confirmation approve-box" role="group" aria-labelledby="approve-title">
