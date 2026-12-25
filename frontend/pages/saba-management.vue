@@ -3,16 +3,25 @@ import SabaManagerNav from '../components/SabaManagerNav.vue'
 import SabaCapacityOverview from '../components/SabaCapacityOverview.vue'
 definePageMeta({path:'/dashboard/saba-management'})
 useHead({title:'داشبورد مدیریت تولید صبا',meta:[{name:'robots',content:'noindex,nofollow'}]})
-useResponseHeader('cache-control').value='private, no-store'
-const serverScope=useRequestEvent()?.context.internalProductionScope
-const state=await useRequestFetch()('/api/planning/saba-dashboard-summary',{cache:'no-store',retry:0}).catch(e=>{const code=e?.statusCode??e?.status??e?.response?.status;const denied=code===401||code===403;if(!denied&&serverScope?.manager===true)return null;throw createError({statusCode:denied?403:503,statusMessage:denied?'دسترسی مدیر تولید لازم است':'اطلاعات در دسترس نیست'})})
-const navScope={manager:state!==null||serverScope?.manager===true,admin:state?.admin===true||serverScope?.admin===true}
+const navScope=ref(null),accessState=ref('checking')
+async function loadScope(){
+ accessState.value='checking';navScope.value=null
+ try{
+  const result=await $fetch('/api/planning/saba-dashboard-summary',{query:{access:'1'},cache:'no-store',retry:0})
+  if(result?.manager!==true){accessState.value='denied';return}
+  navScope.value={manager:true,admin:result.admin===true};accessState.value='ready'
+ }catch(e){const code=e?.statusCode??e?.status??e?.response?.status;accessState.value=code===401||code===403?'denied':'error'}
+}
+onMounted(loadScope)
 </script>
 <template>
  <main class="manage-saba" dir="rtl">
   <header class="management-header"><small>توسعه تجهیز صبا</small><h1>داشبورد مدیریت تولید</h1><SabaManagerNav :scope="navScope"/></header>
-  <SabaCapacityOverview :initial="state"/>
-  <footer class="management-footer"><h2>نقشه پنل</h2><SabaManagerNav :scope="navScope" mode="footer"/></footer>
+  <p v-if="accessState==='checking'" role="status">بررسی دسترسی…</p>
+  <p v-else-if="accessState==='denied'" role="alert">دسترسی مدیر تولید لازم است.</p>
+  <p v-else-if="accessState==='error'" role="alert">دریافت اطلاعات ممکن نیست. <button @click="loadScope">تلاش مجدد</button></p>
+  <SabaCapacityOverview v-else-if="navScope"/>
+  <footer v-if="navScope" class="management-footer"><h2>نقشه پنل</h2><SabaManagerNav :scope="navScope" mode="footer"/></footer>
  </main>
 </template>
 <style scoped>
