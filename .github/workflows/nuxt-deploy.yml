@@ -73,7 +73,7 @@ jobs:
           const readyId=process.env.VERSION_ID, liveId=await activeId();
           const [current,ready]=await Promise.all([call(beta+liveId),call(beta+readyId)]);
           if(ready.id!==readyId) throw new Error('Unexpected release version');
-          const protectedBindings=current.bindings.filter(x=>['secret_text','secret_key'].includes(x.type)||/^(MEDITOOS_CUSTOMER_EMAIL_|MEDITOOS_SMS_|RESEND_|SMSIR_)/.test(x.name));
+          const protectedBindings=current.bindings.filter(x=>['secret_text','secret_key'].includes(x.type)||/^(MEDITOOS_CUSTOMER_EMAIL_|MEDITOOS_SMS_|MEDITOOS_GOOGLE_|RESEND_|SMSIR_)/.test(x.name));
           const required=['LIVO_WEBHOOK_SECRET','RESEND_API_KEY','SMSIR_API_KEY','SMSIR_OTP_PEPPER'];
           if(required.some(name=>!protectedBindings.some(x=>x.name===name&&x.type==='secret_text'))) throw new Error('Required protection missing from active version');
           const protectedNames=new Set(protectedBindings.map(x=>x.name));

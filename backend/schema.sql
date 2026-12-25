@@ -52,3 +52,8 @@ CREATE TABLE IF NOT EXISTS catalog_product_photos (
  enabled INTEGER NOT NULL DEFAULT 1 CHECK(enabled IN (0,1)),
  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+-- Additive customer Google identity link; staff identities cannot use this route.
+CREATE TABLE IF NOT EXISTS customer_google_identities (subject TEXT PRIMARY KEY, user_id INTEGER NOT NULL UNIQUE REFERENCES users(id), email TEXT NOT NULL);
+
+CREATE TABLE IF NOT EXISTS customer_email_verified (user_id INTEGER PRIMARY KEY REFERENCES users(id), email TEXT NOT NULL, verified_at INTEGER NOT NULL);
