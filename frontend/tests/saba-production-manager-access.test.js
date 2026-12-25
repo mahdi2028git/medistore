@@ -9,7 +9,7 @@ test('only explicit Saba settings APIs use the new planning-manager authorizatio
  assert.match(read('server/api/admin/saba-commercial-inputs.get.js'),/if\(!access.admin\)fail\(403/)
  assert.doesNotMatch(read('pages/saba-production-settings.vue'),/\/api\/admin\/session/)
  assert.doesNotMatch(read('pages/saba-product-targets.vue'),/useRequestFetch/)
- assert.match(read('pages/saba-product-targets.vue'),/onMounted\(load\)/)
+ assert.match(read('pages/saba-product-targets.vue'),/onMounted\(\(\)=>\{load\(\)/)
  assert.match(read('pages/saba-product-targets.vue'),/accessState.value='denied'/)
  assert.match(read('pages/saba-product-targets.vue'),/accessState.value='error'/)
 })
