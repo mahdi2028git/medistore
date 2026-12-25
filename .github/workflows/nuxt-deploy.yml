@@ -156,6 +156,12 @@ jobs:
           case "$native_get" in 401|403) ;; *) exit 1 ;; esac
           case "$review_get" in 401|403) ;; *) exit 1 ;; esac
           test "$native_post" = 403
+          semantic_body='{"shop":"1","station":"11","stage":"","query":"برش گان"}'
+          semantic_guest="$(curl -sS --max-time 25 -o /dev/null -w '%{http_code}' -X POST -H 'Origin: https://meditoos.ir' -H 'Content-Type: application/json' --data "$semantic_body" "$base/api/planning/saba-operator-report?action=semantic-search")"
+          semantic_badcap="$(curl -sS --max-time 25 -o /dev/null -w '%{http_code}' -X POST -H 'Origin: https://meditoos.ir' -H 'Content-Type: application/json' -H 'x-saba-workshop: 1' -H 'x-saba-report-key: invalid' --data "$semantic_body" "$base/api/planning/saba-operator-report?action=semantic-search")"
+          case "$semantic_guest" in 401|403) ;; *) exit 1 ;; esac
+          test "$semantic_badcap" = 403
+          echo "Workshop semantic search denied anonymous and invalid capability access."
           node --input-type=module <<'JS'
           import fs from 'node:fs'
           import assert from 'node:assert/strict'

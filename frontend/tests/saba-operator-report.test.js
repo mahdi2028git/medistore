@@ -30,3 +30,22 @@ test('new route only writes protected pending inbox, one private snapshot read, 
 test('selected working date remains exact; future or past cannot become today actual',()=>{assert.deepEqual(selectedReportDay('1405/10/05',ctx.today),{date:ctx.today,today:ctx.today,mode:'today'});assert.equal(selectedReportDay('1405/10/06',ctx.today).mode,'future');assert.equal(selectedReportDay('1405/10/01',ctx.today).mode,'past');assert.equal(selectedReportDay('1405/13/01',ctx.today),null);assert.equal(selectedReportDay(['1405/10/05'],ctx.today),null);assert.equal(parse({...base([row(cut)]),date:'1405/10/06'}),null);assert.equal(parse({...base([row(cut)]),date:'1405/10/01'}),null)});
 
 test('calendar context starts at station/product and never asks for date/workshop twice',()=>{const page=readFileSync(new URL('../pages/workshop-daily-report.vue',import.meta.url),'utf8'),api=readFileSync(new URL('../server/api/planning/saba-operator-report.js',import.meta.url),'utf8');assert.match(page,/step.value=data.workshops.length===1\?2:1/);assert.match(page,/fixedContext.value\?2:1/);assert.match(page,/query.date=route.query.date/);assert.match(page,/query.workshop=route.query.workshop/);assert.match(page,/config.readOnly/);assert.match(page,/کارگاه \{\{fa\(headerShop\)\}\} ·/);assert.match(page,/stepNumber/);assert.doesNotMatch(page,/label>تاریخ گزارش/);assert.match(page,/ثبت گزارش تولید/);assert.match(api,/selected.mode!=='today'\|\|!active.length/);assert.match(api,/!access.allowed.includes\(q.workshop\)/);assert.match(api,/parseOperatorReport\(body,\{today,/);assert.match(api,/readOnly:true/)});
+
+test('semantic workshop selection is scoped to the exact authorized station, no raw private names',async()=>{
+ const {workshopSearchScope}=await import('../server/utils/workshop-semantic-search.mjs')
+ const s=structuredClone(snapshot);s.catalog[0].name='برش گان بیمار';s.catalog[1].name='برش گان بیمار ساده'
+ const body={shop:'1',station:'11',stage:'',query:'برش گان'}
+ const scoped=workshopSearchScope(s,['1'],body)
+ assert(scoped);assert.equal(scoped.namespace,'workshop-1|11|cut');assert.equal(scoped.scope.mode,'rerank');assert.deepEqual(scoped.scope.candidates.map(p=>p.code).sort(),['2049998','2049999'])
+ for(const bad of [{shop:'2'},{station:'21'},{stage:'pack'},{query:'گان 38 گرم'},{query:'گان اسلیو'},{query:'گان مشتری خصوصی'},{extra:'private payload'}])assert.equal(workshopSearchScope(s,['1'],{...body,...bad}),null)
+ assert.equal(workshopSearchScope(s,['2'],body),null)
+ const privateCatalog=structuredClone(s);privateCatalog.catalog.push(c('2049997','برش گان بیمارستان عرفان'))
+ assert.equal(workshopSearchScope(privateCatalog,['1'],body),null,'Private matching SKU name must not be sent or silently dropped')
+ const possible=workshopSearchScope(privateCatalog,['1'],{...body,query:'گان بیمارستانی'})
+ if(possible)assert(possible.scope.candidates.every(p=>!p.name.includes('عرفان')&&p.code!=='2049997'))
+ const api=readFileSync(new URL('../server/api/planning/saba-operator-report.js',import.meta.url),'utf8')
+ assert(api.indexOf('capabilityWorkshop(headerShop,token,env)')<api.indexOf('if(semantic)return boundedWorkshopSearch'))
+ assert(api.indexOf('stationAccess(actor,role,affiliation)')<api.indexOf('if(semantic)return boundedWorkshopSearch'))
+ assert(api.indexOf('!shop||!shop.working')<api.indexOf('if(semantic)return boundedWorkshopSearch'))
+ assert(api.indexOf('if(semantic)return boundedWorkshopSearch')<api.indexOf('parseOperatorReport(body'))
+})

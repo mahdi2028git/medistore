@@ -40,16 +40,19 @@ export function semanticRank(scope,vectors){
  // Only rerank the existing lexical candidate set, never add or auto-select results.
  return {mode:'rerank',ids:scored.map(r=>r.id)}
 }
-const hash=async s=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(version+'|'+model+'|'+s))),v=>v.toString(16).padStart(2,'0')).join('')
+const hash=async (s,namespace='public')=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(version+'|'+model+'|'+(namespace==='public'?'':namespace+'|')+s))),v=>v.toString(16).padStart(2,'0')).join('')
 const bytes=x=>new TextEncoder().encode(x).length
 const fallback={mode:'lexical',ids:[]}
 export async function boundedSemanticSearch({db,ai,enabled,rows,query,now=Date.now()}){
- if(enabled!=='1'||!db||typeof ai?.run!=='function')return fallback
- const scope=searchCandidates(rows,query);if(!scope)return fallback
+ return boundedPreparedSemanticSearch({db,ai,enabled,scope:searchCandidates(rows,query),namespace:'public',now})
+}
+// Internal call only. Scope must be constructed on server from authorized catalog.
+export async function boundedPreparedSemanticSearch({db,ai,enabled,scope,namespace,now=Date.now()}){
+ if(enabled!=='1'||!db||typeof ai?.run!=='function'||!scope||!['rerank','similar'].includes(scope.mode)||!Array.isArray(scope.candidates)||scope.candidates.length<1||scope.candidates.length>maxDocs||typeof namespace!=='string'||!(/^(?:public|workshop-[12]\|[0-9A-Z-]+\|(?:cut|pack|work))$/.test(namespace)))return fallback
  const inputs=[scope.query,...scope.candidates.map(r=>r.name+' '+r.group)]
  if(inputs.some(x=>x.length>maxText))return fallback
  try{
-  const keys=await Promise.all(inputs.map(hash)),vectors=[],missing=new Map()
+  const keys=await Promise.all(inputs.map(s=>hash(s,namespace))),vectors=[],missing=new Map()
   for(let i=0;i<keys.length;i++){
    const row=await db.prepare('SELECT vector FROM meditoos_search_vector_cache WHERE cache_key=? AND expires>?').bind(keys[i],now).first()
    let v=null;try{v=normalizedVector(JSON.parse(row?.vector??'null'))}catch{}

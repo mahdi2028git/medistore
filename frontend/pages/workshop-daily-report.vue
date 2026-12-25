@@ -7,7 +7,7 @@ useHead({title:'گزارش روزانه تولید | صبا',meta:[{name:'robots
 const route=useRoute(),endpoint='/api/planning/saba-operator-report',config=ref(null),loading=ref(true),error=ref(''),authError=ref(false),step=ref(1),shop=ref(''),power=ref(''),rows=ref([]),busy=ref(false),receipt=ref(null),pending=ref(null)
 let rowId=0,privateHeaders=null
 const fa=v=>String(v??'').replace(/\d/g,d=>'۰۱۲۳۴۵۶۷۸۹'[+d]),show=v=>v==null?'ثبت نشده':fa(v),num=(v,int=false)=>reportNumber(v,int),provided=v=>String(v??'').trim()!==''
-const blank=()=>({key:++rowId,station:'',stage:'',query:'',productCode:'',quantity:'',formulaKey:'',materials:[],cutLengthMeters:'10.54',cutLengths:'',cutUnknownNetMeters:'',cutUnknownWasteMeters:''})
+const blank=()=>({key:++rowId,station:'',stage:'',query:'',productCode:'',quantity:'',formulaKey:'',materials:[],cutLengthMeters:'10.54',cutLengths:'',cutUnknownNetMeters:'',cutUnknownWasteMeters:'',semantic:null,semanticBusy:false,semanticEpoch:0})
 const selectedDate=computed(()=>selectedReportDay(route.query.date)?.date??null)
 const fixedContext=computed(()=>config.value?.workshops?.length===1)
 const shownDay=computed(()=>{const date=config.value?.date||selectedDate.value;if(!date)return '';const months=['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور','مهر','آبان','آذر','دی','بهمن','اسفند'];return fa(Number(date.slice(-2)))+' '+months[Number(date.slice(5,7))-1]})
@@ -17,13 +17,20 @@ const workshop=computed(()=>config.value?.workshops?.find(x=>x.shop===shop.value
 const stations=computed(()=>config.value?.stations?.filter(x=>x.workshop===shop.value)??[])
 const station=r=>stations.value.find(s=>s.code===r.station),product=r=>config.value?.products?.find(p=>p.code===r.productCode)
 const choice=r=>product(r)?.choices?.find(c=>c.station===r.station&&c.stage===r.stage),mode=r=>choice(r)?.mode??(station(r)?.rollOnly?r.stage:station(r)?.cut?'cut':station(r)?.packing?'pack':station(r)?'work':'')
-const options=r=>rankProducts((config.value?.products??[]).filter(p=>p.choices.some(c=>c.station===r.station&&c.stage===r.stage)),r.query,{retain:p=>p.code===r.productCode})
+const stationProducts=r=>(config.value?.products??[]).filter(p=>p.choices.some(c=>c.station===r.station&&c.stage===r.stage))
+const localOptions=r=>rankProducts(stationProducts(r),r.query)
+const options=r=>{const list=rankProducts(stationProducts(r),r.query,{retain:p=>p.code===r.productCode}),codes=r.semantic?.mode==='rerank'?r.semantic.codes:[];return [...codes.map(code=>list.find(p=>p.code===code)).filter(Boolean),...list.filter(p=>!codes.includes(p.code))]}
+const similarOptions=r=>r.semantic?.mode==='similar'&&!localOptions(r).length?r.semantic.codes.map(code=>stationProducts(r).find(p=>p.code===code)).filter(Boolean):[]
+function clearSemantic(r){r.semanticEpoch++;r.semantic=null;r.semanticBusy=false}
+async function checkSemantic(r){if(r.semanticBusy||!station(r)||!mode(r))return;const epoch=++r.semanticEpoch,query=r.query.trim(),workshop=shop.value,stationCode=r.station,stage=r.stage;if(!query)return;r.semanticBusy=true;r.semantic=null;try{const result=await $fetch(endpoint+'?action=semantic-search',{method:'POST',body:{shop:workshop,station:stationCode,stage,query},headers:authHeaders(),retry:0,cache:'no-store'});if(epoch===r.semanticEpoch&&shop.value===workshop&&r.station===stationCode&&r.stage===stage&&r.query.trim()===query&&Array.isArray(result?.codes)&&['lexical','similar','rerank'].includes(result.mode))r.semantic=result}catch{if(epoch===r.semanticEpoch)r.semantic={mode:'lexical',codes:[]}}finally{if(epoch===r.semanticEpoch)r.semanticBusy=false}}
+function chooseSimilar(r,p){clearSemantic(r);r.query=p.name;r.productCode=p.code;productChange(r)}
+
 const formula=r=>choice(r)?.variants?.find(f=>f.key===r.formulaKey),modeName=r=>mode(r)==='cut'?'برش':mode(r)==='pack'?'بسته‌بندی':'کار مرحله‌ای'
 const visibleMaterials=r=>mode(r)==='cut'?(formula(r)?.materials??[]).filter(m=>m.unit==='متر'):[]
 const extraMaterials=r=>(formula(r)?.materials??[]).filter(m=>!visibleMaterials(r).some(x=>x.code===m.code))
 function expected(r,m){return expectedQuantity(num(r.quantity,true),formula(r)?.outputQuantity,m.quantity)}
 function materialActual(r,m){return r.materials.find(x=>x.code===m.code)}
-function stageReset(r){r.productCode='';r.query='';r.quantity='';r.formulaKey='';r.materials=[];r.cutLengthMeters='10.54';r.cutLengths='';r.cutUnknownNetMeters='';r.cutUnknownWasteMeters=''}
+function stageReset(r){clearSemantic(r);r.productCode='';r.query='';r.quantity='';r.formulaKey='';r.materials=[];r.cutLengthMeters='10.54';r.cutLengths='';r.cutUnknownNetMeters='';r.cutUnknownWasteMeters=''}
 function stationChange(r){r.stage='';stageReset(r)}
 function productChange(r){r.quantity='';const variants=choice(r)?.variants??[];r.formulaKey=variants.length===1?variants[0].key:'';formulaChange(r)}
 function formulaChange(r){r.cutUnknownNetMeters='';r.cutUnknownWasteMeters='';r.materials=(formula(r)?.materials??[]).map(m=>({code:m.code,net:'',waste:''}))}
@@ -67,7 +74,7 @@ onMounted(()=>{const q=new URLSearchParams(location.hash.slice(1)),s=q.get('work
    <template v-if="step===2"><section v-for="(r,i) in rows" :key="r.key" class="card"><div class="row-title"><h2>محصول {{fa(i+1)}}</h2><button v-if="rows.length>1" type="button" class="remove" @click="remove(r)">حذف</button></div>
     <label>ایستگاه کاری <span class="star">*</span><select v-model="r.station" @change="stationChange(r)" required><option value="">انتخاب ایستگاه</option><option v-for="s in stations" :key="s.code" :value="s.code">{{s.name}}</option></select></label>
     <label v-if="station(r)?.rollOnly">مرحله کار <span class="star">*</span><select v-model="r.stage" @change="stageReset(r)" required><option value="">انتخاب مرحله</option><option value="cut">برش</option><option value="pack">بسته‌بندی</option></select></label>
-    <template v-if="mode(r)"><label>جستجوی محصول<input v-model="r.query" type="search" placeholder="نام، کد، مدل یا اندازه کالا"></label><label>محصول <span class="star">*</span><select v-model="r.productCode" @change="productChange(r)" required><option value="">انتخاب محصول</option><option v-for="p in options(r)" :value="p.code" :key="p.code">{{p.name}} · {{p.code}}</option></select></label><p v-if="!options(r).length" class="hint">کالایی برای این جستجو در این ایستگاه یافت نشد.</p></template>
+    <template v-if="mode(r)"><label>جستجوی محصول<input v-model="r.query" @input="clearSemantic(r)" type="search" placeholder="نام، کد، مدل یا اندازه کالا"></label><button v-if="r.query.trim().includes(' ')" type="button" class="secondary" :disabled="r.semanticBusy" @click="checkSemantic(r)">{{r.semanticBusy?'در حال بررسی…':'بررسی نتایج مشابه'}}</button><p v-if="r.semantic?.mode==='lexical'" class="hint">نتیجه بر اساس جستجوی معمول نمایش داده می‌شود.</p><div v-if="similarOptions(r).length" class="material"><p class="hint">کالاهای مشابه همین ایستگاه (تطبیق دقیق نیست):</p><button v-for="p in similarOptions(r)" :key="p.code" type="button" class="secondary" @click="chooseSimilar(r,p)">{{p.name}}</button></div><label>محصول <span class="star">*</span><select v-model="r.productCode" @change="productChange(r)" required><option value="">انتخاب محصول</option><option v-for="p in options(r)" :value="p.code" :key="p.code">{{p.name}} · {{p.code}}</option></select></label><p v-if="!options(r).length" class="hint">کالایی برای این جستجو در این ایستگاه یافت نشد.</p></template>
     <template v-if="choice(r)"><label>تعداد واقعی {{modeName(r)}} ({{choice(r).unit}}) <span class="star">*</span><input v-model="r.quantity" inputmode="numeric" required placeholder="تعداد واقعی بیشتر از صفر"></label>
      <label v-if="choice(r).variants.length>1">فرمول تولید <span class="star">*</span><select v-model="r.formulaKey" @change="formulaChange(r)" required><option value="">فرمول درست را انتخاب کنید</option><option v-for="f in choice(r).variants" :key="f.key" :value="f.key">فرمول {{fa(f.formulaCode)}} / نسخه {{fa(f.version)}} · {{f.materials.map(m=>m.name).join('، ')}}</option></select></label>
      <p v-if="!choice(r).variants.length" class="notice">فرمول معتبر برای این کالا و مرحله ثبت نشده؛ مصرف استاندارد حدس زده نمی‌شود.</p>

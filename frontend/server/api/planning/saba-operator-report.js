@@ -1,3 +1,4 @@
+import {boundedWorkshopSearch} from '../../utils/workshop-semantic-search.mjs'
 import {identity} from '../../utils/planning-team.js'
 import {savedProductionPlan} from '../../utils/saba-production-settings.js'
 import {readOperatorBom} from '../../utils/saba-operator-bom.js'
@@ -18,18 +19,23 @@ export default defineEventHandler(async event=>{
  const today=tehranToday(),q=getQuery(event),selected=selectedReportDay(method==='GET'?q.date:undefined,today)
  if(!selected)fail(400,'تاریخ انتخاب‌شده معتبر نیست.')
  if(method==='GET'&&q.workshop!==undefined&&(!['1','2'].includes(q.workshop)||!access.allowed.includes(q.workshop)))fail(403,'دسترسی به کارگاه انتخاب‌شده مجاز نیست.')
+ const semantic=method==='POST'&&q.action==='semantic-search'
+ if(method==='POST'&&q.action!==undefined&&!semantic)fail(400,'درخواست نامعتبر.')
  const date=selected.date,allowed=method==='GET'&&q.workshop?[q.workshop]:access.allowed
  const scope=await Promise.all(allowed.map(async shop=>{const saved=await savedProductionPlan(db,date.slice(0,7),shop);const closed=saved?.plan?.closed??[];const working=workingReportDay(date,closed);return {shop,closed,working,canSubmit:selected.mode==='today'&&working}})),active=scope.filter(s=>s.canSubmit).map(s=>s.shop)
  const publicScope=scope.map(({shop,working,canSubmit})=>({shop,working,canSubmit}))
  if(method==='GET'&&(selected.mode!=='today'||!active.length))return {date,today,mode:selected.mode,readOnly:true,workshops:publicScope,stations:[],products:[],sourceDate:null}
  if(method==='POST'&&!active.length)fail(409,'امروز روز کاری تأییدشده برای این کارگاه نیست.')
  if(method==='POST'&&(!/^application\/json(?:;\s*charset=utf-8)?$/i.test(getRequestHeader(event,'content-type')||'')||getRequestHeader(event,'content-encoding')))fail(415,'نوع درخواست معتبر نیست.')
- const declared=getRequestHeader(event,'content-length');if(method==='POST'&&declared&&(!/^\d+$/.test(declared)||Number(declared)>40960))fail(413,'گزارش بیش از حد بزرگ است.')
+ const declared=getRequestHeader(event,'content-length');if(method==='POST'&&declared&&(!/^\d+$/.test(declared)||Number(declared)>(semantic?512:40960)))fail(413,'گزارش بیش از حد بزرگ است.')
  let snapshot;try{snapshot=await readOperatorBom(db)}catch{fail(503,'فهرست کالا و فرمول‌ها موقتاً قابل دریافت نیست؛ دوباره تلاش کنید.')}
  if(method==='GET'){const catalog=reportCatalog(snapshot,active);if(!catalog.products.length)fail(503,'فهرست کالاهای کارگاه آماده نیست.');return {date,today,mode:'today',readOnly:false,workshops:publicScope,...catalog}}
- const raw=await readRawBody(event,false);if(!raw||raw.length<2||raw.length>40960||declared&&Number(declared)!==raw.length)fail(413,'اندازه گزارش معتبر نیست.')
+ const raw=await readRawBody(event,false);if(!raw||raw.length<2||raw.length>(semantic?512:40960)||declared&&Number(declared)!==raw.length)fail(413,'اندازه گزارش معتبر نیست.')
  let body;try{body=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(raw))}catch{fail(400,'گزارش معتبر نیست.')}
  const shop=scope.find(s=>s.shop===body?.shop);if(!shop||!shop.working)fail(403,'کارگاه یا روز گزارش مجاز نیست.')
+ // Read-only search action shares the exact native report identity/working-day gates above.
+ // It never reaches report parsing, storage, or review.
+ if(semantic)return boundedWorkshopSearch({snapshot,allowed:active,body,db,ai:env?.AI,enabled:env?.MEDITOOS_SEMANTIC_SEARCH_ENABLED})
  const data=parseOperatorReport(body,{today,allowed:active,snapshot,closed:shop.closed});if(!data)fail(400,'محصول، ایستگاه، فرمول و مقادیر گزارش را بررسی کنید.')
  const {id,...report}=data,payload=JSON.stringify({...report,submittedBy:who,submittedVia:via,submitterScope})
  try{
