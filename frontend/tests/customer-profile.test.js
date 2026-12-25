@@ -21,7 +21,7 @@ function fixture(){
 test('profile fields normalize Iranian postal digits and stay private per signed user',async()=>{
  const x=fixture(),p={name:' نام نمونه ',province:'تهران',city:'تهران',address:'خیابان نمونه',postalCode:'۱۲۳۴۵-۶۷۸۹۰'}
  const saved=await saveProfile(x.db,x.user(1),{...p,userId:2,role:'admin',email:'fake@example.test'})
- assert.deepEqual(saved,{name:'نام نمونه',province:'تهران',city:'تهران',address:'خیابان نمونه',postalCode:'1234567890',email:null,emailVerified:false})
+ assert.deepEqual(saved,{name:'نام نمونه',province:'تهران',city:'تهران',address:'خیابان نمونه',postalCode:'1234567890',email:null,emailVerified:false,hasPassword:false})
  const other=await getProfile(x.db,x.user(2));assert.equal(other.address,'');assert.equal(other.name,'other')
  assert.equal(x.user(1).role,'customer');assert.equal(x.user(1).email,'a@sms.meditoos.invalid')
  await assert.rejects(saveProfile(x.db,x.user(4),p),{statusCode:401})
@@ -48,6 +48,9 @@ test('new email is owned before replacing synthetic identity; no replay, no cros
  assert.equal(x.sql.prepare('SELECT user_id FROM sms_customer_phones WHERE mobile=?').get('09120000123').user_id,1)
  assert.equal(x.sql.prepare('SELECT password_hash FROM users WHERE id=1').get().password_hash,'!')
  assert.equal((await getProfile(x.db,x.user(1))).emailVerified,true)
+ assert.equal((await getProfile(x.db,x.user(1))).hasPassword,false)
+ x.sql.prepare('UPDATE users SET password_hash=? WHERE id=1').run('scrypt-v1:'+ 'ab'.repeat(32))
+ assert.equal((await getProfile(x.db,x.user(1))).hasPassword,true)
  await assert.rejects(issueProfileEmail(x.db,x.user(1),'another@example.test',{time:200}),{statusCode:409})
 })
 test('email challenge expires, resending replaces token, and conflict after issue cannot overwrite',async()=>{
@@ -66,7 +69,7 @@ test('profile page compiles, private API derives actor from session and shares e
  const read=p=>readFileSync(new URL(p,import.meta.url),'utf8')
  const page=read('../pages/customer-profile.vue'),{descriptor,errors}=parse(page)
  assert.deepEqual(errors,[]);assert.deepEqual(compileTemplate({source:descriptor.template.content,filename:'customer-profile.vue',id:'profile'}).errors,[])
- assert.match(page,/تکمیل حساب/);assert.match(page,/نشانی کامل/);assert.match(page,/کد پستی/);assert.match(page,/ارسال کد تأیید ایمیل/)
+ assert.match(page,/تکمیل حساب/);assert.match(page,/نشانی کامل/);assert.match(page,/کد پستی/);assert.match(page,/ارسال کد تأیید ایمیل/);assert.match(page,/v-if="profile.emailVerified" href="\/email-access\?mode=reset&next=account"/);assert.match(page,/ساخت رمز عبور/)
  const api=read('../server/utils/customer-profile-event.js'),mail=read('../server/utils/customer-email-pilot.js')
  assert.match(api,/await currentUser\(event\)/);assert.match(api,/emailPrivate\(event\)/);assert.match(api,/getHeader\(event,'origin'\)/)
  assert.match(mail,/quota\(db,'public-resend',70,86400\)/);assert.match(mail,/markProfileEmailSent\(db,user,h,true\)/)
