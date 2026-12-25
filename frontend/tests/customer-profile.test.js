@@ -219,3 +219,18 @@ test('Leaflet native GPS control is accessible, bounded, and calls locate only o
  gps.update(true,false);cb({});assert.equal(calls,1)
  gps.remove();assert.equal(removed,true);assert.equal(cb,null)
 })
+
+test('password setup and change are optional, have explicit matching inputs, and never block profile save',()=>{
+ const read=p=>readFileSync(new URL(p,import.meta.url),'utf8')
+ const page=read('../components/CustomerProfile.vue'),details=read('../components/CustomerAccountDetails.vue'),email=read('../pages/email-access.vue')
+ assert.match(page,/تغییر رمز عبور \(اختیاری\)/);assert.match(page,/ساخت رمز عبور \(اختیاری\)/)
+ assert.match(page,/این کار برای ذخیره اطلاعات حساب اجباری نیست/)
+ assert.match(page,/v-if="profile.mobile" class="password-optional-note"/)
+ assert.match(details,/رمز عبور اختیاری است/)
+ assert.match(page,/رمز عبور جدید \(حداقل ۱۲ کاراکتر\)<input v-model="newPassword"/)
+ assert.match(page,/تکرار رمز عبور جدید<input v-model="repeatPassword"/)
+ assert.match(page,/newPassword.value!==repeatPassword.value/);assert.match(page,/confirmPassword:repeatPassword.value/)
+ assert.match(email,/confirmPassword:purpose.value==='reset'\?repeat.value:undefined/)
+ const save=page.slice(page.indexOf('async function run(action)'),page.indexOf('function setLocation'))
+ assert.doesNotMatch(save,/newPassword|repeatPassword|passwordStage/)
+})
