@@ -13,7 +13,7 @@ import {grossBom,scenarioQuantity} from '../../../shared/saba-production-cost.mj
 const rates=Object.freeze({
  '1010001':{rate:366390,average:348334.727075,date:'1405/07/23',source:'رسید خرید داخلی ۲۲ و ۲۳ · aghlam_405_2.xls'},
  '1050002':{rate:19994.6681,average:20036.352297,date:'1405/08/09',source:'رسید خرید داخلی ۵۰ · aghlam_405_2.xls'},
- '1050005':{rate:276276.275723,average:276276.275723,date:'1405/10/02',source:'فی متوسط کاردکس؛ فاکتور خرید جدید در دسترس نبود'}
+ '1050005':{rate:276276.2763,average:276276.275723,date:'1405/05/11',source:'رسید خرید داخلی ۸ · aghlam_405_1.xls'}
 })
 const fail=(statusCode,statusMessage)=>{throw createError({statusCode,statusMessage})}
 export default defineEventHandler(async event=>{
