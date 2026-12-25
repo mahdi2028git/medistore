@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {DatabaseSync} from 'node:sqlite'
-import {searchCandidates,normalizedVector,boundedSemanticSearch,semanticRank,model} from '../server/utils/public-semantic-search.mjs'
+import {searchCandidates,normalizedVector,boundedSemanticSearch,boundedPreparedSemanticSearch,semanticRank,model} from '../server/utils/public-semantic-search.mjs'
 const rows=[
  {id:1,name:'گان بیمار',group:'پوشاک پزشکی',orderable:true},
  {id:2,name:'گان بیمار جراحی',group:'پوشاک پزشکی',orderable:true},
@@ -50,4 +50,17 @@ test('calibrated observed similarities are not universal semantic matches',()=>{
  // A high unrelated score (.662 pillowcase for hospital garment) is insufficient:
  // generic-only wording lacks a category anchor and must not enter inference.
  assert.equal(searchCandidates(rows,'لباس بیمارستانی بیمار'),null)
+})
+
+test('identical safe terms are cached separately by public and workshop namespace but share budget',async()=>{
+ const {db,sql}=database();let calls=0
+ const scope=searchCandidates(rows,'گان بیمار'),ai={run:async(_,x)=>{calls++;return {data:x.text.map(()=>vec(1,0))}}}
+ const input={enabled:'1',scope,db,ai,now:Date.UTC(2026,11,25,11)}
+ await boundedPreparedSemanticSearch({...input,namespace:'public'})
+ await boundedPreparedSemanticSearch({...input,namespace:'workshop-1|11|cut'})
+ await boundedPreparedSemanticSearch({...input,namespace:'workshop-2|31|cut'})
+ await boundedPreparedSemanticSearch({...input,namespace:'workshop-1|11|cut'})
+ assert.equal(calls,3);assert.equal(sql.prepare('SELECT calls FROM meditoos_search_budget').get().calls,3)
+ assert.equal(sql.prepare('SELECT COUNT(*) n FROM meditoos_search_vector_cache').get().n,9)
+ assert.deepEqual(await boundedPreparedSemanticSearch({...input,namespace:'unsafe'}),{mode:'lexical',ids:[]});sql.close()
 })
