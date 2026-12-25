@@ -41,6 +41,7 @@ test('email completion preserves safe return path and strips fragment without lo
   assert.equal(x.token.value,'')
   assert.equal(x.password.value,'')
   assert.deepEqual(calls.map(x=>x[0]),['/api/customer-email/finish'])
+  assert.equal(calls[0][1].confirmPassword,'long-password-123')
  }
 })
 test('cart changes are locked while submitting and missing reference keeps basket',async()=>{
