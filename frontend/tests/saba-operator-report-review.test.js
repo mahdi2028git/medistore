@@ -55,3 +55,42 @@ test('manager review source is private, origin checked, audit exact, no order de
  assert.match(api,/await requireCatalogAdmin\(event,method==='POST'\)/);assert.match(api,/verifyNativeForApproval/);assert.match(api,/await db.batch/);assert.match(api,/decisionReplay/);assert.doesNotMatch(api,/INSERT INTO (orders|goods_master|saba_cutting_daily)|UPDATE (orders|goods_master)/)
  assert.match(reviewInsertSql,/status='pending'/);assert.match(reviewUpdateSql,/original_payload=saba_daily_inbox.payload/);assert.match(page,/confirmed.value/);assert.match(page,/تأیید نهایی گزارش/);assert.match(page,/نه سفارش مشتری یا تغییر موجودی انبار/)
 })
+
+test('integrated order approval to material plan to actual report, with no automatic fulfillment',async()=>{
+ const {computeCommercialCapacity,commercialDemandVersion,commercialPlanStatus}=await import('../shared/saba-commercial-capacity.mjs')
+ const {commercialDemandLines}=await import('../shared/saba-customer-production-order.mjs')
+ const {insertCommercialDemandSql,approveCustomerOrderSql,commercialDemandArgs,insertReviewAuditSql,reviewAuditArgs}=await import('../server/utils/saba-customer-commercial-review.mjs')
+ const sql=new DatabaseSync(':memory:')
+ sql.exec(schema+';'+reviewAuditSchema+';'+readFileSync(new URL('../../backend/saba-customer-production-orders.sql',import.meta.url),'utf8'))
+ const asOf='1405/10/04',due='1405/10/30',setCode=setA.productCode,pillCode=pillow.productCode
+ const stock=(warehouse,code,unit,free)=>({warehouse,code,unit,free})
+ const location=code=>[gown.productCode,trousers.productCode,cap.productCode,pillowCut.productCode].includes(code)?'cut':code===setCode||code===pillCode?'finished':'raw'
+ const recipe=(f,unit,stage)=>({warehouse:location(f.productCode),code:f.productCode,name:catalog.find(c=>c.code===f.productCode).name,unit,output:Number(f.outputQuantity),formulaKey:f.key,resource:stage==='برش'?'cut-line':'pack-line',minimum:1,maximum:20,dailyTarget:10,workerDailyRate:5,stage,materials:f.materials.map(m=>({warehouse:location(m.code),code:m.code,unit:m.unit,quantity:Number(m.quantity)}))})
+ const context={shop,asOf,stockAsOf:asOf,actualAsOf:asOf,coverageConfirmed:true,stockConfirmed:true,bomConfirmed:true,capacityConfirmed:true,fulfillmentConfirmed:true,stockSource:'SYNTHETIC',bomSource:'SYNTHETIC',capacitySource:'SYNTHETIC',fulfillmentSource:'SYNTHETIC',closed:[],fulfilled:[],buffer:[{warehouse:'cut',code:gown.productCode,unit:'عدد',quantity:2}],stock:[stock('cut',gown.productCode,'عدد',2),stock('cut',trousers.productCode,'عدد',4),stock('cut',cap.productCode,'عدد',7),stock('cut',pillowCut.productCode,'عدد',0),stock('finished',setCode,'ست',0),stock('finished',pillCode,'عدد',0),...catalog.filter(c=>location(c.code)==='raw').map(c=>stock('raw',c.code,c.unit,1000))],recipes:[...([gown,trousers,cap,pillowCut].map(f=>recipe(f,'عدد','برش'))),recipe(setA,'ست','ست'),recipe(pillow,'عدد','محصول تکی')]}
+ const mapping=new Map([[1234567,{shop,code:setCode,name:'ست گان کلاه شلوار فرضی',basis:'ست',publicUnit:'ست'}],[1234568,{shop,code:pillCode,name:'روبالشتی فرضی',basis:'عدد',publicUnit:'عدد'}]])
+ const request=(id,lines)=>{const payload={lines};sql.prepare("INSERT INTO saba_customer_order_requests_v1(request_id,request_hash,received,received_date,status,revision,payload) VALUES(?,?,1,?,'pending',1,?)").run(id,id,asOf,JSON.stringify(payload));return payload}
+ const approve=(id,payload)=>{const mapped=commercialDemandLines(payload,mapping,due,asOf);assert(mapped);sql.exec('BEGIN');try{for(const l of mapped)assert.equal(sql.prepare(insertCommercialDemandSql).run(...commercialDemandArgs(id,l,1,1)).changes,1);assert.equal(sql.prepare(insertReviewAuditSql).run(...reviewAuditArgs(id,1,1,'approved',{type:'synthetic-test'})).changes,1);assert.equal(sql.prepare(approveCustomerOrderSql).run(id,1).changes,1);sql.exec('COMMIT')}catch(e){sql.exec('ROLLBACK');throw e}}
+ const readDemand=()=>sql.prepare('SELECT * FROM saba_commercial_demand_v1 ORDER BY request_id,line_number').all().map(r=>({id:r.request_id+':'+r.line_number,shop:r.shop,code:r.product_code,name:r.product_name,unit:r.unit,quantity:r.quantity,dueDate:r.due_date,urgent:r.urgent===1,confirmed:true}))
+ const plan=()=>computeCommercialCapacity({shop,month,asOf,orders:readDemand(),context,traceRequirements:true})
+ const a=request('synthetic-first',[{productId:1234567,quantity:5,unit:'ست'}]);approve('synthetic-first',a)
+ const before=plan();assert(before.ready&&before.finishable);assert.equal(before.targets[0].quantity,5)
+ const prior={revision:1,context:{...context,demandVersion:commercialDemandVersion(readDemand())}}
+ const b=request('synthetic-next',[{productId:1234568,quantity:1,unit:'عدد'},{productId:1234567,quantity:2,unit:'ست'}])
+ assert.equal(commercialPlanStatus(prior,readDemand(),asOf),'current');assert.deepEqual(plan().targets,before.targets)
+ approve('synthetic-next',b);assert.equal(commercialPlanStatus(prior,readDemand(),asOf),'stale')
+ const after=plan();assert(after.ready&&after.finishable);assert.equal(after.targets.find(x=>x.code===setCode).quantity,7);assert.equal(after.targets.find(x=>x.code===pillCode).quantity,1)
+ const total=code=>after.assignments.filter(r=>r.code===code).reduce((n,r)=>n+r.quantity,0)
+ assert.deepEqual([total(gown.productCode),total(trousers.productCode),total(cap.productCode),total(pillowCut.productCode)],[7,10,0,1])
+ const blue=after.decision.materials.find(x=>x.code==='1019999');assert(Math.abs(blue.gross-12.4)<1e-8);assert.equal(blue.net,0)
+ assert(after.assignments.every(r=>after.calendar.all.includes(r.date)&&r.date>asOf));assert(after.decision.workdays>=after.decision.scheduledDays)
+ const packed=make(ids[1],[row(setA,7,'13'),row(pillow,1,'13')])
+ sql.prepare('INSERT INTO saba_daily_inbox(request_id,received,status,payload) VALUES(?,?,?,?)').run(packed.id,1,'pending',packed.payload)
+ const names=new Set(['saba_daily_inbox','saba_operator_report_review_audit'])
+ const view=async()=>unifiedProductionReports({},await receivedWorkshopReports(dbWrapper(sql),names,month,shop,today),month,shop)
+ assert.deepEqual(actual((await view()).rows),[])
+ decide(sql,parseReviewDecision({id:packed.id,date:today,shop,decision:'approved',reason:'',confirmed:true},today))
+ assert.deepEqual(actual((await view()).rows),[['3059999',1,'عدد'],['4019999',7,'ست']])
+ // The report is real production evidence, not proof of allocation or customer delivery.
+ assert.deepEqual(plan().targets,after.targets);assert.deepEqual(context.fulfilled,[]);assert.equal(readDemand().length,3)
+ sql.close()
+})
