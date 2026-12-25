@@ -11,6 +11,7 @@ const search=ref(''),onlyMine=ref(false),priority=ref(''),filterUnit=ref('')
 const register=ref(false),auth=ref({name:'',email:'',password:''}),newBoard=ref('')
 const edit=ref(null),comment=ref(''),checkItem=ref(''),dragging=ref(null),over=ref('')
 const status=computed(()=>loaded.value?.status)
+const dashboardManager=ref(false)
 const active=computed(()=>['active','admin'].includes(status.value))
 const admin=computed(()=>status.value==='admin')
 const persian=s=>String(s||'').trim().toLowerCase().replaceAll('ي','ی').replaceAll('ك','ک')
@@ -43,6 +44,7 @@ function report(e){error.value=e.data?.message||e.data?.statusMessage||'ارتب
 async function load(){
  try{const x=await $fetch('/api/planning/team',{query:{board:board.value,archive:archive.value?'1':'0'}})
  loaded.value=x;if(x.board)board.value=x.board
+ dashboardManager.value=false;if(['active','admin'].includes(x.status))try{dashboardManager.value=(await $fetch('/api/planning/saba-dashboard-summary',{query:{access:'1'},cache:'no-store',retry:0})).manager===true}catch{}
  }catch(e){if(e.statusCode===401||e.response?.status===401)loaded.value={status:'guest'};else {loaded.value=null;report(e)}}
 }
 async function run(fn){if(busy.value)return;busy.value=true;clear();try{return await fn()}catch(e){report(e)}finally{busy.value=false}}
@@ -102,7 +104,7 @@ function exportCsv(){
   <div><p class="brand">توسعه تجهیز صبا · Planning</p><h1>میز کار تیمی</h1><p>ثبت، تقسیم و پیگیری کارها در یک تابلو</p></div>
   <div class="top-actions" v-if="status&&status!=='guest'">
    <span>{{loaded.user?.name}}</span><button :disabled="busy" @click="signOut">خروج</button>
-   <a v-if="admin" href="/dashboard">داشبورد مدیریت</a>
+   <a v-if="admin" href="/dashboard">داشبورد مدیریت</a><a v-if="active&&dashboardManager" href="/dashboard/saba-management">داشبورد تولید صبا</a>
   </div>
  </header>
  <p v-if="error&&!edit" role="alert" class="alert">{{error}}</p>
