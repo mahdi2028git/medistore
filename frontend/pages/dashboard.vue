@@ -191,6 +191,7 @@ onBeforeUnmount(()=>{mobileViewport?.removeEventListener('change',onMenuResize);
   <div class="sidebar-group">
    <h2 class="nav-label">فروشگاه</h2>
    <button v-for="m in salesMenu" :key="m.id" type="button" :class="['side-link',{active:tab===m.id}]" :aria-current="tab===m.id?'page':undefined" @click="choose(m.id)"><span class="side-icon" aria-hidden="true">{{m.icon}}</span><span class="side-text">{{m.name}}</span><small v-if="m.id==='orders' && counts.pending>0" class="side-count" :aria-label="num(counts.pending)+' سفارش در انتظار بررسی'">{{num(counts.pending)}}</small></button>
+   <a v-if="!demoMode" class="side-link" href="/dashboard/saba-customer-production-orders"><span class="side-icon" aria-hidden="true">▤</span><span class="side-text">درخواست‌های سفارش تولید</span></a>
   </div>
   <div v-for="(group,i) in (demoMode?[]:sbLinkGroups)" :key="group.title" class="sidebar-group">
    <h2 class="nav-label">{{group.title}}</h2>
