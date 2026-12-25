@@ -226,10 +226,10 @@ test('Leaflet native GPS control is accessible, bounded, and calls locate only o
 test('password setup and change are optional, have explicit matching inputs, and never block profile save',()=>{
  const read=p=>readFileSync(new URL(p,import.meta.url),'utf8')
  const page=read('../components/CustomerProfile.vue'),details=read('../components/CustomerAccountDetails.vue'),email=read('../pages/email-access.vue')
- assert.match(page,/تنظیم \/ تغییر رمز عبور \(اختیاری\)/);assert.match(page,/هنوز رمز عبور تنظیم نشده است/)
+ assert.match(page,/تنظیم \/ تغییر رمز عبور/);assert.doesNotMatch(page,/تنظیم \/ تغییر رمز عبور \(اختیاری\)/);assert.match(page,/هنوز رمز عبور تنظیم نشده است/)
  assert.match(page,/این کار برای ذخیره اطلاعات حساب اجباری نیست/)
  assert.match(page,/v-if="profile.mobile" class="password-optional-note"/)
- assert.match(details,/رمز عبور اختیاری است/)
+ assert.match(details,/رمز عبور اختیاری است/);assert.match(details,/تنظیم \/ تغییر رمز عبور/);assert.doesNotMatch(details,/تنظیم \/ تغییر رمز عبور \(اختیاری\)/)
  assert.match(page,/رمز عبور جدید \(حداقل ۱۲ کاراکتر\)<input v-model="newPassword"/)
  assert.match(page,/تکرار رمز عبور جدید<input v-model="repeatPassword"/)
  assert.match(page,/newPassword.value!==repeatPassword.value/);assert.match(page,/confirmPassword:repeatPassword.value/)
@@ -292,7 +292,7 @@ test('verified-email account password card really renders fields in browser mark
  for(const hasPassword of [false,true]){
   const render=compile(section),app=createSSRApp({data:()=>({profile:{emailVerified:true,hasPassword},changing:false,passwordStage:'',newPassword:'',repeatPassword:'',passwordToken:'',passwordBusy:false,busy:false,passwordMessage:'',passwordProblem:false}),methods:{managePassword(){},pasteCode(){},clearPassword(){}},render})
   const html=await renderToString(app)
-  assert.match(html,/تنظیم \/ تغییر رمز عبور \(اختیاری\)/)
+  assert.match(html,/تنظیم \/ تغییر رمز عبور/)
   assert.match(html,/رمز عبور جدید/)
   assert.match(html,/تکرار رمز عبور جدید/)
   assert.match(html,/ارسال کد تأیید ایمیل/)
