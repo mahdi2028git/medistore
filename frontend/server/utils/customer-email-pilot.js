@@ -1,5 +1,5 @@
 import {createHash, randomBytes} from 'node:crypto'
-import {normalizeEmailCode,validEmailPepper,newEmailCode,emailCodeDigest,matchesEmailCode,EMAIL_OTP_ATTEMPTS,EMAIL_OTP_TTL} from './email-otp.mjs'
+import {normalizeEmailCode,validEmailPepper,newEmailCode,emailCodeDigest,matchesEmailCode,EMAIL_OTP_ATTEMPTS,EMAIL_OTP_TTL,emailCodeHtml} from './email-otp.mjs'
 import {normalizeProfileEmail,issueProfileEmail,markProfileEmailSent,finishProfileEmail} from './customer-profile-core.mjs'
 import {getDB,currentUser,passwordHash,verifyPassword} from './db'
 import {mailjetPilotSender} from './customer-email-mailjet'
@@ -103,7 +103,7 @@ export async function beginEmail(event,body){
    const title=purpose==='verify'?'تأیید ایمیل مدیتوس':'بازیابی رمز مدیتوس'
    const url=site+'/email-access#'+new URLSearchParams({purpose,token})
    const instructions=useShort?'کد تأیید شما:\n\n'+token+'\n\nکد را در مدیتوس وارد کنید. این کد تا ۱۵ دقیقه معتبر است.':transport.provider!=='cloudflare'?'به '+site+'/email-access بروید و این کد را در قسمت «کد ایمیل» وارد کنید:\n'+token+'\nاین کد تا ۱۵ دقیقه معتبر است.':url+'\nاین لینک تا ۱۵ دقیقه معتبر است.'
-   const result=await transport.binding.send({from:sender,to:user.email,subject:title,text:title+'\n'+instructions+' اگر این درخواست را ثبت نکرده‌اید، پیام را نادیده بگیرید.'})
+   const result=await transport.binding.send({from:sender,to:user.email,subject:title,text:title+'\n'+instructions+' اگر این درخواست را ثبت نکرده‌اید، پیام را نادیده بگیرید.',...(useShort?{html:emailCodeHtml(purpose,token)}:{})})
    if(useShort)await db.prepare("UPDATE customer_email_codes SET delivered=1 WHERE user_id=? AND purpose=? AND digest=? AND claim IS NULL").bind(user.id,purpose,h).run()
    await recordEmailDelivery(db,purpose,transport.provider,result)
   }catch(e){
@@ -188,7 +188,7 @@ export async function beginProfileEmail(event,body){
  const pepper=event.context.cloudflare?.env?.SMSIR_OTP_PEPPER||''
  const {token,digest:h,version}=await issueProfileEmail(db,user,email,{credential,pepper})
  try{
-  const result=await transport.binding.send({from:sender,to:email,subject:'تأیید ایمیل حساب مدیتوس',text:'کد تأیید ایمیل حساب مدیتوس:\n\n'+token+'\n\nکد را فقط در بخش تکمیل حساب مدیتوس وارد کنید. این کد تا ۱۵ دقیقه معتبر است. اگر این درخواست را ثبت نکرده‌اید، پیام را نادیده بگیرید.'})
+  const result=await transport.binding.send({from:sender,to:email,subject:'تأیید ایمیل حساب مدیتوس',text:'کد تأیید ایمیل حساب مدیتوس:\n\n'+token+'\n\nکد را فقط در بخش تکمیل حساب مدیتوس وارد کنید. این کد تا ۱۵ دقیقه معتبر است. اگر این درخواست را ثبت نکرده‌اید، پیام را نادیده بگیرید.',...(version===2?{html:emailCodeHtml('profile',token)}:{})})
   await recordEmailDelivery(db,'profile',transport.provider,result)
  }catch(e){
   await recordEmailDelivery(db,'profile',transport.provider,null,e)
