@@ -51,7 +51,7 @@ test('an unverified existing customer cannot be claimed by Google',async()=>{
 })
 
 test('new Google customer is created only after verified identity, with no usable password',async()=>{
- const actual={id:9,email:'new@gmail.com',name:'New',role:'customer'}
+ const actual={id:9,email:'new@gmail.com',google_email:'new@gmail.com',name:'New',role:'customer'}
  let created=false,batchCount=0
  const db={prepare(sql){return {bind(...args){return {sql,args,first:async()=>sql.includes('customer_google_identities')?(created?actual:null):null}}}},async batch(stmts){
   batchCount++;assert.match(stmts[0].sql,/VALUES\(\?,\?,'!',\?,'customer'\)/)
@@ -65,7 +65,7 @@ test('new Google customer is created only after verified identity, with no usabl
  await assert.rejects(accountForGoogle(db,{subject:'id',email:'other@gmail.com',name:'Other'}),/identity changed/)
 })
 test('verified existing customer remains on original account and cannot use staff role',async()=>{
- const actual={id:8,email:'old@gmail.com',name:'Old',role:'customer'}
+ const actual={id:8,email:'old@gmail.com',google_email:'old@gmail.com',name:'Old',role:'customer'}
  let linked=false
  const db={prepare(sql){return {bind(){return {first:async()=>sql.includes('customer_google_identities')?(linked?actual:null):actual,run:async()=>{assert.match(sql,/JOIN customer_email_verified/);assert.match(sql,/u.role='customer'/);linked=true}}}}}}
  assert.deepEqual(await accountForGoogle(db,{subject:'id',email:'old@gmail.com',name:'Old'}),actual)
