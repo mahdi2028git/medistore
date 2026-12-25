@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {parse,compileTemplate} from 'vue/compiler-sfc'
+import {beginWebOtp} from '../utils/one-time-code.mjs'
 import {classifyCustomerIdentifier} from '../utils/customer-identifier.mjs'
 
 test('customer identifier routes conventional emails including Gmail without OAuth',()=>{
@@ -29,7 +30,7 @@ test('identifier-first screen still uses original email and Google routes, and e
  assert.match(template.content,/ایمیل یا شماره تلفن<input v-model.trim="identifier"/)
  assert.match(template.content,/v-if="!identifierKind" class="identifier-form"/)
  assert.match(template.content,/v-if="identifierKind==='email'" @submit.prevent="authenticate"/)
- assert.match(template.content,/embedded :embedded-phone="identifierPhone" :embedded-registration="register"/)
+ assert.match(template.content,/embedded :embedded-phone="identifierPhone"/)
  assert.match(template.content,/@click="toggleRegistration"/)
  assert.match(template.content,/v-if="googleEnabled" class="page-link" :href="'\/api\/customer-google\/start\?next='\+googleNext">ادامه با گوگل/)
  assert.match(template.content,/type="button" disabled class="secondary">ادامه با گوگل/)
@@ -37,15 +38,22 @@ test('identifier-first screen still uses original email and Google routes, and e
  assert.match(scriptSetup.content,/classifyCustomerIdentifier\(identifier\.value\)/)
  assert.match(template.content,/smsEntry\?\.recover\(\)/)
 })
-test('embedded SMS uses existing start/verify with automatic initial send, name and OTP',()=>{
+test('embedded SMS uses existing start/verify with automatic initial send and code-only OTP',()=>{
  const {template,scriptSetup}=component('SmsCustomerEntry.vue')
  assert.match(scriptSetup.content,/watch\(\[\(\)=>props\.embeddedPhone,enabled\],.*void send\(\)/)
  assert.match(scriptSetup.content,/\/api\/customer-sms\/start/)
  assert.match(scriptSetup.content,/\/api\/customer-sms\/verify/)
- assert.match(scriptSetup.content,/register:registration\.value,name:name\.value/)
+ assert.doesNotMatch(scriptSetup.content,/register:|registration-required|name:name\.value/)
  assert.match(scriptSetup.content,/me\?\.id!==r\.user\.id/)
  assert.match(template.content,/v-if="!embedded\|\|recovery">شماره همراه/)
- assert.match(template.content,/v-if="registration&&!linkMode">نام و نام خانوادگی/)
+ assert.doesNotMatch(template.content,/\{\{phone\}\}|نام و نام خانوادگی/)
+ assert.match(template.content,/inputmode="numeric" autocomplete="one-time-code"/)
+ assert.match(scriptSetup.content,/cancelAutofill\(\)/)
+ assert.match(scriptSetup.content,/beginWebOtp\(/)
+ const parent=component('Storefront.vue')
+ assert.doesNotMatch(parent.template.content,/\{\{identifierKind==='phone'\?identifierPhone:email\}\}/)
+ assert.match(parent.template.content,/v-else-if="identifierKind==='phone'"[^>]+>تغییر شماره/)
+ assert.match(parent.template.content,/v-if="identifierKind!=='phone'" type="button" class="secondary identifier-switch"/)
  assert.match(template.content,/autocomplete="one-time-code"/)
  assert.match(template.content,/v-if="!embedded" type="button" class="secondary" :aria-expanded="expanded"/)
 })
@@ -61,4 +69,20 @@ test('provider unavailability retains identifier, applies cooldown and offers ex
  assert.match(template.content,/emit\('use-email'\)/)
  assert.match(parent.template.content,/@use-email="restartIdentifier"/)
  assert.match(parent.template.content,/ادامه با گوگل/)
+})
+
+test('WebOTP accepts six digits only under secure browser capability and never submits',async()=>{
+ const values=[];let calls=0,resolve,signal
+ const navigator={credentials:{get(options){calls++;signal=options.signal;assert.deepEqual(options.otp.transport,['sms']);return new Promise(r=>resolve=r)}}}
+ const accept=v=>values.push(v),options={navigator,secure:true,OtpCredential:class{},accept}
+ beginWebOtp({...options,secure:false})
+ beginWebOtp({...options,OtpCredential:null})
+ assert.equal(calls,0)
+ const cancel=beginWebOtp(options)
+ assert.equal(calls,1);cancel();assert.equal(signal.aborted,true)
+ resolve({code:'123456'});await Promise.resolve();assert.deepEqual(values,[])
+ beginWebOtp(options);resolve({code:'123456'});await Promise.resolve();assert.deepEqual(values,['123456'])
+ beginWebOtp(options);resolve({code:'1234'});await Promise.resolve();assert.deepEqual(values,['123456'])
+ beginWebOtp({...options,navigator:{credentials:{get(){throw Error('not supported')}}}})
+ assert.deepEqual(values,['123456'])
 })
