@@ -94,3 +94,9 @@ test('integrated order approval to material plan to actual report, with no autom
  assert.deepEqual(plan().targets,after.targets);assert.deepEqual(context.fulfilled,[]);assert.equal(readDemand().length,3)
  sql.close()
 })
+
+test('additional actual consumables survive immutable review replay and are visible without stock mutation',()=>{
+ const r={...row(gown,2,'11'),consumables:[{code:'1059999',net:3,waste:0}]},x=make(ids[0],[r]),raw={request_id:x.id,status:'pending',payload:x.payload}
+ assert(verifyNativeForApproval(raw,snapshot,today));const view=nativeReportForReview(raw,today);assert.equal(view.rows[0].consumables[0].net,3)
+ const tampered=JSON.parse(x.payload);tampered.rows[0].consumables[0].unit='متر';assert.equal(verifyNativeForApproval({...raw,payload:JSON.stringify(tampered)},snapshot,today),false)
+})

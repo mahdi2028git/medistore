@@ -23,7 +23,7 @@ export function readNativeReport(raw,today=tehranToday()){
  else if(p.submittedVia==='workshop-link'){if(p.submittedBy!==null||p.submitterScope!=='workshop-link-'+p.shop)return null}
  else return null
  const seen=new Set()
- for(const r of p.rows){if(!r||!/^\d{7}$/.test(r.productCode??'')||typeof r.productName!=='string'||!r.productName.trim()||r.productName.length>250||!qty(r.good)||!['عدد','ست'].includes(r.unit)||!knownStage(r.station,r.stage)||!Array.isArray(r.materials)||r.materials.length>60)return null;const k=[r.station,r.stage,r.productCode].join('|');if(seen.has(k))return null;seen.add(k)}
+ for(const r of p.rows){if(!r||!/^\d{7}$/.test(r.productCode??'')||typeof r.productName!=='string'||!r.productName.trim()||r.productName.length>250||!qty(r.good)||!['عدد','ست'].includes(r.unit)||!knownStage(r.station,r.stage)||!Array.isArray(r.materials)||r.materials.length>60||r.consumables!==undefined&&(!Array.isArray(r.consumables)||r.consumables.length>12))return null;const k=[r.station,r.stage,r.productCode].join('|');if(seen.has(k))return null;seen.add(k)}
  return p
 }
 export function nativeReviewStatus(raw){
@@ -34,7 +34,7 @@ export function nativeReviewStatus(raw){
 }
 export function verifyNativeForApproval(raw,snapshot,today=tehranToday()){
  const p=readNativeReport(raw,today);if(!p||snapshot?.sourceSha256!==p.formulaSource)return false
- const rows=p.rows.map(r=>({station:r.station,stage:r.station==='41'?(r.stage==='cut'?'cut':'pack'):'',productCode:r.productCode,quantity:r.good,formulaKey:r.formula?.key??'',materials:r.materials.map(m=>({code:m.code,net:m.net,waste:m.waste})),cutLengthMeters:r.stage==='cut'?r.cutLengthMeters:null,cutLengths:r.stage==='cut'?r.cutLengths:null,cutUnknownNetMeters:r.stage==='cut'&&!r.formula?r.netFabricMeters??null:null,cutUnknownWasteMeters:r.stage==='cut'&&!r.formula?r.wasteMeters??null:null}))
+ const rows=p.rows.map(r=>({station:r.station,stage:r.station==='41'?(r.stage==='cut'?'cut':'pack'):'',productCode:r.productCode,quantity:r.good,formulaKey:r.formula?.key??'',materials:r.materials.map(m=>({code:m.code,net:m.net,waste:m.waste})),...(r.consumables?.length?{consumables:r.consumables.map(m=>({code:m.code,net:m.net,waste:m.waste}))}:{}),cutLengthMeters:r.stage==='cut'?r.cutLengthMeters:null,cutLengths:r.stage==='cut'?r.cutLengths:null,cutUnknownNetMeters:r.stage==='cut'&&!r.formula?r.netFabricMeters??null:null,cutUnknownWasteMeters:r.stage==='cut'&&!r.formula?r.wasteMeters??null:null}))
  // The original submission date is revalidated only for manager review, never a new backdated operator submission.
  const parsed=parseOperatorReport({id:raw.request_id,date:p.date,shop:String(p.shop),power:p.power,rows},{today:p.date,allowed:[String(p.shop)],snapshot,closed:[]})
  if(!parsed)return false
@@ -44,7 +44,7 @@ export function verifyNativeForApproval(raw,snapshot,today=tehranToday()){
 export function decisionReplay(raw,decision){return nativeReviewStatus(raw)===decision.decision&&raw.reviewed_reason===decision.reason}
 export function nativeReportForReview(raw,today=tehranToday()){
  const p=readNativeReport(raw,today);if(!p)return null
- return {id:raw.request_id,date:p.date,shop:String(p.shop),status:nativeReviewStatus(raw),received:raw.received,reviewed:raw.reviewed??null,reason:raw.reviewed_reason??null,power:p.power,formulaSource:p.formulaSource,rows:p.rows.map(r=>({station:r.station,stage:r.stage,code:r.productCode,name:r.productName,quantity:r.good,unit:r.unit,formula:r.formula,materials:r.materials,cutLengthMeters:r.cutLengthMeters??null,cutLengths:r.cutLengths??null,netMeters:r.netFabricMeters??null,wasteMeters:r.wasteMeters??null}))}
+ return {id:raw.request_id,date:p.date,shop:String(p.shop),status:nativeReviewStatus(raw),received:raw.received,reviewed:raw.reviewed??null,reason:raw.reviewed_reason??null,power:p.power,formulaSource:p.formulaSource,rows:p.rows.map(r=>({station:r.station,stage:r.stage,code:r.productCode,name:r.productName,quantity:r.good,unit:r.unit,formula:r.formula,materials:r.materials,consumables:r.consumables??[],cutLengthMeters:r.cutLengthMeters??null,cutLengths:r.cutLengths??null,netMeters:r.netFabricMeters??null,wasteMeters:r.wasteMeters??null}))}
 }
 export function nativeActualRow(r,requestId,index){
  if(!r||!knownStage(r.station,r.stage)||!qty(r.good)||!uuid(requestId))return null
