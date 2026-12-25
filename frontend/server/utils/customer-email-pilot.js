@@ -1,4 +1,5 @@
 import {createHash, randomBytes} from 'node:crypto'
+import {normalizeEmailCode,validEmailPepper,newEmailCode,emailCodeDigest,matchesEmailCode,EMAIL_OTP_ATTEMPTS,EMAIL_OTP_TTL,emailCodeHtml} from './email-otp.mjs'
 import {normalizeProfileEmail,issueProfileEmail,markProfileEmailSent,finishProfileEmail} from './customer-profile-core.mjs'
 import {getDB,currentUser,passwordHash,verifyPassword} from './db'
 import {mailjetPilotSender} from './customer-email-mailjet'
@@ -82,18 +83,32 @@ export async function beginEmail(event,body){
  // Leave space under the provider's 100/day free limit for owner and operational tests.
  if(transport.publicAccess&&!(await quota(db,'public-resend',70,86400)))return accepted
  const issue=async()=>{
-  const token=randomBytes(32).toString('hex')
-  const h=digest(token)
-  await db.prepare('INSERT INTO customer_email_challenges(user_id,purpose,email,digest,expires_at,claim) VALUES(?,?,?,?,?,NULL) ON CONFLICT(user_id,purpose) DO UPDATE SET email=excluded.email,digest=excluded.digest,expires_at=excluded.expires_at,claim=NULL').bind(user.id,purpose,user.email,h,now()+900).run()
+  const pepper=event.context.cloudflare?.env?.SMSIR_OTP_PEPPER,useShort=validEmailPepper(pepper)
+  const table=useShort?'customer_email_codes':'customer_email_challenges'
+  let token,h
+  if(useShort){
+   const t=now()
+   if(await db.prepare("SELECT user_id FROM customer_email_challenges WHERE user_id=? AND purpose=? AND expires_at>?").bind(user.id,purpose,t+840).first())return
+   const fresh=newEmailCode();token=fresh.code;h=emailCodeDigest(pepper,purpose,user.id,user.email,fresh.id,token)
+   await db.prepare('DELETE FROM customer_email_codes WHERE expires_at<=?').bind(t).run()
+   const issued=await db.prepare("INSERT INTO customer_email_codes(user_id,purpose,email,challenge_id,digest,expires_at,created_at,delivered,attempts,claim) VALUES(?,?,?,?,?,?,?,0,0,NULL) ON CONFLICT(user_id,purpose) DO UPDATE SET email=excluded.email,challenge_id=excluded.challenge_id,digest=excluded.digest,expires_at=excluded.expires_at,created_at=excluded.created_at,delivered=0,attempts=0,claim=NULL WHERE customer_email_codes.created_at<=? RETURNING user_id").bind(user.id,purpose,user.email,fresh.id,h,t+EMAIL_OTP_TTL,t,t-60).first()
+   if(!issued)return
+   await db.prepare("DELETE FROM customer_email_challenges WHERE user_id=? AND purpose=?").bind(user.id,purpose).run()
+  }else{
+   // Old deployments without an OTP secret retain the high-entropy legacy code, never a bare six-digit digest.
+   token=randomBytes(32).toString('hex');h=digest(token)
+   await db.prepare('INSERT INTO customer_email_challenges(user_id,purpose,email,digest,expires_at,claim) VALUES(?,?,?,?,?,NULL) ON CONFLICT(user_id,purpose) DO UPDATE SET email=excluded.email,digest=excluded.digest,expires_at=excluded.expires_at,claim=NULL').bind(user.id,purpose,user.email,h,now()+900).run()
+  }
   try{
    const title=purpose==='verify'?'تأیید ایمیل مدیتوس':'بازیابی رمز مدیتوس'
    const url=site+'/email-access#'+new URLSearchParams({purpose,token})
-   const instructions=transport.provider!=='cloudflare'?'به '+site+'/email-access بروید و این کد را در قسمت «کد ایمیل» وارد کنید:\n'+token+'\nاین کد تا ۱۵ دقیقه معتبر است.':url+'\nاین لینک تا ۱۵ دقیقه معتبر است.'
-   const result=await transport.binding.send({from:sender,to:user.email,subject:title,text:title+'\n'+instructions+' اگر این درخواست را ثبت نکرده‌اید، پیام را نادیده بگیرید.'})
+   const instructions=useShort?'کد تأیید شما:\n\n'+token+'\n\nکد را در مدیتوس وارد کنید. این کد تا ۱۵ دقیقه معتبر است.':transport.provider!=='cloudflare'?'به '+site+'/email-access بروید و این کد را در قسمت «کد ایمیل» وارد کنید:\n'+token+'\nاین کد تا ۱۵ دقیقه معتبر است.':url+'\nاین لینک تا ۱۵ دقیقه معتبر است.'
+   const result=await transport.binding.send({from:sender,to:user.email,subject:title,text:title+'\n'+instructions+' اگر این درخواست را ثبت نکرده‌اید، پیام را نادیده بگیرید.',...(useShort?{html:emailCodeHtml(purpose,token)}:{})})
+   if(useShort)await db.prepare("UPDATE customer_email_codes SET delivered=1 WHERE user_id=? AND purpose=? AND digest=? AND claim IS NULL").bind(user.id,purpose,h).run()
    await recordEmailDelivery(db,purpose,transport.provider,result)
   }catch(e){
    await recordEmailDelivery(db,purpose,transport.provider,null,e)
-   await db.prepare('DELETE FROM customer_email_challenges WHERE user_id=? AND purpose=? AND digest=?').bind(user.id,purpose,h).run()
+   await db.prepare('DELETE FROM '+table+' WHERE user_id=? AND purpose=? AND digest=?').bind(user.id,purpose,h).run()
   }
  }
  const work=issue().catch(()=>{})
@@ -107,13 +122,34 @@ export async function finishEmail(event,body){
  requireSameOrigin(event)
  const transport=config(event)
  if(!transport)throw unavailable()
- const {purpose,token,password}=body||{}
- if(!['verify','reset'].includes(purpose)||typeof token!=='string'||!/^[a-f0-9]{64}$/.test(token))throw invalid()
- const db=getDB(event),h=digest(token),claim=randomBytes(24).toString('hex')
- const record=await db.prepare("SELECT c.user_id,c.email FROM customer_email_challenges c JOIN users u ON u.id=c.user_id AND u.email=c.email AND u.role='customer' WHERE c.digest=? AND c.purpose=? AND c.claim IS NULL AND c.expires_at>?").bind(h,purpose,now()).first()
+ const {purpose,token,password}=body||{},short=normalizeEmailCode(token),legacy=typeof token==='string'&&/^[a-f0-9]{64}$/.test(token)
+ if(!['verify','reset'].includes(purpose)||(!short&&!legacy))throw invalid()
+ const db=getDB(event),table=short?'customer_email_codes':'customer_email_challenges',claim=randomBytes(24).toString('hex')
+ let h,signed=null
+ if(short){
+  const pepper=event.context.cloudflare?.env?.SMSIR_OTP_PEPPER
+  if(!validEmailPepper(pepper)||!(await quota(db,'otp-finish-ip:'+(getHeader(event,'CF-Connecting-IP')||'shared'),30)))throw invalid()
+  let target
+  if(purpose==='verify'){
+   signed=await currentUser(event)
+   if(signed?.role!=='customer')throw invalid()
+   target=signed
+  }else{
+   const email=typeof body?.email==='string'?body.email.trim().toLowerCase():''
+   if(!reachable(email,transport))throw invalid()
+   target=await db.prepare("SELECT u.id,u.email FROM users u JOIN customer_email_verified v ON v.user_id=u.id AND v.email=u.email WHERE u.email=? AND u.role='customer'").bind(email).first()
+  }
+  if(!target||!reachable(target.email,transport))throw invalid()
+  const attempt=await db.prepare("UPDATE customer_email_codes SET attempts=attempts+1 WHERE user_id=? AND purpose=? AND email=? AND delivered=1 AND expires_at>? AND attempts<? AND claim IS NULL RETURNING challenge_id,digest").bind(target.id,purpose,target.email,now(),EMAIL_OTP_ATTEMPTS).first()
+  if(!attempt||!matchesEmailCode(attempt.digest,emailCodeDigest(pepper,purpose,target.id,target.email,attempt.challenge_id,short)))throw invalid()
+  h=attempt.digest
+ }else h=digest(token)
+ const delivered=short?' AND c.delivered=1':''
+ const verified=purpose==='reset'?" AND EXISTS(SELECT 1 FROM customer_email_verified v WHERE v.user_id=u.id AND v.email=u.email)":""
+ const record=await db.prepare("SELECT c.user_id,c.email FROM "+table+" c JOIN users u ON u.id=c.user_id AND u.email=c.email AND u.role='customer' WHERE c.digest=? AND c.purpose=? AND c.claim IS NULL AND c.expires_at>?"+delivered+verified).bind(h,purpose,now()).first()
  if(!record||!reachable(record.email,transport))throw invalid()
  if(purpose==='verify'){
-  const signed=await currentUser(event)
+  signed=signed||await currentUser(event)
   if(!signed||signed.id!==record.user_id||signed.role!=='customer'||signed.email!==record.email)throw invalid()
  }
  let salt,hash
@@ -122,15 +158,14 @@ export async function finishEmail(event,body){
   salt=crypto.randomUUID()
   hash=await passwordHash(password,salt)
  }
- const take=db.prepare("UPDATE customer_email_challenges SET claim=? WHERE digest=? AND purpose=? AND claim IS NULL AND expires_at>? AND EXISTS (SELECT 1 FROM users u WHERE u.id=user_id AND u.email=customer_email_challenges.email AND u.role='customer')").bind(claim,h,purpose,now())
+ const take=db.prepare("UPDATE "+table+" SET claim=? WHERE digest=? AND purpose=? AND claim IS NULL AND expires_at>?"+(short?' AND delivered=1':'')+" AND EXISTS (SELECT 1 FROM users u WHERE u.id=user_id AND u.email="+table+".email AND u.role='customer'"+verified+")").bind(claim,h,purpose,now())
  const changed=purpose==='verify'?
-  [db.prepare('INSERT INTO customer_email_verified(user_id,email,verified_at) SELECT user_id,email,? FROM customer_email_challenges WHERE digest=? AND claim=? ON CONFLICT(user_id) DO UPDATE SET email=excluded.email,verified_at=excluded.verified_at').bind(now(),h,claim)]:
-  [db.prepare("UPDATE users SET password_hash=?,salt=? WHERE role='customer' AND id=(SELECT user_id FROM customer_email_challenges WHERE digest=? AND claim=?)").bind(hash,salt,h,claim),db.prepare('DELETE FROM sessions WHERE user_id=(SELECT user_id FROM customer_email_challenges WHERE digest=? AND claim=?)').bind(h,claim)]
+  [db.prepare('INSERT INTO customer_email_verified(user_id,email,verified_at) SELECT user_id,email,? FROM '+table+' WHERE digest=? AND claim=? ON CONFLICT(user_id) DO UPDATE SET email=excluded.email,verified_at=excluded.verified_at').bind(now(),h,claim)]:
+  [db.prepare("UPDATE users SET password_hash=?,salt=? WHERE role='customer' AND id=(SELECT user_id FROM "+table+" WHERE digest=? AND claim=?)").bind(hash,salt,h,claim),db.prepare('DELETE FROM sessions WHERE user_id=(SELECT user_id FROM '+table+' WHERE digest=? AND claim=?)').bind(h,claim)]
  const [result]=await db.batch([take,...changed])
  if(result.meta.changes!==1)throw invalid()
  return accepted
 }
-
 async function profileChangeCredential(db,user,password){
  if(user.email.endsWith('@sms.meditoos.invalid'))return undefined
  if(typeof password!=='string'||!password||password.length>128)throw createError({statusCode:403,message:'رمز فعلی حساب را وارد کنید.'})
@@ -150,16 +185,17 @@ export async function beginProfileEmail(event,body){
  if(!(await quota(db,'ip:'+ip,15))||!(await quota(db,'customer:'+user.id,4))||!(await quota(db,'profile-email:'+email,4)))throw createError({statusCode:429,message:'کمی بعد دوباره تلاش کنید.'})
  if(transport.publicAccess&&!(await quota(db,'public-resend',70,86400)))throw unavailable()
  const credential=await profileChangeCredential(db,user,body?.currentPassword)
- const {token,digest:h}=await issueProfileEmail(db,user,email,{credential})
+ const pepper=event.context.cloudflare?.env?.SMSIR_OTP_PEPPER||''
+ const {token,digest:h,version}=await issueProfileEmail(db,user,email,{credential,pepper})
  try{
-  const result=await transport.binding.send({from:sender,to:email,subject:'تأیید ایمیل حساب مدیتوس',text:'کد تأیید ایمیل حساب مدیتوس:\n'+token+'\nکد را فقط در بخش تکمیل حساب مدیتوس وارد کنید. این کد تا ۱۵ دقیقه معتبر است. اگر این درخواست را ثبت نکرده‌اید، پیام را نادیده بگیرید.'})
+  const result=await transport.binding.send({from:sender,to:email,subject:'تأیید ایمیل حساب مدیتوس',text:'کد تأیید ایمیل حساب مدیتوس:\n\n'+token+'\n\nکد را فقط در بخش تکمیل حساب مدیتوس وارد کنید. این کد تا ۱۵ دقیقه معتبر است. اگر این درخواست را ثبت نکرده‌اید، پیام را نادیده بگیرید.',...(version===2?{html:emailCodeHtml('profile',token)}:{})})
   await recordEmailDelivery(db,'profile',transport.provider,result)
  }catch(e){
   await recordEmailDelivery(db,'profile',transport.provider,null,e)
-  await markProfileEmailSent(db,user,h,false)
+  await markProfileEmailSent(db,user,h,false,version)
   throw unavailable()
  }
- await markProfileEmailSent(db,user,h,true)
+ await markProfileEmailSent(db,user,h,true,version)
  return accepted
 }
 export async function completeProfileEmail(event,body){
@@ -171,7 +207,7 @@ export async function completeProfileEmail(event,body){
  if(!user.email.endsWith('@sms.meditoos.invalid')){
   if(!(await quota(db,'profile-finish-ip:'+(getHeader(event,'CF-Connecting-IP')||'shared'),15))||!(await quota(db,'profile-finish-user:'+user.id,8)))throw createError({statusCode:429,message:'کمی بعد دوباره تلاش کنید.'})
   const credential=await profileChangeCredential(db,user,body?.currentPassword)
-  return finishProfileEmail(db,user,body?.token,{credential,sessionToken:getCookie(event,'medisession')})
+  return finishProfileEmail(db,user,body?.token,{credential,sessionToken:getCookie(event,'medisession'),pepper:event.context.cloudflare?.env?.SMSIR_OTP_PEPPER})
  }
- return finishProfileEmail(db,user,body?.token)
+ return finishProfileEmail(db,user,body?.token,{pepper:event.context.cloudflare?.env?.SMSIR_OTP_PEPPER})
 }

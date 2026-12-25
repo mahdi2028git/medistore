@@ -6,8 +6,11 @@ const route=useRoute()
 const ready=ref(false),repeat=ref(''),resetFirst=route.query.mode==='reset'
 const next=['cart','orders','account'].includes(route.query.next)?route.query.next:'account'
 const completed=ref('')
-const manualCode=ref(''), manualMode=ref(resetFirst?'reset':'verify')
-function enterCode(){const value=manualCode.value.trim();if(/^[a-f0-9]{64}$/.test(value)){token.value=value;purpose.value=manualMode.value;manualCode.value='';message.value=''}}
+const manualCode=ref(''), manualMode=ref(resetFirst?'reset':'verify'),manualVisible=ref(false)
+const validCode=value=>/^(?:[0-9۰-۹٠-٩]{6}|[a-f0-9]{64})$/.test(value)
+const shortCode=value=>/^[0-9۰-۹٠-٩]{6}$/.test(value)
+async function pasteCode(){try{const value=(await navigator.clipboard.readText()).trim();if(!validCode(value))throw Error();manualCode.value=value;message.value=''}catch{message.value='کد را از ایمیل کپی کنید و در فیلد بچسبانید یا دستی بنویسید.'}}
+function enterCode(){const value=manualCode.value.trim();if(validCode(value)){token.value=value;purpose.value=manualMode.value;manualCode.value='';message.value=''}}
 const email=ref(''), password=ref(''), purpose=ref(''), token=ref(''), busy=ref(false), message=ref('')
 function readLink(){
  const fragment=new URLSearchParams(location.hash.slice(1))
@@ -23,12 +26,13 @@ async function run(action){
  busy.value=true;message.value=''
  try{
   if(action==='finish'){
-   await $fetch('/api/customer-email/finish',{method:'POST',body:{purpose:purpose.value,token:token.value,password:purpose.value==='reset'?password.value:undefined}})
+   await $fetch('/api/customer-email/finish',{method:'POST',body:{purpose:purpose.value,token:token.value,email:purpose.value==='reset'?email.value:undefined,password:purpose.value==='reset'?password.value:undefined}})
    completed.value=purpose.value
    message.value=purpose.value==='reset'?'رمز تغییر کرد. دوباره وارد حساب شوید.':'ایمیل حساب تأیید شد.'
    token.value='';password.value='';repeat.value=''
   }else{
    await $fetch('/api/customer-email/start',{method:'POST',body:{purpose:action,email:action==='reset'?email.value:undefined}})
+   manualMode.value=action;manualVisible.value=true
    message.value=action==='reset'?'اگر بازیابی برای این حساب فعال باشد، پیام بازیابی برایتان فرستاده می‌شود.':'در صورت فعال بودن این حساب، پیام تأیید به ایمیل‌تان فرستاده می‌شود.'
   }
  }catch(e){message.value=e.statusCode===401?'ابتدا با همان حساب وارد مدیتوس شوید.':action==='finish'?'کد یا لینک معتبر نیست، منقضی شده یا به حساب دیگری تعلق دارد.':'درخواست انجام نشد. کمی بعد دوباره امتحان کنید.'}
@@ -42,6 +46,7 @@ async function run(action){
   <p v-else-if="!status?.enabled">این امکان هنوز فعال نیست.</p>
   <template v-else-if="completed"><p role="status">{{message}}</p><a v-if="completed==='reset'" :href="'/login?next='+next">ورود با رمز جدید</a><a v-else :href="'/'+next">ادامه به حساب یا خرید</a></template>
   <form v-else-if="token" @submit.prevent="run('finish')">
+   <label v-if="purpose==='reset'&&shortCode(token)">ایمیل حساب<input v-model.trim="email" type="email" autocomplete="email" dir="ltr" required maxlength="254"></label>
    <label v-if="purpose==='reset'">رمز جدید (حداقل ۱۲ کاراکتر)<input v-model="password" type="password" autocomplete="new-password" required minlength="12" maxlength="128"></label>
    <label v-if="purpose==='reset'">تکرار رمز جدید<input v-model="repeat" type="password" autocomplete="new-password" required minlength="12" maxlength="128"></label>
    <button type="button" class="secondary" :disabled="busy" @click="token='';password='';repeat='';message=''">درخواست لینک تازه</button>
@@ -55,9 +60,10 @@ async function run(action){
     <label>ایمیل حساب<input v-model="email" type="email" autocomplete="email" required maxlength="254"></label>
     <button :disabled="busy">درخواست بازیابی رمز</button>
    </form>
-   <details><summary>کد ایمیل را دارم</summary><form @submit.prevent="enterCode">
+   <details :open="manualVisible"><summary>کد ایمیل را دارم</summary><form @submit.prevent="enterCode">
     <label>نوع کد <select v-model="manualMode"><option value="verify">تأیید ایمیل</option><option value="reset">بازیابی رمز</option></select></label>
-    <label>کد ایمیل<input v-model="manualCode" dir="ltr" required maxlength="64" pattern="[a-f0-9]{64}" autocomplete="off"></label>
+    <label>کد ۶ رقمی ایمیل<input v-model.trim="manualCode" dir="ltr" inputmode="numeric" required maxlength="64" pattern="[0-9۰-۹٠-٩]{6}|[a-f0-9]{64}" autocomplete="one-time-code"></label>
+    <button type="button" class="secondary" :disabled="busy" @click="pasteCode">چسباندن کد</button>
     <button>ادامه با کد ایمیل</button>
    </form></details>
 

@@ -80,3 +80,8 @@ CREATE TABLE IF NOT EXISTS customer_email_connectivity_probes(probe_id TEXT PRIM
 
 -- Optional customer-selected delivery point, private to the authenticated owner. No change to existing address rows.
 CREATE TABLE IF NOT EXISTS customer_profile_location(user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,latitude REAL NOT NULL CHECK(typeof(latitude) IN ('real','integer') AND latitude BETWEEN -90 AND 90),longitude REAL NOT NULL CHECK(typeof(longitude) IN ('real','integer') AND longitude BETWEEN -180 AND 180));
+
+-- Versioned six digit email OTP: bound secret HMAC, capped attempts; no plaintext code.
+CREATE TABLE IF NOT EXISTS customer_profile_email_codes(user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,base_email TEXT NOT NULL,target_email TEXT NOT NULL,challenge_id TEXT NOT NULL,digest TEXT NOT NULL,expires_at INTEGER NOT NULL,created_at INTEGER NOT NULL,delivered INTEGER NOT NULL CHECK(delivered IN (0,1)),attempts INTEGER NOT NULL CHECK(attempts BETWEEN 0 AND 5),claim TEXT);
+
+CREATE TABLE IF NOT EXISTS customer_email_codes(user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,purpose TEXT NOT NULL CHECK(purpose IN ('verify','reset')),email TEXT NOT NULL,challenge_id TEXT NOT NULL,digest TEXT NOT NULL,expires_at INTEGER NOT NULL,created_at INTEGER NOT NULL,delivered INTEGER NOT NULL CHECK(delivered IN (0,1)),attempts INTEGER NOT NULL CHECK(attempts BETWEEN 0 AND 5),claim TEXT,PRIMARY KEY(user_id,purpose));

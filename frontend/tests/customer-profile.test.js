@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {createHash,randomBytes} from 'node:crypto'
+import {emailCodeHtml,emailCodeDigest} from '../server/utils/email-otp.mjs'
 import {DatabaseSync} from 'node:sqlite'
 import {parse,compileTemplate} from 'vue/compiler-sfc'
 import {normalizeProfile,normalizeLocation,normalizeProfileEmail,getProfile,saveProfile,issueProfileEmail,markProfileEmailSent,finishProfileEmail} from '../server/utils/customer-profile-core.mjs'
@@ -69,10 +70,10 @@ test('profile page compiles, private API derives actor from session and shares e
  const read=p=>readFileSync(new URL(p,import.meta.url),'utf8')
  const wrapper=read('../pages/customer-profile.vue'),page=read('../components/CustomerProfile.vue'),{descriptor,errors}=parse(page)
  assert.deepEqual(errors,[]);assert.deepEqual(compileTemplate({source:descriptor.template.content,filename:'customer-profile.vue',id:'profile'}).errors,[])
- assert.match(page,/تکمیل حساب/);assert.match(page,/نشانی کامل/);assert.match(page,/کد پستی/);assert.match(page,/ارسال کد تأیید ایمیل/);assert.match(page,/v-if="profile.emailVerified&&!changing"/);assert.match(page,/\/api\/customer-email\/start/);assert.match(page,/\/api\/customer-email\/finish/);assert.match(page,/ساخت رمز عبور/)
+ assert.match(page,/تکمیل حساب/);assert.match(page,/نشانی کامل/);assert.match(page,/کد پستی/);assert.match(page,/ارسال کد تأیید ایمیل/);assert.match(page,/کد ۶ رقمی ایمیل/);assert.match(page,/چسباندن کد/);assert.match(page,/navigator\.clipboard\.readText/);assert.match(page,/inputmode="numeric" autocomplete="one-time-code"/);assert.match(page,/v-if="profile.emailVerified&&!changing"/);assert.match(page,/\/api\/customer-email\/start/);assert.match(page,/\/api\/customer-email\/finish/);assert.match(page,/ساخت رمز عبور/)
  const api=read('../server/utils/customer-profile-event.js'),mail=read('../server/utils/customer-email-pilot.js')
  assert.match(api,/await currentUser\(event\)/);assert.match(api,/emailPrivate\(event\)/);assert.match(api,/getHeader\(event,'origin'\)/)
- assert.match(mail,/quota\(db,'public-resend',70,86400\)/);assert.match(mail,/markProfileEmailSent\(db,user,h,true\)/)
+ assert.match(mail,/quota\(db,'public-resend',70,86400\)/);assert.match(mail,/markProfileEmailSent\(db,user,h,true,version\)/)
  assert.match(wrapper,/<Storefront view="customer-profile"/)
  const store=read('../components/Storefront.vue'),details=read('../components/CustomerAccountDetails.vue')
  assert.match(store,/CustomerProfile v-if="user\?\.role==='customer'"/);assert.match(store,/<header>/);assert.match(store,/<footer>/)
@@ -86,20 +87,20 @@ test('authenticated profile email uses existing transport, returns no code, and 
  const source=readFileSync(new URL('../server/utils/customer-email-pilot.js',import.meta.url),'utf8').replace(/^import .*$/gm,'').replace(/^export /gm,'')
  const createError=e=>Object.assign(new Error(e.message||e.statusMessage),e)
  const headers=(e,k)=>k==='origin'?(e.origin||'https://meditoos.ir'):k==='content-type'?'application/json':'192.0.2.1'
- const exported=Function('createHash','randomBytes','getDB','currentUser','createError','setHeader','getHeader','resendPilotSender','normalizeProfileEmail','issueProfileEmail','markProfileEmailSent','finishProfileEmail',source+';return {beginProfileEmail,completeProfileEmail}')(
-  createHash,randomBytes,()=>x.db,e=>e.user,createError,()=>{},headers,()=>({send:async m=>{if(reject)throw Object.assign(Error('PRIVATE'),{deliveryDiagnostic:{category:'provider_authorization',httpStatus:403,providerCode:'domain_not_verified'}});sent.push(m)}}),normalizeProfileEmail,issueProfileEmail,markProfileEmailSent,finishProfileEmail)
- const event={user:x.user(1),context:{cloudflare:{env:{MEDITOOS_CUSTOMER_EMAIL_ENABLED:'1',MEDITOOS_CUSTOMER_EMAIL_PUBLIC_ENABLED:'1',MEDITOOS_CUSTOMER_EMAIL_PROVIDER:'resend',RESEND_FROM:'noreply@account.meditoos.ir'}}}}
+ const exported=Function('createHash','randomBytes','getDB','currentUser','createError','setHeader','getHeader','resendPilotSender','normalizeProfileEmail','issueProfileEmail','markProfileEmailSent','finishProfileEmail','emailCodeHtml',source+';return {beginProfileEmail,completeProfileEmail}')(
+  createHash,randomBytes,()=>x.db,e=>e.user,createError,()=>{},headers,()=>({send:async m=>{if(reject)throw Object.assign(Error('PRIVATE'),{deliveryDiagnostic:{category:'provider_authorization',httpStatus:403,providerCode:'domain_not_verified'}});sent.push(m)}}),normalizeProfileEmail,issueProfileEmail,markProfileEmailSent,finishProfileEmail,emailCodeHtml)
+ const event={user:x.user(1),context:{cloudflare:{env:{MEDITOOS_CUSTOMER_EMAIL_ENABLED:'1',MEDITOOS_CUSTOMER_EMAIL_PUBLIC_ENABLED:'1',MEDITOOS_CUSTOMER_EMAIL_PROVIDER:'resend',RESEND_FROM:'noreply@account.meditoos.ir',SMSIR_OTP_PEPPER:'de'.repeat(32)}}}}
  await assert.rejects(exported.beginProfileEmail({...event,origin:'https://other.invalid'},{email:'new@example.test'}),{statusCode:403})
  await assert.rejects(exported.beginProfileEmail({...event,user:null},{email:'new@example.test'}),{statusCode:401})
  reject=true;await assert.rejects(exported.beginProfileEmail(event,{email:'new@example.test'}),{statusCode:503})
- assert.equal(x.sql.prepare('SELECT count(*) n FROM customer_profile_email_challenges').get().n,0)
+ assert.equal(x.sql.prepare('SELECT count(*) n FROM customer_profile_email_codes').get().n,0)
  const failed=x.sql.prepare("SELECT purpose,provider,category,http_status,provider_code,hits FROM customer_email_delivery_diagnostics").get()
  assert.deepEqual({...failed},{purpose:'profile',provider:'resend',category:'provider_authorization',http_status:403,provider_code:'domain_not_verified',hits:1})
  reject=false;assert.deepEqual(await exported.beginProfileEmail(event,{email:'new@example.test'}),{ok:true})
  assert.equal(sent.length,1);assert.equal(sent[0].to,'new@example.test')
  assert.equal(x.sql.prepare("SELECT hits FROM customer_email_delivery_diagnostics WHERE category='accepted'").get().hits,1)
  assert.equal(x.user(1).email,event.user.email)
- const token=sent[0].text.match(/[a-f0-9]{64}/)[0]
+ const token=sent[0].text.match(/\n\n([0-9]{6})\n\n/)[1]
  const done=await exported.completeProfileEmail(event,{token})
  assert.equal(done.emailVerified,true);assert.equal(done.email,'new@example.test')
  assert(!JSON.stringify(done).includes(token))
@@ -137,14 +138,14 @@ test('email change endpoint rechecks password both times, shares quotas, and sen
  const source=readFileSync(new URL('../server/utils/customer-email-pilot.js',import.meta.url),'utf8').replace(/^import .*$/gm,'').replace(/^export /gm,'')
  const createError=e=>Object.assign(new Error(e.message||e.statusMessage),e)
  const headers=(e,k)=>k==='origin'?'https://meditoos.ir':k==='content-type'?'application/json':'192.0.2.1'
- const exported=Function('createHash','randomBytes','getDB','currentUser','createError','setHeader','getHeader','getCookie','verifyPassword','resendPilotSender','normalizeProfileEmail','issueProfileEmail','markProfileEmailSent','finishProfileEmail',source+';return {beginProfileEmail,completeProfileEmail}')(
-  createHash,randomBytes,()=>x.db,e=>e.user,createError,()=>{},headers,()=>currentSession,async(p,s,h)=>p==='current-password'&&s==='salt'&&h===hash,()=>({send:async m=>sent.push(m)}),normalizeProfileEmail,issueProfileEmail,markProfileEmailSent,finishProfileEmail)
- const event={user:u,context:{cloudflare:{env:{MEDITOOS_CUSTOMER_EMAIL_ENABLED:'1',MEDITOOS_CUSTOMER_EMAIL_PUBLIC_ENABLED:'1',MEDITOOS_CUSTOMER_EMAIL_PROVIDER:'resend',RESEND_FROM:'noreply@account.meditoos.ir'}}}}
+ const exported=Function('createHash','randomBytes','getDB','currentUser','createError','setHeader','getHeader','getCookie','verifyPassword','resendPilotSender','normalizeProfileEmail','issueProfileEmail','markProfileEmailSent','finishProfileEmail','emailCodeHtml',source+';return {beginProfileEmail,completeProfileEmail}')(
+  createHash,randomBytes,()=>x.db,e=>e.user,createError,()=>{},headers,()=>currentSession,async(p,s,h)=>p==='current-password'&&s==='salt'&&h===hash,()=>({send:async m=>sent.push(m)}),normalizeProfileEmail,issueProfileEmail,markProfileEmailSent,finishProfileEmail,emailCodeHtml)
+ const event={user:u,context:{cloudflare:{env:{MEDITOOS_CUSTOMER_EMAIL_ENABLED:'1',MEDITOOS_CUSTOMER_EMAIL_PUBLIC_ENABLED:'1',MEDITOOS_CUSTOMER_EMAIL_PROVIDER:'resend',RESEND_FROM:'noreply@account.meditoos.ir',SMSIR_OTP_PEPPER:'de'.repeat(32)}}}}
  await assert.rejects(exported.beginProfileEmail(event,{email:'changed@example.test',currentPassword:'wrong'}),{statusCode:403})
  assert.equal(sent.length,0)
  await exported.beginProfileEmail(event,{email:'changed@example.test',currentPassword:'current-password'})
  assert.equal(sent.length,1);assert.equal(sent[0].to,'changed@example.test');assert(!sent[0].text.includes('current-password'))
- const token=sent[0].text.match(/[a-f0-9]{64}/)[0]
+ const token=sent[0].text.match(/\n\n([0-9]{6})\n\n/)[1]
  await assert.rejects(exported.completeProfileEmail(event,{token,currentPassword:'wrong'}),{statusCode:403})
  assert.equal(x.user(3).email,u.email)
  const result=await exported.completeProfileEmail(event,{token,currentPassword:'current-password'})
@@ -178,4 +179,26 @@ test('Leaflet picker is lazy, user initiated and confirmation-only; map and prof
  assert.match(map,/https:\/\/tile\.openstreetmap\.org\//);assert.match(map,/openstreetmap\.org\/copyright/);assert.match(map,/referrerPolicy:'strict-origin-when-cross-origin'/)
  assert.match(map,/height:clamp\(240px,45vh,340px\)/);assert.match(map,/حذف موقعیت/);assert.match(map,/نشانی نوشتاری/)
  assert.match(profile,/<CustomerAddressMap/);assert.match(profile,/@select="setLocation"/);assert.match(profile,/latitude:null,longitude:null/);assert.match(profile,/server:false/)
+})
+
+test('short profile codes replace outstanding legacy on resend, use scoped HMAC and cap failed attempts',async()=>{
+ const x=fixture(),u=x.user(1),pepper='ac'.repeat(32)
+ const legacy=await issueProfileEmail(x.db,u,'new@example.test',{time:100});await markProfileEmailSent(x.db,u,legacy.digest,true)
+ await assert.rejects(issueProfileEmail(x.db,u,'new@example.test',{time:101,pepper}),{statusCode:429})
+ const next=await issueProfileEmail(x.db,u,'new@example.test',{time:161,pepper});assert.equal(next.version,2);assert.match(next.token,/^[0-9]{6}$/)
+ const row=x.sql.prepare('SELECT * FROM customer_profile_email_codes').get()
+ assert.equal(row.digest,emailCodeDigest(pepper,'profile',1,'new@example.test',row.challenge_id,next.token,u.email))
+ assert.notEqual(row.digest,createHash('sha256').update(next.token).digest('hex'))
+ await assert.rejects(finishProfileEmail(x.db,u,legacy.token,{time:162,pepper}),{statusCode:400})
+ await assert.rejects(finishProfileEmail(x.db,u,next.token,{time:162,pepper}),{statusCode:400})
+ await markProfileEmailSent(x.db,u,next.digest,true,2)
+ const wrong=next.token==='000000'?'000001':'000000'
+ for(let i=0;i<5;i++)await assert.rejects(finishProfileEmail(x.db,u,wrong,{time:162,pepper}),{statusCode:400})
+ assert.equal(x.sql.prepare('SELECT attempts FROM customer_profile_email_codes').get().attempts,5)
+ await assert.rejects(finishProfileEmail(x.db,u,next.token,{time:162,pepper}),{statusCode:400})
+ const final=await issueProfileEmail(x.db,u,'new@example.test',{time:222,pepper});await markProfileEmailSent(x.db,u,final.digest,true,2)
+ const arabic=final.token.replace(/[0-9]/g,n=>'٠١٢٣٤٥٦٧٨٩'[+n])
+ const result=await finishProfileEmail(x.db,u,arabic,{time:223,pepper})
+ assert.equal(result.email,'new@example.test');assert.equal(result.emailVerified,true)
+ await assert.rejects(finishProfileEmail(x.db,u,final.token,{time:223,pepper}),{statusCode:400})
 })
