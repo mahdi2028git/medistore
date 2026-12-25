@@ -7,11 +7,15 @@ const num=(v,whole=false)=>{const s=text(v).replace(/٫/g,'.');if(!s||!(whole?/^
 // reserve product; recursive dependencies come from selected exact BOM.
 export const inputKey=(warehouse,code,unit)=>[warehouse,code,unit].join('|')
 export function readWarehouseRows(rows){
- if(!Array.isArray(rows)||!rows.length||rows.length>3001)return {ok:false,reason:'invalid-stock-file'}
- const head=rows[0].map(text)
- if(head.length!==4||!['warehouse','انبار'].includes(head[0])||!['code','کد کالا'].includes(head[1])||!['unit','واحد'].includes(head[2])||!['free','موجودی آزاد'].includes(head[3]))return {ok:false,reason:'stock-header-required'}
+ const header=row=>{if(!Array.isArray(row))return false;const h=row.map(text);return h.length===4&&['warehouse','انبار'].includes(h[0])&&['code','کد کالا'].includes(h[1])&&['unit','واحد'].includes(h[2])&&['free','موجودی آزاد'].includes(h[3])}
+ if(!Array.isArray(rows)||!rows.length)return {ok:false,reason:'invalid-stock-file'}
+ // read-excel-file v9 returns workbook sheets with .data, not bare rows.
+ // Exactly one explicit four-column sheet is accepted; never merge tabs blindly.
+ if(!Array.isArray(rows[0])){const sheets=rows.filter(s=>Array.isArray(s?.data)&&header(s.data[0]));if(sheets.length!==1)return {ok:false,reason:'stock-header-required'};rows=sheets[0].data}
+ if(rows.length>3001||!header(rows[0]))return {ok:false,reason:'stock-header-required'}
  const result=[],keys=new Set()
  for(const row of rows.slice(1)){
+  if(!Array.isArray(row))return {ok:false,reason:'stock-row-invalid'}
   if(row.every(v=>text(v)===''))continue
   if(row.length!==4)return {ok:false,reason:'stock-four-columns'}
   const [warehouse,code,unit,value]=row.map(text),free=num(value,!['متر','سانتی متر','گرم','کیلوگرم'].includes(unit))
