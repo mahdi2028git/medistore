@@ -229,3 +229,26 @@ test('operator SMS send probe claims once, needs both arms, never makes login st
  }
  assert.equal(calls,5)
 })
+
+test('unified SMS auth creates one ordinary customer after valid code; replay and invalid code cannot create accounts',async()=>{
+ const x=fixture()
+ const route=readFileSync(new URL('../server/api/customer-sms/verify.post.js',import.meta.url),'utf8')
+ assert.match(route,/await consumeChallenge/)
+ assert.match(route,/await accountForMobile\(args\.db,mobile,'',true\)/)
+ assert.doesNotMatch(route,/register===true|نام کامل را وارد کنید/)
+ const verify=async(id,code,time=10811)=>accountForMobile(x.db,await x.consume(id,code,{time}),'',true)
+ const issued=await x.start(),code=x.messages[0].code
+ await assert.rejects(verify(issued.challengeId,code==='000000'?'000001':'000000'),{statusCode:401})
+ assert.equal(x.sql.prepare("SELECT count(*) n FROM users").get().n,0)
+ const results=await Promise.allSettled([verify(issued.challengeId,code),verify(issued.challengeId,code)])
+ assert.equal(results.filter(r=>r.status==='fulfilled').length,1)
+ const created=results.find(r=>r.status==='fulfilled').value
+ assert.equal(created.role,'customer');assert.equal(created.name,'کاربر مدیتوس')
+ assert.match(created.email,/@sms\.meditoos\.invalid$/)
+ assert.equal(x.sql.prepare("SELECT count(*) n FROM users").get().n,1)
+ assert.equal(x.sql.prepare("SELECT count(*) n FROM sms_customer_phones").get().n,1)
+ const next=await x.start({time:10880})
+ const existing=await verify(next.challengeId,x.messages[1].code,10881)
+ assert.equal(existing.id,created.id)
+ assert.equal(x.sql.prepare("SELECT count(*) n FROM users").get().n,1)
+})
