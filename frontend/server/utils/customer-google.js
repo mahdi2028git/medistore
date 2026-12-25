@@ -11,7 +11,7 @@ export function googleConfig(env){
 const random=()=>randomBytes(32).toString('base64url')
 export function challenge(next,now=Date.now()){return {state:random(),nonce:random(),verifier:random(),next:destination(next),expires:now+600000}}
 export function validChallenge(record,state,now=Date.now()){
- return !!record&&typeof state==='string'&&typeof record.state==='string'&&/^[a-zA-Z0-9_-]{43}$/.test(state)&&state.length===record.state.length&&timingSafeEqual(Buffer.from(state),Buffer.from(record.state))&&typeof record.expires==='number'&&record.expires>now&&record.expires<=now+600000&&/^[a-zA-Z0-9_-]{43}$/.test(record.nonce||'')&&/^[a-zA-Z0-9_-]{43}$/.test(record.verifier||'')
+ return !!record&&typeof state==='string'&&typeof record.state==='string'&&/^[a-zA-Z0-9_-]{43}$/.test(record.state)&&/^[a-zA-Z0-9_-]{43}$/.test(state)&&state.length===record.state.length&&timingSafeEqual(Buffer.from(state),Buffer.from(record.state))&&typeof record.expires==='number'&&record.expires>now&&record.expires<=now+600000&&/^[a-zA-Z0-9_-]{43}$/.test(record.nonce||'')&&/^[a-zA-Z0-9_-]{43}$/.test(record.verifier||'')
 }
 export function authorizationUrl(config,record){
  const params=new URLSearchParams({client_id:config.client,redirect_uri:callback,response_type:'code',scope:'openid email profile',state:record.state,nonce:record.nonce,code_challenge:createHash('sha256').update(record.verifier).digest('base64url'),code_challenge_method:'S256',prompt:'select_account'})
@@ -46,7 +46,8 @@ export async function accountForGoogle(db,identity){
   const salt=randomUUID()
   await db.batch([
    db.prepare("INSERT INTO users(name,email,password_hash,salt,role) VALUES(?,?,'!',?,'customer') ON CONFLICT(email) DO NOTHING").bind(name,email,salt),
-   db.prepare("INSERT INTO customer_google_identities(subject,user_id,email) SELECT ?,id,email FROM users WHERE email=? AND salt=? AND password_hash='!' AND role='customer' ON CONFLICT DO NOTHING").bind(subject,email,salt)
+   db.prepare("INSERT INTO customer_google_identities(subject,user_id,email) SELECT ?,id,email FROM users WHERE email=? AND salt=? AND password_hash='!' AND role='customer' ON CONFLICT DO NOTHING").bind(subject,email,salt),
+   db.prepare("INSERT INTO customer_email_verified(user_id,email,verified_at) SELECT id,email,? FROM users WHERE email=? AND salt=? AND password_hash=\'!\' AND role=\'customer\' ON CONFLICT DO NOTHING").bind(Math.floor(Date.now()/1000),email,salt)
   ])
  }
  const user=await linked()
