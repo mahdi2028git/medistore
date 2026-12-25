@@ -4,10 +4,11 @@ import {readFileSync} from 'node:fs'
 import {DatabaseSync} from 'node:sqlite'
 import {mailjetPilotSender} from '../server/utils/customer-email-mailjet.js'
 import {resendPilotSender} from '../server/utils/customer-email-resend.js'
+import {gmailPilotSender,GMAIL_SEND_SCOPE,gmailRawMessage} from '../server/utils/customer-email-gmail.js'
 import {createHash,randomBytes} from 'node:crypto'
 const source=readFileSync(new URL('../server/utils/customer-email-pilot.js',import.meta.url),'utf8').replace(/^import .*$/gm,'').replace(/^export /gm,'')
 const schema=readFileSync(new URL('../../backend/migrations/customer-email-pilot.sql',import.meta.url),'utf8')
-function setup(resendForTest=resendPilotSender){
+function setup(resendForTest=resendPilotSender,gmailForTest=gmailPilotSender){
  const sqlite=new DatabaseSync(':memory:')
  sqlite.exec("CREATE TABLE users(id INTEGER PRIMARY KEY,email TEXT,role TEXT,password_hash TEXT,salt TEXT); CREATE TABLE sessions(user_id INTEGER); INSERT INTO users VALUES (1,'pilot@example.com','customer','old','salt'),(2,'other@example.com','customer','old','salt'); INSERT INTO sessions VALUES (1),(2);"+schema)
  const wrap=(sql,vals=[])=>({bind:(...v)=>wrap(sql,v),first:async()=>sqlite.prepare(sql).get(...vals),run:async()=>({meta:{changes:Number(sqlite.prepare(sql).run(...vals).changes)}})})
@@ -17,7 +18,7 @@ function setup(resendForTest=resendPilotSender){
   try{for(const p of list)results.push(await p.run());sqlite.exec('COMMIT');return results}
   catch(e){sqlite.exec('ROLLBACK');throw e}
  }}
- const exports=Function('createHash','randomBytes','getDB','currentUser','passwordHash','createError','setHeader','getHeader','mailjetPilotSender','resendPilotSender',source+';return {beginEmail,finishEmail,emailPilotEnabled,emailPublicEnabled}')(createHash,randomBytes,()=>db,e=>e.user,async p=>'hashed:'+p,e=>Object.assign(new Error(e.statusMessage),e),()=>{},(e,k)=>k==='origin'?(e.origin||'https://meditoos.ir'):k==='content-type'?(e.type||'application/json'):'203.0.113.1',mailjetPilotSender,resendForTest)
+ const exports=Function('createHash','randomBytes','getDB','currentUser','passwordHash','createError','setHeader','getHeader','mailjetPilotSender','resendPilotSender','gmailPilotSender',source+';return {beginEmail,finishEmail,emailPilotEnabled,emailPublicEnabled}')(createHash,randomBytes,()=>db,e=>e.user,async p=>'hashed:'+p,e=>Object.assign(new Error(e.statusMessage),e),()=>{},(e,k)=>k==='origin'?(e.origin||'https://meditoos.ir'):k==='content-type'?(e.type||'application/json'):'203.0.113.1',mailjetPilotSender,resendForTest,gmailForTest)
  const sent=[], event={user:{id:1,email:'pilot@example.com',role:'customer'},context:{cloudflare:{env:{MEDITOOS_CUSTOMER_EMAIL_PILOT:'pilot@example.com',MEDITOOS_CUSTOMER_EMAIL_ENABLED:'1',CUSTOMER_EMAIL:{send:async m=>sent.push(m)}}}}}
  const last=()=>new URLSearchParams(new URL(sent.at(-1).text.split('\n')[1]).hash.slice(1)).get('token')
  return {...exports,sqlite,event,sent,last}
@@ -154,4 +155,57 @@ test('expired verification and reset cannot change the customer, unknown recover
  x.sqlite.exec('UPDATE customer_email_challenges SET expires_at=0')
  await assert.rejects(x.finishEmail(guest,{purpose:'reset',token,password:'safe-test-1234'}),{statusCode:400})
  assert.deepEqual(x.sqlite.prepare('SELECT password_hash FROM users WHERE id=1').get(),before)
+})
+
+const gmailConfig={MEDITOOS_GMAIL_CLIENT_ID:'dedicated.apps.googleusercontent.com',MEDITOOS_GMAIL_CLIENT_SECRET:'fake-secret-long',MEDITOOS_GMAIL_REFRESH_TOKEN:'fake-refresh-long',MEDITOOS_GMAIL_FROM:'transactional@gmail.com',MEDITOOS_GMAIL_REAL_DELIVERY:'1'}
+test('Gmail is opt-in, separate from Google login, and sends only bounded UTF-8 MIME',async()=>{
+ const msg={to:'pilot@example.com',subject:'تأیید ایمیل مدیتوس',text:'کد نمونه ۱۲۳'}
+ for(const env of [{...gmailConfig,MEDITOOS_GMAIL_REAL_DELIVERY:'0'},{...gmailConfig,MEDITOOS_GMAIL_REFRESH_TOKEN:''},{...gmailConfig,MEDITOOS_GOOGLE_CLIENT_ID:gmailConfig.MEDITOOS_GMAIL_CLIENT_ID}])assert.equal(gmailPilotSender(env),null)
+ const calls=[]
+ const adapter=gmailPilotSender(gmailConfig,async(url,r)=>{
+  calls.push(url)
+  assert.equal(r.redirect,'error')
+  if(calls.length===1){
+   assert.equal(url,'https://oauth2.googleapis.com/token')
+   assert.equal(r.body.get('scope'),GMAIL_SEND_SCOPE)
+   assert.equal(r.body.get('refresh_token'),gmailConfig.MEDITOOS_GMAIL_REFRESH_TOKEN)
+   return {ok:true,json:async()=>({scope:GMAIL_SEND_SCOPE,token_type:'Bearer',access_token:'fake-access-token'})}
+  }
+  assert.equal(url,'https://gmail.googleapis.com/gmail/v1/users/me/messages/send')
+  assert.equal(r.headers.authorization,'Bearer fake-access-token')
+  const raw=JSON.parse(r.body).raw
+  assert.match(raw,/^[a-zA-Z0-9_-]+$/)
+  const mime=Buffer.from(raw,'base64url').toString('utf8')
+  assert.match(mime,/From: transactional@gmail.com\r\nTo: pilot@example.com\r\nSubject: =\?UTF-8\?B\?/)
+  assert.equal(Buffer.from(mime.split('\r\n\r\n')[1],'base64').toString('utf8'),msg.text)
+  return {ok:true,json:async()=>({id:'stub-id'})}
+ })
+ await adapter.send(msg)
+ assert.equal(calls.length,2)
+ assert.throws(()=>gmailRawMessage(gmailConfig.MEDITOOS_GMAIL_FROM,{...msg,to:'pilot@example.com\r\nBcc: other@example.com'}))
+ assert.throws(()=>gmailRawMessage(gmailConfig.MEDITOOS_GMAIL_FROM,{...msg,subject:'bad\r\nBcc: x'}))
+ for(const scope of [undefined,GMAIL_SEND_SCOPE+' https://mail.google.com/']){
+  let n=0
+  await assert.rejects(gmailPilotSender(gmailConfig,async()=>{n++;return {ok:true,json:async()=>({scope,token_type:'Bearer',access_token:'fake-access-token'})}}).send(msg),{message:'Email delivery not accepted'})
+  assert.equal(n,1)
+ }
+})
+test('Gmail remains single-recipient pilot unless independently ready and branded',async()=>{
+ const delivered=[],x=setup(resendPilotSender,()=>({send:async m=>delivered.push(m)}))
+ const env=x.event.context.cloudflare.env
+ Object.assign(env,gmailConfig,{MEDITOOS_CUSTOMER_EMAIL_PROVIDER:'gmail',MEDITOOS_CUSTOMER_EMAIL_PUBLIC_ENABLED:'1'})
+ const signed={...x.event,user:{id:2,email:'other@example.com',role:'customer'}}
+ assert.equal(x.emailPublicEnabled(x.event),false)
+ await x.beginEmail(signed,{purpose:'verify'})
+ assert.equal(delivered.length,0)
+ await x.beginEmail(x.event,{purpose:'verify'})
+ assert.equal(delivered[0].to,'pilot@example.com')
+ env.MEDITOOS_GMAIL_PUBLIC_READY='1'
+ assert.equal(x.emailPublicEnabled(x.event),false)
+ env.MEDITOOS_GMAIL_FROM='noreply@meditoos.ir'
+ assert.equal(x.emailPublicEnabled(x.event),true)
+ await x.beginEmail(signed,{purpose:'verify'})
+ assert.equal(delivered[1].to,'other@example.com')
+ await x.beginEmail({...signed,user:null},{purpose:'reset',email:'other@example.com'})
+ assert.equal(delivered.length,2)
 })
