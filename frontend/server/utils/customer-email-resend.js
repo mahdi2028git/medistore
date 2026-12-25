@@ -67,7 +67,7 @@ export function resendPilotSender(env,send=fetch){
  const from=typeof env.RESEND_FROM==='string'?env.RESEND_FROM.trim().toLowerCase():''
  if(env.RESEND_PILOT_REAL_DELIVERY!=='1'||!keyOk(key)||!senderOk(from))return null
  return {async send(message){
-  const {diagnostic}=await requestResend(key,endpoint,{method:'POST',body:JSON.stringify({from,to:[message.to],subject:message.subject,text:message.text})},send)
+  const {diagnostic}=await requestResend(key,endpoint,{method:'POST',body:JSON.stringify({from,to:[message.to],subject:message.subject,text:message.text,...(typeof message.html==='string'?{html:message.html}:{})})},send)
   if(diagnostic.category!=='accepted')throw deliveryFailure(diagnostic)
   return diagnostic
  }}
