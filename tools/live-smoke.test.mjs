@@ -64,3 +64,25 @@ test('Google customer login redirects to fixed Google authorization with PKCE',a
  assert.match(r.headers.get('set-cookie')||'',/HttpOnly/i)
  assert.match(r.headers.get('set-cookie')||'',/Secure/i)
 })
+
+test('optional live BGE-M3 product search obeys lexical and exact constraints',{skip:process.env.MEDITOOS_VERIFY_SEMANTIC!=='true'},async()=>{
+ const {searchCandidates}=await import('../frontend/server/utils/public-semantic-search.mjs')
+ const catalog=await get(base+'/api/products');assert.equal(catalog.status,200)
+ const rows=await catalog.json();assert.ok(Array.isArray(rows))
+ // Fixed, synthetic product phrases only. Never copy a customer query or private data.
+ const probes=['گان بیمار','کلاه بیمار','شلوار بیمار','شان بیمارستانی','ملحفه بیمارستانی','گان بیمارستانی','روبالشی بیمارستانی']
+ const possible=probes.map(query=>({query,scope:searchCandidates(rows,query)})).filter(x=>x.scope)
+ const chosen=possible.find(x=>x.scope.mode==='rerank'&&x.scope.candidates.length>=2)
+ assert.ok(chosen,'No eligible category-anchored multi-result lexical query in live catalog; no inference attempted')
+ const request=async query=>{
+  const r=await get(base+'/api/product-semantic-search',{method:'POST',headers:{origin:base,'content-type':'application/json'},body:JSON.stringify({query})})
+  assert.equal(r.status,200);assert.match(r.headers.get('cache-control')||'',/no-store/);return r.json()
+ }
+ assert.deepEqual(await request('گان ۹۹۹۹۹۹۹'),{mode:'lexical',ids:[]},'Numeric/identifier constraint must bypass neural inference')
+ const result=await request(chosen.query)
+ assert.equal(result.mode,'rerank','Expected active real neural rerank; lexical fallback is not a successful integration test')
+ assert.ok(Array.isArray(result.ids)&&result.ids.length>=2)
+ const expected=chosen.scope.candidates.map(p=>p.id).sort((a,b)=>a-b)
+ assert.deepEqual([...result.ids].sort((a,b)=>a-b),expected,'Neural ranking may not insert unrelated product IDs')
+ console.log('Live BGE-M3 rerank returned the original lexical candidate set; numeric fallback verified; one eligible probe.')
+})

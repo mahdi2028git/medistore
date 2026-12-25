@@ -17,3 +17,5 @@ jobs:
       - run: node --test tools/meditoos.test.mjs
       - run: node tools/saba-production.test.cjs
       - run: node --test tools/live-smoke.test.mjs
+        env:
+          MEDITOOS_VERIFY_SEMANTIC: ${{ contains(github.event.head_commit.message, '[verify-semantic]') }}
