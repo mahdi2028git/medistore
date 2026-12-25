@@ -8,13 +8,13 @@ watch(()=>props.options,()=>{active.value=-1})
 watch(()=>props.selectedCode,()=>{if(props.preserveSelectionOnQuery)editingQuery.value=false})
 watch(()=>props.disabled,value=>{if(value)close()})
 function show(){if(!props.disabled)opened.value=true}
-function close(){opened.value=false;active.value=-1;editingQuery.value=false}
+function close(){if(props.preserveSelectionOnQuery&&props.selectedCode&&editingQuery.value)emit('query','');opened.value=false;active.value=-1;editingQuery.value=false}
 function blur(){setTimeout(()=>{if(document.activeElement!==input.value)close()},160)}
 function typed(event){if(props.disabled)return;if(props.preserveSelectionOnQuery)editingQuery.value=true;else if(props.selectedCode)emit('clear');emit('query',event.target.value);show();active.value=-1}
 function pick(item){if(props.disabled||!item)return;emit('select',item);close();input.value?.focus();close()}
 function clear(){if(props.disabled)return;editingQuery.value=false;emit('clear');emit('query','');input.value?.focus();show()}
 function key(event){
- if(props.disabled)return
+ if(props.disabled||event.isComposing)return
  if(event.key==='Escape'){if(opened.value){event.preventDefault();close()}return}
  if(event.key==='Tab'){close();return}
  if(['ArrowDown','ArrowUp'].includes(event.key)){event.preventDefault();show();if(!shown.value.length)return;active.value=event.key==='ArrowDown'?(active.value+1)%shown.value.length:active.value<=0?shown.value.length-1:active.value-1;nextTick(()=>document.getElementById(activeId.value)?.scrollIntoView({block:'nearest'}));return}
