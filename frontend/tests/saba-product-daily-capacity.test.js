@@ -35,7 +35,7 @@ import {validPlanScope} from '../shared/saba-production-settings.mjs'
 test('capacity-only refresh shares the private manager gate and does no target save',async()=>{
  const raw=readFileSync(new URL('../server/api/planning/saba-product-targets.js',import.meta.url),'utf8')
  let reads=0
- const run=new Function('defineEventHandler','requireInternalProduction','getMethod','getQuery','createError','scopedWorkshop','validPlanScope','readProductDailyCapacity',raw.replace(/^import .*$/gm,'').replace('export default','return'))(f=>f,async e=>e.scope,e=>e.method??'GET',e=>e.query,e=>Object.assign(Error('http'),e),scopedWorkshop,validPlanScope,async()=>{reads++;return {records:[]}})
+ const run=new Function('defineEventHandler','requireInternalProduction','getMethod','getQuery','createError','scopedWorkshop','validPlanScope','readTargetDailyCapacity',raw.replace(/^import .*$/gm,'').replace('export default','return'))(f=>f,async e=>e.scope,e=>e.method??'GET',e=>e.query,e=>Object.assign(Error('http'),e),scopedWorkshop,validPlanScope,async()=>{reads++;return {records:[]}})
  const query={workshop:'1',month:'1405/10',capacity:'1'},context={cloudflare:{env:{DB:{}}}}
  await assert.rejects(run({query,context,scope:{manager:false,allowed:['1']}}),{statusCode:403});assert.equal(reads,0)
  const r=await run({query,context,scope:{manager:true,allowed:['1','2']}})

@@ -25,6 +25,6 @@ export async function readProductDailyCapacity(db,shop,month,today=tehranToday()
   projected.push(...unified.rows.filter(r=>r.date<=through))
   if(names.has('saba_production_plan_settings'))for(const date of (await savedProductionPlan(db,m,shop,true))?.plan?.closed??[])closed.add(date)
  }
- const daily=productDailyCapacity(projected,{shop,from,through,closed:[...closed]})
+ const daily=productDailyCapacity(projected,{shop,from,through,closed:[...closed],today})
  return {...initial,...daily,partial:partial||daily.partial}
 }

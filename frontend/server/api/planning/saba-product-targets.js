@@ -1,4 +1,4 @@
-import {readProductDailyCapacity} from '../../utils/saba-product-daily-capacity.js'
+import {readTargetDailyCapacity} from '../../utils/saba-workshop-capacity-summary.js'
 import {observedDailyCapacity} from '../../utils/saba-observed-daily-capacity.js'
 import {requireInternalProduction} from '../../utils/saba-internal-access.js'
 import {scopedWorkshop} from '../../../shared/saba-internal-access.mjs'
@@ -19,7 +19,7 @@ export default defineEventHandler(async event=>{
  if((method==='PUT'||q.catalog!==undefined||q.capacity!==undefined)&&!scope.manager)fail(403,'دسترسی مدیر تولید لازم است')
  if(method==='PUT'&&getRequestHeader(event,'origin')!==getRequestURL(event).origin)fail(403,'مبدأ نامعتبر است')
  const db=event.context.cloudflare?.env?.DB;if(!db)fail(503,'اطلاعات در دسترس نیست')
- if(method==='GET'&&q.capacity==='1'&&q.catalog===undefined)return {month,shop,dailyCapacity:await readProductDailyCapacity(db,shop,month)}
+ if(method==='GET'&&q.capacity==='1'&&q.catalog===undefined)return {month,shop,dailyCapacity:await readTargetDailyCapacity(db,shop,month)}
  const stored=await readManualProductionTargets(db,shop,month)
  const closed=(await savedProductionPlan(db,month,shop))?.plan?.closed??[]
  const initial={month,shop,...stored,closed,canManage:scope.manager}
@@ -33,7 +33,7 @@ export default defineEventHandler(async event=>{
   const capacity=receipts.length>5000?{truncated:true,ranges:[]}:observedDailyCapacity(receipts,[...new Set(receipts.map(r=>r.receipt_date.slice(0,7)))],shop)
   const demand=names.has('saba_commercial_demand_v1')?(await db.prepare("SELECT product_code AS code,unit,SUM(quantity) AS quantity FROM saba_commercial_demand_v1 WHERE shop=? AND due_date>=? AND due_date<=? GROUP BY product_code,unit").bind(shop,month+'/01',month+'/31').all()).results:null
   const catalog=manualTargetCatalog(goods,shop).map(g=>({...g,capacity:g.eligible&&!capacity.truncated?observedMonthlyTarget(g,shop,month,tehranToday(),capacity.ranges):null,confirmedDemand:g.eligible&&demand!==null?(demand.find(r=>r.code===g.code&&r.unit===g.basis)?.quantity??0):null}))
-  const dailyCapacity=await readProductDailyCapacity(db,shop,month).catch(()=>({asOf:null,records:[],error:true}))
+  const dailyCapacity=await readTargetDailyCapacity(db,shop,month).catch(()=>({asOf:null,records:[],error:true}))
   return {...initial,catalog,dailyCapacity}
  }
  if(month<tehranToday().slice(0,7))fail(400,'هدف ماه گذشته فقط خواندنی است')
