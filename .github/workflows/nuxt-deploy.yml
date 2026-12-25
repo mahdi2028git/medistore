@@ -142,6 +142,28 @@ jobs:
           }
           console.log('Anonymous exact plan/source denied; no private data returned; public calendar remains 200.')
           JS
+      - name: Verify native workshop report shell and anonymous scope denial
+        run: |
+          set -eu
+          base=https://meditoos.ir
+          curl --fail --max-time 25 -sS "$base/workshop-daily-report?workshop=1&date=1405%2F10%2F05" -o /tmp/saba-native-report.html
+          grep -q 'گزارش روزانه تولید' /tmp/saba-native-report.html
+          native_get="$(curl -sS --max-time 25 -o /tmp/saba-native-denial.json -w '%{http_code}' "$base/api/planning/saba-operator-report?workshop=1")"
+          review_get="$(curl -sS --max-time 25 -o /tmp/saba-review-denial.json -w '%{http_code}' "$base/api/admin/saba-operator-report-review")"
+          native_post="$(curl -sS --max-time 25 -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' --data '{}' "$base/api/planning/saba-operator-report")"
+          case "$native_get" in 401|403) ;; *) exit 1 ;; esac
+          case "$review_get" in 401|403) ;; *) exit 1 ;; esac
+          test "$native_post" = 403
+          node --input-type=module <<'JS'
+          import fs from 'node:fs'
+          import assert from 'node:assert/strict'
+          for (const p of ['/tmp/saba-native-denial.json','/tmp/saba-review-denial.json']) {
+            const x=JSON.parse(fs.readFileSync(p,'utf8'))
+            assert.ok(x.status===401||x.status===403||x.statusCode===401||x.statusCode===403)
+            for(const privateField of ['products','workshops','reports','materials','variants','stations']) assert.ok(!Object.hasOwn(x,privateField))
+          }
+          console.log('Native report shell and anonymous GET/POST/review denied; no real report submitted.')
+          JS
       - name: Verify live Livo catalog
         run: |
           node --input-type=module <<'JS'
