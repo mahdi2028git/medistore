@@ -1,4 +1,8 @@
 import {mappedCustomerDemand} from '../../utils/saba-customer-commercial-mapping.mjs'
+import {readPlannerGoods} from '../../utils/saba-planner-goods.js'
+import {sabaGoods} from '../../utils/saba-goods.js'
+import {registrationSeed} from '../../utils/registration-seed.js'
+import {plannerCatalog} from '../../saba/planner-catalog.mjs'
 import {requireCatalogAdmin} from '../../utils/catalog-admin'
 import {solar,tehranToday,monthDates} from '../../../shared/saba-survey.mjs'
 const fail=(statusCode,statusMessage)=>{throw createError({statusCode,statusMessage})}
@@ -24,16 +28,18 @@ export default defineEventHandler(async event=>{
  if(!bom||bom.schema!==1||!/^[a-f0-9]{64}$/.test(bom.sourceSha256)||!Array.isArray(bom.catalog)||bom.catalog.length>2000||!Array.isArray(bom.variants)||bom.variants.length>2000)fail(503,'فرمول ساخت خصوصی هنوز آماده نیست.')
  const catalog=new Map(bom.catalog.filter(g=>code(g.code)&&g.active===true).map(g=>[g.code,g]))
  const variants=bom.variants.filter(f=>catalog.has(f.productCode)&&(f.scope==='whole-product'||f.scope==='cut-station'&&f.workshop===shop)&&Array.isArray(f.materials)&&f.materials.length<=60&&f.materials.every(m=>catalog.has(m.code)&&finite(Number(m.quantity))&&Number(m.quantity)>0)&&finite(Number(f.outputQuantity))&&Number(f.outputQuantity)>0)
- const queue=[...new Set([...orders.map(o=>o.code),...candidates.map(o=>o.code),...variants.filter(f=>f.scope==='cut-station').map(f=>f.productCode)])],relevant=new Set(queue)
+ let finalProducts=[]
+ try{const raw=await readPlannerGoods(db),saleable=new Set(raw.filter(g=>g.saleable===true||g.saleable===1).map(g=>String(g.code)));finalProducts=plannerCatalog(raw,sabaGoods,registrationSeed).filter(g=>g.active&&g.kind==='محصول تولیدی'&&String(g.shop)===shop&&saleable.has(g.code)).map(g=>({code:g.code,name:g.name,unit:g.basis,hasFormula:variants.some(f=>f.productCode===g.code&&f.scope==='whole-product')}))}catch{}
+ const queue=[...new Set([...orders.map(o=>o.code),...candidates.map(o=>o.code),...finalProducts.map(g=>g.code),...variants.filter(f=>f.scope==='cut-station').map(f=>f.productCode)])],relevant=new Set(queue)
  for(let i=0;i<queue.length;i++)for(const f of variants.filter(x=>x.productCode===queue[i]))for(const m of f.materials)if(!relevant.has(m.code)){relevant.add(m.code);queue.push(m.code)}
  const goods=[...relevant].map(c=>{
   const g=catalog.get(c);if(!g)return {code:c,name:[...orders,...candidates].find(o=>o.code===c)?.name||c,unit:[...orders,...candidates].find(o=>o.code===c)?.unit||null,variants:[]}
-  const unit=[...orders,...candidates].find(o=>o.code===c)?.unit||(/^40[12]/.test(c)&&g.unit==='عدد'?'ست':g.unit)
+  const unit=[...orders,...candidates].find(o=>o.code===c)?.unit||finalProducts.find(g=>g.code===c)?.unit||(/^40[12]/.test(c)&&g.unit==='عدد'?'ست':g.unit)
   return {code:c,name:g.name,unit,variants:variants.filter(f=>f.productCode===c).map(f=>({key:f.key,label:f.formulaCode+' · '+f.version,output:Number(f.outputQuantity),stage:f.scope==='cut-station'?'برش':unit==='ست'?'ست':shop==='1'?'محصول نیمه‌ساخته':'محصول تکی',materials:f.materials.map(m=>({code:m.code,name:m.name,unit:m.unit,quantity:Number(m.quantity)}))}))}
  })
  let reference=null
  try{const row=await db.prepare('SELECT payload FROM saba_commercial_stock_reference_v1 WHERE id=1').first();const v=JSON.parse(row?.payload||'null')
   if(v?.schema===1&&typeof v.source==='string'&&typeof v.through==='string'&&Array.isArray(v.rows)&&v.rows.length<=3000){reference={source:v.source,through:v.through,asOf:v.asOf??null,reconciliation:v.reconciliation&&['warehouseSkuUnit','matched','disagreed','kardexOnly'].every(k=>count(v.reconciliation[k]))?Object.fromEntries(['warehouseSkuUnit','matched','disagreed','kardexOnly'].map(k=>[k,v.reconciliation[k]])):null,rows:v.rows.filter(r=>relevant.has(r.code)&&typeof r.warehouse==='string'&&typeof r.unit==='string'&&finite(r.balance)).map(r=>({warehouse:r.warehouse,warehouseName:r.warehouseName??r.warehouse,code:r.code,unit:r.unit,balance:r.balance,reconciled:r.reconciled===true}))}}
  }catch{}
- return {shop,month,asOf:tehranToday(),orders,candidates,goods,bomSource:bom.sourceSha256,bomFile:bom.sourceFile,reference}
+ return {shop,month,asOf:tehranToday(),orders,candidates,goods,finalProducts,bomSource:bom.sourceSha256,bomFile:bom.sourceFile,reference}
 })
