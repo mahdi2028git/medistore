@@ -1,6 +1,6 @@
 import {requireCatalogAdmin} from '../../utils/catalog-admin'
 import {solar,tehranToday,monthDates} from '../../../shared/saba-survey.mjs'
-import {computeCommercialCapacity,capacityToPromise,validatePlanningContext} from '../../../shared/saba-commercial-capacity.mjs'
+import {computeCommercialCapacity,capacityToPromise,validatePlanningContext,commercialDemandVersion,commercialPlanStatus} from '../../../shared/saba-commercial-capacity.mjs'
 const fail=(statusCode,statusMessage)=>{throw createError({statusCode,statusMessage})}
 const date=v=>typeof v==='string'&&solar(v)===v
 const maxLines=1000
@@ -46,20 +46,20 @@ export default defineEventHandler(async event=>{
    return {promise:capacityToPromise({shop,month,asOf:today,orders,context,previousAssignments:saved.assignments},candidate)}
   }
   const plan=computeCommercialCapacity({shop,month,asOf:today,orders,context,previousAssignments:saved.assignments})
-  if(body.action==='preview')return {shop,month,asOf:today,revision:saved.revision,plan}
+  if(body.action==='preview')return {shop,month,asOf:today,revision:saved.revision,planStatus:'proposal',plan}
   if(!plan.ready||!plan.finishable||body.managerConfirmed!==true)fail(422,'برنامه نیازمند رفع کسری و تأیید مدیر است.')
-  const assignments=JSON.stringify([...plan.frozen,...plan.assignments]),raw=JSON.stringify(context),now=Math.floor(Date.now()/1000)
+  const assignments=JSON.stringify([...plan.frozen,...plan.assignments]),raw=JSON.stringify({...context,demandVersion:commercialDemandVersion(orders)}),now=Math.floor(Date.now()/1000)
   if(assignments.length>1000000)fail(422,'حجم برنامه بیش از حد مجاز است.')
   // Refuse to save if confirmed demand changed during preview. D1 batch is
   // atomic, guard exact row count by indexed scope; quantities never update.
   const conditional=saved.revision===0?db.prepare("INSERT INTO saba_commercial_plan_state_v1(shop,month,revision,revised_at,context,assignments) SELECT ?,?,1,?,?,? WHERE (SELECT COUNT(*) FROM saba_commercial_demand_v1 WHERE shop=? AND due_date<=?)=? ON CONFLICT(shop,month) DO NOTHING").bind(shop,month,now,raw,assignments,shop,last,orders.length):db.prepare("UPDATE saba_commercial_plan_state_v1 SET revision=revision+1,revised_at=?,context=?,assignments=? WHERE shop=? AND month=? AND revision=? AND (SELECT COUNT(*) FROM saba_commercial_demand_v1 WHERE shop=? AND due_date<=?)=?").bind(now,raw,assignments,shop,month,saved.revision,shop,last,orders.length)
   const result=await conditional.run();if(result?.meta?.changes!==1)fail(409,'سفارش یا برنامه تغییر کرده؛ دوباره بررسی کنید.')
-  return {shop,month,asOf:today,revision:saved.revision+1,plan}
+  return {shop,month,asOf:today,revision:saved.revision+1,planStatus:'current',plan}
  }
  // No write on GET, no inference from a stale or missing snapshot. Preserve
  // frozen history in the state; current plan is a proposal until saved again.
  if(context?.asOf!==today)context=null
  else if(context){try{const source=await db.prepare('SELECT payload FROM saba_operator_bom_snapshot WHERE id=1').first();if(!selectedBomIsVerified(context,JSON.parse(source?.payload||'null')))context=null}catch{context=null}}
  const plan=computeCommercialCapacity({shop,month,asOf:today,orders,context,previousAssignments:saved.assignments})
- return {shop,month,asOf:today,revision:saved.revision,plan,frozen:saved.assignments.filter(r=>r.date<=today),stateAvailable:!!row}
+ return {shop,month,asOf:today,revision:saved.revision,planStatus:commercialPlanStatus(saved,orders,today),plan,frozen:saved.assignments.filter(r=>r.date<=today),stateAvailable:!!row}
 })
