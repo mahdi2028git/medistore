@@ -153,7 +153,7 @@ export async function startChallenge({db,config,mobile,purpose='auth',userId=nul
  
 export async function finishSmsReset({db,config,id,code,password,time,hashPassword}){
  if(!config.resetEnabled)fail(503,'بازیابی پیامکی هنوز فعال نیست.')
- if(typeof id!=='string'||!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(id)||!normalizedCode(code)||typeof password!=='string'||password.length<12||password.length>128)fail(400,'کد و رمز جدید را بررسی کنید.')
+ if(typeof id!=='string'||!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(id)||!normalizedCode(code)||typeof password!=='string'||password.length<9||password.length>128)fail(400,'کد و رمز جدید ۹ تا ۱۲۸ کاراکتری را بررسی کنید.')
  const now=time??Math.floor(Date.now()/1000),wrong=()=>fail(401,'کد اشتباه یا منقضی شده. در صورت نیاز کد تازه بگیرید.')
  const r=await db.prepare("UPDATE sms_reset_challenges SET attempts=attempts+1 WHERE id=? AND delivered=1 AND expires_at>? AND attempts<? AND claim IS NULL RETURNING mobile,user_id,digest").bind(id,now,OTP_ATTEMPTS).first()
  if(!r||!Number.isSafeInteger(r.user_id)||(config.pilotMobile&&r.mobile!==config.pilotMobile)||!sameDigest(r.digest,otpDigest(config.pepper,id,r.mobile,'reset',r.user_id,normalizedCode(code))))wrong()
