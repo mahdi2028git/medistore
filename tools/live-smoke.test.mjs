@@ -86,3 +86,17 @@ test('optional live BGE-M3 product search obeys lexical and exact constraints',{
  assert.deepEqual([...result.ids].sort((a,b)=>a-b),expected,'Neural ranking may not insert unrelated product IDs')
  console.log('Live BGE-M3 rerank returned the original lexical candidate set; numeric fallback verified; one eligible probe.')
 })
+
+test('native report and login reachability and recovery diagnostics',async()=>{
+ const checks=[]
+ for(const path of ['/workshop-daily-report?workshop=1&date=1405%2F10%2F05','/login']){
+  const r=await get(base+path),html=await r.text()
+  checks.push({path,status:r.status,cache:r.headers.get('cache-control'),title:path.startsWith('/workshop')?html.includes('گزارش روزانه تولید'):html.includes('ورود'),recovery:html.includes('meditoos-connection-recovery')})
+ }
+ const native=await get(base+'/api/planning/saba-operator-report?workshop=1')
+ const review=await get(base+'/api/admin/saba-operator-report-review')
+ const post=await get(base+'/api/planning/saba-operator-report?action=semantic-search',{method:'POST',headers:{origin:base,'content-type':'application/json'},body:JSON.stringify({shop:'1',station:'11',stage:'',query:'برش گان'})})
+ console.log(JSON.stringify({checks,native:native.status,review:review.status,post:post.status}))
+ assert(checks.every(c=>c.status===200&&c.title))
+ assert([401,403].includes(native.status));assert([401,403].includes(review.status));assert([401,403].includes(post.status))
+})
