@@ -37,6 +37,7 @@ function start(root){
  a{color:#066069}h3,p{margin:8px 0}small{display:block;color:#526676}
  .item{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid #ddebed}
  .item button{flex-shrink:0}
+ #q-choice{min-width:0}#q-results{border:1px solid #cddfe5;border-radius:9px;background:white;max-height:255px;overflow:auto;overscroll-behavior:contain;margin-top:3px}#q-list{list-style:none;padding:0;margin:0}#q-list li{padding:9px 10px;min-height:44px;border-bottom:1px solid #ddebed;cursor:pointer}#q-list li.active,#q-list li:hover{background:#e6f4f1}#q-info{padding:5px 8px}
  @media(max-width:540px){details,article{padding:10px}.item{display:block}.item button{margin-top:6px}.grid{grid-template-columns:1fr}}
  </style>
  <details id="panel"><summary>برآورد مشتری · زمان، مواد و قیمت · همهٔ کالاها</summary>\n <small><a href="/surveys">پرسشنامه‌ها</a> · <a href="/dashboard/saba-capacity-survey">ثبت روزانه و برآورد تولید</a> · <a href="/dashboard/saba-capacity-survey?monthly=1">دریافت برنامهٔ ماهانه</a> · اکسل و چاپ گزارش</small>
@@ -45,12 +46,11 @@ function start(root){
  <div id="inside" hidden>
  <div class="bar"><button id="all">همهٔ کالاها</button><button class="pale" id="made">محصولات تولیدی</button></div>
  <div class="grid">
- <label>جستجوی نام، مدل یا مشخصات<input id="q" type="search"></label>
+ <div id="q-choice"><label for="q">جستجو و انتخاب کالا برای برآورد</label><input id="q" type="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="q-list" autocomplete="off" placeholder="نام، کد یا مدل کالا"><div id="q-results" hidden><ul id="q-list" role="listbox" aria-label="محصولات تولیدی"></ul><small id="q-info" role="status"></small></div></div>
  <label>کارگاه<select id="shop"><option value="">همه</option><option value="1">کارگاه ۱</option><option value="2">کارگاه ۲</option><option value="0">نامشخص</option></select></label>
  <label>گروه بررسی<select id="kind"><option value="">همهٔ گروه‌ها</option></select></label>
  <label>منبع<select id="source"><option value="">همهٔ منابع</option></select></label>
  </div>
- <label>انتخاب سریع محصول تولیدی از نتایج<select id="pick"></select></label>
  <p id="count" role="status"></p>
  <small>برای هر کد یک ردیف نمایش داده می‌شود. ملاک عنوان اصلی، فهرست تأییدشدهٔ صبا است. نام پیشین در صورت وجود برای جستجو آمده است. قیمت و موجودی خوانده نمی‌شود.</small>
  <div id="items"></div>
@@ -137,13 +137,33 @@ function start(root){
  let rows=null,selected=null,page=0
  const form=$('form'), template=form.innerHTML
  const pageSize=12
+ let pickerRows=[],pickerActive=-1,pickerOpen=false
+ function closePicker(){pickerOpen=false;pickerActive=-1;$('q-results').hidden=true;$('q').setAttribute('aria-expanded','false');$('q').removeAttribute('aria-activedescendant')}
+ function choosePicker(item){if(!item)return;closePicker();choose(item)}
+ function renderPicker(){
+  const list=$('q-list'),shown=pickerRows.slice(0,100);list.replaceChildren()
+  $('q-results').hidden=!pickerOpen;$('q').setAttribute('aria-expanded',String(pickerOpen));$('q').removeAttribute('aria-activedescendant')
+  if(!pickerOpen)return
+  shown.forEach((item,index)=>{const li=el('li','کارگاه '+fa(item.shop)+' · '+item.code+' · '+item.name);li.id='q-option-'+index;li.setAttribute('role','option');li.setAttribute('aria-selected',String(index===pickerActive));li.classList.toggle('active',index===pickerActive);li.onmousedown=e=>e.preventDefault();li.onclick=()=>choosePicker(item);list.append(li)})
+  $('q-info').textContent=!shown.length?'کالای تولیدی مطابق یافت نشد.':pickerRows.length>shown.length?'برای کالاهای دیگر جستجو کنید.':''
+  if(pickerActive>=0&&shown[pickerActive])$('q').setAttribute('aria-activedescendant','q-option-'+pickerActive)
+ }
+ function openPicker(){pickerOpen=true;renderPicker()}
+ $('q').onfocus=openPicker;$('q').onclick=openPicker
+ $('q').onblur=()=>setTimeout(()=>{if(root.activeElement!==$('q'))closePicker()},160)
+ $('q').onkeydown=event=>{
+  if(event.key==='Escape'){event.preventDefault();closePicker();return}
+  if(event.key==='Tab'){closePicker();return}
+  const count=Math.min(100,pickerRows.length)
+  if(['ArrowDown','ArrowUp'].includes(event.key)){event.preventDefault();pickerOpen=true;if(count)pickerActive=event.key==='ArrowDown'?(pickerActive+1)%count:pickerActive<=0?count-1:pickerActive-1;renderPicker();if(pickerActive>=0)$('q-option-'+pickerActive)?.scrollIntoView({block:'nearest'});return}
+  if(event.key==='Enter'&&pickerOpen){event.preventDefault();if(pickerActive>=0)choosePicker(pickerRows[pickerActive])}
+ }
+ document.addEventListener('pointerdown',event=>{if(pickerOpen&&!event.composedPath().includes($('q-choice')))closePicker()})
  function render(){
   const q=$('q').value,shop=$('shop').value,kind=$('kind').value,source=$('source').value
   const found=rankProducts(rows.filter(x=>(!shop||String(x.shop||0)===shop)&&(!kind||x.kind===kind)&&(!source||x.source===source)),q)
   const options=found.filter(x=>x.shop)
-  $('pick').replaceChildren(new Option('انتخاب برای برآورد · '+fa(options.length)+' محصول',''))
-  for(const x of options)$('pick').add(new Option('کارگاه '+fa(x.shop)+' · '+x.code+' · '+x.name,x.code))
-  $('pick').onchange=()=>{const x=options.find(r=>r.code===$('pick').value);if(x)choose(x)}
+  pickerRows=options;pickerActive=-1;renderPicker()
   $('count').textContent=fa(found.length)+' ردیف از '+fa(rows.length)+' کد یکتا'
   $('items').replaceChildren()
   for(const x of found.slice(page*pageSize,(page+1)*pageSize)){
@@ -166,8 +186,9 @@ function start(root){
   $('next').disabled=(page+1)*pageSize>=found.length
   $('page').textContent=fa(page+1)+' / '+fa(Math.max(1,Math.ceil(found.length/pageSize)))
  }
- function reset(){page=0;form.hidden=true;render()}
- for(const id of ['q','shop','kind','source'])$(id).oninput=reset
+ function reset(){page=0;render()}
+ $('q').oninput=()=>{pickerOpen=true;reset()}
+ for(const id of ['shop','kind','source'])$(id).oninput=()=>{closePicker();reset()}
  $('all').onclick=()=>{for(const id of ['q','shop','kind','source'])$(id).value='';reset()}
  $('made').onclick=()=>{$('all').click();$('kind').value='محصول تولیدی';reset()}
  $('prev').onclick=()=>{page--;render()}
@@ -286,7 +307,7 @@ function start(root){
  function choose(x){
   if(selected?.code!==x.code||selected?.shop!==x.shop){
    if(selected&&$('cuts').children.length&&!confirm('با تغییر مدل، پیش‌نویس برش روی صفحه پاک می‌شود. اگر فایل رمزدار نگرفته‌اید ابتدا آن را ذخیره کنید. تغییر مدل انجام شود؟')){
-    $('pick').value=selected.code;form.hidden=false;return
+    form.hidden=false;return
    }
    selected=x
    form.innerHTML=template
@@ -345,7 +366,6 @@ function start(root){
    append('steps')
    if(x.basis==='ست')append('parts')
   }
-  $('pick').value=x.code
   form.hidden=false
   form.scrollIntoView({block:'start'})
  }

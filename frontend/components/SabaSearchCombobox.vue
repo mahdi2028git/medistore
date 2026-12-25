@@ -1,31 +1,34 @@
 <script setup>
 import {computed,ref,watch,nextTick} from 'vue'
-const props=defineProps({id:{type:String,required:true},query:{type:String,default:''},selectedName:{type:String,default:''},selectedCode:{type:String,default:''},options:{type:Array,default:()=>[]},label:{type:String,default:'محصول'},placeholder:{type:String,default:'نام یا مدل محصول'},required:{type:Boolean,default:false}})
+const props=defineProps({id:{type:String,required:true},query:{type:String,default:''},selectedName:{type:String,default:''},selectedCode:{type:String,default:''},options:{type:Array,default:()=>[]},label:{type:String,default:'محصول'},placeholder:{type:String,default:'نام یا مدل محصول'},required:{type:Boolean,default:false},disabled:{type:Boolean,default:false},preserveSelectionOnQuery:{type:Boolean,default:false},allowCustom:{type:Boolean,default:false},maxlength:{type:Number,default:120}})
 const emit=defineEmits(['query','select','clear'])
-const opened=ref(false),active=ref(-1),input=ref(null)
-const shown=computed(()=>props.options.slice(0,100)),display=computed(()=>props.selectedName||props.query),activeId=computed(()=>opened.value&&active.value>=0&&shown.value[active.value]?props.id+'-option-'+active.value:undefined)
+const opened=ref(false),active=ref(-1),input=ref(null),editingQuery=ref(false)
+const shown=computed(()=>props.options.slice(0,100)),display=computed(()=>editingQuery.value?props.query:props.selectedName||props.query),activeId=computed(()=>opened.value&&active.value>=0&&shown.value[active.value]?props.id+'-option-'+active.value:undefined)
 watch(()=>props.options,()=>{active.value=-1})
-function show(){opened.value=true}
-function close(){opened.value=false;active.value=-1}
+watch(()=>props.selectedCode,()=>{if(props.preserveSelectionOnQuery)editingQuery.value=false})
+watch(()=>props.disabled,value=>{if(value)close()})
+function show(){if(!props.disabled)opened.value=true}
+function close(){opened.value=false;active.value=-1;editingQuery.value=false}
 function blur(){setTimeout(()=>{if(document.activeElement!==input.value)close()},160)}
-function typed(event){if(props.selectedCode)emit('clear');emit('query',event.target.value);show();active.value=-1}
-function pick(item){if(!item)return;emit('select',item);close();input.value?.focus();close()}
-function clear(){emit('clear');emit('query','');input.value?.focus();show()}
+function typed(event){if(props.disabled)return;if(props.preserveSelectionOnQuery)editingQuery.value=true;else if(props.selectedCode)emit('clear');emit('query',event.target.value);show();active.value=-1}
+function pick(item){if(props.disabled||!item)return;emit('select',item);close();input.value?.focus();close()}
+function clear(){if(props.disabled)return;editingQuery.value=false;emit('clear');emit('query','');input.value?.focus();show()}
 function key(event){
+ if(props.disabled)return
  if(event.key==='Escape'){if(opened.value){event.preventDefault();close()}return}
  if(event.key==='Tab'){close();return}
  if(['ArrowDown','ArrowUp'].includes(event.key)){event.preventDefault();show();if(!shown.value.length)return;active.value=event.key==='ArrowDown'?(active.value+1)%shown.value.length:active.value<=0?shown.value.length-1:active.value-1;nextTick(()=>document.getElementById(activeId.value)?.scrollIntoView({block:'nearest'}));return}
- if(event.key==='Enter'&&opened.value){event.preventDefault();if(active.value>=0)pick(shown.value[active.value]);else if(props.selectedCode)close()}
+ if(event.key==='Enter'&&opened.value){if(active.value>=0){event.preventDefault();pick(shown.value[active.value])}else if(props.allowCustom){close()}else{event.preventDefault();if(props.selectedCode)close()}}
 }
 </script>
 <template>
  <div class="combo" dir="rtl">
   <label :for="id">{{label}} <span v-if="required" class="star">*</span></label>
-  <div class="field"><input :id="id" ref="input" :value="display" type="text" inputmode="search" autocomplete="off" role="combobox" aria-autocomplete="list" :aria-expanded="opened" :aria-controls="id+'-list'" :aria-activedescendant="activeId" :aria-required="required" :placeholder="placeholder" @focus="show" @click="show" @blur="blur" @input="typed" @keydown="key"><button v-if="display" type="button" class="clear" aria-label="پاک کردن انتخاب" @mousedown.prevent @click="clear">×</button></div>
+  <div class="field"><input :id="id" ref="input" :value="display" type="text" inputmode="search" autocomplete="off" role="combobox" aria-autocomplete="list" :aria-expanded="opened" :aria-controls="id+'-list'" :aria-activedescendant="activeId"  :aria-required="required" :required="required&&allowCustom" :disabled="disabled" :maxlength="maxlength" :placeholder="placeholder" @focus="show" @click="show" @blur="blur" @input="typed" @keydown="key"><button v-if="display&&!disabled" type="button" class="clear" aria-label="پاک کردن انتخاب" @mousedown.prevent @click="clear">×</button></div>
   <span v-if="selectedCode" class="selected-code" aria-live="polite">کد: {{selectedCode}}</span>
   <div v-if="opened" class="results">
    <ul :id="id+'-list'" role="listbox" :aria-label="label">
-    <li v-for="(item,index) in shown" :id="id+'-option-'+index" :key="item.code" role="option" :aria-selected="item.code===selectedCode" :class="{highlight:index===active,selected:item.code===selectedCode}" @mousedown.prevent @click="pick(item)"><span>{{item.name}}</span><small>{{item.code}} <template v-if="item.unit">· {{item.unit}}</template></small></li>
+    <li v-for="(item,index) in shown" :id="id+'-option-'+index" :key="item.code" role="option" :aria-selected="item.code===selectedCode" :class="{highlight:index===active,selected:item.code===selectedCode}" @mousedown.prevent @click="pick(item)"><span>{{item.name}}</span><small v-if="item.code!==item.name||item.unit"><template v-if="item.code!==item.name">{{item.code}}</template> <template v-if="item.unit">· {{item.unit}}</template></small></li>
    </ul><p v-if="!shown.length" role="status">کالای مطابق پیدا نشد.</p><p v-else-if="options.length>shown.length">برای مشاهده کالاهای دیگر جستجو کنید.</p>
   </div>
  </div>

@@ -1,4 +1,6 @@
 <script setup>
+import SabaSearchCombobox from '../components/SabaSearchCombobox.vue'
+import {rankProducts} from '../shared/product-name-search.mjs'
 import SabaManagerNav from '../components/SabaManagerNav.vue'
 import {useSabaManagerNavigationScope} from '../composables/useSabaManagerNavigationScope.js'
 const navScope=useSabaManagerNavigationScope()
@@ -8,6 +10,9 @@ definePageMeta({path:'/dashboard/saba-production-cost'})
 useHead({title:'شبیه‌سازی هزینه و زمان تولید صبا',meta:[{name:'robots',content:'noindex,nofollow'}]})
 const products=ref([]),code=ref('3010002'),mode=ref('pack'),quantity=ref('2000'),shift=ref('8'),extra=ref(''),entry=ref(null),rates=ref({}),basis=ref('purchase'),busy=ref(false),error=ref('')
 const selected=computed(()=>products.value.find(g=>g.code===code.value))
+const productQuery=ref(''),productOptions=computed(()=>rankProducts(products.value,productQuery.value,{retain:g=>g.code===code.value}))
+function chooseProduct(g){if(!products.value.some(p=>p.code===g.code))return;productQuery.value='';if(code.value!==g.code){code.value=g.code;productChanged()}}
+function clearProduct(){code.value='';productChanged()}
 const baseUnits=computed(()=>scenarioQuantity(quantity.value,mode.value,selected.value?.pack))
 const digits=n=>n==null?'نامعلوم':new Intl.NumberFormat('fa-IR',{maximumFractionDigits:2}).format(n)
 const toman=n=>n==null?'نامعلوم':new Intl.NumberFormat('fa-IR',{maximumFractionDigits:0}).format(n/10)+' تومان'
@@ -31,7 +36,7 @@ onMounted(async()=>{busy.value=true;try{const x=await $fetch('/api/admin/saba-pr
  <main class="cost-page" dir="rtl">
   <header><h1>شبیه‌سازی هزینه و زمان تولید</h1><p>پیش از پذیرش سفارش، مقدار تولید را آزمایش کنید. این محاسبه سفارش، خرید، رزرو موجودی یا تعهد تحویل ثبت نمی‌کند.</p><SabaManagerNav :scope="navScope"/></header>
   <section class="panel"><div class="inputs">
-    <label>کالای تولیدی<select v-model="code" @change="productChanged"><option v-for="p in products" :key="p.code" :value="p.code">{{p.name}} · {{p.code}} · کارگاه {{p.shop}}</option></select></label>
+    <SabaSearchCombobox id="cost-product" :query="productQuery" :selected-code="selected?code:''" :selected-name="selected?.name||''" :options="productOptions.map(p=>({code:p.code,name:p.name+' · کارگاه '+p.shop,unit:p.unit}))" label="کالای تولیدی" placeholder="نام، کد یا مدل کالا" preserve-selection-on-query :disabled="busy" @query="productQuery=$event" @select="chooseProduct" @clear="clearProduct"/>
     <label>واحد مقدار<select v-model="mode" @change="invalidate"><option value="unit">تکی ({{selected?.unit||'عدد'}})</option><option value="pack" :disabled="!selected?.pack">بسته مادر {{selected?.pack? '('+digits(selected.pack)+' '+selected.unit+')':'(نامشخص)'}}</option></select></label>
     <label>مقدار<input v-model="quantity" inputmode="numeric" @input="invalidate" /></label>
     <label>ساعت شیفت فرضی<input v-model="shift" inputmode="decimal" /></label>

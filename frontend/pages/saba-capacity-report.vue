@@ -1,4 +1,6 @@
 <script setup>
+import SabaSearchCombobox from '../components/SabaSearchCombobox.vue'
+import {rankProducts} from '../shared/product-name-search.mjs'
 import {solar} from '../shared/saba-survey.mjs'
 function solarLabel(month,day){
  const date=solar(month+'-'+day)
@@ -35,6 +37,7 @@ const path='/api/admin/saba-capacity'
 const dateParts=new Intl.DateTimeFormat('en-US-u-ca-persian',{timeZone:'Asia/Tehran',year:'numeric',month:'2-digit'}).formatToParts(new Date())
 const month=ref(dateParts.find(p=>p.type==='year').value+'-'+dateParts.find(p=>p.type==='month').value)
 const workshop=ref('1'), product=ref(''), products=ref([]), row=ref(null), rev=ref(0), allowed=ref(false)
+const reportProductOptions=computed(()=>rankProducts(products.value.map(name=>({code:name,name})),product.value))
 const message=ref(''), busy=ref(false), changed=ref(false), selected=ref('')
 const num=n=>n==null?'نیازمند داده':new Intl.NumberFormat('fa-IR',{maximumFractionDigits:1}).format(n)
 const latin=x=>String(x).replace(/[۰-۹٠-٩]/g,d=>String(d.charCodeAt(0)&15))
@@ -96,10 +99,9 @@ function applyEstimate(){if(calculated.value===null)return;estimator.value.log.g
    <form class="panel controls" @submit.prevent="open">
     <label>کارگاه<select v-model="workshop" @change="loadList"><option value="1">کارگاه ۱</option><option value="2">کارگاه ۲</option></select></label>
     <label>ماه شمسی<input v-model.trim="month" placeholder="۱۴۰۵-۰۹" @change="loadList" required /></label>
-    <label>نام یا کد کالا<input v-model.trim="product" list="saba-capacity-products" maxlength="100" placeholder="مثلاً گان بیمار تک" required /></label>
-    <datalist id="saba-capacity-products"><option v-for="name in products" :key="name" :value="name" /></datalist>
+    <SabaSearchCombobox id="saba-capacity-products" :query="product" :options="reportProductOptions" label="نام یا کد کالا" placeholder="جستجو یا نام گزارش جدید" allow-custom required :maxlength="100" :disabled="busy" @query="product=$event" @select="g=>product=g.code" @clear="product=''"/>
     <button :disabled="busy" type="submit">باز کردن / ساخت گزارش</button>
-    <label v-if="products.length">گزارش‌های ثبت‌شده<select v-model="product"><option disabled value="">انتخاب کالا</option><option v-for="name in products" :key="name">{{name}}</option></select></label>
+    
    </form>
    <details class="panel planning">
     <summary>برنامهٔ هفتگی و ماهانهٔ دو کارگاه</summary>

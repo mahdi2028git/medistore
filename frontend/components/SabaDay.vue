@@ -1,10 +1,12 @@
 <script setup>
+import SabaSearchCombobox from './SabaSearchCombobox.vue'
 import {rankProducts} from '../shared/product-name-search.mjs'
 import {production,lost,patientWear} from '../shared/saba-pack.mjs'
-import {computed,ref,onMounted} from 'vue'
+import {computed,ref,onMounted,useId} from 'vue'
 import {solar,tehranToday} from '../shared/saba-survey.mjs'
 import {shops,dayState,openDay,addProduct,finalizeDay,sku} from '../shared/saba-day.mjs'
 import SabaFields from './SabaFields.vue'
+const productPickerId='daily-planner-product-'+useId()
 const props=defineProps(['form','logFields','actualFields','locked','initial','catalog'])
 const emit=defineEmits(['store','setup','select','capacity'])
 const part=ref(1),productQuery=ref('')
@@ -81,13 +83,7 @@ onMounted(()=>{
     <template v-if="!current.holiday">
      <div v-show="part===1">
      <p>برای هر کالا یک ردیف خروجی سالم بزنید. محصول اصلاح‌شده فقط یک بار شمرده شود. ردیف‌های شیفت برای تحلیل‌اند و به خروجی روز جمع نمی‌شوند.</p>
-     <label>جستجوی نام یا مدل کالا<input v-model="productQuery" type="search" placeholder="نام، مدل یا مشخصات"></label>
-     <label>انتخاب از محصولات تولیدی
-      <select @change="pick($event.target.value);$event.target.value=''">
-       <option value="">انتخاب کالا</option>
-       <option v-for="g in productOptions" :value="g.code">{{g.code}} · {{g.name}} · {{g.basis}}</option>
-      </select>
-     </label>
+     <SabaSearchCombobox :id="productPickerId" :query="productQuery" :options="productOptions.map(g=>({code:String(g.code),name:g.name,unit:g.basis}))" label="انتخاب محصول تولیدی" placeholder="نام، کد یا مدل کالا" @query="productQuery=$event" @select="g=>{pick(g.code);productQuery=''}" @clear="productQuery=''"/>
      <button @click="emit('setup',shop)">اطلاعات پایهٔ کارگاه {{fa(shop)}}</button>
      <p v-if="!products.length">ابتدا کد، نام و واحد مدل را در اطلاعات پایه وارد کنید.</p>
      <button v-for="j in products" :disabled="current.rows.some(r=>r.key===sku(j))" @click="addProduct(current,j)">افزودن {{j.name}} {{j.variant}} · {{j.code}} · {{j.unit}}</button>

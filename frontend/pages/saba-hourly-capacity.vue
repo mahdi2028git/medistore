@@ -1,4 +1,6 @@
 <script setup>
+import SabaSearchCombobox from '../components/SabaSearchCombobox.vue'
+import {rankProducts} from '../shared/product-name-search.mjs'
 import SabaManagerNav from '../components/SabaManagerNav.vue'
 import {useSabaManagerNavigationScope} from '../composables/useSabaManagerNavigationScope.js'
 const navScope=useSabaManagerNavigationScope()
@@ -29,7 +31,8 @@ async function initialize(){
 }
 onMounted(initialize)
 const displayGoods=computed(()=>goods.value.filter(g=>String(g.shop)===shop.value||g.kind==='برش و اقلام میانی'))
-function setProduct(e){const g=goods.value.find(x=>x.code===e.target.value);if(g?.basis)unit.value=g.basis}
+const productQuery=ref(''),selectedGood=computed(()=>displayGoods.value.find(g=>String(g.code)===String(code.value))),productOptions=computed(()=>rankProducts(displayGoods.value,productQuery.value,{retain:g=>g.code===code.value}))
+function setProduct(item){const g=displayGoods.value.find(x=>String(x.code)===String(item.code));if(!g)return;code.value=String(g.code);productQuery.value='';if(g.basis)unit.value=g.basis}
 watch(shop,async()=>{if(state.value!=='ready')return;try{const x=await $fetch('/api/admin/saba-hourly-capacity',{query:{workshop:shop.value,month:month.value,catalog:'1'},cache:'no-store',retry:0});if(x.shop===shop.value)goods.value=x.rows||[]}catch{goods.value=[]}})
 watch([shop,month,code,unit,stage],()=>{epoch++;data.value=null;edit.value={};error.value='';scenarioConfirmed.value=false;normalConfirmed.value=false;assumedMinutes.value='';normalSource.value='';resetScenario()})
 function resetScenario(){readyCut.value=false;efficiency.value='';scenarioSource.value='';stages.value=stageKeys.map(stage=>({stage,seconds:'',resources:''}))}
@@ -40,7 +43,7 @@ function applyScenario(s){
  for(const row of stages.value){const x=s.stages?.find(r=>r.stage===row.stage);if(x){row.seconds=x.seconds;row.resources=x.resources}}
 }
 async function load(body=null){
- if(busy.value||!/^\d{7}$/.test(code.value))return
+ if(busy.value||!selectedGood.value||!/^\d{7}$/.test(code.value))return
  const id=++epoch;busy.value=true;error.value=''
  try{const x=await $fetch('/api/admin/saba-hourly-capacity',{query:q(),...(body?{method:'POST',body}:{}),cache:'no-store',retry:0})
   if(id!==epoch)return
@@ -64,8 +67,8 @@ function saveScenario(){if(!timing.value||!scenarioConfirmed.value)return;load({
   <h1>ظرفیت واقعی و اسمی ساعتی</h1>
   <p v-if="state==='checking'">بررسی دسترسی…</p><p v-else-if="state==='error'">اطلاعات دریافت نشد. <button @click="initialize">تلاش دوباره</button></p><p v-else-if="state!=='ready'">دسترسی مدیر تولید لازم است.</p>
   <template v-else>
-   <div class="grid"><label>کارگاه<select v-model="shop"><option value="1">۱</option><option value="2">۲</option></select></label><label>ماه برنامه<input v-model.trim="month" dir="ltr" placeholder="1405/10"></label><label>کد کالا<input v-model.trim="code" list="hourly-goods" inputmode="numeric" dir="ltr" maxlength="7" @change="setProduct"><datalist id="hourly-goods"><option v-for="g in displayGoods" :key="g.code" :value="g.code">{{g.name}}</option></datalist></label><label>واحد<select v-model="unit"><option>ست</option><option>عدد</option><option>قطعه</option><option>برش</option></select></label><label>مرحله رسید<select v-model="stage"><option value="finished">محصول نهایی</option><option value="intermediate">نیمه‌ساخته</option><option value="cut">برش</option></select></label></div>
-   <button type="button" :disabled="busy||!/^\d{7}$/.test(code)" @click="load()">دریافت سوابق دقیق کالا</button><p v-if="error" role="alert">{{error}}</p>
+   <div class="grid"><label>کارگاه<select v-model="shop"><option value="1">۱</option><option value="2">۲</option></select></label><label>ماه برنامه<input v-model.trim="month" dir="ltr" placeholder="1405/10"></label><SabaSearchCombobox id="hourly-product" :query="productQuery" :selected-code="selectedGood?String(code):''" :selected-name="selectedGood?.name||''" :options="productOptions.map(g=>({code:String(g.code),name:g.name,unit:g.basis||g.unit}))" label="کالا" placeholder="نام، کد یا مدل کالا" preserve-selection-on-query :disabled="busy" @query="productQuery=$event" @select="setProduct" @clear="code=''"/><label>واحد<select v-model="unit"><option>ست</option><option>عدد</option><option>قطعه</option><option>برش</option></select></label><label>مرحله رسید<select v-model="stage"><option value="finished">محصول نهایی</option><option value="intermediate">نیمه‌ساخته</option><option value="cut">برش</option></select></label></div>
+   <button type="button" :disabled="busy||!selectedGood||!/^\d{7}$/.test(code)" @click="load()">دریافت سوابق دقیق کالا</button><p v-if="error" role="alert">{{error}}</p>
    <template v-if="data">
     <section><h2>ظرفیت واقعی تحقق‌یافته (ثبت‌شده)</h2><p>سه ماه قبل، فقط رسید همان کد/واحد/مرحله در روزهای کاری؛ روزهای بدون ثبت، صفر فرض نمی‌شوند.</p>
      <div class="grid"><div>مجموع رسید: {{display(data.evidence.summary.quantity)}} {{unit}}</div><div>روزهای دارای ثبت: {{display(data.evidence.summary.days)}}</div><div>میانگین روزانه: {{display(data.evidence.summary.mean)}}</div><div>کمترین / بیشترین: {{display(data.evidence.summary.minimum)}} / {{display(data.evidence.summary.maximum)}}</div><div>میانگین نیمه پایین: {{display(data.evidence.summary.lowerMean)}}</div><div>نرخ ساعتی واقعی: {{display(data.evidence.matched.rate)}} {{unit}}/ساعت · روز با زمان تأییدشده {{display(data.evidence.matched.matched)}}</div></div>
