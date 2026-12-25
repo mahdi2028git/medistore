@@ -71,7 +71,7 @@ export function reportCatalog(snapshot,allowed){
  for(const g of snapshot.catalog){const choices=activeStations.flatMap(s=>(s.rollOnly?['cut','pack']:['']).filter(stage=>eligibleDailyGood(g,s,stage)).map(stage=>({station:s.code,stage,mode:modeOf(g,s,stage),unit:unitFor(g,modeOf(g,s,stage)),variants:variantsFor(snapshot,g,s,stage).map(f=>({key:f.key,formulaCode:f.formulaCode,version:f.version,outputUnit:f.outputUnit,outputQuantity:f.outputQuantity,scope:f.scope,materials:f.materials.map(({code,name,unit,quantity})=>({code,name,unit,quantity,kind:ingredientKind(snapshot,code)}))}))})));if(choices.length)products.push({code:g.code,name:g.name,choices})}
  return {stations:activeStations,products,consumables:allowed.length?snapshot.catalog.filter(isExtraConsumable).map(g=>({code:g.code,name:g.name,unit:g.unit})):[],sourceDate:snapshot.sourceDate}
 }
-export function parseOperatorReport(body,{today=tehranToday(),allowed=[],snapshot,closed=[]}={}){
+export function parseOperatorReport(body,{today=tehranToday(),allowed=[],snapshot,closed=[],reviewStored=false}={}){
  if(!snapshot||!exact(body,['id','date','shop','power','rows'])||!uuid(body.id)||body.date!==today||solar(body.date)!==body.date||!allowed.includes(body.shop)||!workingReportDay(today,closed)||!count(body.power,1440)||!Array.isArray(body.rows)||!body.rows.length||body.rows.length>12)return null
  const seen=new Set(),rows=[];for(const raw of body.rows){
   const rowKeys=['station','stage','productCode','quantity','formulaKey','materials','cutLengthMeters','cutLengths','cutUnknownNetMeters','cutUnknownWasteMeters'];if(raw&&Object.hasOwn(raw,'consumables'))rowKeys.push('consumables');const hasRoll=raw&&(Object.hasOwn(raw,'rollLengthMeters')||Object.hasOwn(raw,'rollCount'));if(hasRoll)rowKeys.push('rollLengthMeters','rollCount')
@@ -91,10 +91,14 @@ export function parseOperatorReport(body,{today=tehranToday(),allowed=[],snapsho
   if(mode==='cut'){
    if(f&&(raw.cutUnknownNetMeters!==null||raw.cutUnknownWasteMeters!==null)||!f&&(!maybe(raw.cutUnknownNetMeters)||!maybe(raw.cutUnknownWasteMeters)))return null
    if(hasRoll){
+    if(body.shop!=='1'&&!reviewStored)return null
     // New reports record roll count/length, not editable table dimensions. Do not invent laid layers.
     if(raw.cutLengthMeters!==null||raw.cutLengths!==null||raw.rollCount!==null&&!positive(raw.rollCount)||raw.rollLengthMeters!==null&&(!decimal(raw.rollLengthMeters)||raw.rollLengthMeters<=0))return null
     const rollTotal=raw.rollLengthMeters===null||raw.rollCount===null?null:Math.round(raw.rollLengthMeters*raw.rollCount*1e6)/1e6;if(rollTotal!==null&&!decimal(rollTotal))return null
     Object.assign(row,{cutLengthMeters:null,cutLengths:null,layMeters:null,rollCount:raw.rollCount,rollLengthMeters:raw.rollLengthMeters,rollTotalMeters:rollTotal})
+   }else if(body.shop==='2'&&raw.cutLengthMeters===null&&raw.cutLengths===null){
+    // Workshop 2 records production and consumption without any roll or table dimensions.
+    Object.assign(row,{cutLengthMeters:null,cutLengths:null,layMeters:null})
    }else{
     // Preserve the exact old report shape for immutable audit and pending retry.
     if(!decimal(raw.cutLengthMeters)||raw.cutLengthMeters<=0||!positive(raw.cutLengths))return null

@@ -149,3 +149,13 @@ test('native approval preserves new roll measurements and legacy table measureme
  const report=make(ids[0],[input]);const p=JSON.parse(report.payload).rows[0];assert.equal(p.rollTotalMeters,31.62);assert.equal(p.layMeters,null);assert.equal(p.netFabricMeters,null)
  const raw={request_id:report.id,payload:report.payload,status:'pending',received:1};assert(verifyNativeForApproval(raw,snapshot,today));assert.equal(nativeReportForReview(raw,today).rows[0].rollCount,3)
 })
+
+test('review preserves previously submitted workshop 2 roll measurement records but rejects new operator roll entries',()=>{
+ const input={station:'21',stage:'',productCode:'2509999',quantity:1,formulaKey:'',materials:[],cutLengthMeters:null,cutLengths:null,cutUnknownNetMeters:2,cutUnknownWasteMeters:0,rollLengthMeters:10,rollCount:3}
+ const source={...snapshot,catalog:[...snapshot.catalog,c('2509999','برش کیف فرضی')]}
+ const body={id:ids[0],date:today,shop:'2',power:0,rows:[input]}
+ assert.equal(parseOperatorReport(body,{today,allowed:['2'],snapshot:source}),null)
+ const x=parseOperatorReport(body,{today,allowed:['2'],snapshot:source,reviewStored:true});assert(x);const {id,...report}=x
+ const raw={request_id:id,payload:JSON.stringify({...report,submittedBy:null,submittedVia:'workshop-link',submitterScope:'workshop-link-2'}),status:'pending',received:1}
+ assert(verifyNativeForApproval(raw,source,today));assert.equal(nativeReportForReview(raw,today).rows[0].rollCount,3)
+})

@@ -88,3 +88,13 @@ test('native report uses one explicit searchable choice for product and addition
  assert.match(page,/function clearProduct\(r\)\{r.productCode=''/);assert.match(page,/if\(r.productCode\)r.query=''/)
  assert.match(combo,/role="combobox"/);assert.match(combo,/role="listbox"/);assert.match(combo,/aria-activedescendant/);assert.match(combo,/ArrowDown/);assert.match(combo,/if\(active.value>=0\)\{event.preventDefault\(\);pick/);assert.match(combo,/emit\('select',item\)/)
 })
+
+test('roll dimensions apply only to workshop 1 cutting; workshop 2 can report without rolls or table dimensions',()=>{
+ const cut2={station:'21',stage:'',productCode:'2509999',quantity:1,formulaKey:'',materials:[],cutLengthMeters:null,cutLengths:null,cutUnknownNetMeters:2,cutUnknownWasteMeters:.1},b={...base([cut2]),shop:'2'}
+ const x=parse(b);assert(x);assert.equal(x.rows[0].netFabricMeters,2);assert.equal(x.rows[0].layMeters,null);assert(!Object.hasOwn(x.rows[0],'rollCount'))
+ const forged={...b,rows:[{...cut2,rollCount:3,rollLengthMeters:10.54}]}
+ assert.equal(parse(forged),null);assert.equal(parse({...b,rows:[{...cut2,rollCount:null,rollLengthMeters:null}]}),null)
+ const historic=parse(forged,{reviewStored:true});assert(historic);assert.equal(historic.rows[0].rollTotalMeters,31.62)
+ const page=readFileSync(new URL('../pages/workshop-daily-report.vue',import.meta.url),'utf8')
+ assert.match(page,/const showRoll=r=>shop.value==='1'&&mode\(r\)==='cut'/);assert.match(page,/<template v-if="showRoll\(r\)"><label>قد طاقه/);assert.match(page,/\.\.\.\(showRoll\(r\)\?\{rollCount:num/);assert.match(page,/serializeRows\(w\)/)
+})
