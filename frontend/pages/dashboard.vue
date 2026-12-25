@@ -1,4 +1,5 @@
 <script setup>
+import {clearOperatorDrafts} from '../shared/saba-operator-draft.mjs'
 import {rankProducts} from '../shared/product-name-search.mjs'
 import ProductPhotoPreview from '../components/ProductPhotoPreview.vue'
 import SabaCapacityOverview from '../components/SabaCapacityOverview.vue'
@@ -149,7 +150,7 @@ async function saveOrderQuote(o){
 }
 
 async function reviewOrder(o,status){if(orderBusy.value!==null||o.status!=='pending')return;if(!window.confirm(status==='approved'?'تأیید درخواست خرید؟ این کار به معنی پرداخت یا ارسال نیست.':'لغو این درخواست خرید؟'))return;orderBusy.value=o.id;orderNotice.value='';try{await requestApi('/api/admin/order-status',{method:'POST',body:{id:o.id,status}});await load();orderNotice.value='وضعیت درخواست ذخیره شد.'}catch(e){orderNotice.value='وضعیت تغییر نکرد. فهرست درخواست‌ها را تازه کنید.'}finally{orderBusy.value=null}}
-async function signOut(){if(demoMode){await navigateTo('/');return}try{await requestApi('/dashboard/imed-manager/api/logout',{method:'POST'});await navigateTo('/',{external:true})}catch{message.value='خروج انجام نشد.'}}
+async function signOut(){if(demoMode){await navigateTo('/');return}try{await requestApi('/dashboard/imed-manager/api/logout',{method:'POST'});clearOperatorDrafts();await navigateTo('/',{external:true})}catch{message.value='خروج انجام نشد.'}}
 const registrationRows=ref([]),registrationSource=ref(''),registrationPreview=ref([]),registrationBusy=ref(false),registrationMessage=ref(''),registrationConfirmed=ref(false),catalogBusy=ref(null),catalogNotice=ref('')
 const regStatus=s=>({approved:'تأیید نهایی',pending:'در انتظار تأیید',cancelled:'ابطال‌شده'}[s]||'نامشخص')
 const registrationList=computed(()=>products.value.filter(p=>p.kind==='gtin'&&[p.name,p.gtin,p.irc_code,p.ir_code].filter(Boolean).join(' ').includes(search.value.trim())))
