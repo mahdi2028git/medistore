@@ -119,3 +119,10 @@ test('native customer profile page is reachable; anonymous private profile reads
  const send=await get(base+'/api/customer-profile',{method:'POST',headers:{origin:base,'content-type':'application/json'},body:JSON.stringify({action:'send-email'})})
  assert.equal(send.status,401)
 })
+
+test('email status returns only public capabilities and no provider diagnostics',async()=>{
+ const status=await get(base+'/api/customer-email/status')
+ assert.equal(status.status,200);assert.match(status.headers.get('cache-control')||'',/no-store/)
+ const data=await status.json();assert.deepEqual(Object.keys(data).sort(),['enabled','publicEnabled'])
+ assert.equal(typeof data.enabled,'boolean');assert.equal(typeof data.publicEnabled,'boolean')
+})
