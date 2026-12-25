@@ -5,6 +5,7 @@ import {createHash,randomBytes} from 'node:crypto'
 import {emailCodeHtml,emailCodeDigest} from '../server/utils/email-otp.mjs'
 import {DatabaseSync} from 'node:sqlite'
 import {parse,compileTemplate} from 'vue/compiler-sfc'
+import {prepareProfileDraft,confirmedProfileSave} from '../utils/customer-profile-draft.mjs'
 import {normalizeProfile,normalizeLocation,normalizeProfileEmail,getProfile,saveProfile,issueProfileEmail,markProfileEmailSent,finishProfileEmail} from '../server/utils/customer-profile-core.mjs'
 function fixture(){
  const sql=new DatabaseSync(':memory:')
@@ -233,4 +234,48 @@ test('password setup and change are optional, have explicit matching inputs, and
  assert.match(email,/confirmPassword:purpose.value==='reset'\?repeat.value:undefined/)
  const save=page.slice(page.indexOf('async function run(action)'),page.indexOf('function setLocation'))
  assert.doesNotMatch(save,/newPassword|repeatPassword|passwordStage/)
+})
+
+test('gradual profile saves preserve existing name/address/map if omitted and accept no-op save',async()=>{
+ const x=fixture(),u=x.user(1)
+ const first=await saveProfile(x.db,u,{name:'نام نمونه',province:'تهران',city:'تهران',address:'خیابان نمونه',postalCode:'۱۲۳۴۵۶۷۸۹۰',latitude:35.7,longitude:51.4})
+ const second=await saveProfile(x.db,u,{name:'',city:'ری'})
+ assert.equal(second.name,first.name);assert.equal(second.address,first.address);assert.equal(second.postalCode,first.postalCode);assert.equal(second.latitude,first.latitude);assert.equal(second.longitude,first.longitude);assert.equal(second.city,'ری')
+ const third=await saveProfile(x.db,u,{name:'',city:'ری'})
+ assert.deepEqual(third,second)
+ const newcomer=await saveProfile(x.db,x.user(2),{name:'',province:'تهران'})
+ assert.equal(newcomer.name,'other');assert.equal(newcomer.province,'تهران')
+ await assert.rejects(saveProfile(x.db,u,{name:'ن'}),{statusCode:400})
+})
+test('actual authenticated save handler and UI save action report immediate progress, persisted success, invalid input and failed network',async()=>{
+ const x=fixture()
+ const source=readFileSync(new URL('../server/utils/customer-profile-event.js',import.meta.url),'utf8').replace(/^import .*$/gm,'').replace(/^export /gm,'')
+ const createError=e=>Object.assign(Error(e.message),e)
+ const headers=(event,name)=>name==='origin'?event.origin||'https://meditoos.ir':name==='content-type'?'application/json':''
+ const write=Function('getDB','currentUser','saveProfile','emailPrivate','getHeader','readRawBody','createError',source+';return writeCustomerProfile')(()=>x.db,e=>e.user,saveProfile,()=>{},headers,async e=>new TextEncoder().encode(JSON.stringify(e.body)),createError)
+ const user={...x.user(3),planningRole:'planning_manager'}
+ const event={user,body:{action:'save',name:'نام جدید',province:'تهران'}}
+ await assert.rejects(write({...event,user:x.user(4)}),{statusCode:401})
+ await assert.rejects(write({...event,origin:'https://other.invalid'}),{statusCode:403})
+ const page=readFileSync(new URL('../components/CustomerProfile.vue',import.meta.url),'utf8')
+ const script=page.slice(page.indexOf('async function saveDetails()'),page.indexOf('async function run(action)'))
+ const ref=value=>({value}),fields={name:'',province:'تهران',city:'ری',address:'نشانی نمونه',postalCode:'۱۲۳۴۵۶۷۸۹۰',latitude:35.7,longitude:51.4}
+ const busy=ref(false),saving=ref(false),saveMessage=ref(''),saveProblem=ref(false),profile=ref(await getProfile(x.db,user))
+ let requests=0,release,mode='success'
+ const fetch=async(path,opt)=>{
+  requests++;assert.equal(path,'/api/customer-profile');assert.equal(opt.retry,0);assert.equal(opt.timeout,25000)
+  if(mode==='failure')throw Error('offline')
+  if(mode==='unconfirmed')return {name:'other'}
+  await new Promise(resolve=>{release=resolve})
+  return write({user,body:opt.body})
+ }
+ const save=Function('fields','busy','saving','saveMessage','saveProblem','profile','prepareProfileDraft','confirmedProfileSave','$fetch',script+';return saveDetails')(fields,busy,saving,saveMessage,saveProblem,profile,prepareProfileDraft,confirmedProfileSave,fetch)
+ assert.match(page,/form novalidate @submit.prevent="saveDetails"/);assert.match(page,/type="submit" :disabled="busy" :aria-busy="saving"/);assert.match(page,/v-if="saveMessage" class="save-feedback"/)
+ fields.postalCode='۱۲۳';await save();assert.equal(requests,0);assert(saveProblem.value);assert.match(saveMessage.value,/ده رقم/)
+ fields.postalCode='۱۲۳۴۵۶۷۸۹۰';const pending=save();assert.equal(saving.value,true);assert.match(saveMessage.value,/در حال ذخیره/);release();await pending
+ assert.equal(saving.value,false);assert.equal(busy.value,false);assert.equal(saveProblem.value,false);assert.match(saveMessage.value,/با موفقیت ذخیره/)
+ const saved=await getProfile(x.db,user);assert.equal(saved.address,'نشانی نمونه');assert.equal(saved.name,'existing');assert.equal(saved.postalCode,'1234567890');assert.equal(saved.latitude,35.7)
+ fields.address='تغییر ذخیره‌نشده';mode='failure';await save();assert.equal(saving.value,false);assert(saveProblem.value);assert.match(saveMessage.value,/تأیید نشد/);assert.equal(fields.address,'تغییر ذخیره‌نشده')
+ mode='unconfirmed';await save();assert(saveProblem.value);assert.equal(fields.address,'تغییر ذخیره‌نشده')
+ assert.equal((await getProfile(x.db,user)).address,'نشانی نمونه')
 })
