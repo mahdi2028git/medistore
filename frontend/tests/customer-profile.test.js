@@ -8,6 +8,7 @@ import {normalizeProfile,normalizeProfileEmail,getProfile,saveProfile,issueProfi
 function fixture(){
  const sql=new DatabaseSync(':memory:')
  sql.exec(readFileSync(new URL('../../backend/schema.sql',import.meta.url),'utf8'))
+ sql.exec(readFileSync(new URL('../../backend/migrations/customer-email-pilot.sql',import.meta.url),'utf8'))
  sql.exec("INSERT INTO users VALUES (1,'کاربر مدیتوس','a@sms.meditoos.invalid','!','!','customer'),(2,'other','other@sms.meditoos.invalid','!','!','customer'),(3,'existing','existing@example.test','!','!','customer'),(4,'manager','manager@example.test','!','!','admin'); INSERT INTO sms_customer_phones VALUES ('09120000123',1),('09120000124',2)")
  const db={prepare(q){
   const stmt=sql.prepare(q)
