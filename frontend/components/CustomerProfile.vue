@@ -56,7 +56,7 @@ onBeforeUnmount(()=>{currentPassword.value='';code.value='';clearPassword()})
   <template v-else-if="passwordStage==='done'"><p role="status">رمز عبور ذخیره شد. برای امنیت دوباره وارد شوید.</p><a href="/login?next=account">ورود دوباره</a></template>
   <template v-else-if="error||!profile"><p role="status">ابتدا وارد حساب مشتری شوید یا دوباره تلاش کنید.</p><a href="/login">ورود به مدیتوس</a> <button type="button" class="secondary" @click="refresh()">تلاش دوباره</button></template>
   <template v-else>
-   <p v-if="profile.mobile" class="password-optional-note">ورود با شماره همراه و کد تأیید همیشه در دسترس است. ساخت رمز عبور و افزودن ایمیل اجباری نیست.</p>
+   <p v-if="profile.mobile" class="password-optional-note">می‌توانید با شماره همراه و کد تأیید وارد شوید. ساخت رمز عبور و افزودن ایمیل اجباری نیست.</p>
    <section>
     <h2>اطلاعات شخصی و نشانی</h2>
     <p>نشانی را برای خریدهای بعدی ذخیره کنید. تکمیل نشانی اختیاری است.</p>
