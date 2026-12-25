@@ -2,8 +2,8 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 const props=defineProps({linkMode:Boolean,online:{type:Boolean,default:true},embedded:Boolean,embeddedPhone:{type:String,default:''},embeddedRegistration:Boolean})
 const route=useRoute()
-const emit=defineEmits(['availability','registration-required','busy-change'])
-const repeat=ref('')
+const emit=defineEmits(['availability','registration-required','busy-change','use-email'])
+const repeat=ref(''),providerUnavailable=ref(false)
 function recover(){
  if(!props.linkMode&&enabled.value&&resetEnabled.value&&!busy.value){
   if(!recovery.value||done.value)changeMode('reset')
@@ -33,7 +33,7 @@ watch(()=>props.embeddedRegistration,value=>{if(props.embedded&&!recovery.value)
 watch(busy,value=>emit('busy-change',value))
 watch([()=>props.embeddedPhone,enabled],([value,ready])=>{if(props.embedded&&value&&ready&&!recovery.value&&!challenge.value&&!busy.value)void send()})
 
-function clear(){error.value='';notice.value=''}
+function clear(){error.value='';notice.value='';providerUnavailable.value=false}
 function changeMode(value){reset();done.value=false;recovery.value=value==='reset';registration.value=value===true}
 function reset(){clear();repeat.value='';challenge.value=null;code.value='';password.value='';validUntil.value=0}
 function report(err,fallback){error.value=err.data?.message||fallback}
@@ -45,8 +45,10 @@ async function send(){
   challenge.value=x.challengeId;code.value='';now.value=Date.now();validUntil.value=now.value+x.expiresIn*1000;retryAt.value=now.value+x.retryAfter*1000
   notice.value=recovery.value?'اگر این شماره قبلاً به حساب ایمیلی وصل و تأیید شده باشد، پیامک بازیابی می‌رسد.':'کد تأیید برای این شماره ارسال شد.'
  }catch(err){
-  if(err.statusCode===429||err.response?.status===429){now.value=Date.now();retryAt.value=now.value+60000}
-  report(err,'ارسال کد انجام نشد.')
+  const status=err.statusCode||err.response?.status
+  if(status===429||!status||status>=500){now.value=Date.now();retryAt.value=Math.max(retryAt.value,now.value+60000)}
+  if(!status||status>=500){providerUnavailable.value=true;error.value='ارسال کد پیامکی فعلاً ممکن نیست. شماره واردشده حفظ شده است.'}
+  else report(err,'ارسال کد انجام نشد.')
  }finally{password.value='';busy.value=false}
 }
 async function verify(){
@@ -104,7 +106,7 @@ async function verify(){
     <button type="button" class="secondary" :disabled="busy" @click="reset">{{linkMode||embedded?'بازگشت یا درخواست کد تازه':'تغییر شماره'}}</button>
    </form>
    <p v-if="notice" role="status">{{notice}}</p>
-   <p v-if="error" role="alert" class="sms-error">{{error}}</p>
+   <p v-if="error" role="alert" class="sms-error">{{error}}</p><div v-if="providerUnavailable&&!linkMode" class="sms-hint"><p>اگر قبلاً با ایمیل یا گوگل حساب ساخته‌اید، از همان روش وارد شوید. پیامک خودکار دوباره ارسال نمی‌شود.</p><button v-if="embedded" type="button" class="secondary" :disabled="busy" @click="emit('use-email')">تغییر به ورود با ایمیل</button></div>
   </div>
  </section>
  <p v-else-if="embedded&&embeddedPhone" role="status">{{statusLoaded?'ورود پیامکی در حال حاضر در دسترس نیست؛ دوباره تلاش کنید.':'در حال بررسی ورود پیامکی…'}}</p>
