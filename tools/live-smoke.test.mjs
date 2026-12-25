@@ -111,7 +111,7 @@ test('SMS status retains public boolean contract; unauthenticated credit probe d
 
 test('native customer profile page is reachable; anonymous private profile reads and writes denied',async()=>{
  const page=await get(base+'/customer-profile')
- assert.equal(page.status,200);assert.match(await page.text(),/تکمیل حساب/)
+ assert.equal(page.status,200);const html=await page.text();assert.match(html,/تکمیل حساب/);assert.match(html,/<header/);assert.match(html,/<footer/);assert.doesNotMatch(html,/@sms\.meditoos\.invalid/)
  const privateProfile=await get(base+'/api/customer-profile')
  assert.equal(privateProfile.status,401);assert.match(privateProfile.headers.get('cache-control')||'',/no-store/)
  const save=await get(base+'/api/customer-profile',{method:'POST',headers:{origin:base,'content-type':'application/json'},body:JSON.stringify({action:'save'})})
