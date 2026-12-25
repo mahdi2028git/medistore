@@ -14,7 +14,7 @@ async function run(action){
   if(action==='save'){profile.value={...profile.value,...result};message.value='اطلاعات حساب ذخیره شد.'}
   else if(action==='send-email'){sent.value=true;code.value='';currentPassword.value='';message.value='کد تأیید به ایمیل شما ارسال شد.'}
   else{const changed=changing.value;sent.value=false;email.value='';code.value='';currentPassword.value='';changing.value=false;profile.value={...profile.value,...result};message.value=changed?'ایمیل جدید تأیید شد و جایگزین ایمیل قبلی شد.':'ایمیل تأیید و به حساب شما اضافه شد.'}
- }catch(e){problem.value=true;message.value=e.data?.message||'درخواست انجام نشد. کمی بعد دوباره تلاش کنید.'}
+ }catch(e){problem.value=true;const status=e.statusCode||e.response?.status;message.value=!status||status>=500?(action==='send-email'?'ارسال ایمیل انجام نشد. اطلاعات حساب محفوظ است؛ کمی بعد دوباره تلاش کنید.':'درخواست انجام نشد. کمی بعد دوباره تلاش کنید.'):status===429?'لطفاً کمی صبر کنید و دوباره تلاش کنید.':e.data?.message||'درخواست انجام نشد.'}
  finally{busy.value=false}
 }
 function changeEmail(){sent.value=false;code.value='';currentPassword.value='';message.value=''}
