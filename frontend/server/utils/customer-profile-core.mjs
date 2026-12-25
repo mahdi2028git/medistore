@@ -42,6 +42,7 @@ export async function profileEmailEligible(db,user,email){
 }
 export async function issueProfileEmail(db,user,email,{time=clock()}={}){
  if(!await profileEmailEligible(db,user,email))fail(409,'امکان افزودن این ایمیل وجود ندارد.')
+ await db.prepare('DELETE FROM customer_profile_email_challenges WHERE expires_at<=?').bind(time).run()
  const token=randomBytes(32).toString('hex'),h=sha(token)
  const claim=await db.prepare("INSERT INTO customer_profile_email_challenges(user_id,base_email,target_email,digest,expires_at,created_at,delivered,claim) VALUES(?,?,?,?,?,?,0,NULL) ON CONFLICT(user_id) DO UPDATE SET base_email=excluded.base_email,target_email=excluded.target_email,digest=excluded.digest,expires_at=excluded.expires_at,created_at=excluded.created_at,delivered=0,claim=NULL WHERE customer_profile_email_challenges.created_at<=? RETURNING user_id").bind(user.id,user.email,email,h,time+900,time,time-60).first()
  if(!claim)fail(429,'برای دریافت کد تازه کمی صبر کنید.')
