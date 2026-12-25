@@ -21,7 +21,7 @@ function fixture(){
 test('profile fields normalize Iranian postal digits and stay private per signed user',async()=>{
  const x=fixture(),p={name:' نام نمونه ',province:'تهران',city:'تهران',address:'خیابان نمونه',postalCode:'۱۲۳۴۵-۶۷۸۹۰'}
  const saved=await saveProfile(x.db,x.user(1),{...p,userId:2,role:'admin',email:'fake@example.test'})
- assert.deepEqual(saved,{name:'نام نمونه',province:'تهران',city:'تهران',address:'خیابان نمونه',postalCode:'1234567890',email:null,emailVerified:false,hasPassword:false})
+ assert.deepEqual(saved,{name:'نام نمونه',province:'تهران',city:'تهران',address:'خیابان نمونه',postalCode:'1234567890',email:null,emailVerified:false,hasPassword:false,canChangeEmail:false})
  const other=await getProfile(x.db,x.user(2));assert.equal(other.address,'');assert.equal(other.name,'other')
  assert.equal(x.user(1).role,'customer');assert.equal(x.user(1).email,'a@sms.meditoos.invalid')
  await assert.rejects(saveProfile(x.db,x.user(4),p),{statusCode:401})
@@ -51,7 +51,7 @@ test('new email is owned before replacing synthetic identity; no replay, no cros
  assert.equal((await getProfile(x.db,x.user(1))).hasPassword,false)
  x.sql.prepare('UPDATE users SET password_hash=? WHERE id=1').run('scrypt-v1:'+ 'ab'.repeat(32))
  assert.equal((await getProfile(x.db,x.user(1))).hasPassword,true)
- await assert.rejects(issueProfileEmail(x.db,x.user(1),'another@example.test',{time:200}),{statusCode:409})
+ await assert.rejects(issueProfileEmail(x.db,x.user(1),'another@example.test',{time:200}),{statusCode:403})
 })
 test('email challenge expires, resending replaces token, and conflict after issue cannot overwrite',async()=>{
  const x=fixture(),u=x.user(1)
@@ -96,4 +96,29 @@ test('authenticated profile email uses existing transport, returns no code, and 
  const done=await exported.completeProfileEmail(event,{token})
  assert.equal(done.emailVerified,true);assert.equal(done.email,'new@example.test')
  assert(!JSON.stringify(done).includes(token))
+})
+
+test('changing actual email requires fresh current password proof, new code, current session, and no Google link',async()=>{
+ const x=fixture(),u=x.user(3),credential={hash:'scrypt-v1:'+'ab'.repeat(32),salt:'s'}
+ const session='a'.repeat(64),other='b'.repeat(64)
+ x.sql.prepare('UPDATE users SET password_hash=?,salt=? WHERE id=3').run(credential.hash,credential.salt)
+ x.sql.prepare("INSERT INTO sessions VALUES (?,3,'9999-12-31'),(?,3,'9999-12-31')").run(session,other)
+ assert.equal((await getProfile(x.db,u)).canChangeEmail,true)
+ await assert.rejects(issueProfileEmail(x.db,u,'changed@example.test',{time:100}),{statusCode:403})
+ await assert.rejects(issueProfileEmail(x.db,u,'changed@example.test',{time:100,credential:{...credential,hash:'wrong'}}),{statusCode:409})
+ const a=await issueProfileEmail(x.db,u,'changed@example.test',{time:100,credential});await markProfileEmailSent(x.db,u,a.digest,true)
+ await assert.rejects(finishProfileEmail(x.db,u,a.token,{time:101,sessionToken:session}),{statusCode:403})
+ await assert.rejects(finishProfileEmail(x.db,u,a.token,{time:101,credential,sessionToken:'c'.repeat(64)}),{statusCode:400})
+ x.sql.prepare('UPDATE users SET password_hash=? WHERE id=3').run('changed')
+ await assert.rejects(finishProfileEmail(x.db,u,a.token,{time:101,credential,sessionToken:session}),{statusCode:400})
+ x.sql.prepare('UPDATE users SET password_hash=? WHERE id=3').run(credential.hash)
+ x.sql.prepare('INSERT INTO customer_google_identities(subject,user_id,email) VALUES(?,?,?)').run('google_test',3,u.email)
+ assert.equal((await getProfile(x.db,u)).canChangeEmail,false)
+ await assert.rejects(finishProfileEmail(x.db,u,a.token,{time:101,credential,sessionToken:session}),{statusCode:400})
+ x.sql.prepare('DELETE FROM customer_google_identities WHERE user_id=3').run()
+ const result=await finishProfileEmail(x.db,u,a.token,{time:101,credential,sessionToken:session})
+ assert.equal(result.email,'changed@example.test');assert.equal(result.emailVerified,true)
+ assert.equal(x.user(3).id,3);assert.equal(x.user(3).role,'customer')
+ assert.deepEqual(x.sql.prepare('SELECT token FROM sessions WHERE user_id=3').all().map(r=>r.token),[session])
+ assert.equal(x.sql.prepare('SELECT password_hash FROM users WHERE id=3').get().password_hash,credential.hash)
 })
