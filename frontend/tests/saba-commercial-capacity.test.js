@@ -75,3 +75,14 @@ test('new approved quantities immediately refresh gross target and stale stored 
  assert.equal(commercialPlanStatus({revision:2,context:{...context,demandVersion:commercialDemandVersion(approved)}},approved,asOf),'current')
  assert.equal(commercialPlanStatus(saved,[first],'1405/10/05'),'stale')
 })
+
+test('joint same-day cart cannot sell the same shared work-centre slot twice',()=>{
+ const shared={...context,buffer:[],stock:[stock('materials',raw,'متر',100),stock('finished-warehouse',sets,'ست',0),stock('finished-warehouse',pill,'عدد',0)],recipes:[final(sets,'ست','ست',[ingredient('materials',raw,'متر',1)]),final(pill,'روبالشی','عدد',[ingredient('materials',raw,'متر',1)])]}
+ const x={...order('same:1',sets,1,false),dueDate:'1405/10/05'},y={...order('same:2',pill,1,false),dueDate:'1405/10/05'}
+ const input={shop,month,asOf,orders:[],context:shared}
+ assert.equal(jointCapacityToPromise(input,[x]).fullCartFeasible,true);assert.equal(jointCapacityToPromise(input,[y]).fullCartFeasible,true)
+ const joint=jointCapacityToPromise(input,[x,y]);assert.equal(joint.fullCartFeasible,false);assert.deepEqual(joint.lines.map(x=>x.maxAcceptable),[1,0])
+ assert.ok(joint.earliestFeasibleDate>'1405/10/05')
+ const historyOnly=jointCapacityToPromise({...input,context:{...shared,stockConfirmed:false,reference:{through:'1405/09/29',asOf:null,rows:[{warehouse:'finished-warehouse',code:sets,unit:'ست',balance:3400}]}}},[x,y])
+ assert.equal(historyOnly.unknown,true);assert.deepEqual(historyOnly.lines.map(x=>x.maxAcceptable),[null,null])
+})
