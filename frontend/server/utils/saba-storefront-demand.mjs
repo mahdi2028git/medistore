@@ -1,3 +1,4 @@
+import {readHourlyCustomerEstimate,readNormalDay} from './saba-hourly-capacity.mjs'
 import {plannerCatalog,productionCodeForCatalogId} from '../saba/planner-catalog.mjs'
 import {registrationSeed} from './registration-seed.js'
 import {sabaGoods} from './saba-goods.js'
@@ -5,6 +6,7 @@ import {customerOrderUnit} from '../../shared/saba-customer-production-order.mjs
 import {previousMonths,monthCalendar} from '../../shared/saba-order-plan.mjs'
 import {tehranToday,solar,monthDates} from '../../shared/saba-survey.mjs'
 import {validatePlanningContext,jointCapacityToPromise,contextsIndependent} from '../../shared/saba-commercial-capacity.mjs'
+import {receiptDaySummary,hypotheticalHours} from '../../shared/saba-hourly-capacity.mjs'
 import {selectedBomIsVerified} from './saba-commercial-bom-verification.mjs'
 // Convert a Persian month boundary to UTC timestamp without guessing Iran's offset.
 export function tehranMonthWindow(month){
@@ -63,15 +65,21 @@ export function historicalWorkdayEstimate(rows,line,month){
  const avg=low.reduce((a,b)=>a+b,0)/low.length
  return {workdays:Math.ceil(line.quantity/avg),sampleDays:amounts.length,hours:null}
 }
-async function historicalReadiness(db,candidates,month){
- if(candidates.length!==1)return null
- const line=candidates[0],prior=previousMonths(month,3)
+async function historicalLineReadiness(db,line,month){
+ const prior=previousMonths(month,3)
  if(!prior.length)return null
  try{
   const {results}=await db.prepare("SELECT receipt_date AS date,SUM(receipt_quantity) AS quantity FROM saba_sepidar_daily_receipts WHERE workshop=? AND receipt_date>=? AND receipt_date<? AND product_code=? AND display_unit=? AND final_equivalent=1 GROUP BY receipt_date ORDER BY receipt_date LIMIT 100").bind(line.shop,prior.slice().sort()[0]+'/01',month+'/01',line.code,line.unit).all()
   const daily=historicalWorkdayEstimate(results||[],line,month)
   const hourly=await readHourlyCustomerEstimate(db,line.shop,month,line.code,line.unit,line.quantity)
-  return daily?{...daily,hours:hourly?.hours??null,...(hourly?{hourSampleDays:hourly.sampleDays}:{})}:null
+  if(!daily)return null
+  if(hourly)return {...daily,hours:hourly.hours,hourSampleDays:hourly.sampleDays,hourMethod:'matched-productive-minutes'}
+  // Normal productive day is manager-confirmed planning input, not a measured
+  // duration for the historical receipts. Never call this actual measured rate.
+  const day=await readNormalDay(db,line.shop).catch(()=>null)
+  const mean=receiptDaySummary(results||[],month).mean
+  const estimate=day?hypotheticalHours(line.quantity,mean,day.minutes):null
+  return estimate?{...daily,hours:Math.max(1,Math.round(estimate.hours*60))/60,hourMethod:'usual-day-estimate'}:daily
  }catch{return null}
 }
 export const pendingReadiness=()=>({status:'assessment-pending',earliestDate:null,calendarDays:null})
@@ -91,7 +99,19 @@ export async function storefrontReadiness(db,userId,orderId,today=tehranToday())
  const mapped=await mapRows(db,results)
  if(mapped.unmatched||mapped.lines.length!==results.length)return pendingReadiness()
  const candidates=mapped.lines.map(l=>({...l,dueDate:last})),shops=[...new Set(candidates.map(l=>l.shop))]
- const pending=async()=>{const historical=await historicalReadiness(db,candidates,month);return historical?{...pendingReadiness(),historical}:pendingReadiness()}
+ const pending=async()=>{
+  if(candidates.length===1){const historical=await historicalLineReadiness(db,candidates[0],month);return historical?{...pendingReadiness(),historical}:pendingReadiness()}
+  // Individual observations are not a shared-resource schedule. Bound the
+  // extra history queries and mark missing evidence per line explicitly.
+  if(candidates.length>4)return pendingReadiness()
+  const historicalLines=[]
+  for(const [i,c] of candidates.entries()){
+   const estimate=await historicalLineReadiness(db,c,month)
+   historicalLines.push({name:String(results[i].name||'').slice(0,200),quantity:c.quantity,unit:c.unit,estimate})
+  }
+  const sequentialHours=shops.length===1&&historicalLines.every(x=>Number.isFinite(x.estimate?.hours))?historicalLines.reduce((a,x)=>a+x.estimate.hours,0):null
+  return {...pendingReadiness(),historicalLines,sequentialHours}
+ }
  const states=[]
  for(const shop of shops){
   const state=await db.prepare("SELECT context,assignments FROM saba_commercial_plan_state_v1 WHERE shop=? AND month=?").bind(shop,month).first()

@@ -4,7 +4,7 @@ import {DatabaseSync} from 'node:sqlite'
 import {readFileSync} from 'node:fs'
 import {parse,compileTemplate} from 'vue/compiler-sfc'
 import {receiptDaySummary,observedHourlyRates,hypotheticalHours,parallelTiming} from '../shared/saba-hourly-capacity.mjs'
-import {readHourlyEvidence,saveHourlyObservation,readHourlyCustomerEstimate,saveHourlyScenario} from '../server/utils/saba-hourly-capacity.mjs'
+import {readHourlyEvidence,saveHourlyObservation,readHourlyCustomerEstimate,saveHourlyScenario,readNormalDay,saveNormalDay} from '../server/utils/saba-hourly-capacity.mjs'
 const scope={shop:'1',month:'1405/10',code:'4010001',unit:'ست',stage:'finished'}
 const scenario={quantity:200,readyCut:true,efficiency:null,stages:[{stage:'elastic',seconds:25,resources:1},{stage:'sewing',seconds:30,resources:1},{stage:'packing',seconds:45,resources:1}]}
 test('nominal parallel pipeline is distinct from sequential person minutes, and noncontinuous efficiency is never assumed',()=>{
@@ -49,7 +49,33 @@ test('weighted actual hourly rate uses matched same SKU, stage, receipt quantiti
 test('manager hourly page compiles, private API requires manager and origin checked on mutation',()=>{
  const read=p=>readFileSync(new URL(p,import.meta.url),'utf8')
  const {descriptor,errors}=parse(read('../pages/saba-hourly-capacity.vue'));assert.deepEqual(errors,[]);assert.deepEqual(compileTemplate({source:descriptor.template.content,filename:'hourly.vue',id:'hourly'}).errors,[])
- assert.match(read('../server/api/admin/saba-hourly-capacity.js'),/await requireCatalogAdmin\(event,method==='POST'\)/)
+ assert.match(read('../server/api/admin/saba-hourly-capacity.js'),/await requireSabaPlanningManager\(event,method==='POST'\)/)
  assert.match(read('../pages/saba-production-settings.vue'),/saba-hourly-capacity/)
  assert.match(read('../components/CustomerOrderReadiness.vue'),/hour|ساعت/)
+})
+
+test('usual productive day is manager-confirmed and scoped separately; no historical duration backfill',async()=>{
+ const {sql,db}=fixture()
+ assert.equal(await readNormalDay(db,'1'),null)
+ assert.equal(await saveNormalDay(db,'1',{minutes:480,source:'گزارش فرضی آزمون',confirmed:false}),false)
+ assert.equal(await saveNormalDay(db,'1',{minutes:480,source:'گزارش فرضی آزمون',confirmed:true}),true)
+ assert.equal((await readNormalDay(db,'1')).minutes,480)
+ assert.equal(await readNormalDay(db,'2'),null)
+ assert.equal(sql.prepare("SELECT count(*) n FROM saba_hourly_observation_v1").get().n,0)
+})
+
+test('actual Saba-only manager helper accepts active customer planning_manager and denies ordinary/workshop/pending and cross-origin mutations',async()=>{
+ const source=readFileSync(new URL('../server/utils/saba-internal-access.js',import.meta.url),'utf8').replace(/^import .*$/gm,'').replace(/^export /gm,'')
+ const {internalProductionScope}=await import('../shared/saba-internal-access.mjs')
+ const guard=Function('identity','internalProductionScope','setHeader','getRequestHeader','getRequestURL','createError',source+';return requireSabaPlanningManager')(
+  async e=>({admin:false,user:{id:123,role:'customer'},status:e.member,db:{prepare(sql){return {bind(){return {first:async()=>sql.includes('roles')?{role:e.role}:{affiliation:e.affiliation}}}}}}}),
+  internalProductionScope,()=>{},e=>e.origin,()=>({origin:'https://meditoos.ir'}),e=>Object.assign(Error(e.statusMessage),e))
+ const manager={context:{},member:'active',role:'planning_manager',affiliation:'office',origin:'https://meditoos.ir'}
+ assert.deepEqual(await guard(manager),{admin:false,manager:true,allowed:['1','2']})
+ assert.equal((await guard({...manager,context:{}},true)).manager,true)
+ for(const x of [{member:'pending'},{member:'revoked'},{role:'ordinary'},{role:'workshop_lead',affiliation:'workshop1'}])await assert.rejects(guard({...manager,...x,context:{}}),{statusCode:403})
+ await assert.rejects(guard({...manager,context:{},origin:'https://else.invalid'},true),{statusCode:403})
+ const page=readFileSync(new URL('../pages/saba-hourly-capacity.vue',import.meta.url),'utf8')
+ assert.doesNotMatch(page,/\/api\/admin\/session|\/api\/admin\/saba-planner-goods/)
+ assert.match(page,/catalog:'1'/)
 })

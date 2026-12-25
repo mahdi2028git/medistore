@@ -2,6 +2,7 @@
 import {onMounted,ref,onBeforeUnmount} from 'vue'
 const props=defineProps({orderId:{type:String,required:true}})
 const result=ref(null),busy=ref(false),failed=ref(false)
+function hoursText(hours){const minutes=Math.round(hours*60),h=Math.floor(minutes/60),m=minutes%60,f=n=>n.toLocaleString('fa-IR');return (h?f(h)+' ساعت':'')+(h&&m?' و ':'')+(m||!h?f(m)+' دقیقه':'')}
 let active=true
 async function load(){
  if(busy.value)return
@@ -19,7 +20,12 @@ onMounted(load);onBeforeUnmount(()=>{active=false;result.value=null})
   <p v-else-if="result?.status==='cancelled'">درخواست لغو شده است.</p>
   <p v-else>در انتظار بررسی موجودی و ظرفیت تولید؛ زمان آماده‌سازی پس از تعیین برنامه اعلام می‌شود.</p>
   <p v-if="result?.historical">فقط برآورد زمان تولید از سوابق همان مدل: حدود {{result.historical.workdays}} روز کاری (بدون لحاظ موجودی آزاد و سفارش‌های باز). وعده تحویل نیست.</p>
-  <p v-if="result?.historical?.hours!=null">برآورد زمان تولید کل تعداد از سوابق همان مدل و زمان مفید تطبیق‌شده: حدود {{result.historical.hours.toLocaleString('fa-IR',{maximumFractionDigits:2})}} ساعت؛ این زمان تولید است، نه موعد تحویل.</p><p v-else-if="result?.status==='estimated'||result?.historical">زمان دقیق به ساعت هنوز قابل محاسبه نیست؛ مدت مفید همان کالا و نرخ ساعتی تأییدشده لازم است.</p>
+  <p v-if="result?.historical?.hours!=null">{{result.historical.hourMethod==='usual-day-estimate'?'برآورد تقریبی زمان تولید از میانگین روزانه همان مدل و مدت معمول روز کاری (نه زمان واقعی ثبت‌شده)':'برآورد زمان تولید کل تعداد از سوابق همان مدل و زمان مفید تطبیق‌شده'}}: حدود {{hoursText(result.historical.hours)}}؛ موجودی و صف سفارش در این برآورد لحاظ نشده و موعد تحویل نیست.</p><p v-else-if="result?.status==='estimated'||result?.historical">زمان دقیق به ساعت هنوز قابل محاسبه نیست؛ مدت مفید همان کالا و نرخ ساعتی تأییدشده لازم است.</p>
+  <template v-if="result?.historicalLines?.length">
+   <p>برآورد جداگانه هر کالا (سوابق همان مدل؛ نه زمان تحویل):</p>
+   <div v-for="(line,i) in result.historicalLines" :key="i"><strong>{{line.name}} · {{line.quantity}} {{line.unit}}</strong><p v-if="line.estimate?.hours!=null">حدود {{hoursText(line.estimate.hours)}} زمان تولید تاریخی؛ {{line.estimate.hourMethod==='usual-day-estimate'?'مدت معمول روز کاری':'زمان مفید تطبیق‌شده'}}.</p><p v-else-if="line.estimate">حدود {{line.estimate.workdays}} روز کاری تاریخی؛ ساعت نامعلوم.</p><p v-else>برای این مدل سابقه کافی جهت تعیین زمان موجود نیست.</p></div>
+   <p v-if="result.sequentialHours!=null">جمع زمان تقریبی تولید در فرض انجام پشت‌سرهم: {{hoursText(result.sequentialHours)}}. ظرفیت آزاد، تولید موازی و صف سفارش مشخص نشده؛ این موعد تحویل نیست.</p>
+  </template>
   <button v-if="result?.status!=='cancelled'&&!busy&&!failed" type="button" class="secondary" @click="load">بررسی دوباره زمان</button>
  </div>
 </template>

@@ -37,3 +37,14 @@ export async function saveHourlyScenario(db,scope,body){
  const result=await db.prepare("INSERT INTO saba_hourly_scenario_v1(shop,code,unit,scenario,source,updated_at) VALUES(?,?,?,?,?,?) ON CONFLICT(shop,code,unit) DO UPDATE SET scenario=excluded.scenario,source=excluded.source,updated_at=excluded.updated_at").bind(scope.shop,scope.code,scope.unit,JSON.stringify(scenario),body.source.trim(),Date.now()).run()
  return result?.meta?.changes===1
 }
+
+export async function readNormalDay(db,shop){
+ if(!['1','2'].includes(shop))return null
+ const row=await db.prepare("SELECT minutes,source,updated_at AS updatedAt FROM saba_hourly_normal_day_v1 WHERE shop=?").bind(shop).first()
+ return row&&Number.isSafeInteger(row.minutes)&&row.minutes>0&&row.minutes<=1440?row:null
+}
+export async function saveNormalDay(db,shop,body){
+ if(!['1','2'].includes(shop)||body.confirmed!==true||!Number.isSafeInteger(body.minutes)||body.minutes<1||body.minutes>1440||typeof body.source!=='string'||body.source.trim().length<3||body.source.length>240)return false
+ const r=await db.prepare("INSERT INTO saba_hourly_normal_day_v1(shop,minutes,source,updated_at) VALUES(?,?,?,?) ON CONFLICT(shop) DO UPDATE SET minutes=excluded.minutes,source=excluded.source,updated_at=excluded.updated_at").bind(shop,body.minutes,body.source.trim(),Date.now()).run()
+ return r?.meta?.changes===1
+}
