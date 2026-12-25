@@ -48,3 +48,12 @@ test('pending-only candidate may prepare route before acceptance without claimin
  const r=makeManagerContext(prospective,{...draft,fulfilled:[]});assert.equal(r.ok,true)
  assert.equal(r.context.fulfilled.length,0);assert.equal(r.context.recipes.length,2)
 })
+
+test('optional verified per-worker productivity is preserved; extra final SKU creates no demand',()=>{
+ const s={...source,orders:[],finalProducts:[{code:set,name:'ست آزمایشی',unit:'ست',hasFormula:true}]}
+ const result=makeManagerContext(s,{...draft,fulfilled:[],extraProducts:[set],routes:[{...routes[0],workerDailyRate:'2'},routes[1]]})
+ assert.equal(result.ok,true);assert.equal(result.context.recipes[0].workerDailyRate,2)
+ assert.deepEqual(result.context.capacityProducts,[{code:set,unit:'ست'}]);assert.deepEqual(result.context.fulfilled,[])
+ assert.equal(makeManagerContext(s,{...draft,fulfilled:[],extraProducts:[set],routes:[{...routes[0],workerDailyRate:'99'},routes[1]]}).reason,'worker-rate-invalid:'+set)
+ assert.equal(makeManagerContext(s,{...draft,fulfilled:[],extraProducts:['9999999']}).reason,'final-product-invalid')
+})

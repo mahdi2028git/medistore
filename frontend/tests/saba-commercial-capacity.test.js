@@ -86,3 +86,30 @@ test('joint same-day cart cannot sell the same shared work-centre slot twice',()
  const historyOnly=jointCapacityToPromise({...input,context:{...shared,stockConfirmed:false,reference:{source:'SYNTHETIC old reference',through:'1405/09/01',asOf:null,rows:[{warehouse:'finished-warehouse',code:sets,unit:'ست',balance:999}]}}},[x,y])
  assert.equal(historyOnly.unknown,true);assert.deepEqual(historyOnly.lines.map(x=>x.maxAcceptable),[null,null])
 })
+
+test('decision trace deducts protected cut stock and verified raw stock exactly; crew unknown unless measured',()=>{
+ const c={...context,recipes:context.recipes.map(r=>({...r,workerDailyRate:r.stage==='برش'?4:2}))}
+ const p=run([first],{context:c,traceRequirements:true}),d=p.decision
+ assert.equal(d.known,true);assert.equal(d.finishable,true)
+ const gown=d.stages.find(r=>r.code===g),trouser=d.stages.find(r=>r.code===t),hat=d.stages.find(r=>r.code===h),material=d.materials.find(r=>r.code===raw)
+ assert.deepEqual([gown.gross,gown.stockUsed,gown.net],[5,0,5])
+ assert.deepEqual([trouser.gross,trouser.stockUsed,trouser.net],[10,4,6])
+ assert.deepEqual([hat.gross,hat.stockUsed,hat.net],[5,5,0])
+ assert.deepEqual([material.gross,material.stockUsed,material.net],[11,11,0])
+ assert.equal(d.resources.find(r=>r.resource==='sew-pack').crewRequired,3)
+ assert.equal(d.resources.find(r=>r.resource==='cut-line').crewRequired,2)
+ assert.ok(d.workdays>=d.scheduledDays)
+ assert.deepEqual(p.bufferDecision.materials,[])
+ const unknown=run([first],{traceRequirements:true}).decision
+ assert.equal(unknown.resources.find(r=>r.resource==='sew-pack').crewRequired,null)
+})
+test('new candidate decision shows shortfall and feasible subset without consuming the confirmed base twice',()=>{
+ const limited={...context,buffer:[],stock:[stock('materials',raw,'متر',1),stock('finished-warehouse',sets,'ست',0),stock('finished-warehouse',pill,'عدد',0)],recipes:[final(sets,'ست','ست',[ingredient('materials',raw,'متر',1)]),final(pill,'روبالشی','عدد',[ingredient('materials',raw,'متر',1)])]}
+ const x=order('x',sets,1,false),y=order('y',pill,1,false),input={shop,month,asOf,orders:[],context:limited}
+ const d=jointCapacityToPromise(input,[x,y])
+ assert.equal(d.fullCartFeasible,false)
+ assert.deepEqual([d.requestedDecision.materials[0].gross,d.requestedDecision.materials[0].stockUsed,d.requestedDecision.materials[0].net],[2,1,1])
+ assert.deepEqual([d.acceptedDecision.materials[0].gross,d.acceptedDecision.materials[0].stockUsed,d.acceptedDecision.materials[0].net],[1,1,0])
+ const unknown=capacityToPromise({...input,context:{...limited,stock:limited.stock.filter(s=>s.code!==raw)}},x)
+ assert.equal(unknown.unknown,true);assert.equal(unknown.remainingCapacity,null)
+})
