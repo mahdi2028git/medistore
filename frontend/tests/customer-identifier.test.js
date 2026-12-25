@@ -49,3 +49,16 @@ test('embedded SMS uses existing start/verify with automatic initial send, name 
  assert.match(template.content,/autocomplete="one-time-code"/)
  assert.match(template.content,/v-if="!embedded" type="button" class="secondary" :aria-expanded="expanded"/)
 })
+
+test('provider unavailability retains identifier, applies cooldown and offers explicit existing email or Google fallback',()=>{
+ const {template,scriptSetup}=component('SmsCustomerEntry.vue'),parent=component('Storefront.vue')
+ const send=scriptSetup.content.slice(scriptSetup.content.indexOf('async function send()'),scriptSetup.content.indexOf('async function verify()'))
+ assert.match(send,/status===429\|\|!status\|\|status>=500/)
+ assert.match(send,/retryAt\.value=Math\.max\(retryAt\.value,now\.value\+60000\)/)
+ assert.match(send,/providerUnavailable\.value=true/)
+ assert.doesNotMatch(send,/phone\.value\s*=|setTimeout\(|void send\(/)
+ assert.match(template.content,/شماره واردشده حفظ شده است|providerUnavailable/)
+ assert.match(template.content,/emit\('use-email'\)/)
+ assert.match(parent.template.content,/@use-email="restartIdentifier"/)
+ assert.match(parent.template.content,/ادامه با گوگل/)
+})
