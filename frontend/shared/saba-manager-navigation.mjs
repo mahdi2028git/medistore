@@ -1,0 +1,18 @@
+// Manager navigation only. Server authorization remains the authority for each route.
+const link=(text,href,icon='•')=>({text,href,icon})
+export function sabaManagerGroups(scope){
+ if(scope?.manager!==true)return []
+ const admin=scope.admin===true
+ return [
+  {title:'تولید',items:[
+   link('برنامه کارگاه ۱','/production?workshop=1','▦'),link('برنامه کارگاه ۲','/production?workshop=2','▦'),
+   link('اهداف کالاها','/dashboard/saba-product-targets','◎'),link('ظرفیت ساعتی','/dashboard/saba-hourly-capacity','◷'),link('تنظیمات برنامه','/dashboard/saba-production-settings','⚙')
+  ]},
+  {title:'گزارش‌ها',items:[link('گزارش‌ها','/surveys','▤'),...(admin?[link('ظرفیت و منابع','/dashboard/saba-capacity-report','▥'),link('برنامه ماهانه تفصیلی','/dashboard/saba-capacity-survey?monthly=1','▦')]:[link('عملکرد واقعی','/dashboard/saba-production-review','▥')])]},
+  {title:'هزینه و سفارش',items:[link('هزینه و زمان','/dashboard/saba-production-cost','▤'),...(admin?[link('سفارش مشتریان','/dashboard/saba-customer-production-orders','▤')]:[])]},
+  {title:'انبار و تیم',items:[link('میز کار تیمی','/dashboard/planning','▦'),...(admin?[link('تولیدیار صبا','/dashboard/saba-production-planner/','⌘'),link('برآورد مسیر ساخت','/dashboard/saba-production-planner/#estimate','↗')]:[link('گردش انبار','/dashboard/saba-flow-review','↗')])]},
+  ...(admin?[{title:'مدیریت',items:[link('مدیریت فروشگاه','/dashboard','▦'),link('ثبت گزارش قدیمی','/dashboard/saba-capacity-survey','▤')]}]:[])
+ ]
+}
+export const sabaDashboardLink=link('داشبورد صبا','/dashboard/saba-management','▥')
+export const sabaQuickLinks=Object.freeze([sabaDashboardLink,link('اهداف','/dashboard/saba-product-targets'),link('ظرفیت','/dashboard/saba-hourly-capacity'),link('گزارش‌ها','/surveys')])

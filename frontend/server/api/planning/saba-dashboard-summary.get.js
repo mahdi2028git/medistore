@@ -7,7 +7,7 @@ import {tehranToday} from '../../../shared/saba-survey.mjs'
 import {officialCalendarKnown} from '../../../shared/saba-period.mjs'
 export default defineEventHandler(async event=>{
  const scope=await requireSabaPlanningManager(event)
- if(getQuery(event).access==='1')return {manager:true}
+ if(getQuery(event).access==='1')return {manager:true,admin:scope.admin===true}
  const today=tehranToday(),month=getQuery(event).month??today.slice(0,7)
  if(typeof month!=='string'||!/^14\d{2}\/(0[1-9]|1[0-2])$/.test(month)||!officialCalendarKnown(month.replace('/','-'))||month>today.slice(0,7))throw createError({statusCode:400,statusMessage:'ماه معتبر لازم است'})
  const db=event.context.cloudflare?.env?.DB

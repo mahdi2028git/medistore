@@ -1,4 +1,7 @@
 <script setup>
+import SabaManagerNav from '../components/SabaManagerNav.vue'
+import {useSabaManagerNavigationScope} from '../composables/useSabaManagerNavigationScope.js'
+const navScope=useSabaManagerNavigationScope()
 import {validateProductionSnapshot,summarizeProduction} from '../shared/saba-production-review.mjs'
 definePageMeta({path:'/dashboard/saba-production-review'})
 useHead({title:'عملکرد واقعی و برنامهٔ تولید صبا',meta:[{name:'robots',content:'noindex, nofollow'}]})
@@ -29,7 +32,7 @@ async function save(){
 </script>
 <template>
 <main dir="rtl" class="review">
-<header><NuxtLink to="/dashboard/planning">بازگشت به میز کار صبا</NuxtLink> · <NuxtLink to="/dashboard/saba-daily-report">ثبت گزارش روزانه و عملکرد ایستگاه‌ها</NuxtLink><h1>عملکرد و برنامهٔ تولید صبا</h1><p>دادهٔ ثبت‌شدهٔ سپیدار و سناریوی ظرفیت، جدا از موجودی فروشگاه</p></header>
+<header><SabaManagerNav :scope="navScope"/><h1>عملکرد و برنامهٔ تولید صبا</h1><p>دادهٔ ثبت‌شدهٔ سپیدار و سناریوی ظرفیت، جدا از موجودی فروشگاه</p></header>
 <p role="status">{{message}}</p>
 <button type="button" :disabled="busy" @click="refresh">به‌روزرسانی گزارش</button>
 <template v-if="ready">
@@ -41,7 +44,7 @@ async function save(){
 <section><h2>جزئیات تطبیق و برنامه</h2><div class="controls"><select v-model="view"><option value="production">رسید تولید</option><option value="forecasts">سناریوی برنامه</option><option value="orders">سفارش تولید</option><option value="consumption">خروج مصرف مواد</option><option value="discrepancies">مغایرت‌ها</option></select><select v-model="workshop"><option value="all">همه کارگاه‌ها</option><option value="1">کارگاه ۱</option><option value="2">کارگاه ۲</option></select><input v-model="search" placeholder="جستجوی نام یا کد کالا و شماره سند"></div>
 <p>{{fmt(filtered.length)}} ردیف</p><div class="scroll"><table><thead><tr><th>شناسه / کالا</th><th>کارگاه / دوره</th><th>مقدار</th><th>جزئیات</th></tr></thead><tbody><tr v-for="(r,i) in filtered" :key="i"><td>{{r.name}}<br><small>{{r.sku}}</small></td><td>{{r.workshop?'کارگاه '+r.workshop:''}}<br>{{r.month||r.date||r.period}}</td><td>{{fmt(r.quantity===undefined?r.bookQuantity:r.quantity)}} {{r.unit}}</td><td>{{r.stream||r.note||''}}<br v-if="r.id||r.orderId"> {{r.id||r.orderId||''}} {{r.documentId?' / '+r.documentId:''}}<span v-if="r.expectedQuantity!==undefined"> / مقدار مورد انتظار: {{fmt(r.expectedQuantity)}}</span></td></tr></tbody></table></div></section>
 </template><p v-else>هنوز گزارشی وارد نشده است.</p>
-</template></main>
+</template><SabaManagerNav :scope="navScope" mode="footer"/></main>
 </template>
 <style scoped>
 .review{max-width:1100px;margin:auto;padding:1rem;color:#173844}.review header{margin-bottom:1rem}.review section{margin:1rem 0;padding:1rem;border:1px solid #cadade;border-radius:12px;background:#fff}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:.8rem}.cards div{background:#eef6f5;padding:1rem;border-radius:10px}.cards strong{display:block;font-size:1.3rem}.controls{display:flex;gap:.7rem;flex-wrap:wrap}.review input,.review select,.review button{font:inherit;padding:.6rem;border-radius:6px;border:1px solid #9fb7bd;margin:.3rem}.review button{background:#087e83;color:#fff}.review button:disabled{opacity:.5}.scroll{overflow:auto}table{border-collapse:collapse;min-width:580px;width:100%}td,th{padding:.6rem;border-bottom:1px solid #dde7e9;text-align:right}small{color:#596f78}

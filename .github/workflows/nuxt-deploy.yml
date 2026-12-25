@@ -111,6 +111,14 @@ jobs:
           done
           status="$(curl -sS --max-time 25 -o /dev/null -w '%{http_code}' 'https://meditoos.ir/api/admin/saba-production-timeline?month=1405%2F09&workshop=1')"
           case "$status" in 401|403) ;; *) exit 1 ;; esac
+      - name: Verify manager navigation denies anonymous visitors
+        run: |
+          set -eu
+          for path in /dashboard/saba-management '/api/planning/saba-dashboard-summary?access=1' /api/planning/saba-dashboard-summary; do
+            status="$(curl -sS --max-time 25 -o /tmp/saba-nav-denied -w '%{http_code}' "https://meditoos.ir$path")"
+            case "$status" in 401|403) ;; *) echo "Unexpected status $status at $path"; exit 1 ;; esac
+          done
+          echo 'Manager dashboard and navigation scope denied anonymously.'
       - name: Verify public customer request and private commercial inbox without writing an order
         run: |
           set -eu
