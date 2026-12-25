@@ -30,8 +30,11 @@ self.addEventListener('fetch',event=>{const r=event.request,u=new URL(r.url);if(
   const saved=cache.then(c=>c?.match(key)).catch(()=>undefined);
   const isCatalog=res=>res?.ok&&!res.redirected&&res.headers.get('content-type')?.includes('application/json');
   const controller=new AbortController();
-  const hard=setTimeout(()=>controller.abort(),8000);
-  const network=Promise.resolve().then(()=>fetch(r,{credentials:'omit',signal:controller.signal})).catch(()=>undefined).finally(()=>clearTimeout(hard));
+  // A cold catalog has no usable fallback. Do not invent a network deadline.
+  // When a saved copy exists, cap only the background refresh.
+  let hard,finished=false;
+  saved.then(copy=>{if(copy&&!finished)hard=setTimeout(()=>controller.abort(),8000)}).catch(()=>{});
+  const network=Promise.resolve().then(()=>fetch(r,{credentials:'omit',signal:controller.signal})).catch(()=>undefined).finally(()=>{finished=true;if(hard!==undefined)clearTimeout(hard)});
   // Save a fresh reply in the background without delaying the response to the page.
   event.waitUntil(network.then(response=>{
    if(!isCatalog(response))return;
