@@ -69,3 +69,7 @@ CREATE TABLE IF NOT EXISTS sms_credit_probes(probe_id TEXT PRIMARY KEY,created_a
 
 -- Operator-armed one-shot SMS test; no recipient, code, message ID, or raw provider response.
 CREATE TABLE IF NOT EXISTS sms_send_probes(probe_id TEXT PRIMARY KEY,created_at INTEGER NOT NULL,completed_at INTEGER,category TEXT NOT NULL,http_status INTEGER,provider_status INTEGER);
+
+-- Customer-owned private profile; addresses are never part of public catalog.
+CREATE TABLE IF NOT EXISTS customer_profile_details(user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,province TEXT NOT NULL DEFAULT '',city TEXT NOT NULL DEFAULT '',address TEXT NOT NULL DEFAULT '',postal_code TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS customer_profile_email_challenges(user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,base_email TEXT NOT NULL,target_email TEXT NOT NULL,digest TEXT NOT NULL,expires_at INTEGER NOT NULL,created_at INTEGER NOT NULL,delivered INTEGER NOT NULL CHECK(delivered IN (0,1)),claim TEXT);
