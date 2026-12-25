@@ -115,9 +115,9 @@ onBeforeUnmount(()=>{currentPassword.value='';code.value='';clearPassword()})
  </section>
 </template>
 <style scoped>
-.profile-page{max-width:38rem;margin:1.5rem auto;padding:1rem}
-.profile-page section{margin:1rem 0;padding:1rem;border:1px solid #d5e5e8;border-radius:12px}
-.profile-page form,.profile-page label{display:grid;gap:.55rem;margin-block:.6rem}
+.profile-page{width:100%;max-width:38rem;min-width:0;box-sizing:border-box;margin:1.5rem auto;padding:clamp(.65rem,3vw,1rem)}
+.profile-page section{width:100%;max-width:100%;min-width:0;box-sizing:border-box;margin:1rem 0;padding:clamp(.65rem,3vw,1rem);border:1px solid #d5e5e8;border-radius:12px}
+.profile-page form,.profile-page label{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:.55rem;margin-block:.6rem}
 .profile-page input,.profile-page textarea{width:100%;min-height:44px;font-size:16px;padding:.5rem;box-sizing:border-box}
 .profile-page a{display:inline-block;margin:.4rem 0}
 </style>
