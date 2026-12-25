@@ -1,3 +1,7 @@
+import {readPlannerGoods} from '../../utils/saba-planner-goods.js'
+import {sabaGoods} from '../../utils/saba-goods.js'
+import {registrationSeed} from '../../utils/registration-seed.js'
+import {plannerCatalog} from '../../saba/planner-catalog.mjs'
 import {selectedBomIsVerified} from '../../utils/saba-commercial-bom-verification.mjs'
 import {requireCatalogAdmin} from '../../utils/catalog-admin'
 import {solar,tehranToday,monthDates} from '../../../shared/saba-survey.mjs'
@@ -12,6 +16,7 @@ export async function confirmedOrders(db,shop,last){
  if(!results||results.length>maxLines)fail(409,'سفارش‌های باز نیازمند بستن و تخصیص‌اند؛ برنامه ناقص نمایش داده نمی‌شود.')
  return results.map(r=>({id:r.request_id+':'+r.line_number,shop,code:r.product_code,name:r.product_name,unit:r.unit,quantity:r.quantity,dueDate:r.due_date,urgent:r.urgent===1,kind:r.kind,confirmed:true}))
 }
+function capacityProducts(context){return (context?.capacityProducts||[]).map(p=>({...p,name:context.recipes.find(r=>r.code===p.code&&r.unit===p.unit)?.name||p.code}))}
 function parseState(row){if(!row)return {revision:0,context:null,assignments:[]};try{const assignments=JSON.parse(row.assignments),context=JSON.parse(row.context);if(!Array.isArray(assignments))throw Error();return {revision:row.revision,context,assignments}}catch{fail(503,'نسخه ذخیره‌شده برنامه قابل خواندن نیست.')}}
 export default defineEventHandler(async event=>{
  setHeader(event,'Referrer-Policy','no-referrer')
@@ -26,19 +31,29 @@ export default defineEventHandler(async event=>{
  let context=saved.context
  if(method==='POST'){
   const body=await readBody(event)
-  if(!body||JSON.stringify(body).length>500000||body.revision!==saved.revision||!['preview','save','promise'].includes(body.action))fail(409,'نسخه برنامه تغییر کرده یا درخواست نامعتبر است.')
+  if(!body||JSON.stringify(body).length>500000||body.revision!==saved.revision||!['preview','save','promise','headroom'].includes(body.action))fail(409,'نسخه برنامه تغییر کرده یا درخواست نامعتبر است.')
   context=body.context??saved.context
   if(!validatePlanningContext(context,{shop,asOf:today}))fail(422,'موجودی آزاد به تفکیک انبار، فرمول، ظرفیت مشترک و تخصیص واقعی همان تاریخ باید تأیید شوند.')
   const bomRow=await db.prepare('SELECT payload FROM saba_operator_bom_snapshot WHERE id=1').first()
   let bom;try{bom=JSON.parse(bomRow?.payload||'null')}catch{}
   if(!selectedBomIsVerified(context,bom))fail(422,'فرمول انتخابی با فایل خصوصی معتبر تطبیق ندارد.')
+  if(body.action==='headroom'){
+   if(orders.length>150||context.recipes.length>300)return {promise:{unknown:true,reason:'scope-too-large-for-preview',remainingCapacity:null}}
+   const selected=capacityProducts(context).find(p=>p.code===body.code&&p.unit===body.unit)
+   if(!selected)return {promise:{unknown:true,reason:'candidate-route-or-stock-unknown',remainingCapacity:null}}
+   const raw=await readPlannerGoods(db),saleable=new Set(raw.filter(g=>g.saleable===true||g.saleable===1).map(g=>String(g.code)))
+   const exact=plannerCatalog(raw,sabaGoods,registrationSeed).find(g=>g.code===selected.code&&g.active&&g.kind==='محصول تولیدی'&&String(g.shop)===shop&&g.basis===selected.unit&&saleable.has(g.code))
+   if(!exact)return {promise:{unknown:true,reason:'candidate-route-or-stock-unknown',remainingCapacity:null}}
+   const candidate={id:'headroom-'+selected.code+'-'+selected.unit,code:selected.code,name:selected.name,shop,unit:selected.unit,quantity:1,dueDate:last,confirmed:false}
+   return {promise:capacityToPromise({shop,month,asOf:today,orders,context,previousAssignments:saved.assignments},candidate)}
+  }
   if(body.action==='promise'){
    const candidate={...body.candidate,confirmed:false}
    if(!candidate?.dueDate?.startsWith(month+'/')||orders.some(o=>o.id===candidate.id))fail(400,'سفارش موردی معتبر نیست.')
    return {promise:capacityToPromise({shop,month,asOf:today,orders,context,previousAssignments:saved.assignments},candidate)}
   }
-  const plan=computeCommercialCapacity({shop,month,asOf:today,orders,context,previousAssignments:saved.assignments})
-  if(body.action==='preview')return {shop,month,asOf:today,revision:saved.revision,planStatus:'proposal',plan}
+  const plan=computeCommercialCapacity({shop,month,asOf:today,orders,context,previousAssignments:saved.assignments,traceRequirements:true})
+  if(body.action==='preview')return {shop,month,asOf:today,revision:saved.revision,planStatus:'proposal',plan,capacityProducts:capacityProducts(context)}
   if(!plan.ready||!plan.finishable||body.managerConfirmed!==true)fail(422,'برنامه نیازمند رفع کسری و تأیید مدیر است.')
   const assignments=JSON.stringify([...plan.frozen,...plan.assignments]),raw=JSON.stringify({...context,demandVersion:commercialDemandVersion(orders)}),now=Math.floor(Date.now()/1000)
   if(assignments.length>1000000)fail(422,'حجم برنامه بیش از حد مجاز است.')
@@ -46,12 +61,12 @@ export default defineEventHandler(async event=>{
   // atomic, guard exact row count by indexed scope; quantities never update.
   const conditional=saved.revision===0?db.prepare("INSERT INTO saba_commercial_plan_state_v1(shop,month,revision,revised_at,context,assignments) SELECT ?,?,1,?,?,? WHERE (SELECT COUNT(*) FROM saba_commercial_demand_v1 WHERE shop=? AND due_date<=?)=? ON CONFLICT(shop,month) DO NOTHING").bind(shop,month,now,raw,assignments,shop,last,orders.length):db.prepare("UPDATE saba_commercial_plan_state_v1 SET revision=revision+1,revised_at=?,context=?,assignments=? WHERE shop=? AND month=? AND revision=? AND (SELECT COUNT(*) FROM saba_commercial_demand_v1 WHERE shop=? AND due_date<=?)=?").bind(now,raw,assignments,shop,month,saved.revision,shop,last,orders.length)
   const result=await conditional.run();if(result?.meta?.changes!==1)fail(409,'سفارش یا برنامه تغییر کرده؛ دوباره بررسی کنید.')
-  return {shop,month,asOf:today,revision:saved.revision+1,planStatus:'current',plan}
+  return {shop,month,asOf:today,revision:saved.revision+1,planStatus:'current',plan,capacityProducts:capacityProducts(context)}
  }
  // No write on GET, no inference from a stale or missing snapshot. Preserve
  // frozen history in the state; current plan is a proposal until saved again.
  if(context?.asOf!==today)context=null
  else if(context){try{const source=await db.prepare('SELECT payload FROM saba_operator_bom_snapshot WHERE id=1').first();if(!selectedBomIsVerified(context,JSON.parse(source?.payload||'null')))context=null}catch{context=null}}
- const plan=computeCommercialCapacity({shop,month,asOf:today,orders,context,previousAssignments:saved.assignments})
- return {shop,month,asOf:today,revision:saved.revision,planStatus:saved.revision&&!context?'stale':commercialPlanStatus(saved,orders,today),plan,frozen:saved.assignments.filter(r=>r.date<=today),stateAvailable:!!row}
+ const plan=computeCommercialCapacity({shop,month,asOf:today,orders,context,previousAssignments:saved.assignments,traceRequirements:true})
+ return {shop,month,asOf:today,revision:saved.revision,planStatus:saved.revision&&!context?'stale':commercialPlanStatus(saved,orders,today),plan,capacityProducts:capacityProducts(context),frozen:saved.assignments.filter(r=>r.date<=today),stateAvailable:!!row}
 })
