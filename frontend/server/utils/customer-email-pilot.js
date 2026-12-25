@@ -1,6 +1,6 @@
 import {createHash, randomBytes} from 'node:crypto'
 import {normalizeProfileEmail,issueProfileEmail,markProfileEmailSent,finishProfileEmail} from './customer-profile-core.mjs'
-import {getDB,currentUser,passwordHash} from './db'
+import {getDB,currentUser,passwordHash,verifyPassword} from './db'
 import {mailjetPilotSender} from './customer-email-mailjet'
 import {resendPilotSender} from './customer-email-resend'
 import {gmailPilotSender} from './customer-email-gmail'
@@ -117,6 +117,13 @@ export async function finishEmail(event,body){
  return accepted
 }
 
+async function profileChangeCredential(db,user,password){
+ if(user.email.endsWith('@sms.meditoos.invalid'))return undefined
+ if(typeof password!=='string'||!password||password.length>128)throw createError({statusCode:403,message:'رمز فعلی حساب را وارد کنید.'})
+ const row=await db.prepare("SELECT u.password_hash,u.salt FROM users u WHERE u.id=? AND u.email=? AND u.role='customer' AND NOT EXISTS(SELECT 1 FROM customer_google_identities g WHERE g.user_id=u.id)").bind(user.id,user.email).first()
+ if(!row||!await verifyPassword(password,row.salt,row.password_hash))throw createError({statusCode:403,message:'تأیید رمز فعلی ممکن نیست. حساب‌های متصل به گوگل از این مسیر تغییر ایمیل نمی‌دهند.'})
+ return {hash:row.password_hash,salt:row.salt}
+}
 export async function beginProfileEmail(event,body){
  emailPrivate(event);requireSameOrigin(event)
  const transport=config(event)
@@ -128,7 +135,8 @@ export async function beginProfileEmail(event,body){
  const ip=getHeader(event,'CF-Connecting-IP')||'shared'
  if(!(await quota(db,'ip:'+ip,15))||!(await quota(db,'customer:'+user.id,4))||!(await quota(db,'profile-email:'+email,4)))throw createError({statusCode:429,message:'کمی بعد دوباره تلاش کنید.'})
  if(transport.publicAccess&&!(await quota(db,'public-resend',70,86400)))throw unavailable()
- const {token,digest:h}=await issueProfileEmail(db,user,email)
+ const credential=await profileChangeCredential(db,user,body?.currentPassword)
+ const {token,digest:h}=await issueProfileEmail(db,user,email,{credential})
  try{
   await transport.binding.send({from:sender,to:email,subject:'تأیید ایمیل حساب مدیتوس',text:'کد تأیید ایمیل حساب مدیتوس:\n'+token+'\nکد را فقط در بخش تکمیل حساب مدیتوس وارد کنید. این کد تا ۱۵ دقیقه معتبر است. اگر این درخواست را ثبت نکرده‌اید، پیام را نادیده بگیرید.'})
  }catch{
@@ -144,5 +152,10 @@ export async function completeProfileEmail(event,body){
  if(!transport)throw unavailable()
  const db=getDB(event),user=await currentUser(event)
  if(!user||user.role!=='customer')throw createError({statusCode:401,statusMessage:'Sign in required'})
+ if(!user.email.endsWith('@sms.meditoos.invalid')){
+  if(!(await quota(db,'profile-finish-ip:'+(getHeader(event,'CF-Connecting-IP')||'shared'),15))||!(await quota(db,'profile-finish-user:'+user.id,8)))throw createError({statusCode:429,message:'کمی بعد دوباره تلاش کنید.'})
+  const credential=await profileChangeCredential(db,user,body?.currentPassword)
+  return finishProfileEmail(db,user,body?.token,{credential,sessionToken:getCookie(event,'medisession')})
+ }
  return finishProfileEmail(db,user,body?.token)
 }

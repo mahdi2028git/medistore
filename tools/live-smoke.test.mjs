@@ -108,3 +108,14 @@ test('SMS status retains public boolean contract; unauthenticated credit probe d
  const admin=await get(base+'/api/admin/sms-provider-check',{method:'POST',headers:{origin:base,'content-type':'application/json'},body:'{}'})
  assert.equal(admin.status,403)
 })
+
+test('native customer profile page is reachable; anonymous private profile reads and writes denied',async()=>{
+ const page=await get(base+'/customer-profile')
+ assert.equal(page.status,200);assert.match(await page.text(),/تکمیل حساب/)
+ const privateProfile=await get(base+'/api/customer-profile')
+ assert.equal(privateProfile.status,401);assert.match(privateProfile.headers.get('cache-control')||'',/no-store/)
+ const save=await get(base+'/api/customer-profile',{method:'POST',headers:{origin:base,'content-type':'application/json'},body:JSON.stringify({action:'save'})})
+ assert.equal(save.status,401)
+ const send=await get(base+'/api/customer-profile',{method:'POST',headers:{origin:base,'content-type':'application/json'},body:JSON.stringify({action:'send-email'})})
+ assert.equal(send.status,401)
+})
