@@ -86,3 +86,11 @@ test('WebOTP accepts six digits only under secure browser capability and never s
  beginWebOtp({...options,navigator:{credentials:{get(){throw Error('not supported')}}}})
  assert.deepEqual(values,['123456'])
 })
+
+test('mobile-only account displays one welcoming greeting rather than its login method',()=>{
+ const {template}=component('Storefront.vue')
+ const section=template.content.slice(template.content.indexOf('<section v-if="view===\'account\'"'),template.content.indexOf('<section v-if="view===\'home\'" class="hospital-purchasing"'))
+ assert.match(section,/v-else-if="user"><p v-if="user.email">خوش آمدید \{\{user.name\}\}<\/p><p v-if="user.email">\{\{user.email\}\}<\/p><p v-else>خوش آمدید<\/p>/)
+ assert.doesNotMatch(section,/حساب پیامکی/)
+ assert.match(section,/نقش حساب/)
+})
