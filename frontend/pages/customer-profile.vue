@@ -3,7 +3,8 @@ useSeoMeta({title:'تکمیل حساب | مدیتوس',robots:'noindex, nofollow
 useHead({meta:[{name:'referrer',content:'no-referrer'}]})
 const {data:profile,pending,error,refresh}=useFetch('/api/customer-profile',{server:false})
 const fields=reactive({name:'',province:'',city:'',address:'',postalCode:''})
-watch(profile,value=>{if(value)for(const key of Object.keys(fields))fields[key]=key==='name'&&value.name==='کاربر مدیتوس'?'':value[key]||''},{immediate:true})
+let initialized=false
+watch(profile,value=>{if(value&&!initialized){initialized=true;for(const key of Object.keys(fields))fields[key]=key==='name'&&value.name==='کاربر مدیتوس'?'':value[key]||''}},{immediate:true})
 const email=ref(''),code=ref(''),sent=ref(false),busy=ref(false),message=ref(''),problem=ref(false)
 async function run(action){
  if(busy.value)return
