@@ -117,7 +117,8 @@ test('SMS reset targets only prelinked email customers and revokes sessions once
  assert.equal(x.messages.length,1)
  const code=x.messages[0].code
  await assert.rejects(x.consume(challenge.challengeId,code),{statusCode:401})
- const finish=finishSmsReset({db:x.db,config:c,id:challenge.challengeId,code,password:'synthetic-password',time:10811,hashPassword:async()=> 'new-hash'})
+ await assert.rejects(finishSmsReset({db:x.db,config:c,id:challenge.challengeId,code,password:'12345678',time:10811,hashPassword:async()=>{throw Error('short password must not be hashed')}}),{statusCode:400})
+ const finish=finishSmsReset({db:x.db,config:c,id:challenge.challengeId,code,password:'test-1234',time:10811,hashPassword:async()=> 'new-hash'})
  assert.deepEqual(await finish,{reset:true})
  assert.deepEqual(x.sql.prepare("SELECT id,password_hash FROM users ORDER BY id").all().map(row=>[row.id,row.password_hash]),[[10,'new-hash'],[11,'old']])
  assert.deepEqual(x.sql.prepare("SELECT token FROM sessions").all().map(row=>row.token),['other-session'])
