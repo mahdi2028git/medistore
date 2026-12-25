@@ -3,6 +3,7 @@ import {ref,onMounted} from 'vue'
 import SabaMonthly from '../components/SabaMonthly.vue'
 definePageMeta({path:'/dashboard/saba-production-settings'})
 useHead({title:'تنظیمات برنامه تولید صبا',meta:[{name:'robots',content:'noindex,nofollow'}]})
+const selectedWorkshop=useRoute().query.workshop==='2'?'2':'1',initialMonth=typeof useRoute().query.month==='string'?useRoute().query.month:''
 const state=ref('checking'),account=ref(null),catalog=ref([])
 async function load(){
  state.value='checking'
@@ -20,7 +21,7 @@ onMounted(load)
   <nav><NuxtLink to="/dashboard">بازگشت به مدیریت</NuxtLink><NuxtLink to="/production">مشاهده برنامه تولید</NuxtLink></nav>
   <h1>تنظیمات برنامه تولید</h1>
   <p>ماه و کارگاه را انتخاب کنید. تنظیمات تأییدشده برای همین ماه و کارگاه ذخیره می‌شوند.</p>
-  <SabaMonthly v-if="state==='ready'" :catalog="catalog" :snapshot="{jobs:[]}" :account="account" initial-shop="1" :standalone="true" :settings-mode="true"/>
+  <SabaMonthly v-if="state==='ready'" :catalog="catalog" :snapshot="{jobs:[]}" :account="account" :initial-shop="selectedWorkshop" :initial-month="initialMonth" :standalone="true" :settings-mode="true"/>
   <p v-else-if="state==='checking'" role="status">بررسی دسترسی مدیریت…</p>
   <p v-else-if="state==='error'">فهرست تولید دریافت نشد. <button @click="load">تلاش مجدد</button></p>
   <p v-else>دسترسی مدیر لازم است.</p>
