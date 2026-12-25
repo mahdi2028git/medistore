@@ -8,6 +8,7 @@ const parse=v=>{try{return JSON.parse(v)}catch{return null}}
 export const reviewAuditTable='saba_operator_report_review_audit'
 export const reviewAuditSchema="CREATE TABLE IF NOT EXISTS saba_operator_report_review_audit (request_id TEXT PRIMARY KEY,decision TEXT NOT NULL CHECK(decision IN ('approved','rejected')),reviewed INTEGER NOT NULL,reviewer_kind TEXT NOT NULL,reason TEXT NOT NULL,original_payload TEXT NOT NULL)"
 export const reviewInsertSql="INSERT INTO saba_operator_report_review_audit(request_id,decision,reviewed,reviewer_kind,reason,original_payload) SELECT request_id,?,?,'catalog-admin',?,payload FROM saba_daily_inbox WHERE request_id=? AND status='pending' AND payload=? AND json_valid(payload) AND json_extract(payload,'$.version')=? ON CONFLICT(request_id) DO NOTHING"
+export const reviewInsertWithActorSql=reviewInsertSql.replace("'catalog-admin'",'?')
 export const reviewUpdateSql="UPDATE saba_daily_inbox SET status=? WHERE request_id=? AND status='pending' AND payload=? AND EXISTS (SELECT 1 FROM saba_operator_report_review_audit a WHERE a.request_id=saba_daily_inbox.request_id AND a.decision=? AND a.reason=? AND a.original_payload=saba_daily_inbox.payload)"
 export const reviewLookupSql="SELECT i.request_id,i.received,i.status,i.payload,a.decision AS audited_decision,a.reason AS reviewed_reason,a.reviewed,a.reviewer_kind FROM saba_daily_inbox i LEFT JOIN saba_operator_report_review_audit a ON a.request_id=i.request_id AND a.original_payload=i.payload WHERE i.request_id=?"
 export function parseReviewDecision(body,today=tehranToday()){
@@ -29,7 +30,7 @@ export function readNativeReport(raw,today=tehranToday()){
 export function nativeReviewStatus(raw){
  if(!raw)return 'unknown'
  if(raw.status==='pending')return 'pending'
- if(['approved','rejected'].includes(raw.status)&&raw.audited_decision===raw.status&&Number.isSafeInteger(raw.reviewed)&&raw.reviewed>0&&raw.reviewer_kind==='catalog-admin')return raw.status
+ if(['approved','rejected'].includes(raw.status)&&raw.audited_decision===raw.status&&Number.isSafeInteger(raw.reviewed)&&raw.reviewed>0&&(raw.reviewer_kind==='catalog-admin'||/^planning-manager-[1-9]\d*$/.test(raw.reviewer_kind??'')))return raw.status
  return 'unknown'
 }
 export function verifyNativeForApproval(raw,snapshot,today=tehranToday()){
