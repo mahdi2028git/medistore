@@ -1,7 +1,7 @@
 <script setup>
 import {computed,ref,watch} from 'vue'
 import {csvOrSheetPaste,readWarehouseRows,requiredRecipeCodes,stockRequirements,makeManagerContext,inputKey} from '../shared/saba-commercial-manager-inputs.mjs'
-const props=defineProps({month:{type:String,required:true},shop:{type:String,required:true}})
+const props=defineProps({month:{type:String,required:true},shop:{type:String,required:true},pendingRequest:{type:Object,default:null}})
 const emit=defineEmits(['prepared','invalidate'])
 const source=ref(null),busy=ref(false),message=ref(''),paste=ref(''),cut=ref(''),draft=ref(null),closure=ref('')
 const required=computed(()=>draft.value?requiredRecipeCodes(source.value,draft.value.routes,draft.value.extraCuts):[])
@@ -25,10 +25,10 @@ function refreshRoutes(){
 }
 async function load(){
  busy.value=true;message.value='';emit('invalidate');source.value=null;draft.value=null;paste.value='';cut.value='';closure.value=''
- try{const x=await $fetch('/api/admin/saba-commercial-inputs',{query:{workshop:props.shop,month:props.month},cache:'no-store',retry:0});if(x.shop!==props.shop||x.month!==props.month)throw Error('scope');source.value=x;draft.value={shop:x.shop,asOf:x.asOf,stockSource:'',capacitySource:'',fulfillmentSource:'',confirmed:false,routes:[],stock:[],fulfilled:x.orders.map(r=>({id:r.id,quantity:''})),extraCuts:[],closed:[]};refreshRoutes()}
+ try{const x=await $fetch('/api/admin/saba-commercial-inputs',{query:{workshop:props.shop,month:props.month,...(props.pendingRequest?{pendingId:props.pendingRequest.id,pendingRevision:props.pendingRequest.revision,pendingDue:props.pendingRequest.due}:{})},cache:'no-store',retry:0});if(x.shop!==props.shop||x.month!==props.month)throw Error('scope');source.value=x;draft.value={shop:x.shop,asOf:x.asOf,stockSource:'',capacitySource:'',fulfillmentSource:'',confirmed:false,routes:[],stock:[],fulfilled:x.orders.map(r=>({id:r.id,quantity:''})),extraCuts:[],closed:[]};refreshRoutes()}
  catch(e){message.value=e.data?.statusMessage||'فرمول و سفارش‌ها دریافت نشد؛ دوباره تلاش کنید.'}finally{busy.value=false}
 }
-watch(()=>[props.month,props.shop],()=>{source.value=null;draft.value=null;emit('invalidate')})
+watch(()=>[props.month,props.shop,props.pendingRequest?.id,props.pendingRequest?.revision,props.pendingRequest?.due],()=>{source.value=null;draft.value=null;emit('invalidate')})
 watch(draft,()=>emit('invalidate'),{deep:true})
 function selectVariant(route){
  const f=source.value.goods.find(g=>g.code===route.code)?.variants.find(v=>v.key===route.formulaKey),old=route.materials
@@ -66,7 +66,7 @@ function prepare(){message.value='';const keep=new Set(stockNeeds.value.map(r=>i
   <template v-if="draft&&source">
    <p>کارگاه {{shop}} · تاریخ بررسی {{source.asOf}} · فرمول: {{source.bomFile}}</p>
    <datalist id="commercial-warehouse-codes"><option v-for="w in warehouses" :key="w.code" :value="w.code">{{w.name}}</option></datalist>
-   <h4>۱. فرمول، مسیر کارگاه و ظرفیت روزانه</h4>
+   <h4>۱. فرمول، مسیر کارگاه و ظرفیت روزانه</h4><p v-if="source.candidates?.length" class="hint">کالاهای درخواست در انتظار، فقط برای بررسی ظرفیت آمده‌اند؛ تا تأیید بازرگانی هیچ مقدار تقاضای قطعی اضافه نمی‌شود.</p>
    <p>کالاهای سفارش قطعی خودکار آمده‌اند. فرمول انتخابی اجزای لازم را اضافه می‌کند. ظرفیت منابع مشترک یک بار استفاده می‌شود؛ برای یک ایستگاه مشترک همان نام را وارد کنید. حداقل/هدف/حداکثر فقط نرخ همان کالا در همان ایستگاه است.</p>
    <div class="line"><label>ذخیرهٔ برش کالاهای دیگر<select v-model="cut"><option value="">انتخاب…</option><option v-for="g in cutOptions" :value="g.code" :key="g.code">{{g.name}}</option></select></label><button type="button" :disabled="!cut" @click="addCut">افزودن برش</button></div>
    <button v-for="c in draft.extraCuts" type="button" class="secondary" :key="c" @click="dropCut(c)">حذف {{source.goods.find(g=>g.code===c)?.name||c}} از ذخیره مستقل</button>
