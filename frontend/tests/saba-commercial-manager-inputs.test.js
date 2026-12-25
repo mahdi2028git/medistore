@@ -41,3 +41,10 @@ test('real XLSX round trip and exported historical balance cannot be imported as
  const noFree=makeManagerContext({...source,reference:{...source.reference,asOf:null,rows:[{warehouse:'cut-warehouse',code:cut,unit:'عدد',balance:900,reconciled:true}]}},{...draft,stock:draft.stock.filter(x=>x.code!==cut)})
  assert.equal(noFree.ok,false);assert.equal(noFree.reason,'stock-required:'+cut)
 })
+
+test('pending-only candidate may prepare route before acceptance without claiming fulfillment or demand',()=>{
+ const prospective={...source,orders:[],candidates:[{code:set,name:'ست آزمایشی',unit:'ست',quantity:5,dueDate:'1405/10/30'}]}
+ assert.deepEqual(requiredRecipeCodes(prospective,routes).map(r=>r.code),[set,cut])
+ const r=makeManagerContext(prospective,{...draft,fulfilled:[]});assert.equal(r.ok,true)
+ assert.equal(r.context.fulfilled.length,0);assert.equal(r.context.recipes.length,2)
+})
