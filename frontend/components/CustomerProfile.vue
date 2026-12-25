@@ -1,12 +1,16 @@
 <script setup>
 import CustomerAddressMap from './CustomerAddressMap.vue'
 import {prepareProfileDraft,confirmedProfileSave} from '../utils/customer-profile-draft.mjs'
+import {nextTick} from 'vue'
 const emit=defineEmits(['session-ended'])
 const {data:profile,pending,error,refresh}=useFetch('/api/customer-profile',{server:false})
+const route=useRoute()
+const passwordVisible=computed(()=>!!profile.value?.emailVerified)
+watch(passwordVisible,async visible=>{if(visible&&route.hash==='#password-settings'&&typeof document!=='undefined'){await nextTick();document.getElementById('password-settings')?.scrollIntoView({block:'start'})}},{immediate:true,flush:'post'})
 const fields=reactive({name:'',province:'',city:'',address:'',postalCode:'',latitude:null,longitude:null})
 let initialized=false
 watch(profile,value=>{if(value&&!initialized){initialized=true;for(const key of Object.keys(fields))fields[key]=key==='name'&&value.name==='کاربر مدیتوس'?'':key==='latitude'||key==='longitude'?value[key]??null:value[key]||''}},{immediate:true})
-const passwordStage=ref(''),passwordToken=ref(''),newPassword=ref(''),repeatPassword=ref('')
+const passwordStage=ref(''),passwordToken=ref(''),newPassword=ref(''),repeatPassword=ref(''),passwordMessage=ref(''),passwordProblem=ref(false),passwordBusy=ref(false)
 const email=ref(''),code=ref(''),currentPassword=ref(''),changing=ref(false),sent=ref(false),busy=ref(false),message=ref(''),problem=ref(false)
 const saving=ref(false),saveMessage=ref(''),saveProblem=ref(false)
 async function saveDetails(){
@@ -41,28 +45,30 @@ async function pasteCode(target){
  try{
   const value=(await navigator.clipboard.readText()).trim()
   if(!/^(?:[0-9۰-۹٠-٩]{6}|[a-f0-9]{64})$/.test(value))throw Error()
-  if(target==='password')passwordToken.value=value
-  else code.value=value
-  problem.value=false;message.value=''
- }catch{problem.value=true;message.value='کد را از ایمیل کپی کنید و در فیلد بچسبانید یا دستی بنویسید.'}
+  if(target==='password'){passwordToken.value=value;passwordProblem.value=false;passwordMessage.value=''}
+  else{code.value=value;problem.value=false;message.value=''}
+ }catch{const hint='کد را از ایمیل کپی کنید و در فیلد بچسبانید یا دستی بنویسید.';if(target==='password'){passwordProblem.value=true;passwordMessage.value=hint}else{problem.value=true;message.value=hint}}
 }
 function changeEmail(){sent.value=false;code.value='';currentPassword.value='';message.value=''}
 function cancelEmailChange(){changeEmail();changing.value=false;email.value=''}
-function clearPassword(){passwordStage.value='';passwordToken.value='';newPassword.value='';repeatPassword.value=''}
+function clearPassword(){passwordStage.value='';passwordToken.value='';newPassword.value='';repeatPassword.value='';passwordMessage.value='';passwordProblem.value=false}
 async function managePassword(action){
  if(busy.value||!profile.value?.emailVerified||!profile.value.email)return
- if(action==='finish'&&newPassword.value!==repeatPassword.value){problem.value=true;message.value='تکرار رمز عبور جدید با رمز عبور جدید یکسان نیست.';return}
- busy.value=true;problem.value=false;message.value=''
+ passwordProblem.value=false;passwordMessage.value=''
+ if(newPassword.value.length<12||newPassword.value.length>128){passwordProblem.value=true;passwordMessage.value='رمز عبور جدید باید ۱۲ تا ۱۲۸ کاراکتر باشد.';return}
+ if(newPassword.value!==repeatPassword.value){passwordProblem.value=true;passwordMessage.value='تکرار رمز عبور جدید با رمز عبور جدید یکسان نیست.';return}
+ if(action==='finish'&&(passwordStage.value!=='code'||!/^(?:[0-9۰-۹٠-٩]{6}|[a-f0-9]{64})$/.test(passwordToken.value.trim()))){passwordProblem.value=true;passwordMessage.value='کد تأیید ایمیل را وارد کنید.';return}
+ busy.value=true;passwordBusy.value=true;passwordMessage.value=action==='send'?'در حال درخواست کد تأیید…':'در حال بررسی کد و ذخیره رمز…'
  try{
   if(action==='send'){
-   await $fetch('/api/customer-email/start',{method:'POST',body:{purpose:'reset',email:profile.value.email}})
-   passwordStage.value='code';message.value='در صورت فعال بودن سرویس، کد تأیید به ایمیل تأییدشده شما فرستاده می‌شود.'
-  }else{
-   await $fetch('/api/customer-email/finish',{method:'POST',body:{purpose:'reset',token:passwordToken.value.trim(),email:profile.value.email,password:newPassword.value,confirmPassword:repeatPassword.value}})
-   clearPassword();passwordStage.value='done';message.value='رمز ذخیره شد. برای امنیت حساب دوباره وارد شوید.';emit('session-ended')
+   await $fetch('/api/customer-email/start',{method:'POST',body:{purpose:'reset',email:profile.value.email},retry:0,timeout:25000})
+   passwordToken.value='';passwordStage.value='code';passwordMessage.value='درخواست ثبت شد. کد تأیید را از ایمیل تأییدشده خود وارد کنید.'
+  }else if(action==='finish'){
+   await $fetch('/api/customer-email/finish',{method:'POST',body:{purpose:'reset',token:passwordToken.value.trim(),email:profile.value.email,password:newPassword.value,confirmPassword:repeatPassword.value},retry:0,timeout:25000})
+   clearPassword();passwordStage.value='done';passwordMessage.value='رمز ذخیره شد. برای امنیت حساب دوباره وارد شوید.';emit('session-ended')
   }
- }catch(e){problem.value=true;message.value=action==='finish'?'کد یا رمز را بررسی کنید. کد ممکن است منقضی شده باشد.':'درخواست انجام نشد. کمی بعد دوباره تلاش کنید.'}
- finally{busy.value=false}
+ }catch(e){passwordProblem.value=true;passwordMessage.value=action==='finish'?'کد یا رمز را بررسی کنید. اگر نتیجه ذخیره نامشخص است، دوباره وارد شوید.':'درخواست انجام نشد. کمی بعد دوباره تلاش کنید.'}
+ finally{busy.value=false;passwordBusy.value=false}
 }
 onBeforeUnmount(()=>{currentPassword.value='';code.value='';clearPassword()})
 </script>
@@ -75,6 +81,7 @@ onBeforeUnmount(()=>{currentPassword.value='';code.value='';clearPassword()})
   <template v-else-if="error||!profile"><p role="status">ابتدا وارد حساب مشتری شوید یا دوباره تلاش کنید.</p><a href="/login">ورود به مدیتوس</a> <button type="button" class="secondary" @click="refresh()">تلاش دوباره</button></template>
   <template v-else>
    <p v-if="profile.mobile" class="password-optional-note">می‌توانید با شماره همراه و کد تأیید وارد شوید. ساخت رمز عبور و افزودن ایمیل اجباری نیست.</p>
+   <a v-if="profile.emailVerified&&!changing" class="password-jump page-link" href="#password-settings">تنظیم / تغییر رمز عبور (اختیاری)</a>
    <section>
     <h2>اطلاعات شخصی و نشانی</h2>
     <p>اطلاعات را هر زمان خواستید تکمیل کنید. لازم نیست همه فیلدها را پر کنید.</p>
@@ -115,20 +122,22 @@ onBeforeUnmount(()=>{currentPassword.value='';code.value='';clearPassword()})
      <button type="button" class="secondary" :disabled="busy" @click="changeEmail">تغییر ایمیل یا درخواست کد تازه</button>
     </form>
    </section>
-   <section v-if="profile.emailVerified&&!changing">
-    <h2>{{profile.hasPassword?'تغییر رمز عبور (اختیاری)':'ساخت رمز عبور (اختیاری)'}}</h2>
-    <template>
-     <p>فقط اگر می‌خواهید رمز عبور بسازید یا تغییر دهید، کد تأیید ایمیل را درخواست کنید. این کار برای ذخیره اطلاعات حساب اجباری نیست. پس از تغییر رمز، برای امنیت دوباره وارد می‌شوید.</p>
-     <button v-if="!passwordStage" type="button" :disabled="busy" @click="managePassword('send')">ارسال کد تأیید برای {{profile.hasPassword?'تغییر رمز':'ساخت رمز'}}</button>
-     <form v-else @submit.prevent="managePassword('finish')">
+   <section v-if="profile.emailVerified&&!changing" id="password-settings">
+    <h2>تنظیم / تغییر رمز عبور (اختیاری)</h2>
+    <p>{{profile.hasPassword?'رمز عبور برای این حساب تنظیم شده است. در صورت تمایل آن را تغییر دهید.':'هنوز رمز عبور تنظیم نشده است. در صورت تمایل برای ورود با ایمیل و رمز، یک رمز انتخاب کنید.'}}</p>
+    <p>این کار برای ذخیره اطلاعات حساب اجباری نیست. پس از تأیید کد ایمیل و ذخیره رمز، برای امنیت دوباره وارد می‌شوید.</p>
+    <form novalidate @submit.prevent="managePassword(passwordStage==='code'?'finish':'send')">
+     <label>رمز عبور جدید (حداقل ۱۲ کاراکتر)<input v-model="newPassword" type="password" dir="ltr" autocomplete="new-password" minlength="12" maxlength="128" required></label>
+     <label>تکرار رمز عبور جدید<input v-model="repeatPassword" type="password" dir="ltr" autocomplete="new-password" minlength="12" maxlength="128" required></label>
+     <template v-if="passwordStage==='code'">
       <label>کد ۶ رقمی ایمیل<input v-model.trim="passwordToken" dir="ltr" inputmode="numeric" autocomplete="one-time-code" required maxlength="64" pattern="[0-9۰-۹٠-٩]{6}|[a-f0-9]{64}" autocapitalize="off" spellcheck="false"></label>
       <button type="button" class="secondary" :disabled="busy" @click="pasteCode('password')">چسباندن کد</button>
-      <label>رمز عبور جدید (حداقل ۱۲ کاراکتر)<input v-model="newPassword" type="password" dir="ltr" autocomplete="new-password" minlength="12" maxlength="128" required></label>
-      <label>تکرار رمز عبور جدید<input v-model="repeatPassword" type="password" dir="ltr" autocomplete="new-password" minlength="12" maxlength="128" required></label>
-      <button :disabled="busy">ذخیره رمز جدید</button>
-      <button type="button" class="secondary" :disabled="busy" @click="clearPassword">انصراف یا درخواست کد تازه</button>
-     </form>
-    </template>
+     </template>
+     <button type="submit" :disabled="busy" :aria-busy="passwordBusy">{{passwordBusy?'در حال بررسی…':passwordStage==='code'?'ذخیره رمز جدید':'ارسال کد تأیید ایمیل'}}</button>
+     <button v-if="passwordStage==='code'" type="button" class="secondary" :disabled="busy" @click="managePassword('send')">درخواست کد تازه</button>
+     <button v-if="passwordStage==='code'||newPassword||repeatPassword" type="button" class="secondary" :disabled="busy" @click="clearPassword">انصراف</button>
+     <p v-if="passwordMessage" class="save-feedback" :class="{'save-error':passwordProblem}" :role="passwordProblem?'alert':'status'">{{passwordMessage}}</p>
+    </form>
    </section>
    <p v-if="message" :role="problem?'alert':'status'">{{message}}</p>
   </template>
@@ -140,5 +149,6 @@ onBeforeUnmount(()=>{currentPassword.value='';code.value='';clearPassword()})
 .profile-page form,.profile-page label{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:.55rem;margin-block:.6rem}
 .profile-page input,.profile-page textarea{width:100%;min-height:44px;font-size:16px;padding:.5rem;box-sizing:border-box}
 .profile-page a{display:inline-block;margin:.4rem 0}
+.password-jump{display:block!important;width:fit-content;padding:.6rem .8rem;border:1px solid #c5dfe0;border-radius:8px}#password-settings{scroll-margin-top:1rem}
 .save-feedback{margin:.5rem 0 0;padding:.65rem .8rem;line-height:1.75;color:#17634c;background:#edf8f3;border:1px solid #c1e2d4;border-radius:8px}.save-feedback.save-error{color:#8e1638;background:#fff2f3;border-color:#efc5cc}
 </style>
