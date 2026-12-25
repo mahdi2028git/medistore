@@ -16,7 +16,7 @@ export async function confirmedOrders(db,shop,last){
  if(!results||results.length>maxLines)fail(409,'سفارش‌های باز نیازمند بستن و تخصیص‌اند؛ برنامه ناقص نمایش داده نمی‌شود.')
  return results.map(r=>({id:r.request_id+':'+r.line_number,shop,code:r.product_code,name:r.product_name,unit:r.unit,quantity:r.quantity,dueDate:r.due_date,urgent:r.urgent===1,kind:r.kind,confirmed:true}))
 }
-function capacityProducts(context){return (context?.capacityProducts||[]).map(p=>({...p,name:context.recipes.find(r=>r.code===p.code&&r.unit===p.unit)?.name||p.code}))}
+function capacityProducts(context){if(!Array.isArray(context?.capacityProducts)||!Array.isArray(context?.recipes))return [];return context.capacityProducts.map(p=>({...p,name:context.recipes.find(r=>r.code===p.code&&r.unit===p.unit)?.name||p.code}))}
 function parseState(row){if(!row)return {revision:0,context:null,assignments:[]};try{const assignments=JSON.parse(row.assignments),context=JSON.parse(row.context);if(!Array.isArray(assignments))throw Error();return {revision:row.revision,context,assignments}}catch{fail(503,'نسخه ذخیره‌شده برنامه قابل خواندن نیست.')}}
 export default defineEventHandler(async event=>{
  setHeader(event,'Referrer-Policy','no-referrer')
