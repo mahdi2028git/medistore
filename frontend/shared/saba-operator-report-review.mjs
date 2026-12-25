@@ -8,6 +8,7 @@ const parse=v=>{try{return JSON.parse(v)}catch{return null}}
 export const reviewAuditTable='saba_operator_report_review_audit'
 export const reviewAuditSchema="CREATE TABLE IF NOT EXISTS saba_operator_report_review_audit (request_id TEXT PRIMARY KEY,decision TEXT NOT NULL CHECK(decision IN ('approved','rejected')),reviewed INTEGER NOT NULL,reviewer_kind TEXT NOT NULL,reason TEXT NOT NULL,original_payload TEXT NOT NULL)"
 export const reviewInsertSql="INSERT INTO saba_operator_report_review_audit(request_id,decision,reviewed,reviewer_kind,reason,original_payload) SELECT request_id,?,?,'catalog-admin',?,payload FROM saba_daily_inbox WHERE request_id=? AND status='pending' AND payload=? AND json_valid(payload) AND json_extract(payload,'$.version')=? ON CONFLICT(request_id) DO NOTHING"
+export const reviewInsertWithActorSql=reviewInsertSql.replace("'catalog-admin'",'?')
 export const reviewUpdateSql="UPDATE saba_daily_inbox SET status=? WHERE request_id=? AND status='pending' AND payload=? AND EXISTS (SELECT 1 FROM saba_operator_report_review_audit a WHERE a.request_id=saba_daily_inbox.request_id AND a.decision=? AND a.reason=? AND a.original_payload=saba_daily_inbox.payload)"
 export const reviewLookupSql="SELECT i.request_id,i.received,i.status,i.payload,a.decision AS audited_decision,a.reason AS reviewed_reason,a.reviewed,a.reviewer_kind FROM saba_daily_inbox i LEFT JOIN saba_operator_report_review_audit a ON a.request_id=i.request_id AND a.original_payload=i.payload WHERE i.request_id=?"
 export function parseReviewDecision(body,today=tehranToday()){
@@ -29,12 +30,12 @@ export function readNativeReport(raw,today=tehranToday()){
 export function nativeReviewStatus(raw){
  if(!raw)return 'unknown'
  if(raw.status==='pending')return 'pending'
- if(['approved','rejected'].includes(raw.status)&&raw.audited_decision===raw.status&&Number.isSafeInteger(raw.reviewed)&&raw.reviewed>0&&raw.reviewer_kind==='catalog-admin')return raw.status
+ if(['approved','rejected'].includes(raw.status)&&raw.audited_decision===raw.status&&Number.isSafeInteger(raw.reviewed)&&raw.reviewed>0&&(raw.reviewer_kind==='catalog-admin'||/^planning-manager-[1-9]\d*$/.test(raw.reviewer_kind??'')))return raw.status
  return 'unknown'
 }
 export function verifyNativeForApproval(raw,snapshot,today=tehranToday()){
  const p=readNativeReport(raw,today);if(!p||snapshot?.sourceSha256!==p.formulaSource)return false
- const rows=p.rows.map(r=>({station:r.station,stage:r.station==='41'?(r.stage==='cut'?'cut':'pack'):'',productCode:r.productCode,quantity:r.good,formulaKey:r.formula?.key??'',materials:r.materials.map(m=>({code:m.code,net:m.net,waste:m.waste})),...(r.consumables?.length?{consumables:r.consumables.map(m=>({code:m.code,net:m.net,waste:m.waste}))}:{}),cutLengthMeters:r.stage==='cut'?r.cutLengthMeters:null,cutLengths:r.stage==='cut'?r.cutLengths:null,cutUnknownNetMeters:r.stage==='cut'&&!r.formula?r.netFabricMeters??null:null,cutUnknownWasteMeters:r.stage==='cut'&&!r.formula?r.wasteMeters??null:null}))
+ const rows=p.rows.map(r=>({station:r.station,stage:r.station==='41'?(r.stage==='cut'?'cut':'pack'):'',productCode:r.productCode,quantity:r.good,formulaKey:r.formula?.key??'',materials:r.materials.map(m=>({code:m.code,net:m.net,waste:m.waste})),...(r.consumables?.length?{consumables:r.consumables.map(m=>({code:m.code,net:m.net,waste:m.waste}))}:{}),cutLengthMeters:r.stage==='cut'?r.cutLengthMeters:null,cutLengths:r.stage==='cut'?r.cutLengths:null,cutUnknownNetMeters:r.stage==='cut'&&!r.formula?r.netFabricMeters??null:null,cutUnknownWasteMeters:r.stage==='cut'&&!r.formula?r.wasteMeters??null:null,...(Object.hasOwn(r,'rollCount')?{rollCount:r.rollCount,rollLengthMeters:r.rollLengthMeters}:{})}))
  // The original submission date is revalidated only for manager review, never a new backdated operator submission.
  const parsed=parseOperatorReport({id:raw.request_id,date:p.date,shop:String(p.shop),power:p.power,rows},{today:p.date,allowed:[String(p.shop)],snapshot,closed:[]})
  if(!parsed)return false
@@ -44,9 +45,9 @@ export function verifyNativeForApproval(raw,snapshot,today=tehranToday()){
 export function decisionReplay(raw,decision){return nativeReviewStatus(raw)===decision.decision&&raw.reviewed_reason===decision.reason}
 export function nativeReportForReview(raw,today=tehranToday()){
  const p=readNativeReport(raw,today);if(!p)return null
- return {id:raw.request_id,date:p.date,shop:String(p.shop),status:nativeReviewStatus(raw),received:raw.received,reviewed:raw.reviewed??null,reason:raw.reviewed_reason??null,power:p.power,formulaSource:p.formulaSource,rows:p.rows.map(r=>({station:r.station,stage:r.stage,code:r.productCode,name:r.productName,quantity:r.good,unit:r.unit,formula:r.formula,materials:r.materials,consumables:r.consumables??[],cutLengthMeters:r.cutLengthMeters??null,cutLengths:r.cutLengths??null,netMeters:r.netFabricMeters??null,wasteMeters:r.wasteMeters??null}))}
+ return {id:raw.request_id,date:p.date,shop:String(p.shop),status:nativeReviewStatus(raw),received:raw.received,reviewed:raw.reviewed??null,reason:raw.reviewed_reason??null,power:p.power,formulaSource:p.formulaSource,rows:p.rows.map(r=>({station:r.station,stage:r.stage,code:r.productCode,name:r.productName,quantity:r.good,unit:r.unit,formula:r.formula,materials:r.materials,consumables:r.consumables??[],cutLengthMeters:r.cutLengthMeters??null,cutLengths:r.cutLengths??null,rollCount:r.rollCount??null,rollLengthMeters:r.rollLengthMeters??null,rollTotalMeters:r.rollTotalMeters??null,netMeters:r.netFabricMeters??null,wasteMeters:r.wasteMeters??null}))}
 }
 export function nativeActualRow(r,requestId,index){
  if(!r||!knownStage(r.station,r.stage)||!qty(r.good)||!uuid(requestId))return null
- return {recordId:requestId+':'+index,code:r.productCode,name:r.productName,station:r.station,stage:r.stage,unit:r.unit,quantity:r.good,netMeters:r.netFabricMeters??null,wasteMeters:r.wasteMeters??null,cutLengthMeters:r.cutLengthMeters??null,cutLengths:r.cutLengths??null,rollCount:null}
+ return {recordId:requestId+':'+index,code:r.productCode,name:r.productName,station:r.station,stage:r.stage,unit:r.unit,quantity:r.good,netMeters:r.netFabricMeters??null,wasteMeters:r.wasteMeters??null,cutLengthMeters:r.cutLengthMeters??null,cutLengths:r.cutLengths??null,rollCount:r.rollCount??null,rollLengthMeters:r.rollLengthMeters??null,rollTotalMeters:r.rollTotalMeters??null}
 }

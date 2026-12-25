@@ -17,7 +17,7 @@ export default defineEventHandler(async event=>{
   const shops=q.workshop?[q.workshop]:scope.allowed,reports=[];let truncated=false,invalid=false
   for(const shop of shops){
    const data=await receivedWorkshopReports(db,names,month,shop,today);truncated||=data.truncated;invalid||=data.invalid
-   for(const r of data.reports)reports.push({id:r.recordId,shop,date:r.date,status:r.status,received:r.received,source:r.source,canVoid:canVoid(scope,r),rows:r.rows.map(x=>({code:x.code,name:x.name,quantity:x.quantity,unit:x.unit,station:x.station,stage:x.stage??null}))})
+   for(const r of data.reports)reports.push({id:r.recordId,shop,date:r.date,status:r.status,received:r.received,source:r.source,canVoid:canVoid(scope,r),canApprove:scope.manager===true&&r.native===true&&r.status==='pending',rows:r.rows.map(x=>({code:x.code,name:x.name,quantity:x.quantity,unit:x.unit,station:x.station,stage:x.stage??null,rollCount:x.rollCount??null,rollLengthMeters:x.rollLengthMeters??null,rollTotalMeters:x.rollTotalMeters??null}))})
   }
   reports.sort((a,b)=>b.date.localeCompare(a.date)||Number(b.received??0)-Number(a.received??0))
   return {today,month,allowed:scope.allowed,manager:scope.manager,reports,truncated,invalid}

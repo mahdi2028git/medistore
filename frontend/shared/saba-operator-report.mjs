@@ -74,7 +74,7 @@ export function reportCatalog(snapshot,allowed){
 export function parseOperatorReport(body,{today=tehranToday(),allowed=[],snapshot,closed=[]}={}){
  if(!snapshot||!exact(body,['id','date','shop','power','rows'])||!uuid(body.id)||body.date!==today||solar(body.date)!==body.date||!allowed.includes(body.shop)||!workingReportDay(today,closed)||!count(body.power,1440)||!Array.isArray(body.rows)||!body.rows.length||body.rows.length>12)return null
  const seen=new Set(),rows=[];for(const raw of body.rows){
-  const rowKeys=['station','stage','productCode','quantity','formulaKey','materials','cutLengthMeters','cutLengths','cutUnknownNetMeters','cutUnknownWasteMeters'];if(raw&&Object.hasOwn(raw,'consumables'))rowKeys.push('consumables')
+  const rowKeys=['station','stage','productCode','quantity','formulaKey','materials','cutLengthMeters','cutLengths','cutUnknownNetMeters','cutUnknownWasteMeters'];if(raw&&Object.hasOwn(raw,'consumables'))rowKeys.push('consumables');const hasRoll=raw&&(Object.hasOwn(raw,'rollLengthMeters')||Object.hasOwn(raw,'rollCount'));if(hasRoll)rowKeys.push('rollLengthMeters','rollCount')
   if(!exact(raw,rowKeys)||!positive(raw.quantity)||!sku(raw.productCode)||!Array.isArray(raw.materials)||typeof raw.formulaKey!=='string')return null
   const s=stations.find(s=>s.workshop===body.shop&&s.code===raw.station),g=snapshot.catalog.find(g=>g.code===raw.productCode),mode=modeOf(g,s,raw.stage)
   if(!mode||!eligibleDailyGood(g,s,raw.stage))return null
@@ -90,13 +90,21 @@ export function parseOperatorReport(body,{today=tehranToday(),allowed=[],snapsho
   const row={station:s.code,stage:mode,productCode:g.code,productName:g.name,unit:unitFor(g,mode),good:raw.quantity,waste:null,rework:null,formula:f?{key:f.key,code:f.formulaCode,version:f.version,outputQuantity:f.outputQuantity,outputUnit:f.outputUnit,scope:f.scope}:null,materials:materialRows}
   if(mode==='cut'){
    if(f&&(raw.cutUnknownNetMeters!==null||raw.cutUnknownWasteMeters!==null)||!f&&(!maybe(raw.cutUnknownNetMeters)||!maybe(raw.cutUnknownWasteMeters)))return null
-   if(!decimal(raw.cutLengthMeters)||raw.cutLengthMeters<=0||!positive(raw.cutLengths))return null
-   const lay=Math.round(raw.cutLengthMeters*raw.cutLengths*1e6)/1e6;if(!decimal(lay))return null
-   Object.assign(row,{cutLengthMeters:raw.cutLengthMeters,cutLengths:raw.cutLengths,layMeters:lay})
+   if(hasRoll){
+    // New reports record roll count/length, not editable table dimensions. Do not invent laid layers.
+    if(raw.cutLengthMeters!==null||raw.cutLengths!==null||raw.rollCount!==null&&!positive(raw.rollCount)||raw.rollLengthMeters!==null&&(!decimal(raw.rollLengthMeters)||raw.rollLengthMeters<=0))return null
+    const rollTotal=raw.rollLengthMeters===null||raw.rollCount===null?null:Math.round(raw.rollLengthMeters*raw.rollCount*1e6)/1e6;if(rollTotal!==null&&!decimal(rollTotal))return null
+    Object.assign(row,{cutLengthMeters:null,cutLengths:null,layMeters:null,rollCount:raw.rollCount,rollLengthMeters:raw.rollLengthMeters,rollTotalMeters:rollTotal})
+   }else{
+    // Preserve the exact old report shape for immutable audit and pending retry.
+    if(!decimal(raw.cutLengthMeters)||raw.cutLengthMeters<=0||!positive(raw.cutLengths))return null
+    const lay=Math.round(raw.cutLengthMeters*raw.cutLengths*1e6)/1e6;if(!decimal(lay))return null
+    Object.assign(row,{cutLengthMeters:raw.cutLengthMeters,cutLengths:raw.cutLengths,layMeters:lay})
+   }
    if(!f)Object.assign(row,{materialCode:null,materialName:null,netFabricMeters:raw.cutUnknownNetMeters,wasteMeters:raw.cutUnknownWasteMeters,consumedMeters:raw.cutUnknownNetMeters===null||raw.cutUnknownWasteMeters===null?null:Math.round((raw.cutUnknownNetMeters+raw.cutUnknownWasteMeters)*1e6)/1e6})
    // Only a single metered input permits the legacy fabric summary. Never infer zero or combine distinct materials.
    const meter=materialRows.filter(m=>m.unit==='متر');if(meter.length===1)Object.assign(row,{materialCode:meter[0].code,materialName:meter[0].name,netFabricMeters:meter[0].net,wasteMeters:meter[0].waste,consumedMeters:meter[0].gross})
-  }else if(raw.cutLengthMeters!==null||raw.cutLengths!==null||raw.cutUnknownNetMeters!==null||raw.cutUnknownWasteMeters!==null)return null
+  }else if(hasRoll||raw.cutLengthMeters!==null||raw.cutLengths!==null||raw.cutUnknownNetMeters!==null||raw.cutUnknownWasteMeters!==null)return null
   if(consumed.length)row.consumables=consumed
   rows.push(row)
  }
