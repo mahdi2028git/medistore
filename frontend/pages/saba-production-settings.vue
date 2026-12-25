@@ -18,7 +18,7 @@ onMounted(load)
 </script>
 <template>
  <main class="settings-page" dir="rtl">
-  <nav><NuxtLink to="/dashboard">بازگشت به مدیریت</NuxtLink><NuxtLink to="/production">مشاهده برنامه تولید</NuxtLink><NuxtLink to="/dashboard/saba-product-targets">هدف تولید کالاها</NuxtLink></nav>
+  <nav><NuxtLink to="/dashboard">بازگشت به مدیریت</NuxtLink><NuxtLink to="/production">مشاهده برنامه تولید</NuxtLink><NuxtLink to="/dashboard/saba-product-targets">هدف تولید کالاها</NuxtLink><NuxtLink :to="{path:'/dashboard/saba-hourly-capacity',query:{workshop:selectedWorkshop,...(initialMonth?{month:initialMonth}:{})}}">ظرفیت ساعتی تولید</NuxtLink></nav>
   <h1>تنظیمات برنامه تولید</h1>
   <p>ماه و کارگاه را انتخاب کنید. تنظیمات تأییدشده برای همین ماه و کارگاه ذخیره می‌شوند.</p>
   <SabaMonthly v-if="state==='ready'" :catalog="catalog" :snapshot="{jobs:[]}" :account="account" :initial-shop="selectedWorkshop" :initial-month="initialMonth" :standalone="true" :settings-mode="true"/>
