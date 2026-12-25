@@ -22,7 +22,7 @@ const emallsBadgeLoaded=ref(false),emallsFailed=ref(false),trustFailed=ref(false
 function syncEmallsBadge(){const badge=emallsBadge.value;emallsBadgeLoaded.value=Boolean(badge?.complete&&badge.naturalWidth>0)}
 onMounted(syncEmallsBadge)
 
-import {normalizeText,specs,filterLabels,filterOptions,filterCatalog,validCartItem,cartSummary,displayRetailToman,clampRetailQuantity} from '../utils/storefront-catalog.js'
+import {normalizeText,specs,filterLabels,filterOptions,filterCatalog,validCartItem,cartSummary,displayRetailToman} from '../utils/storefront-catalog.js'
 import {outerPackSize,outerPackUnit,maxEntryQuantity,clampEntryQuantity,requestedBaseUnits,estimateOrderRials} from '../shared/storefront-order-units.mjs'
 import ProductDiagram from './ProductDiagram.vue'
 import {approvedProductPhoto,storefrontProductRecord,safeProductJsonLd} from '../utils/storefront-product-media.mjs'
