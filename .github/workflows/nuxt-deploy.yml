@@ -355,3 +355,25 @@ jobs:
           console.log(JSON.stringify({genuinePhotoHomeCards:cardIds(home).length,fullCatalogCards:cardIds(full).length,informationalCards:16,headerCombobox:true}))
           console.log('16 informational sheets visible, original 23 retail records preserved and brand mark rendered; no order submitted.')
           JS
+
+      - name: Verify live unified storefront search deep links
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict'
+          const base='https://meditoos.ir'
+          async function get(query,predicate){
+            for(let attempt=0;attempt<8;attempt++){
+              try{const response=await fetch(base+'/?q='+encodeURIComponent(query),{cache:'no-store',signal:AbortSignal.timeout(15000)});if(response.ok){const html=await response.text();if(predicate(html))return html}}catch{}
+              await new Promise(resolve=>setTimeout(resolve,3000))
+            }
+            throw Error('Expected search content unavailable')
+          }
+          const cardIds=html=>[...html.matchAll(/<a\b[^>]*class="product-name"[^>]*>/g)].map(m=>Number(m[0].match(/href="\/products\/(\d+)"/)?.[1])).filter(Number.isSafeInteger)
+          const exact=await get('۲۰۷۸۸۳۴',html=>cardIds(html).length===1&&cardIds(html)[0]===2078834)
+          assert.deepEqual(cardIds(exact),[2078834])
+          assert(!exact.includes('id="other-production-catalog"'))
+          const info=await get('کیف IVF',html=>html.includes('informational-search-card')&&html.includes('/production-catalog?model=ivf-patient-bag'))
+          assert(info.includes('فقط مشاهده اطلاعات'))
+          assert(!info.includes('id="other-production-catalog"'))
+          console.log('Exact ID and informational search deep links verified; no duplicate cards or order submitted.')
+          JS

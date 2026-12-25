@@ -15,7 +15,7 @@ test('home default filters real photos, preserves complete catalog and explicit 
  assert.match(src,/homePhotoProducts=computed\(\(\)=>\(products.value\|\|\[\]\).filter\(hasHomePhoto\)\)/)
  assert.match(src,/view==='home'&&!fullCatalog.value\?homePhotoProducts.value:activeCatalog.value/)
  assert.match(src,/photo-only @photo-unavailable="homePhotoFailed"/)
- assert.match(src,/v-if="view==='home'&&fullCatalog" compact :query="query"/)
+ assert.match(src,/v-if="view==='home'&&fullCatalog&&!query.trim\(\)" compact :query="query"/)
  assert.match(src,/v-if="view==='additional-catalog'"/)
  assert.match(src,/catalogExpanded=true">مشاهده همه محصولات/)
  assert.match(src,/view==='home'&&diagramVisible&&products\?\.length/)
