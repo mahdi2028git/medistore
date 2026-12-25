@@ -1,3 +1,4 @@
+import {requireInternalProduction} from '../utils/saba-internal-access.js'
 import {parseDaily,schema,indexSql,insertSql} from '../../shared/saba-public-daily.mjs'
 export default defineEventHandler(async event=>{
  setHeader(event,'Cache-Control','private, no-store')
@@ -13,6 +14,8 @@ export default defineEventHandler(async event=>{
  let body
  try{body=parseDaily(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(raw)))}catch{return fail(400)}
  if(!body)return fail(400)
+ const scope=await requireInternalProduction(event)
+ if(!scope.allowed.includes(String(body.shop)))return fail(403)
  const db=event.context.cloudflare?.env?.DB
  if(!db)return fail(503)
  const {id,...report}=body

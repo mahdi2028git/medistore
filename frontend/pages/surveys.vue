@@ -1,13 +1,15 @@
 <script setup>
+definePageMeta({key:route=>route.fullPath})
 import {computed} from 'vue'
 import SabaWorkshopSummary from '../components/SabaWorkshopSummary.vue'
 const route=useRoute()
+const access=await useRequestFetch()('/api/planning/saba-internal-calendar',{query:route.query.workshop===undefined?{}:{workshop:route.query.workshop},cache:'no-store',retry:0}).catch(()=>{throw createError({statusCode:403,statusMessage:'دسترسی کارگاه لازم است'})})
 const chosenShop=computed(()=>{
  const value=route.query.workshop
- return value==='1'?1:value==='2'?2:null
+ return value==='1'?1:value==='2'?2:access.allowed.length===1?Number(access.allowed[0]):null
 })
 useHead({link:[{rel:'icon',type:'image/svg+xml',sizes:'any',href:'/saba-surveys.svg?brand=1',tagPriority:'low'}],title:'پرسشنامه‌ها | تولیدیار صبا',meta:[{name:'robots',content:'noindex, nofollow'}]})
-const shownWorkshops=computed(()=>chosenShop.value?[chosenShop.value]:[1,2])
+const shownWorkshops=computed(()=>chosenShop.value?[chosenShop.value]:access.allowed.map(Number))
 const links=useState('survey-nav',()=>useRequestEvent()?.context.surveyLinks??null)
 </script>
 <template>
@@ -22,7 +24,7 @@ const links=useState('survey-nav',()=>useRequestEvent()?.context.surveyLinks??nu
      <a v-for="shop in shownWorkshops" :key="shop" :href="'/workshop-daily-report?workshop='+shop">فرم روزانه کارگاه {{ shop === 1 ? '۱' : '۲' }}</a>
     </div>
    </section>
-   <div v-if="!chosenShop" class="choices"><a href="/surveys?workshop=1">گزارش‌های کارگاه ۱</a><a href="/surveys?workshop=2">گزارش‌های کارگاه ۲</a></div>
+   <div v-if="!chosenShop" class="choices"><a v-for="shop in shownWorkshops" :key="shop" :href="'/surveys?workshop='+shop">گزارش‌های کارگاه {{shop===1?'۱':'۲'}}</a></div>
    <SabaWorkshopSummary v-if="chosenShop" :shop="chosenShop" :key="'summary-'+chosenShop"/>
  </main>
 </template>

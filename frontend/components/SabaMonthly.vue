@@ -11,7 +11,7 @@ import {openLocal,saveLocal} from '../shared/saba-local.mjs'
 import {withDays} from '../shared/saba-day.mjs'
 import {openMonthlyDraft,monthlyScope} from '../shared/saba-monthly-draft.mjs'
 import {monthStart,pipeline,observations,computeMonth,count} from '../shared/saba-monthly.mjs'
-const props=defineProps(['catalog','snapshot','account','initialShop','initialMonth','standalone','settingsMode','publicSnapshot'])
+const props=defineProps(['catalog','snapshot','account','initialShop','initialMonth','standalone','settingsMode','publicSnapshot','allowedShops'])
 const emit=defineEmits(['back'])
 const steps=['ماه و تقویم','کالا و هدف','ظرفیت و منابع','اجزا و برش','ترتیب و هم‌زمانی','مرور و چاپ']
 const step=ref(0),selected=ref(0),shop=ref(props.initialShop||''),month=ref(monthStart(typeof props.initialMonth==='string'?props.initialMonth:'')?.slice(0,7)||tehranToday().slice(0,7)),note=ref(''),pass=ref(''),busy=ref(false),editing=ref(false),saving=ref(''),anchor=ref(null)
@@ -188,7 +188,7 @@ function printPlan(){window.print()}
   <button v-if="!standalone" class="back" @click="leave">بازگشت به ثبت روزانه</button>
   <h2>{{settingsMode?'تنظیمات برنامه تولید':standalone?'تقویم و برنامه تولید':'دریافت برنامهٔ ماهانه'}}</h2>
   <div v-if="standalone" class="grid standalone-selectors" aria-label="انتخاب ماه و کارگاه">
-   <label>کارگاه<select v-model="selectShop" @change="switchScope" :disabled="busy"><option value="1">کارگاه ۱</option><option value="2">کارگاه ۲</option></select></label>
+   <label>کارگاه<select v-model="selectShop" @change="switchScope" :disabled="busy"><option v-for="allowedShop in (allowedShops||['1','2'])" :key="allowedShop" :value="allowedShop">کارگاه {{fa(allowedShop)}}</option></select></label>
    <label>ماه شمسی<input v-model="selectMonth" dir="ltr" inputmode="text" placeholder="۱۴۰۵/۱۰" @change="switchScope" :disabled="busy"><small v-if="!selectScope" role="status">ماه را مانند ۱۴۰۵/۱۰ وارد کنید.</small></label>
    <div class="buttons"><button type="button" class="back" @click="changeMonth(-1)" :disabled="busy">ماه قبل</button><button type="button" class="back" @click="changeMonth(1)" :disabled="busy">ماه بعد</button></div>
   </div>

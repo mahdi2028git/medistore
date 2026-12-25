@@ -93,10 +93,11 @@ jobs:
           JS
           )"
           npx wrangler versions deploy "$NEW_VERSION_ID@100%" --yes
-      - name: Verify public calendar works independently of database
+      - name: Verify internal pages deny anonymous visitors
         run: |
           for attempt in $(seq 1 8); do
-            if curl --fail --max-time 25 -sS https://meditoos.ir/production -o /tmp/saba-public-calendar.html && grep -q 'public-calendar' /tmp/saba-public-calendar.html; then exit 0; fi
+            status="$(curl --max-time 25 -sS https://meditoos.ir/production -o /tmp/saba-public-calendar.html -w '%{http_code}')"
+            if [ "$status" = 401 ] || [ "$status" = 403 ]; then ! grep -q 'public-calendar' /tmp/saba-public-calendar.html; exit $?; fi
             sleep 4
           done
           exit 1
@@ -104,8 +105,10 @@ jobs:
         run: curl --fail --retry 8 --retry-all-errors --retry-delay 5 https://medistore-nuxt.mahdigithub28.workers.dev/api/products
       - name: Verify production page and private timeline after deployment
         run: |
-          curl --fail --retry 5 --retry-all-errors --retry-delay 4 --max-time 25 -sS https://meditoos.ir/production -o /tmp/saba-production-smoke.html
-          test -s /tmp/saba-production-smoke.html
+          for path in /production /surveys /api/planning/saba-internal-calendar; do
+            status="$(curl -sS --max-time 25 -o /tmp/saba-production-smoke.html -w '%{http_code}' "https://meditoos.ir$path")"
+            case "$status" in 401|403) ;; *) exit 1 ;; esac
+          done
           status="$(curl -sS --max-time 25 -o /dev/null -w '%{http_code}' 'https://meditoos.ir/api/admin/saba-production-timeline?month=1405%2F09&workshop=1')"
           test "$status" = 403
       - name: Verify public customer request and private commercial inbox without writing an order
@@ -129,8 +132,8 @@ jobs:
           plan_status="$(curl -sS --max-time 25 -o /tmp/saba-plan-denial.json -w '%{http_code}' "$base/api/admin/saba-commercial-plan?workshop=1&month=1405%2F10")"
           source_status="$(curl -sS --max-time 25 -o /tmp/saba-input-denial.json -w '%{http_code}' "$base/api/admin/saba-commercial-inputs?workshop=1&month=1405%2F10")"
           atp_status="$(curl -sS --max-time 25 -o /tmp/saba-atp-denial.json -w '%{http_code}' "$base/api/admin/saba-customer-capacity-preview?id=00000000-0000-4000-8000-000000000000&revision=1&due=1405%2F10%2F30&urgent=0")"
-          test "$public_status" = 200
-          grep -q 'public-calendar' /tmp/saba-calendar-private-check.html
+          case "$public_status" in 401|403) ;; *) exit 1 ;; esac
+          ! grep -q 'public-calendar' /tmp/saba-calendar-private-check.html
           case "$plan_status" in 401|403) ;; *) exit 1 ;; esac
           case "$source_status" in 401|403) ;; *) exit 1 ;; esac
           case "$atp_status" in 401|403) ;; *) exit 1 ;; esac
@@ -142,7 +145,7 @@ jobs:
             assert.ok(x.status===401||x.status===403||x.statusCode===401||x.statusCode===403)
             for(const privateField of ['plan','targets','orders','context','stock','goods','reference','assignments','lines','earliestFeasibleDate']) assert.ok(!Object.hasOwn(x,privateField))
           }
-          console.log('Anonymous exact plan/source denied; no private data returned; public calendar remains 200.')
+          console.log('Anonymous exact plan/source denied; no private data returned; internal calendar denied.')
           JS
       - name: Verify native workshop report shell and anonymous scope denial
         run: |
@@ -150,6 +153,7 @@ jobs:
           base=https://meditoos.ir
           curl --fail --max-time 25 -sS "$base/workshop-daily-report?workshop=1&date=1405%2F10%2F05" -o /tmp/saba-native-report.html
           grep -q 'گزارش روزانه تولید' /tmp/saba-native-report.html
+          ! grep -q 'ایستگاه کاری، محصول و تعداد واقعی امروز را وارد کنید' /tmp/saba-native-report.html
           grep -q 'meditoos-connection-recovery' /tmp/saba-native-report.html
           curl --fail --max-time 25 -sS -D /tmp/meditoos-login-headers -o /tmp/meditoos-login-recovery.html "$base/login"
           grep -qi '^cache-control:.*no-store' /tmp/meditoos-login-headers

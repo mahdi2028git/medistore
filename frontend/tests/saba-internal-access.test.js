@@ -1,0 +1,33 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {internalProductionScope,scopedWorkshop,scopedCalendar} from '../shared/saba-internal-access.mjs'
+import {publicCalendarSnapshot} from '../shared/saba-public-calendar-snapshot.mjs'
+const active={user:{id:123},status:'active',admin:false}
+test('anonymous, ordinary customers, pending and revoked cannot access internal calendar',()=>{
+ for(const actor of [null,{user:{id:1},status:'unregistered'},{user:{id:1},status:'pending'},{user:{id:1},status:'revoked'},active]){
+  const scope=internalProductionScope(actor,'customer',undefined)
+  assert.deepEqual(scope.allowed,[]);assert.equal(scopedWorkshop(scope,'1'),null);assert.equal(scopedCalendar(publicCalendarSnapshot,scope).rows.length,0)
+ }
+})
+test('authorized workshop is isolated, manager can view both',()=>{
+ const scope=internalProductionScope(active,'workshop_lead','workshop1')
+ assert.deepEqual(scope.allowed,['1']);assert.equal(scopedWorkshop(scope,'2'),null);assert.equal(scopedWorkshop(scope,undefined),'1')
+ const snapshot=scopedCalendar(publicCalendarSnapshot,scope)
+ assert.ok(snapshot.rows.length>0&&snapshot.rows.every(r=>r.workshop==='1'));assert.ok(snapshot.months.every(r=>r.workshop==='1'))
+ assert.deepEqual(internalProductionScope(active,'planning_manager',null).allowed,['1','2'])
+ assert.deepEqual(internalProductionScope({admin:true},null,null).allowed,['1','2'])
+ assert.equal(scopedWorkshop(scope,['1','2']),null)
+})
+
+import {readFileSync} from 'node:fs'
+test('actual hub middleware fails closed and leaves public order page alone',async()=>{
+ const raw=readFileSync(new URL('../server/middleware/saba-survey.js',import.meta.url),'utf8')
+ const run=new Function('defineEventHandler','getRequestURL','currentImedAdmin','setHeader','sendRedirect','requireInternalProduction','scopedWorkshop','getQuery','createError',raw.replace(/^import .*$/gm,'').replace('export default','return'))(f=>f,e=>e,e=>e.admin,()=>{},()=>{},async e=>{if(!e.scope)throw Object.assign(Error('denied'),{statusCode:403});return e.scope},scopedWorkshop,e=>e.query??{},e=>Object.assign(Error('denied'),e))
+ for(const path of ['/production','/surveys']){
+  await assert.rejects(run({pathname:path}),{statusCode:403})
+  const scope=internalProductionScope(active,'workshop_lead','workshop1')
+  await assert.rejects(run({pathname:path,scope,query:{workshop:'2'}}),{statusCode:403})
+  assert.equal(await run({pathname:path,scope,context:{},query:{workshop:'1'}}),undefined)
+ }
+ assert.equal(await run({pathname:'/production-order'}),undefined)
+})

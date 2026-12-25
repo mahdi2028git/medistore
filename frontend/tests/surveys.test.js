@@ -16,7 +16,7 @@ test('survey menu uses native report and retains summary',()=>{
  assert.doesNotMatch(page,/ثبت گزارش روزانه در مدیتوس|SabaDailySend|ورود به پنل|دریافت برنامهٔ ماهانه|monthly=|saba-capacity-survey|saba-production-planner|script\.google|docs\.google/)
  assert.doesNotMatch(page,/localStorage|sessionStorage|<form|<input/)
 })
-test('public guide gates destinations and preserves form protection',()=>{
+test('internal guide gates destinations and preserves form protection',()=>{
  const middleware=read('server/middleware/saba-survey.js')
  assert.match(middleware,/if\(await currentImedAdmin\(event\)\)\{\s*event.context.surveyLinks=/)
  for(const text of ["'/surveys'","'/dashboard/saba-capacity-survey'","'private, no-store'","await currentImedAdmin(event)","sendRedirect(event,'/dashboard',302)"])
