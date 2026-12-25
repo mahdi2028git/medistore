@@ -44,7 +44,7 @@ function changeEmail(){sent.value=false;code.value='';message.value=''}
      <p><bdi>{{profile.email}}</bdi></p>
      <p v-if="profile.emailVerified">ایمیل تأیید شده است.</p>
      <a v-else href="/email-access?next=account">تأیید ایمیل حساب</a>
-     <a v-if="profile.emailVerified" href="/email-access?mode=reset&next=account">انتخاب یا بازیابی رمز با ایمیل (اختیاری)</a>
+     <a v-if="profile.emailVerified" href="/email-access?mode=reset&next=account">{{profile.hasPassword?'بازیابی رمز عبور با ایمیل':'ساخت رمز عبور (اختیاری)'}}</a>
     </template>
     <p v-else-if="!profile.emailAvailable">افزودن ایمیل در حال حاضر در دسترس نیست.</p>
     <form v-else-if="!sent" @submit.prevent="run('send-email')">
