@@ -100,3 +100,11 @@ test('native report and login reachability and recovery diagnostics',async()=>{
  assert(checks.every(c=>c.status===200&&c.title))
  assert([401,403].includes(native.status));assert([401,403].includes(review.status));assert([401,403].includes(post.status))
 })
+
+test('SMS status retains public boolean contract; unauthenticated credit probe denied',async()=>{
+ const status=await get(base+'/api/customer-sms/status')
+ assert.equal(status.status,200)
+ const data=await status.json();assert.deepEqual(Object.keys(data).sort(),['enabled','resetEnabled']);assert.equal(typeof data.enabled,'boolean');assert.equal(typeof data.resetEnabled,'boolean')
+ const admin=await get(base+'/api/admin/sms-provider-check',{method:'POST',headers:{origin:base,'content-type':'application/json'},body:'{}'})
+ assert.ok([403,404].includes(admin.status))
+})

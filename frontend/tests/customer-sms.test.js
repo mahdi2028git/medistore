@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
-import { mobileNumber,normalizedCode,smsConfig,smsIrSend,startChallenge,consumeChallenge,accountForMobile,linkMobile,finishSmsReset } from '../server/utils/customer-otp-core.js'
+import { mobileNumber,normalizedCode,smsConfig,smsIrSend,smsIrCreditProbe,runArmedSmsCreditProbe,startChallenge,consumeChallenge,accountForMobile,linkMobile,finishSmsReset } from '../server/utils/customer-otp-core.js'
 function fixture(){
  const sql=new DatabaseSync(':memory:')
  sql.exec(readFileSync(new URL('../../backend/schema.sql',import.meta.url),'utf8'))
@@ -143,4 +143,43 @@ test('release schema adds SMS reset table and preserves existing account/link/se
  assert.equal(x.sql.prepare("SELECT user_id FROM sms_customer_phones WHERE mobile=?").get(x.mobile).user_id,10)
  assert.equal(x.sql.prepare("SELECT token FROM sessions WHERE user_id=10").get().token,'prior')
  assert.equal(await x.consume(issued.challengeId,x.messages[0].code),x.mobile)
+})
+
+test('provider error categories expose no raw response or recipient and require a positive receipt',async()=>{
+ const x=fixture(),cases=[
+  [async()=>new Response(JSON.stringify({status:10,message:'PRIVATE'}),{status:401,headers:{'content-type':'application/json'}}),'provider_authorization',401,10],
+  [async()=>Response.json({status:113,message:'PRIVATE'}),'provider_rejected',200,113],
+  [async()=>Response.json({status:1,data:{}}),'provider_missing_receipt',200,1],
+  [async()=>new Response('PRIVATE',{status:200}),'provider_invalid_json',200,0],
+  [async()=>{throw Object.assign(Error('PRIVATE'),{name:'TimeoutError'})},'network_timeout',0,0]
+ ]
+ for(const [request,category,httpStatus,providerStatus] of cases){
+  await assert.rejects(smsIrSend(x.config,x.mobile,'123456',request),e=>{
+   assert.deepEqual(e.deliveryDiagnostic,{category,httpStatus,providerStatus})
+   assert(!JSON.stringify(e).includes('PRIVATE'));assert(!JSON.stringify(e).includes(x.mobile));return e.statusCode===503
+  })
+ }
+ await assert.rejects(x.start({send:(...args)=>smsIrSend(...args,cases[1][0])}),{statusCode:503})
+ assert.equal(x.sql.prepare('SELECT delivered FROM sms_challenges').get().delivered,0)
+ const diagnostic=x.sql.prepare('SELECT category,http_status,provider_status,hits FROM sms_delivery_diagnostics').get()
+ assert.equal(diagnostic.category,'provider_rejected');assert.equal(diagnostic.provider_status,113);assert.equal(diagnostic.hits,1)
+})
+test('credit probe is GET only, no raw amount/body, one atomic arm claim even on failure',async()=>{
+ const x=fixture();let calls=0
+ const request=async(url,options)=>{
+  calls++;assert.equal(url,'https://api.sms.ir/v1/credit');assert.equal(options.method,'GET');assert.equal(options.redirect,'error');assert.equal(options.body,undefined)
+  return Response.json({status:1,data:51.25,message:'PRIVATE'})
+ }
+ const config=x.config,db=x.db
+ const probe=opts=>runArmedSmsCreditProbe({db,config,time:10810,request,...opts})
+ await probe({probeId:''});assert.equal(calls,0)
+ await Promise.all([probe({probeId:'synthetic-credit-01'}),probe({probeId:'synthetic-credit-01'})])
+ assert.equal(calls,1)
+ const row=x.sql.prepare('SELECT category,http_status,provider_status,credit FROM sms_credit_probes').get()
+ assert.equal(row.category,'accepted');assert.equal(row.credit,'positive');assert(!JSON.stringify(row).includes('51.25'))
+ const failure=async()=>{calls++;throw Error('PRIVATE')}
+ await probe({probeId:'synthetic-credit-02',request:failure});await probe({probeId:'synthetic-credit-02',request:failure})
+ assert.equal(calls,2);assert.equal(x.sql.prepare("SELECT category FROM sms_credit_probes WHERE probe_id='synthetic-credit-02'").get().category,'network_failure')
+ const result=await smsIrCreditProbe(config,async()=>Response.json({status:1,data:0}));assert.equal(result.credit,'empty')
+ assert.equal(x.sql.prepare('SELECT count(*) n FROM sms_challenges').get().n,0)
 })

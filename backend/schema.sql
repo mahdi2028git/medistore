@@ -62,3 +62,7 @@ CREATE TABLE IF NOT EXISTS customer_email_verified (user_id INTEGER PRIMARY KEY 
 CREATE TABLE IF NOT EXISTS meditoos_search_vector_cache(cache_key TEXT PRIMARY KEY,vector TEXT NOT NULL,expires INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS meditoos_search_vector_cache_expiry ON meditoos_search_vector_cache(expires);
 CREATE TABLE IF NOT EXISTS meditoos_search_budget(day TEXT PRIMARY KEY,calls INTEGER NOT NULL,input_bytes INTEGER NOT NULL);
+
+-- SMS delivery diagnostics: no recipient, OTP, key, response text or request id.
+CREATE TABLE IF NOT EXISTS sms_delivery_diagnostics(hour INTEGER NOT NULL,category TEXT NOT NULL,http_status INTEGER NOT NULL,provider_status INTEGER NOT NULL,hits INTEGER NOT NULL,PRIMARY KEY(hour,category,http_status,provider_status));
+CREATE TABLE IF NOT EXISTS sms_credit_probes(probe_id TEXT PRIMARY KEY,created_at INTEGER NOT NULL,completed_at INTEGER,category TEXT NOT NULL,http_status INTEGER,provider_status INTEGER,credit TEXT NOT NULL);
