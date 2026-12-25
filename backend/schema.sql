@@ -77,3 +77,6 @@ CREATE TABLE IF NOT EXISTS customer_profile_email_challenges(user_id INTEGER PRI
 -- No customer identities, recipient addresses, message bodies, codes, or provider receipts are retained in diagnostics.
 CREATE TABLE IF NOT EXISTS customer_email_delivery_diagnostics(hour INTEGER NOT NULL,purpose TEXT NOT NULL,provider TEXT NOT NULL,category TEXT NOT NULL,http_status INTEGER NOT NULL,provider_code TEXT NOT NULL,hits INTEGER NOT NULL,PRIMARY KEY(hour,purpose,provider,category,http_status,provider_code));
 CREATE TABLE IF NOT EXISTS customer_email_connectivity_probes(probe_id TEXT PRIMARY KEY,created_at INTEGER NOT NULL,completed_at INTEGER,category TEXT NOT NULL,http_status INTEGER,provider_code TEXT,domain_verified TEXT NOT NULL);
+
+-- Optional customer-selected delivery point, private to the authenticated owner. No change to existing address rows.
+CREATE TABLE IF NOT EXISTS customer_profile_location(user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,latitude REAL NOT NULL CHECK(typeof(latitude) IN ('real','integer') AND latitude BETWEEN -90 AND 90),longitude REAL NOT NULL CHECK(typeof(longitude) IN ('real','integer') AND longitude BETWEEN -180 AND 180));

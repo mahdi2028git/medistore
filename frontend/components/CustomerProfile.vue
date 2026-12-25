@@ -1,9 +1,10 @@
 <script setup>
+import CustomerAddressMap from './CustomerAddressMap.vue'
 const emit=defineEmits(['session-ended'])
 const {data:profile,pending,error,refresh}=useFetch('/api/customer-profile',{server:false})
-const fields=reactive({name:'',province:'',city:'',address:'',postalCode:''})
+const fields=reactive({name:'',province:'',city:'',address:'',postalCode:'',latitude:null,longitude:null})
 let initialized=false
-watch(profile,value=>{if(value&&!initialized){initialized=true;for(const key of Object.keys(fields))fields[key]=key==='name'&&value.name==='کاربر مدیتوس'?'':value[key]||''}},{immediate:true})
+watch(profile,value=>{if(value&&!initialized){initialized=true;for(const key of Object.keys(fields))fields[key]=key==='name'&&value.name==='کاربر مدیتوس'?'':key==='latitude'||key==='longitude'?value[key]??null:value[key]||''}},{immediate:true})
 const passwordStage=ref(''),passwordToken=ref(''),newPassword=ref(''),repeatPassword=ref('')
 const email=ref(''),code=ref(''),currentPassword=ref(''),changing=ref(false),sent=ref(false),busy=ref(false),message=ref(''),problem=ref(false)
 async function run(action){
@@ -17,6 +18,7 @@ async function run(action){
  }catch(e){problem.value=true;const status=e.statusCode||e.response?.status;message.value=!status||status>=500?(action==='send-email'?'ارسال ایمیل انجام نشد. اطلاعات حساب محفوظ است؛ کمی بعد دوباره تلاش کنید.':'درخواست انجام نشد. کمی بعد دوباره تلاش کنید.'):status===429?'لطفاً کمی صبر کنید و دوباره تلاش کنید.':e.data?.message||'درخواست انجام نشد.'}
  finally{busy.value=false}
 }
+function setLocation(point){fields.latitude=point.latitude;fields.longitude=point.longitude}
 function changeEmail(){sent.value=false;code.value='';currentPassword.value='';message.value=''}
 function cancelEmailChange(){changeEmail();changing.value=false;email.value=''}
 function clearPassword(){passwordStage.value='';passwordToken.value='';newPassword.value='';repeatPassword.value=''}
@@ -54,6 +56,7 @@ onBeforeUnmount(()=>{currentPassword.value='';code.value='';clearPassword()})
      <label>شهر<input v-model.trim="fields.city" autocomplete="address-level2" maxlength="80"></label>
      <label>نشانی کامل<textarea v-model.trim="fields.address" autocomplete="street-address" rows="3" maxlength="500" placeholder="خیابان، کوچه، پلاک و واحد"></textarea></label>
      <label>کد پستی (اختیاری)<input v-model.trim="fields.postalCode" inputmode="numeric" autocomplete="postal-code" dir="ltr" maxlength="20"></label>
+     <CustomerAddressMap :latitude="fields.latitude" :longitude="fields.longitude" :disabled="busy" @select="setLocation" />
      <button :disabled="busy">ذخیره اطلاعات</button>
     </form>
    </section>

@@ -22,6 +22,7 @@ onBeforeUnmount(()=>{active=false;profile.value=null})
    <div><dt>ایمیل</dt><dd v-if="profile.email"><bdi>{{profile.email}}</bdi> <small>{{profile.emailVerified?'تأیید شده':'تأیید نشده'}}</small></dd><dd v-else>ثبت نشده</dd></div>
    <div><dt>استان و شهر</dt><dd>{{[profile.province,profile.city].filter(Boolean).join('، ')||'ثبت نشده'}}</dd></div>
    <div><dt>نشانی</dt><dd>{{profile.address||'ثبت نشده'}}</dd></div>
+   <div><dt>موقعیت روی نقشه</dt><dd>{{profile.latitude!==null&&profile.latitude!==undefined&&profile.longitude!==null&&profile.longitude!==undefined?'ثبت شده':'ثبت نشده'}}</dd></div>
    <div><dt>کد پستی</dt><dd><bdi>{{profile.postalCode||'ثبت نشده'}}</bdi></dd></div>
   </dl>
   <a class="page-link" href="/customer-profile">تکمیل حساب / ویرایش اطلاعات</a>
