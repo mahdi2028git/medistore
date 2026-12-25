@@ -53,5 +53,5 @@ export default defineEventHandler(async event=>{
  if(context?.asOf!==today)context=null
  else if(context){try{const source=await db.prepare('SELECT payload FROM saba_operator_bom_snapshot WHERE id=1').first();if(!selectedBomIsVerified(context,JSON.parse(source?.payload||'null')))context=null}catch{context=null}}
  const plan=computeCommercialCapacity({shop,month,asOf:today,orders,context,previousAssignments:saved.assignments})
- return {shop,month,asOf:today,revision:saved.revision,planStatus:commercialPlanStatus(saved,orders,today),plan,frozen:saved.assignments.filter(r=>r.date<=today),stateAvailable:!!row}
+ return {shop,month,asOf:today,revision:saved.revision,planStatus:saved.revision&&!context?'stale':commercialPlanStatus(saved,orders,today),plan,frozen:saved.assignments.filter(r=>r.date<=today),stateAvailable:!!row}
 })
