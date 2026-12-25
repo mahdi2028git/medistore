@@ -56,7 +56,7 @@ function clearPassword(){passwordStage.value='';passwordToken.value='';newPasswo
 async function managePassword(action){
  if(busy.value||!profile.value?.emailVerified||!profile.value.email)return
  passwordProblem.value=false;passwordMessage.value=''
- if(newPassword.value.length<12||newPassword.value.length>128){passwordProblem.value=true;passwordMessage.value='رمز عبور جدید باید ۱۲ تا ۱۲۸ کاراکتر باشد.';return}
+ if(newPassword.value.length<9||newPassword.value.length>128){passwordProblem.value=true;passwordMessage.value='رمز عبور جدید باید ۹ تا ۱۲۸ کاراکتر باشد.';return}
  if(newPassword.value!==repeatPassword.value){passwordProblem.value=true;passwordMessage.value='تکرار رمز عبور جدید با رمز عبور جدید یکسان نیست.';return}
  if(action==='finish'&&(passwordStage.value!=='code'||!/^(?:[0-9۰-۹٠-٩]{6}|[a-f0-9]{64})$/.test(passwordToken.value.trim()))){passwordProblem.value=true;passwordMessage.value='کد تأیید ایمیل را وارد کنید.';return}
  busy.value=true;passwordBusy.value=true;passwordMessage.value=action==='send'?'در حال درخواست کد تأیید…':'در حال بررسی کد و ذخیره رمز…'
@@ -82,7 +82,7 @@ onBeforeUnmount(()=>{currentPassword.value='';code.value='';clearPassword()})
   <template v-else-if="error||!profile"><p role="status">ابتدا وارد حساب مشتری شوید یا دوباره تلاش کنید.</p><a href="/login">ورود به مدیتوس</a> <button type="button" class="secondary" @click="refresh()">تلاش دوباره</button></template>
   <template v-else>
    <p v-if="profile.mobile" class="password-optional-note">می‌توانید با شماره همراه و کد تأیید وارد شوید. ساخت رمز عبور و افزودن ایمیل اجباری نیست.</p>
-   <a v-if="profile.emailVerified&&!changing" class="password-jump page-link" href="#password-settings">تنظیم / تغییر رمز عبور (اختیاری)</a>
+   <a v-if="profile.emailVerified&&!changing" class="password-jump page-link" href="#password-settings">تنظیم / تغییر رمز عبور</a>
    <section>
     <h2>اطلاعات شخصی و نشانی</h2>
     <p>اطلاعات را هر زمان خواستید تکمیل کنید. لازم نیست همه فیلدها را پر کنید.</p>
@@ -124,12 +124,12 @@ onBeforeUnmount(()=>{currentPassword.value='';code.value='';clearPassword()})
     </form>
    </section>
    <section v-if="profile.emailVerified&&!changing" id="password-settings">
-    <h2>تنظیم / تغییر رمز عبور (اختیاری)</h2>
+    <h2>تنظیم / تغییر رمز عبور</h2>
     <p>{{profile.hasPassword?'رمز عبور برای این حساب تنظیم شده است. در صورت تمایل آن را تغییر دهید.':'هنوز رمز عبور تنظیم نشده است. در صورت تمایل برای ورود با ایمیل و رمز، یک رمز انتخاب کنید.'}}</p>
     <p>این کار برای ذخیره اطلاعات حساب اجباری نیست. پس از تأیید کد ایمیل و ذخیره رمز، برای امنیت دوباره وارد می‌شوید.</p>
     <form novalidate @submit.prevent="managePassword(passwordStage==='code'?'finish':'send')">
-     <label>رمز عبور جدید (حداقل ۱۲ کاراکتر)<input v-model="newPassword" type="password" dir="ltr" autocomplete="new-password" minlength="12" maxlength="128" required></label>
-     <label>تکرار رمز عبور جدید<input v-model="repeatPassword" type="password" dir="ltr" autocomplete="new-password" minlength="12" maxlength="128" required></label>
+     <label>رمز عبور جدید (حداقل ۹ کاراکتر)<input v-model="newPassword" type="password" dir="ltr" autocomplete="new-password" minlength="9" maxlength="128" required></label>
+     <label>تکرار رمز عبور جدید<input v-model="repeatPassword" type="password" dir="ltr" autocomplete="new-password" minlength="9" maxlength="128" required></label>
      <template v-if="passwordStage==='code'">
       <label>کد ۶ رقمی ایمیل<input v-model.trim="passwordToken" dir="ltr" inputmode="numeric" autocomplete="one-time-code" required maxlength="64" pattern="[0-9۰-۹٠-٩]{6}|[a-f0-9]{64}" autocapitalize="off" spellcheck="false"></label>
       <button type="button" class="secondary" :disabled="busy" @click="pasteCode('password')">چسباندن کد</button>

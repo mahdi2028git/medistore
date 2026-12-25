@@ -26,7 +26,7 @@ onBeforeUnmount(()=>{active=false;profile.value=null})
    <div><dt>کد پستی</dt><dd><bdi>{{profile.postalCode||'ثبت نشده'}}</bdi></dd></div>
   </dl>
   <p v-if="profile?.mobile">رمز عبور اختیاری است؛ با شماره همراه و کد تأیید نیز می‌توانید وارد شوید.</p>
-  <div class="account-detail-actions"><a class="page-link" href="/customer-profile">تکمیل حساب / ویرایش اطلاعات</a><a v-if="profile?.emailVerified" class="page-link" href="/customer-profile#password-settings">تنظیم / تغییر رمز عبور (اختیاری)</a></div>
+  <div class="account-detail-actions"><a class="page-link" href="/customer-profile">تکمیل حساب / ویرایش اطلاعات</a><a v-if="profile?.emailVerified" class="page-link" href="/customer-profile#password-settings">تنظیم / تغییر رمز عبور</a></div>
  </section>
 </template>
 <style scoped>

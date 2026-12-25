@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs'
 const code=readFileSync(new URL('../components/Storefront.vue',import.meta.url),'utf8')
 const handler=code.slice(code.indexOf('async function authenticate()'),code.indexOf('async function logout()'))
 const run=(registerFlag,enabled,next='cart',role='customer')=>{
- const vars={register:{value:registerFlag},emailAccessPublic:{value:enabled},signupVerifyNext:{value:''},authBusy:{value:false},authMessage:{value:''},online:{value:true},email:{value:'dummy@example.test'},password:{value:'mock'},confirmPassword:{value:'mock'},name:{value:'Dummy'},user:{value:null},route:{query:{next}}}
+ const vars={register:{value:registerFlag},emailAccessPublic:{value:enabled},signupVerifyNext:{value:''},authBusy:{value:false},authMessage:{value:''},online:{value:true},email:{value:'dummy@example.test'},password:{value:registerFlag?'test-1234':'mock'},confirmPassword:{value:registerFlag?'test-1234':'mock'},name:{value:'Dummy'},user:{value:null},route:{query:{next}}}
  const req=[],paths=[]
  vars.$fetch=async path=>{req.push(path);return path==='/api/me'?{role,email:'dummy@example.test'}:{user:{id:123}}}
  vars.window={location:{assign:path=>paths.push(path)}}
@@ -21,4 +21,11 @@ test('legacy login or disabled email keeps original navigation',async()=>{
   const x=run(signup,enabled,'orders',role);await x.request()
   assert.equal(x.vars.signupVerifyNext.value,'');assert.deepEqual(x.paths,['/orders'])
  }
+})
+
+test('new registration rejects an eight-character password before network call but nine works',async()=>{
+ const x=run(true,true);x.vars.password.value=x.vars.confirmPassword.value='12345678';await x.request()
+ assert.equal(x.req.length,0);assert.match(x.vars.authMessage.value,/۹ تا ۱۲۸/)
+ x.vars.password.value=x.vars.confirmPassword.value='test-1234';await x.request()
+ assert.deepEqual(x.req,['/api/register','/api/me'])
 })

@@ -35,13 +35,15 @@ test('email completion preserves safe return path and strips fragment without lo
   x.readLink()
   assert.equal(x.purpose.value,'reset')
   assert.deepEqual(changes,['/email-access?mode=reset&next=cart'])
-  x.password.value=x.repeat.value='long-password-123'
+  x.password.value=x.repeat.value='12345678'
+  await x.run('finish');assert.equal(calls.length,0);assert.match(x.message.value,/۹ تا ۱۲۸/)
+  x.password.value=x.repeat.value='test-1234'
   await x.run('finish')
   assert.equal(x.completed.value,'reset')
   assert.equal(x.token.value,'')
   assert.equal(x.password.value,'')
   assert.deepEqual(calls.map(x=>x[0]),['/api/customer-email/finish'])
-  assert.equal(calls[0][1].confirmPassword,'long-password-123')
+  assert.equal(calls[0][1].confirmPassword,'test-1234')
  }
 })
 test('cart changes are locked while submitting and missing reference keeps basket',async()=>{
