@@ -1,9 +1,12 @@
 <script setup>
 definePageMeta({key:route=>route.fullPath})
 import {computed,ref} from 'vue'
+import SabaManagerNav from '../components/SabaManagerNav.vue'
+import {useSabaManagerNavigationScope} from '../composables/useSabaManagerNavigationScope.js'
 const route=useRoute(),endpoint='/api/planning/saba-report-history'
 const q=route.query.workshop===undefined?{}:{workshop:route.query.workshop}
 const initial=await useRequestFetch()(endpoint,{query:q,cache:'no-store',retry:0}).catch(e=>{throw createError({statusCode:e.statusCode??503,statusMessage:'دریافت گزارش‌ها ممکن نیست'})})
+const navScope=useSabaManagerNavigationScope(initial.manager===true)
 const data=ref(initial),month=ref(initial.month),shop=ref(typeof q.workshop==='string'?q.workshop:''),loading=ref(false),error=ref(''),selected=ref(null),reason=ref(''),busy=ref(false),approveSelected=ref(null),approveConfirm=ref(false),notice=ref(''),reviewLoading=ref(false)
 const shownWorkshops=computed(()=>initial.allowed.map(Number))
 const fa=v=>String(v??'—').replace(/\d/g,d=>'۰۱۲۳۴۵۶۷۸۹'[Number(d)])
@@ -21,7 +24,7 @@ const links=useState('survey-nav',()=>useRequestEvent()?.context.surveyLinks??nu
 </script>
 <template>
  <main class="hub" dir="rtl">
-  <a class="back" :href="links?.planner??'/production'">بازگشت به برنامه تولید</a>
+  <SabaManagerNav v-if="initial.manager" :scope="navScope"/><a v-if="!navScope" class="back" :href="links?.planner??'/production'">بازگشت به برنامه تولید</a>
   <div class="brand"><img src="/saba-surveys-company-logo.svg" width="1689" height="385" alt="نشان شرکت صبا"></div>
   <h1>گزارش‌های کارگاه‌ها</h1>
   <div class="choices"><a v-for="shop in shownWorkshops" :key="shop" :href="'/workshop-daily-report?workshop='+shop">ثبت گزارش کارگاه {{fa(shop)}}</a></div>
@@ -53,6 +56,7 @@ const links=useState('survey-nav',()=>useRequestEvent()?.context.surveyLinks??nu
     <div class="actions"><button type="button" class="void" :disabled="busy||reason.trim().length<3" @click="confirmVoid">تأیید ابطال</button><button type="button" class="light" :disabled="busy" @click="selected=null">انصراف</button></div>
    </div>
   </section>
+ <SabaManagerNav v-if="initial.manager" :scope="navScope" mode="footer"/>
  </main>
 </template>
 <style scoped>

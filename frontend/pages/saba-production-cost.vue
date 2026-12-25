@@ -1,4 +1,7 @@
 <script setup>
+import SabaManagerNav from '../components/SabaManagerNav.vue'
+import {useSabaManagerNavigationScope} from '../composables/useSabaManagerNavigationScope.js'
+const navScope=useSabaManagerNavigationScope()
 import {computed,ref,onMounted} from 'vue'
 import {costScenario,estimateScenarioTime,scenarioQuantity} from '../shared/saba-production-cost.mjs'
 definePageMeta({path:'/dashboard/saba-production-cost'})
@@ -26,7 +29,7 @@ onMounted(async()=>{busy.value=true;try{const x=await $fetch('/api/admin/saba-pr
 </script>
 <template>
  <main class="cost-page" dir="rtl">
-  <header><h1>شبیه‌سازی هزینه و زمان تولید</h1><p>پیش از پذیرش سفارش، مقدار تولید را آزمایش کنید. این محاسبه سفارش، خرید، رزرو موجودی یا تعهد تحویل ثبت نمی‌کند.</p><a href="/dashboard/saba-customer-production-orders">بازگشت به بررسی سفارش‌ها</a> · <a href="/dashboard/saba-hourly-capacity">ظرفیت ساعتی</a></header>
+  <header><h1>شبیه‌سازی هزینه و زمان تولید</h1><p>پیش از پذیرش سفارش، مقدار تولید را آزمایش کنید. این محاسبه سفارش، خرید، رزرو موجودی یا تعهد تحویل ثبت نمی‌کند.</p><SabaManagerNav :scope="navScope"/></header>
   <section class="panel"><div class="inputs">
     <label>کالای تولیدی<select v-model="code" @change="productChanged"><option v-for="p in products" :key="p.code" :value="p.code">{{p.name}} · {{p.code}} · کارگاه {{p.shop}}</option></select></label>
     <label>واحد مقدار<select v-model="mode" @change="invalidate"><option value="unit">تکی ({{selected?.unit||'عدد'}})</option><option value="pack" :disabled="!selected?.pack">بسته مادر {{selected?.pack? '('+digits(selected.pack)+' '+selected.unit+')':'(نامشخص)'}}</option></select></label>
@@ -60,6 +63,7 @@ onMounted(async()=>{busy.value=true;try{const x=await $fetch('/api/admin/saba-pr
     </template>
    </section>
   </template>
+ <SabaManagerNav :scope="navScope" mode="footer"/>
  </main>
 </template>
 <style scoped>

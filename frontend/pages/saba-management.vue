@@ -1,22 +1,17 @@
 <script setup>
+import SabaManagerNav from '../components/SabaManagerNav.vue'
 import SabaCapacityOverview from '../components/SabaCapacityOverview.vue'
 definePageMeta({path:'/dashboard/saba-management'})
 useHead({title:'داشبورد مدیریت تولید صبا',meta:[{name:'robots',content:'noindex,nofollow'}]})
 useResponseHeader('cache-control').value='private, no-store'
 const state=await useRequestFetch()('/api/planning/saba-dashboard-summary',{cache:'no-store',retry:0}).catch(e=>{throw createError({statusCode:e?.statusCode===403?403:503,statusMessage:e?.statusCode===403?'دسترسی مدیر تولید لازم است':'اطلاعات در دسترس نیست'})})
-const links=[
- {name:'تقویم کارگاه ۱',href:'/production?workshop=1'},{name:'تقویم کارگاه ۲',href:'/production?workshop=2'},
- {name:'هدف تولید کالاها',href:'/dashboard/saba-product-targets'},{name:'ظرفیت ساعتی تولید',href:'/dashboard/saba-hourly-capacity'},
- {name:'شبیه‌سازی هزینه و زمان تولید',href:'/dashboard/saba-production-cost'},
- {name:'تنظیمات برنامه',href:'/dashboard/saba-production-settings'},{name:'ثبت گزارش تولید',href:'/surveys'},
- {name:'میز کار تیمی صبا',href:'/dashboard/planning'},...(state.admin?[{name:'پنل مدیریت',href:'/dashboard'},{name:'گزارش ظرفیت و منابع',href:'/dashboard/saba-capacity-report'},{name:'سفارش‌های مشتری',href:'/dashboard/saba-customer-production-orders'}]:[{name:'عملکرد واقعی و برنامه',href:'/dashboard/saba-production-review'},{name:'گردش انبار و برنامه ده‌روزه',href:'/dashboard/saba-flow-review'}])
-]
+const navScope={manager:true,admin:state.admin===true}
 </script>
 <template>
  <main class="manage-saba" dir="rtl">
-  <header class="management-header"><small>توسعه تجهیز صبا</small><h1>داشبورد مدیریت تولید</h1><p>ظرفیت، عملکرد و برنامه کارگاه‌ها در یک نگاه</p><nav aria-label="دسترسی سریع مدیریت تولید"><a v-for="l in links" :key="l.href" :href="l.href">{{l.name}}</a></nav></header>
+  <header class="management-header"><small>توسعه تجهیز صبا</small><h1>داشبورد مدیریت تولید</h1><SabaManagerNav :scope="navScope"/></header>
   <SabaCapacityOverview :initial="state"/>
-  <footer class="management-footer"><h2>ابزارهای برنامه‌ریزی و تولید</h2><nav aria-label="پیوندهای مدیریت تولید"><a v-for="l in links" :key="l.href" :href="l.href">{{l.name}}</a></nav></footer>
+  <footer class="management-footer"><h2>نقشه پنل</h2><SabaManagerNav :scope="navScope" mode="footer"/></footer>
  </main>
 </template>
 <style scoped>
