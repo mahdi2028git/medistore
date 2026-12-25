@@ -4,7 +4,7 @@ import SabaCapacityOverview from '../components/SabaCapacityOverview.vue'
 definePageMeta({path:'/dashboard/saba-management'})
 useHead({title:'داشبورد مدیریت تولید صبا',meta:[{name:'robots',content:'noindex,nofollow'}]})
 useResponseHeader('cache-control').value='private, no-store'
-const state=await useRequestFetch()('/api/planning/saba-dashboard-summary',{cache:'no-store',retry:0}).catch(e=>{throw createError({statusCode:e?.statusCode===403?403:503,statusMessage:e?.statusCode===403?'دسترسی مدیر تولید لازم است':'اطلاعات در دسترس نیست'})})
+const state=await useRequestFetch()('/api/planning/saba-dashboard-summary',{cache:'no-store',retry:0}).catch(e=>{const code=e?.statusCode??e?.status??e?.response?.status;const denied=code===401||code===403;throw createError({statusCode:denied?403:503,statusMessage:denied?'دسترسی مدیر تولید لازم است':'اطلاعات در دسترس نیست'})})
 const navScope={manager:true,admin:state.admin===true}
 </script>
 <template>

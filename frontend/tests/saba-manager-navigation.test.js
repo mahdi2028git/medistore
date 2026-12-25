@@ -29,3 +29,15 @@ test('navigation compiles and only renders after a manager scope is verified',()
  assert.match(read('../pages/planning-workbench.vue'),/SabaManagerNav v-if="active&&dashboardManager"/)
  assert.match(read('../pages/production.vue'),/SabaManagerNav v-if="access.manager"/)
 })
+
+test('manager dashboard protected before SSR: manager and legacy admin pass; ordinary role denied',async()=>{
+ const source=read('../server/middleware/saba-survey.js').replace(/^import.*\n/gm,'').replace('export default','return')
+ const make=new Function('defineEventHandler','getRequestURL','requireInternalProduction','createError',source)
+ const event={}
+ const createError=info=>Object.assign(new Error(info.statusMessage),info)
+ for(const scope of [{manager:true,admin:false},{manager:true,admin:true},{manager:false,admin:false}]){
+  const handler=make(f=>f,()=>({pathname:'/dashboard/saba-management'}),async()=>scope,createError)
+  if(scope.manager)await assert.doesNotReject(()=>handler(event))
+  else await assert.rejects(()=>handler(event),e=>e.statusCode===403)
+ }
+})
