@@ -126,6 +126,7 @@ export async function finishEmail(event,body){
  if(!['verify','reset'].includes(purpose)||(!short&&!legacy))throw invalid()
  // Current six-digit password setup/reset requires both fields and checks them before spending an OTP attempt.
  // Outstanding legacy high-entropy links remain compatible with older clients.
+ if(purpose==='reset'&&(typeof password!=='string'||password.length<9||password.length>128))throw createError({statusCode:400,statusMessage:'Password must have 9 to 128 characters',message:'رمز عبور باید ۹ تا ۱۲۸ کاراکتر باشد.'})
  if(purpose==='reset'&&(short||confirmPassword!==undefined)&&(typeof confirmPassword!=='string'||confirmPassword!==password))throw createError({statusCode:400,message:'تکرار رمز عبور جدید با رمز عبور جدید یکسان نیست.'})
  const db=getDB(event),table=short?'customer_email_codes':'customer_email_challenges',claim=randomBytes(24).toString('hex')
  let h,signed=null
@@ -157,7 +158,6 @@ export async function finishEmail(event,body){
  }
  let salt,hash
  if(purpose==='reset'){
-  if(typeof password!=='string'||password.length<9||password.length>128)throw createError({statusCode:400,statusMessage:'Password must have 9 to 128 characters',message:'رمز عبور باید ۹ تا ۱۲۸ کاراکتر باشد.'})
   salt=crypto.randomUUID()
   hash=await passwordHash(password,salt)
  }
