@@ -3,6 +3,7 @@ import {solar,tehranToday,monthDates} from '../../../shared/saba-survey.mjs'
 const fail=(statusCode,statusMessage)=>{throw createError({statusCode,statusMessage})}
 const date=v=>typeof v==='string'&&solar(v)===v
 const code=v=>typeof v==='string'&&/^\d{7}$/.test(v)
+const count=v=>Number.isSafeInteger(v)&&v>=0&&v<=3000
 const finite=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0
 // Private catalogue of exact formula choices, never a public stock endpoint.
 // The BOM and optional warehouse reference snapshots are bounded single rows.
@@ -28,7 +29,7 @@ export default defineEventHandler(async event=>{
  })
  let reference=null
  try{const row=await db.prepare('SELECT payload FROM saba_commercial_stock_reference_v1 WHERE id=1').first();const v=JSON.parse(row?.payload||'null')
-  if(v?.schema===1&&typeof v.source==='string'&&typeof v.through==='string'&&Array.isArray(v.rows)&&v.rows.length<=3000){reference={source:v.source,through:v.through,asOf:v.asOf??null,rows:v.rows.filter(r=>relevant.has(r.code)&&typeof r.warehouse==='string'&&typeof r.unit==='string'&&finite(r.balance)).map(r=>({warehouse:r.warehouse,warehouseName:r.warehouseName??r.warehouse,code:r.code,unit:r.unit,balance:r.balance,reconciled:r.reconciled===true}))}}
+  if(v?.schema===1&&typeof v.source==='string'&&typeof v.through==='string'&&Array.isArray(v.rows)&&v.rows.length<=3000){reference={source:v.source,through:v.through,asOf:v.asOf??null,reconciliation:v.reconciliation&&['warehouseSkuUnit','matched','disagreed','kardexOnly'].every(k=>count(v.reconciliation[k]))?Object.fromEntries(['warehouseSkuUnit','matched','disagreed','kardexOnly'].map(k=>[k,v.reconciliation[k]])):null,rows:v.rows.filter(r=>relevant.has(r.code)&&typeof r.warehouse==='string'&&typeof r.unit==='string'&&finite(r.balance)).map(r=>({warehouse:r.warehouse,warehouseName:r.warehouseName??r.warehouse,code:r.code,unit:r.unit,balance:r.balance,reconciled:r.reconciled===true}))}}
  }catch{}
  return {shop,month,asOf:tehranToday(),orders,goods,bomSource:bom.sourceSha256,bomFile:bom.sourceFile,reference}
 })
