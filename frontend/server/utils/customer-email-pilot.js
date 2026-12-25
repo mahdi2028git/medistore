@@ -1,4 +1,5 @@
 import {createHash, randomBytes} from 'node:crypto'
+import {normalizeProfileEmail,issueProfileEmail,markProfileEmailSent,finishProfileEmail} from './customer-profile-core.mjs'
 import {getDB,currentUser,passwordHash} from './db'
 import {mailjetPilotSender} from './customer-email-mailjet'
 import {resendPilotSender} from './customer-email-resend'
@@ -114,4 +115,34 @@ export async function finishEmail(event,body){
  const [result]=await db.batch([take,...changed])
  if(result.meta.changes!==1)throw invalid()
  return accepted
+}
+
+export async function beginProfileEmail(event,body){
+ emailPrivate(event);requireSameOrigin(event)
+ const transport=config(event)
+ if(!transport)throw unavailable()
+ const db=getDB(event),user=await currentUser(event)
+ if(!user||user.role!=='customer')throw createError({statusCode:401,statusMessage:'Sign in required'})
+ const email=normalizeProfileEmail(body?.email)
+ if(!reachable(email,transport))throw unavailable()
+ const ip=getHeader(event,'CF-Connecting-IP')||'shared'
+ if(!(await quota(db,'ip:'+ip,15))||!(await quota(db,'customer:'+user.id,4))||!(await quota(db,'profile-email:'+email,4)))throw createError({statusCode:429,message:'کمی بعد دوباره تلاش کنید.'})
+ if(transport.publicAccess&&!(await quota(db,'public-resend',70,86400)))throw unavailable()
+ const {token,digest:h}=await issueProfileEmail(db,user,email)
+ try{
+  await transport.binding.send({from:sender,to:email,subject:'تأیید ایمیل حساب مدیتوس',text:'کد تأیید ایمیل حساب مدیتوس:\n'+token+'\nکد را فقط در بخش تکمیل حساب مدیتوس وارد کنید. این کد تا ۱۵ دقیقه معتبر است. اگر این درخواست را ثبت نکرده‌اید، پیام را نادیده بگیرید.'})
+ }catch{
+  await markProfileEmailSent(db,user,h,false)
+  throw unavailable()
+ }
+ await markProfileEmailSent(db,user,h,true)
+ return accepted
+}
+export async function completeProfileEmail(event,body){
+ emailPrivate(event);requireSameOrigin(event)
+ const transport=config(event)
+ if(!transport)throw unavailable()
+ const db=getDB(event),user=await currentUser(event)
+ if(!user||user.role!=='customer')throw createError({statusCode:401,statusMessage:'Sign in required'})
+ return finishProfileEmail(db,user,body?.token)
 }
