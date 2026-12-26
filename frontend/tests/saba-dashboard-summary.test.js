@@ -45,3 +45,12 @@ test('dashboard exposes explicit scoped stage data and keeps raw receipt counts 
  assert.match(component,/روز بدون رسید به معنی تولید صفر نیست/)
  assert.match(component,/روند روزانه/)
 })
+
+test('actual recorded holiday stays visible while planning observations exclude it',async()=>{
+ const {observedDailyCapacity}=await import('../server/utils/saba-observed-daily-capacity.js')
+ const receipt={event_id:'holiday-sample',workshop:'1',receipt_date:'1405/10/02',source_as_of:'1405/10/05',product_code:'3010002',center_code:'1005',final_equivalent:1,source_unit:'عدد',display_unit:'عدد',receipt_quantity:12}
+ const normal=observedDailyCapacity([receipt],['1405/10'],'1',{classifyStage:dashboardReceiptStage})
+ assert.equal(normal.ranges.length,0)
+ const actual=observedDailyCapacity([receipt],['1405/10'],'1',{classifyStage:dashboardReceiptStage,includeClosedDays:true})
+ assert.equal(recordedDashboardStages(actual.ranges,'1405/10')[0].total,12)
+})
