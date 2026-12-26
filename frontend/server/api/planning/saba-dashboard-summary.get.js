@@ -2,9 +2,12 @@ import {requireSabaPlanningManager} from '../../utils/saba-internal-access.js'
 import {readManualProductionTargets} from '../../utils/saba-product-targets.js'
 import {observedDailyCapacity} from '../../utils/saba-observed-daily-capacity.js'
 import {previousCapacityMonths} from '../../../shared/saba-observed-daily-capacity.mjs'
-import {capacityDashboardRows} from '../../../shared/saba-dashboard-summary.mjs'
+import {capacityDashboardRows,dashboardReceiptStage,recordedDashboardStages} from '../../../shared/saba-dashboard-summary.mjs'
 import {tehranToday} from '../../../shared/saba-survey.mjs'
 import {officialCalendarKnown} from '../../../shared/saba-period.mjs'
+const columns='event_id,workshop,receipt_date,source_as_of,product_code,center_code,final_equivalent,source_unit,display_unit,receipt_quantity'
+const summaryOnly=rows=>rows.map(({days,...r})=>r)
+const receiptState=(table,truncated,invalid)=>!table?'missing':truncated?'truncated':invalid?'partial':'available'
 export default defineEventHandler(async event=>{
  const scope=await requireSabaPlanningManager(event)
  if(getQuery(event).access==='1')return {manager:true,admin:scope.admin===true}
@@ -14,12 +17,20 @@ export default defineEventHandler(async event=>{
  if(!db)throw createError({statusCode:503,statusMessage:'اطلاعات در دسترس نیست'})
  const prior=previousCapacityMonths(month),months=[...prior,month]
  const table=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='saba_sepidar_daily_receipts'").first()
- const workshops=await Promise.all(scope.allowed.map(async shop=>{
+ const data=await Promise.all(scope.allowed.map(async shop=>{
   const manual=await readManualProductionTargets(db,shop,month)
-  const receipts=table?(await db.prepare("SELECT event_id,workshop,receipt_date,source_as_of,product_code,center_code,final_equivalent,source_unit,display_unit,receipt_quantity FROM saba_sepidar_daily_receipts WHERE workshop=? AND receipt_date>=? AND receipt_date<=? AND receipt_date<=? AND final_equivalent=1 ORDER BY receipt_date,event_id LIMIT 5001").bind(shop,prior[0]+'/01',month+'/31',today).all()).results:[]
-  const truncated=receipts.length>5000
-  const evidence=truncated?{ranges:[],invalid:false}:observedDailyCapacity(receipts,months,shop)
-  return {shop,receiptState:!table?'missing':truncated?'truncated':evidence.invalid?'partial':'available',rows:capacityDashboardRows(evidence.ranges,manual.rows,month)}
+  const all=table?(await db.prepare("SELECT "+columns+" FROM saba_sepidar_daily_receipts WHERE workshop=? AND receipt_date<=? ORDER BY receipt_date,event_id LIMIT 5001").bind(shop,today).all()).results:[]
+  const allTruncated=all.length>5000
+  const window=allTruncated?(await db.prepare("SELECT "+columns+" FROM saba_sepidar_daily_receipts WHERE workshop=? AND receipt_date>=? AND receipt_date<=? AND receipt_date<=? ORDER BY receipt_date,event_id LIMIT 5001").bind(shop,prior[0]+'/01',month+'/31',today).all()).results:all.filter(r=>r.receipt_date>=prior[0]+'/01'&&r.receipt_date<=month+'/31')
+  const truncated=window.length>5000
+  const allMonths=[...new Set(all.map(r=>String(r.receipt_date).slice(0,7)))].sort()
+  const observed=truncated?{ranges:[],invalid:false}:observedDailyCapacity(window,months,shop,{classifyStage:dashboardReceiptStage})
+  const recorded=truncated?{ranges:[],invalid:false}:observedDailyCapacity(window,months,shop,{classifyStage:dashboardReceiptStage,includeClosedDays:true})
+  const overall=allTruncated?{ranges:[],invalid:false}:observedDailyCapacity(all,allMonths,shop,{classifyStage:dashboardReceiptStage,includeClosedDays:true})
+  return {shop,receiptState:receiptState(table,truncated,observed.invalid||recorded.invalid),rows:capacityDashboardRows(observed.ranges,manual.rows,month,recorded.ranges),stages:recordedDashboardStages(recorded.ranges,month),overallState:receiptState(table,allTruncated,overall.invalid),overallRanges:overall.ranges,availableMonths:allMonths}
  }))
- return {month,today,prior,admin:scope.admin,workshops}
+ const overallRows=summaryOnly(recordedDashboardStages(data.flatMap(w=>w.overallRanges)))
+ const overall={rows:overallRows,partial:data.some(w=>w.overallState!=='available'),workshops:data.map(w=>({shop:w.shop,receiptState:w.overallState,rows:summaryOnly(recordedDashboardStages(w.overallRanges))}))}
+ const availableMonths=[...new Set([today.slice(0,7),month,...data.flatMap(w=>w.availableMonths)])].filter(m=>officialCalendarKnown(m.replace('/','-'))&&m<=today.slice(0,7)).sort().reverse()
+ return {month,today,prior,admin:scope.admin,availableMonths,overall,workshops:data.map(({overallRanges,overallState,availableMonths,...w})=>w)}
 })
