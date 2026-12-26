@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {capacityDashboardRows,dashboardReceiptStage,recordedDashboardStages} from '../shared/saba-dashboard-summary.mjs'
+import {capacityDashboardRows,dashboardReceiptStage,recordedDashboardStages,recordedDashboardProducts} from '../shared/saba-dashboard-summary.mjs'
 import {readFileSync} from 'node:fs'
 test('dashboard preserves units, historical half means, and matched actuals without inferred zeros',()=>{
  const rows=capacityDashboardRows([{code:'1',unit:'ست',stage:'set',days:[{date:'1405/08/01',quantity:100},{date:'1405/09/01',quantity:200},{date:'1405/10/01',quantity:30}]},{code:'2',unit:'ست',stage:'set',days:[{date:'1405/10/01',quantity:20}]},{code:'3',unit:'عدد',stage:'intermediate',days:[{date:'1405/10/01',quantity:999}]}],[{code:'1',unit:'ست',quantity:500}], '1405/10')
@@ -64,4 +64,13 @@ test('graph component compiles with Vue and has a responsive chart layout',async
  const result=compileTemplate({source:descriptor.template.content,filename,id:'saba-dashboard-chart',compilerOptions:{bindingMetadata:script.bindings}})
  assert.deepEqual(result.errors,[])
  assert.match(source,/@media\(max-width:850px\)/)
+})
+
+test('named product bars are from the selected month only and preserve product and unit identities',()=>{
+ const ranges=[{code:'1',unit:'عدد',stage:'cut',days:[{date:'1405/09/20',quantity:100},{date:'1405/10/01',quantity:20}]},{code:'1',unit:'ست',stage:'set',days:[{date:'1405/10/02',quantity:4}]},{code:'2',unit:'عدد',stage:'finished',days:[{date:'1405/09/20',quantity:9}]},{code:'3',unit:'عدد',stage:'finished',days:[{date:'1405/10/02',quantity:0}]}]
+ const rows=recordedDashboardProducts(ranges,new Map([['1','کالا الف']]),'1405/10')
+ assert.equal(rows.length,3);assert.equal(rows.find(r=>r.stage==='cut').total,20);assert.equal(rows.find(r=>r.stage==='set').total,4);assert.equal(rows.find(r=>r.code==='1').name,'کالا الف');assert.equal(rows.find(r=>r.code==='3').total,0)
+ const c=readFileSync(new URL('../components/SabaCapacityOverview.vue',import.meta.url),'utf8')
+ assert.ok(c.indexOf('v-for="r in monthMetrics"')<c.indexOf('id="product-graph-title"'))
+ assert.ok(c.indexOf('id="product-graph-title"')<c.indexOf('آمار کلی تمام دوره‌های ثبت‌شده'))
 })
