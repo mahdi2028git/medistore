@@ -101,6 +101,14 @@ jobs:
             sleep 4
           done
           exit 1
+      - name: Verify production owner sign-in return is offered without exposing data
+        run: |
+          for attempt in $(seq 1 8); do
+            status="$(curl --max-time 25 -sS 'https://meditoos.ir/production?workshop=1&month=1405%2F10' -o /tmp/saba-owner-return.html -w '%{http_code}')"
+            if { [ "$status" = 401 ] || [ "$status" = 403 ]; } && grep -q 'ورود مدیر اصلی صبا' /tmp/saba-owner-return.html && grep -q 'production_return=%2Fproduction%3Fworkshop%3D1' /tmp/saba-owner-return.html; then exit 0; fi
+            sleep 4
+          done
+          exit 1
       - name: Verify public API
         run: curl --fail --retry 8 --retry-all-errors --retry-delay 5 https://medistore-nuxt.mahdigithub28.workers.dev/api/products
       - name: Verify production page and private timeline after deployment
