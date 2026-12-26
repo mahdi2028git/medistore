@@ -31,13 +31,13 @@ export function productionExport({shop,month,start,calendar,closed=[],rows,resul
  }
  const seen=new Set()
  for(const o of timeline?.historical?.orders??[]){
-  if(!workingDays.includes(o.order_date)||!numberKnown(o.requested_quantity)||!o.event_id||seen.has(o.event_id))continue
+  if(!dates.includes(o.order_date)||!numberKnown(o.requested_quantity)||!o.event_id||seen.has(o.event_id))continue
   seen.add(o.event_id)
   const unit=o.final_equivalent===1?o.display_unit:o.source_unit,stage=capacityBusinessStage(shop,o.center_code,o.final_equivalent,unit)||'other'
   const x=get(o.order_date,o.product_code,o.product_name,stage,unit);x.requested=addKnown(x.requested,o.requested_quantity)
   if(o.order_number)x.orders.add(String(o.order_number))
  }
- for(const date of workingDays)if(dateNow&&date<=dateNow)for(const stage of stages){
+ for(const date of dates)if(dateNow&&date<=dateNow)for(const stage of stages){
   for(const a of actualOnlyStageProducts(timeline?.productionReports?.rows,stage,date,date,date)){
    const x=get(date,a.code,a.name,stage,a.unit);x.actual=a.quantity
   }
@@ -47,7 +47,7 @@ export function productionExport({shop,month,start,calendar,closed=[],rows,resul
   const model=(timeline?.observedCapacity?.ranges??[]).find(x=>x.code===r.code&&x.stage===r.stage&&x.unit===r.unit)
   return actualToday?(scope?observedPeriodCapacityAt(model,date,actualToday,month,scope):observedCapacityAt(model,date,actualToday)):null
  }
- const notes=[['عنوان','اطلاعات'],['کارگاه',shop],['ماه',month],['گزارش تا',dateNow??'بدون گزارش'],['روزهای کاری ماه',calendar.known?workingDays.length:'نامعلوم'],['روزهای برنامه',calendar.known?calendar.days.length:'نامعلوم'],['هدف',historyMonth?'هدف تاریخی ثبت نشده است.':'برنامه تأییدشده یا پیشنهادی، طبق وضعیت هر ردیف.'],['سفارش','مقدار درخواستی سفارش جدا از تولید ثبت‌شده نمایش داده می‌شود.'],['ظرفیت','کمترین و بیشترین تولید ثبت‌شده در سوابق قبل از تاریخ ردیف؛ ظرفیت ماه/دهه از مجموع دوره‌های قبلی دارای سابقه. پوشش داده ممکن است ناقص باشد.'],['تقویم','پنجشنبه، جمعه، تعطیلی رسمی و تعطیلی شرکت از برنامه حذف شده‌اند.'],['ثبت','عدد صفر فقط برای مقدار ثبت‌شده؛ ثبت نشده یعنی نامعلوم.']]
+ const notes=[['عنوان','اطلاعات'],['کارگاه',shop],['ماه',month],['گزارش تا',dateNow??'بدون گزارش'],['روزهای کاری ماه',calendar.known?workingDays.length:'نامعلوم'],['روزهای برنامه',calendar.known?calendar.days.length:'نامعلوم'],['هدف',historyMonth?'هدف تاریخی ثبت نشده است.':'برنامه تأییدشده یا پیشنهادی، طبق وضعیت هر ردیف.'],['سفارش','مقدار درخواستی سفارش جدا از تولید ثبت‌شده نمایش داده می‌شود.'],['ظرفیت','کمترین و بیشترین تولید ثبت‌شده در سوابق قبل از تاریخ ردیف؛ ظرفیت ماه/دهه از مجموع دوره‌های قبلی دارای سابقه. پوشش داده ممکن است ناقص باشد.'],['تقویم','روزهای تعطیل هدف ندارند؛ سفارش و تولید واقعی ثبت‌شده در روز تعطیل همچنان نمایش داده می‌شود.'],['ثبت','عدد صفر فقط برای مقدار ثبت‌شده؛ ثبت نشده یعنی نامعلوم.']]
  const daily=[['تاریخ شمسی','مرحله','کد کالا','نام کالا','واحد','هدف روز','سفارش روز','تعداد ثبت‌شده','باقی‌مانده','حداقل ظرفیت تولید','حداکثر ظرفیت تولید','شماره سفارش','وضعیت هدف']]
  for(const r of data){
   const cap=rangeAt(r,r.date)
