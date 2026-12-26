@@ -3,13 +3,13 @@ import { createRemoteJWKSet, jwtVerify } from 'jose'
 export const origin='https://meditoos.ir'
 export const callback=origin+'/api/customer-google/callback'
 export const cookie='__Host-meditoos-google'
-export const destination=value=>typeof value==='string'&&['account','cart','orders'].includes(value)?value:'account'
+export const destination=value=>typeof value==='string'&&['account','cart','orders','production-register'].includes(value)?value:'account'
 export function googleConfig(env){
  const client=env?.MEDITOOS_GOOGLE_CLIENT_ID,secret=env?.MEDITOOS_GOOGLE_CLIENT_SECRET
  return env?.MEDITOOS_GOOGLE_ENABLED==='1'&&typeof client==='string'&&/^[a-zA-Z0-9._-]+\.apps\.googleusercontent\.com$/.test(client)&&typeof secret==='string'&&secret.length>=12?{client,secret}:null
 }
 const random=()=>randomBytes(32).toString('base64url')
-export function challenge(next,now=Date.now()){return {state:random(),nonce:random(),verifier:random(),next:destination(next),auto:typeof next!=='string'||!['account','cart','orders'].includes(next),expires:now+600000}}
+export function challenge(next,now=Date.now()){return {state:random(),nonce:random(),verifier:random(),next:destination(next),auto:typeof next!=='string'||!['account','cart','orders','production-register'].includes(next),expires:now+600000}}
 export function validChallenge(record,state,now=Date.now()){
  return !!record&&typeof state==='string'&&typeof record.state==='string'&&/^[a-zA-Z0-9_-]{43}$/.test(record.state)&&/^[a-zA-Z0-9_-]{43}$/.test(state)&&state.length===record.state.length&&timingSafeEqual(Buffer.from(state),Buffer.from(record.state))&&typeof record.expires==='number'&&record.expires>now&&record.expires<=now+600000&&/^[a-zA-Z0-9_-]{43}$/.test(record.nonce||'')&&/^[a-zA-Z0-9_-]{43}$/.test(record.verifier||'')
 }

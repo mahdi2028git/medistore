@@ -10,7 +10,7 @@ export function sabaManagerGroups(scope){
   ]},
   {title:'گزارش‌ها',items:[link('ثبت و بررسی گزارش','/production/reports','▤'),link('مستندات تولید','/production/evidence','▤'),...(admin?[link('ظرفیت و منابع','/production/capacity-report','▥'),link('برنامه ماهانه تفصیلی','/production/capacity-survey?monthly=1','▦')]:[link('عملکرد واقعی','/production/review','▥')])]},
   {title:'هزینه و سفارش',items:[link('هزینه و زمان','/production/cost','▤'),...(admin?[link('سفارش مشتریان','/production/orders','▤')]:[])]},
-  {title:'انبار و تیم',items:[link('میز کار تیمی','/production/team','▦'),...(admin?[link('تولیدیار صبا','/production/calculator/','⌘'),link('برآورد مسیر ساخت','/production/calculator/#estimate','↗')]:[link('گردش انبار','/production/flow','↗')])]},
+  {title:'انبار و ابزارها',items:[...(admin?[link('تولیدیار صبا','/production/calculator/','⌘'),link('برآورد مسیر ساخت','/production/calculator/#estimate','↗')]:[link('گردش انبار','/production/flow','↗')])]},
   ...(admin?[{title:'مدیریت',items:[link('دانلود اپ تولید کارگاه‌ها','/api/admin/saba-workshop-apk','↓'),link('ثبت گزارش قدیمی','/production/capacity-survey','▤')]}]:[])
  ]
 }
@@ -40,7 +40,7 @@ export function sabaProductionMenus(scope){
 export function sabaProductionTools(scope){
  if(scope?.manager===true){
   const all=sabaManagerGroups(scope).flatMap(g=>g.items),pick=paths=>paths.flatMap(href=>all.filter(x=>x.href===href))
-  return [link('محاسبه مواد تولید','/production/workshop-report?mode=calculator'),...pick(['/production/team','/production/calculator/','/production/calculator/#estimate','/api/admin/saba-workshop-apk'])]
+  return [link('محاسبه مواد تولید','/production/workshop-report?mode=calculator'),...pick(['/production/calculator/','/production/calculator/#estimate','/api/admin/saba-workshop-apk'])]
  }
  return [...new Set((scope?.allowed??[]).filter(w=>['1','2'].includes(w)))].map(w=>link('محاسبه مواد کارگاه '+(w==='1'?'۱':'۲'),'/production/workshop-report?mode=calculator&workshop='+w))
 }

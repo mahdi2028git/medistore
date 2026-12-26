@@ -86,7 +86,7 @@ async function submit(){
 </script>
 <template>
 <main class="daily" dir="rtl">
-<header><NuxtLink to="/production/team">میز کار صبا</NuxtLink><h1>ثبت گزارش روزانه</h1><p>هر انبار، یک ایستگاه کاری (ایستگاه‌های مستقل جدا) · گزارش ساده و جداگانهٔ کارگاه‌ها</p></header>
+<header><NuxtLink to="/production">تقویم تولید صبا</NuxtLink><h1>ثبت گزارش روزانه</h1><p>هر انبار، یک ایستگاه کاری (ایستگاه‌های مستقل جدا) · گزارش ساده و جداگانهٔ کارگاه‌ها</p></header>
 <p role="status">{{message}}</p>
 <label>تاریخ شمسی<input v-model="date" :readonly="!canEdit" placeholder="۱۴۰۵/۱۰/۰۱" @change="!editing&&load()"></label><button @click="load" :disabled="busy">دریافت گزارش روز</button>
 <template v-if="ready">

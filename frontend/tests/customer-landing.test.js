@@ -31,4 +31,4 @@ test('role lookup derives account id from session, and all three auth methods la
  assert.match(google,/postCustomerAuth\(record.auto\?undefined:destination\(record.next\)\)/)
 })
 
-test('legacy exact staff homes resolve canonical and arbitrary legacy paths remain denied',()=>{assert.equal(safeCustomerHome({state:'active',path:'/dashboard/planning'}),'/production/team');assert.equal(safeCustomerHome({state:'active',path:'/workshop-daily-report?workshop=1'}),'/production/workshop-report?workshop=1');assert.equal(safeCustomerHome({state:'active',path:'/workshop-daily-report?workshop=5'}),'/account')})
+test('legacy exact staff homes resolve canonical and arbitrary legacy paths remain denied',()=>{assert.equal(safeCustomerHome({state:'active',path:'/dashboard/planning'}),'/production/register');assert.equal(safeCustomerHome({state:'active',path:'/workshop-daily-report?workshop=1'}),'/production/workshop-report?workshop=1');assert.equal(safeCustomerHome({state:'active',path:'/workshop-daily-report?workshop=5'}),'/account')})

@@ -4,7 +4,7 @@ useHead({meta:[{name:'referrer',content:'no-referrer'}]})
 const {data:status}=await useFetch('/api/customer-email/status',{default:()=>({enabled:false})})
 const route=useRoute()
 const ready=ref(false),repeat=ref(''),resetFirst=route.query.mode==='reset'
-const next=['cart','orders','account'].includes(route.query.next)?route.query.next:'account'
+const next=['cart','orders','account','production-register'].includes(route.query.next)?route.query.next:'account'
 const completed=ref('')
 const manualCode=ref(''), manualMode=ref(resetFirst?'reset':'verify'),manualVisible=ref(false)
 const validCode=value=>/^(?:[0-9۰-۹٠-٩]{6}|[a-f0-9]{64})$/.test(value)
@@ -45,7 +45,7 @@ async function run(action){
   <h1>تأیید ایمیل و بازیابی رمز</h1>
   <p v-if="!ready" role="status">در حال آماده‌سازی…</p>
   <p v-else-if="!status?.enabled">این امکان هنوز فعال نیست.</p>
-  <template v-else-if="completed"><p role="status">{{message}}</p><a v-if="completed==='reset'" :href="'/login?next='+next">ورود با رمز جدید</a><a v-else :href="'/'+next">ادامه به حساب یا خرید</a></template>
+  <template v-else-if="completed"><p role="status">{{message}}</p><a v-if="completed==='reset'" :href="'/login?next='+next">ورود با رمز جدید</a><a v-else :href="next==='production-register'?'/production/register':'/'+next">ادامه به حساب یا خرید</a></template>
   <form v-else-if="token" @submit.prevent="run('finish')">
    <label v-if="purpose==='reset'&&shortCode(token)">ایمیل حساب<input v-model.trim="email" type="email" autocomplete="email" dir="ltr" required maxlength="254"></label>
    <label v-if="purpose==='reset'">رمز عبور جدید (حداقل ۹ کاراکتر)<input v-model="password" type="password" autocomplete="new-password" required minlength="9" maxlength="128"></label>
