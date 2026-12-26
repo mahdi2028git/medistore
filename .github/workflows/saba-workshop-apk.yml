@@ -76,5 +76,19 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: 6b69469c755b76ca66f2e7bb9fec45dd
         working-directory: frontend
         run: |
-          npm ci
+          npm install
           npx wrangler d1 execute medistore-db --remote --file="$RUNNER_TEMP/saba-workshop.sql"
+          # Read back the selected private bytes without printing or publishing them.
+          npx wrangler d1 execute medistore-db --remote --json --command="SELECT r.sha,r.size,r.part_count,p.idx,p.data FROM saba_workshop_apk_ready r JOIN saba_workshop_apk_parts p ON p.sha=r.sha WHERE r.id=1 ORDER BY p.idx" > "$RUNNER_TEMP/saba-workshop-readback.json"
+          python3 - <<'PY'
+          import base64,hashlib,json,os,pathlib
+          temp=pathlib.Path(os.environ['RUNNER_TEMP'])
+          original=(temp/'saba-workshop.apk').read_bytes()
+          result=json.loads((temp/'saba-workshop-readback.json').read_text())
+          rows=result[0]['results']
+          if not rows or len(rows)!=rows[0]['part_count'] or any(row['idx']!=i or row['size']!=len(original) or row['sha']!=hashlib.sha256(original).hexdigest() for i,row in enumerate(rows)):
+              raise SystemExit('Private APK pointer or chunk metadata mismatch.')
+          actual=b''.join(base64.b64decode(row['data'],validate=True) for row in rows)
+          if actual!=original: raise SystemExit('Private APK readback mismatch.')
+          print('Verified private APK readback: exact bytes and SHA256.')
+          PY
