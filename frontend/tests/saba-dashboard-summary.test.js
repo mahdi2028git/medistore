@@ -54,3 +54,14 @@ test('actual recorded holiday stays visible while planning observations exclude 
  const actual=observedDailyCapacity([receipt],['1405/10'],'1',{classifyStage:dashboardReceiptStage,includeClosedDays:true})
  assert.equal(recordedDashboardStages(actual.ranges,'1405/10')[0].total,12)
 })
+
+test('graph component compiles with Vue and has a responsive chart layout',async()=>{
+ const {parse,compileScript,compileTemplate}=await import('@vue/compiler-sfc')
+ const filename='SabaCapacityOverview.vue',source=readFileSync(new URL('../components/'+filename,import.meta.url),'utf8')
+ const {descriptor,errors}=parse(source,{filename})
+ assert.deepEqual(errors,[])
+ const script=compileScript(descriptor,{id:'saba-dashboard-chart'})
+ const result=compileTemplate({source:descriptor.template.content,filename,id:'saba-dashboard-chart',compilerOptions:{bindingMetadata:script.bindings}})
+ assert.deepEqual(result.errors,[])
+ assert.match(source,/@media\(max-width:850px\)/)
+})
