@@ -40,3 +40,12 @@ test('only verified finished families appear in public catalog, search or direct
  assert.ok(publicAdditionalProductionProducts.every(p=>!/(?:برش|ضایعات|مواد مصرفی|اسپان خام|اجزای پوشاک)/.test(p.name)))
  assert.ok(storefrontSearchResults([],'کیف IVF').some(r=>r.product.slug==='ivf-patient-bag'))
 })
+
+test('detail retry depends only on current approved photo failures, not removed sample-image state',()=>{
+ const diagram=read('../components/ProductDiagram.vue')
+ const {descriptor,errors}=parse(diagram)
+ assert.deepEqual(errors,[])
+ assert.doesNotMatch(descriptor.template.content,/\bsampleFailed\b|\bsamplePhoto\b/)
+ assert.match(descriptor.template.content,/!photoOnly && !compact && !photo && failed.length/)
+ assert.match(descriptor.scriptSetup.content,/const failed=ref\(\[\]\)/)
+})
