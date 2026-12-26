@@ -3,11 +3,14 @@ const origin = 'https://meditoos.ir'
 // Keep the original media under public/media/products and do not list catalog diagrams here.
 export const productPhotoRegistry = Object.freeze({
   2078097:'2078097-drape.webp',
-  2078834:'2078834-set.webp'
+  2078834:'2078834-set.webp',
+  2078084:'2078084-cap-navy.webp',
+  2078107:'2078107-drape-navy.webp',
+  2078915:'2078915-sheet-set-white.webp'
 })
 
 // Illustrations are separate from real product photos and structured data.
-const samples = new Set([2078033, 2078046, 2078074, 2078084, 2078103, 2078107, 2078110, 2078115, 2078798, 2078814, 2078884, 2078890, 2078894, 2078895, 2078897, 2078915, 2078923, 2078929, 2079100, 2079172, 2079195])
+const samples = new Set([2078033, 2078046, 2078074, 2078103, 2078110, 2078115, 2078798, 2078814, 2078884, 2078890, 2078894, 2078895, 2078897, 2078923, 2078929, 2079100, 2079172, 2079195])
 export function packageTitle(product) {
   if (!samples.has(product?.id) || typeof product.name !== 'string') return ''
   const name = product.name.trim().replace(/(\d)\s*[xX*]\s*(?=\d)/g, '$1×').replace(/\d/g,d=>'۰۱۲۳۴۵۶۷۸۹'[d])
@@ -31,6 +34,14 @@ export function displayPhotoCandidates(product, registry = productPhotoRegistry)
   const managed=managedProductPhoto(product)
   const approved=approvedProductPhoto(product?.id,registry)
   return [...new Set([managed,approved?.slice(origin.length)].filter(Boolean))]
+}
+// Secondary photos are actual supplementary views of the labeled 150×160 drape.
+export function supplementaryProductPhotos(product) {
+  if(product?.id!==2078107 || managedProductPhoto(product))return []
+  return [
+    {url:'/media/products/2078107-drape-navy-angle.webp',caption:'نمای دیگر بسته شان دولایه ۱۵۰×۱۶۰'},
+    {url:'/media/products/2078107-drape-navy-packs.webp',caption:'نمای بسته‌های شان در کنار کلاه بیمار'}
+  ]
 }
 export function storefrontProductRecord(product, registry = productPhotoRegistry) {
   if (!product || !Number.isSafeInteger(product.id) || product.id <= 0 || typeof product.name !== 'string' || !product.name.trim()) return null

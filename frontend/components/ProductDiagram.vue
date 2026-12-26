@@ -1,6 +1,6 @@
 <script setup>
 import {computed,ref,watch,useId} from 'vue'
-import {packageTitle} from '../utils/storefront-product-media.mjs'
+import {packageTitle,supplementaryProductPhotos} from '../utils/storefront-product-media.mjs'
 import {previewPhotoCandidates,samplePreviewCandidates,inlinePreviewFor} from '../utils/storefront-inline-thumbnails.mjs'
 import {productParts} from '../utils/product-diagrams.js'
 const props=defineProps({product:{type:Object,required:true},compact:Boolean,preferPhoto:Boolean,photoOnly:Boolean})
@@ -15,6 +15,7 @@ const samplePhoto=computed(()=>sampleUrls.value.find(url=>!sampleFailed.value.in
 const markSampleFailed=()=>{if(samplePhoto.value)sampleFailed.value=[...sampleFailed.value,samplePhoto.value]}
 const retryPhoto=()=>{failed.value=[];sampleFailed.value=[]}
 const sample=computed(()=>props.preferPhoto&&!photo.value&&samplePhoto.value?packageTitle(props.product):'')
+const extraPhotos=computed(()=>props.compact?[]:supplementaryProductPhotos(props.product))
 const isStaticPhoto=path=>photo.value===path||photo.value===inlinePreviewFor(path)
 const parts=computed(()=>productParts(props.product))
 const active=ref(null),zoom=ref(1)
@@ -34,6 +35,7 @@ function choose(key){if(!props.compact){active.value=active.value===key?null:key
 <div class="pv" :class="{'pv-mini':compact}" dir="rtl">
   <span v-if="photo" class="pv-original">
   <img :class="{'pv-set':isStaticPhoto('/media/products/2078834-set.webp'),'pv-drape':isStaticPhoto('/media/products/2078097-drape.webp')}" :key="photo" :src="photo" class="catalog-product-photo" :alt="product.name" width="600" height="600" :loading="compact?'lazy':'eager'" decoding="async" @error="markPhotoFailed">
+  <div v-if="extraPhotos.length" class="pv-photo-extras" dir="rtl"><a v-for="extra in extraPhotos" :key="extra.url" :href="extra.url" target="_blank" rel="noopener"><img :src="extra.url" :alt="extra.caption" loading="lazy" decoding="async" width="300" height="225"><small>{{extra.caption}}</small></a></div>
   </span>
   <span v-else-if="!photoOnly&&sample" class="pv-pack" role="img" :aria-label="'نمونه بسته‌بندی '+sample">
     <span class="pv-print"><img class="pv-pack-base"  :src="samplePhoto" :key="samplePhoto" alt="" width="1536" height="1152" :loading="compact?'lazy':'eager'" @error="markSampleFailed">
@@ -117,4 +119,5 @@ function choose(key){if(!props.compact){active.value=active.value===key?null:key
 .pv .pv-original{display:block;overflow:hidden;border-radius:14px;direction:ltr}
 .pv-original img.pv-set{transform:rotate(-3deg) scale(1.08)}
 .pv-original img.pv-drape{transform:rotate(3.8deg) scale(1.1)}
+.pv-photo-extras{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}.pv-photo-extras a{display:grid;gap:4px;padding:8px;border:1px solid #d6e5e9;border-radius:10px;color:#245465;text-decoration:none}.pv-photo-extras img{width:100%;height:auto;max-height:160px;object-fit:contain}.pv-photo-extras small{line-height:1.75}
 </style>
