@@ -3,15 +3,26 @@ import {scopedWorkshop} from '../../shared/saba-internal-access.mjs'
 import {currentImedAdmin} from '../utils/imed-integration'
 export default defineEventHandler(async event=>{
  const path=getRequestURL(event).pathname.replace(/\/+$/,'')
- if(['/dashboard/saba-product-targets','/production/targets','/dashboard/saba-hourly-capacity','/production/hourly-capacity','/dashboard/saba-set-capacity-report','/production/set-capacity','/dashboard/saba-production-settings','/production/settings','/dashboard/saba-production-cost','/production/cost','/dashboard/saba-paper-reports','/production/paper-reports','/dashboard/saba-source-evidence','/production/evidence','/dashboard/saba-management','/production/management'].includes(path)){
+ if(['/dashboard/saba-product-targets','/production/targets','/dashboard/saba-hourly-capacity','/production/hourly-capacity','/dashboard/saba-set-capacity-report','/production/set-capacity','/dashboard/saba-production-settings','/production/settings','/dashboard/saba-production-cost','/production/cost','/dashboard/saba-paper-reports','/production/paper-reports','/dashboard/saba-source-evidence','/production/evidence','/dashboard/saba-operator-report-review','/production/report-review','/dashboard/saba-management','/production/management'].includes(path)){
   const scope=await requireInternalProduction(event)
   if(!scope.manager)throw createError({statusCode:403,statusMessage:'دسترسی مدیر تولید لازم است'})
   return
  }
- if(['/production','/dashboard/production','/surveys','/production/reports','/production/calculator'].includes(path)){
+ // Match the existing private API roles before rendering canonical and legacy pages.
+ if(['/production/review','/dashboard/saba-production-review','/production/flow','/dashboard/saba-flow-review','/production/cut-formulas','/dashboard/saba-cut-formulas'].includes(path)){
+  const scope=await requireInternalProduction(event)
+  if(!scope.manager||scope.admin)throw createError({statusCode:403,statusMessage:'دسترسی مدیر برنامه‌ریزی صبا لازم است'})
+  return
+ }
+ if(['/production/orders','/dashboard/saba-customer-production-orders','/production/capacity-report','/dashboard/saba-capacity-report','/production/team-archive','/dashboard/planning-legacy'].includes(path)){
+  setHeader(event,'cache-control','private, no-store')
+  if(!(await currentImedAdmin(event)))throw createError({statusCode:403,statusMessage:'دسترسی مدیر لازم است'})
+  return
+ }
+ if(['/production','/dashboard/production','/surveys','/production/reports','/production/calculator','/production/daily-report','/dashboard/saba-daily-report','/dashboard/saba-cutting-daily'].includes(path)){
   const scope=await requireInternalProduction(event)
   if(!scopedWorkshop(scope,getQuery(event).workshop))throw createError({statusCode:403,statusMessage:'دسترسی کارگاه لازم است'})
-  if(path==='/production'||path==='/dashboard/production'||path==='/production/calculator')return
+  if(!['/surveys','/production/reports'].includes(path))return
   setHeader(event,'cache-control','private, no-store')
   if(await currentImedAdmin(event)){
    event.context.surveyLinks={

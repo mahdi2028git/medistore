@@ -30,7 +30,7 @@ test('Saba calculator and scoped manifest',async()=>{
 })
 
 test('internal Saba calendar and surveys deny anonymous access without data',async()=>{
- for(const path of ['/production','/surveys','/surveys?workshop=1','/surveys?workshop=2','/production/reports','/production/targets','/production/hourly-capacity','/production/set-capacity','/production/settings','/production/calculator/','/api/planning/saba-internal-calendar','/api/planning/saba-report-history','/api/planning/saba-report-history?workshop=2','/dashboard/saba-product-targets','/api/planning/saba-product-targets?workshop=1&month=1405%2F10']){
+ for(const path of ['/production','/surveys','/surveys?workshop=1','/surveys?workshop=2','/production/reports','/production/targets','/production/hourly-capacity','/production/set-capacity','/production/settings','/production/calculator/','/production/orders','/production/review','/production/flow','/production/cut-formulas','/production/report-review','/production/capacity-report','/production/daily-report','/production/team-archive','/api/planning/saba-internal-calendar','/api/planning/saba-report-history','/api/planning/saba-report-history?workshop=2','/dashboard/saba-product-targets','/api/planning/saba-product-targets?workshop=1&month=1405%2F10']){
   const response=await get(base+path)
   assert.ok([401,403].includes(response.status),path)
   const html=await response.text()
