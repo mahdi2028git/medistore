@@ -47,3 +47,14 @@ test('progress never assumes missing day zero; actual zero is valid, required ra
  const unknown=progressAsOf(calc(item),'1405/10/07')
  assert.equal(unknown.actual,5);assert.equal(unknown.complete,false);assert.equal(unknown.variance,null);assert.equal(unknown.remainingRate,null)
 })
+
+test('verified off-plan receipts count toward progress without creating a holiday target',()=>{
+ const item={code:'sample',name:'نمونه',unit:'عدد',regular:190,special:0,submitted:true,freeFinished:0,actual:{'1405/10/01':{finish:12},'1405/10/05':{finish:5},'1405/10/06':{finish:0}}}
+ const {result}=computeOrderPlan({rows:[item],from:'1405/10/05',closed:['1405/10/01']},'1405/10/01')
+ const r=result[0],p=progressAsOf(r,'1405/10/06')
+ assert.equal(r.byDay.some(d=>d.date==='1405/10/01'),false)
+ assert.equal(r.offPlanActual[0].actualFinish,12)
+ assert.equal(p.actual,17)
+ assert.equal(p.knownDays,2)
+ assert.equal(p.elapsedDays,2)
+})

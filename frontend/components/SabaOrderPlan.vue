@@ -13,7 +13,7 @@ import {computeOrderPlan,progressAsOf,quantity,monthCalendar,isPlanningHoliday} 
 import {planningCalendarGrid,calendarDayMetrics} from '../shared/saba-planning-calendar.mjs'
 import {capacityBusinessStage,observedCapacityAt,aggregateObservedCapacity,observedPeriodCapacityAt,aggregateObservedPeriodCapacity} from '../shared/saba-observed-daily-capacity.mjs'
 import {finalPlannerGoods,isSetComponent} from '../shared/saba-production-settings.mjs'
-import {stagePeriodMetrics,periodBounds,finalReceiptMap,googleApprovedMap,intermediatePeriodMetrics,periodProductProgress,actualOnlyStageMetrics,actualOnlyStageProducts} from '../shared/saba-production-period-summary.mjs'
+import {stagePeriodMetrics,periodBounds,finalProductionEvents,finalProductionEventMap,eventKey,intermediatePeriodMetrics,periodProductProgress,actualOnlyStageMetrics,actualOnlyStageProducts} from '../shared/saba-production-period-summary.mjs'
 import SabaProductionTimeline from './SabaProductionTimeline.vue'
 
 const productPickerId='order-plan-product-'+useId()
@@ -94,14 +94,16 @@ function closeDay(){
 }
 function reopenDay(d){plan.value.closed=plan.value.closed.filter(x=>x!==d);plan.value.allocationsConfirmed=false}
 function changeStart(){plan.value.allocationsConfirmed=false;if(!dates.value.includes(selectedDay.value))selectedDay.value=plan.value.from}
-function actualReport(row,date){return actual.value.filter(x=>same(x,row)&&x.date===date&&x.recordType==='packing-approval')}
+function actualReport(row,date){return finalEvents.value.filter(x=>same(x,row)&&x.date===date&&x.sourceKind!=='manual')}
 const manualRows=computed(()=>{const rows=plan.value.rows.map(r=>({...r,manualTarget:manualTargets.value.find(t=>t.code===String(r.code)&&t.unit===r.unit)?.quantity??null,programDemand:effectiveManualTargets.value.find(t=>t.code===String(r.code)&&t.unit===r.unit)?.quantity??null}));for(const t of manualTargets.value)if(!props.settingsMode&&!rows.some(r=>String(r.code)===t.code&&r.unit===t.unit)&&items.value.some(g=>String(g.code)===t.code&&g.basis===t.unit))rows.push({code:t.code,name:t.name,unit:t.unit,manualTarget:t.quantity,programDemand:effectiveManualTargets.value.find(x=>x.code===t.code&&x.unit===t.unit)?.quantity??null,actual:{}});return rows})
+const finalEvents=computed(()=>finalProductionEvents(timeline.value?.historical?.receipts??[],actual.value,timeline.value?.received?.reports??[],manualRows.value))
+const finalMap=computed(()=>finalProductionEventMap(finalEvents.value))
 const withActual=computed(()=>({...plan.value,rows:manualRows.value.map(r=>{
  const merged={}
  for(const d of dates.value){
-  const saved=r.actual?.[d],x=actualReport(r,d)
+  const saved=r.actual?.[d],x=finalMap.value.get(eventKey(r.code,r.unit,d))
   if(saved)merged[d]={...saved,finish:saved.finishVerified===true?saved.finish:null}
-  if(x.length)merged[d]={...(merged[d]||{}),finish:x.reduce((n,a)=>n+a.quantity,0),finishVerified:true}
+  if(x!==undefined)merged[d]={...(merged[d]||{}),finish:x,finishVerified:true}
  }
  return {...r,actual:merged}
 })}))
@@ -153,12 +155,7 @@ const selectedRawCuts=computed(()=>{
 
 const selectedFinalRecords=computed(()=>{
  const dt=day.value;if(!dt||dt>today)return []
- const value=(code,name,unit,quantity,source,center,final=1)=>({code,name,unit,quantity,source,center,final})
- if(month.value<today.slice(0,7)&&historicalFinal.value.size)return (timeline.value?.historical?.receipts??[]).filter(r=>r.receipt_date===dt&&r.final_equivalent===1&&['عدد','ست'].includes(r.display_unit)).map(r=>value(r.product_code,r.product_name,r.display_unit,r.receipt_quantity,'رسید نهایی تولید',r.center_code,r.final_equivalent))
- if(!siteHasActual.value&&googleFinal.value.size)return (timeline.value?.received?.reports??[]).filter(r=>r.date===dt&&r.source==='google'&&r.status==='approved').flatMap(r=>(r.rows??[]).filter(x=>['عدد','ست'].includes(x.unit)&&x.quantity!==null).map(x=>value(x.code,x.name,x.unit,x.quantity,'گوگل تأییدشده',capacityByStation[x.station])))
- const records=actual.value.filter(r=>r.date===dt&&r.recordType==='packing-approval'&&['عدد','ست'].includes(r.unit)).map(r=>value(r.code,r.name,r.unit,r.quantity,'تأیید نهایی سایت',capacityByStation[r.station]))
- for(const r of withActual.value.rows){const q=quantity(r.actual?.[dt]?.finish);if(q!==null&&!records.some(x=>same(x,r)))records.push(value(r.code,r.name,r.unit,q,'ثبت تأییدشده سرپرست'))}
- return records
+ return finalEvents.value.filter(r=>r.date===dt).map(r=>({...r,center:r.center??capacityByStation[r.station],final:1}))
 })
 const selectedIntermediateRecords=computed(()=>{
  const dt=day.value;if(!dt||dt>today)return []
@@ -212,27 +209,17 @@ async function exportPDF(){
  const win=window.open('','_blank');if(!win){exportNote.value='اجازه باز شدن پنجره چاپ را فعال کنید.';return}win.opener=null;exportBusy.value=true;exportNote.value=''
  try{const m=await import('../shared/saba-production-export.mjs');win.document.open();win.document.write(m.printableProduction(await selectedExportSheets(m),props.shop,month.value));win.document.close();win.focus();setTimeout(()=>win.print(),350);exportNote.value='در پنجره چاپ، گزینه ذخیره به‌صورت PDF را انتخاب کنید.'}catch{win.close();exportNote.value='نسخه چاپ تهیه نشد؛ دوباره تلاش کنید.'}finally{exportBusy.value=false}
 }
-function dayActual(r){const x=actualReport(r.row,day.value);if(x.length)return x.reduce((n,a)=>n+a.quantity,0);return r.row.actual?.[day.value]?.finishVerified===true?quantity(r.row.actual?.[day.value]?.finish):null}
+function dayActual(r){return finalMap.value.get(eventKey(r.code,r.unit,day.value))??null}
 
 const visible=computed(()=>report.value.result.map(r=>({...r,progress:progressAsOf(r,progressDate.value),daily:r.byDay.find(d=>d.date===day.value),row:plan.value.rows.find(x=>same(x,r))??manualRows.value.find(x=>same(x,r))})))
 const statusScope=ref('month')
 const scopeOptions=[{key:'month',label:'ماه'},{key:'1',label:'دهه اول'},{key:'2',label:'دهه دوم'},{key:'3',label:'دهه سوم'}]
 const bounds=computed(()=>periodBounds(dates.value,statusScope.value==='month'?dates.value[0]:dates.value[(Number(statusScope.value)-1)*10],today))
-const historicalFinal=computed(()=>finalReceiptMap(timeline.value?.historical?.receipts??[]))
-const googleFinal=computed(()=>googleApprovedMap(timeline.value?.received?.reports??[]))
-const siteHasActual=computed(()=>report.value.result.some(r=>r.byDay.some(d=>d.actualFinish!==null)))
-const finishedSource=computed(()=>month.value<today.slice(0,7)&&historicalFinal.value.size?{map:historicalFinal.value,label:'رسید نهایی تولید · کالاهای برنامه'}:!siteHasActual.value&&googleFinal.value.size?{map:googleFinal.value,label:'گزارش تأییدشده گوگل'}:{map:null,label:'گزارش تأییدشده سایت/سرپرست'})
+const finishedSource=computed(()=>({map:finalMap.value,label:'تولید تأییدشده'}))
 function periodCapacity(stage){return aggregateObservedPeriodCapacity(props.publicSnapshot?publicCapacityRanges.value:timeline.value?.observedCapacity?.ranges,stage,day.value,today,month.value,statusScope.value)}
 function periodCapacityText(r,stage){const model=(timeline.value?.observedCapacity?.ranges??[]).find(x=>x.code===String(r.code)&&x.stage===stage&&x.unit===r.unit),cap=observedPeriodCapacityAt(model,day.value,today,month.value,statusScope.value);return 'حداقل ظرفیت تولید '+displayedCapacity(cap?.minimum)+' · حداکثر ظرفیت تولید '+displayedCapacity(cap?.maximum)}
 const activePeriod=computed(()=>{const b=bounds.value;if(!b)return null;const isMonth=statusScope.value==='month',from=isMonth?b.first:b.decadeFrom,to=isMonth?b.last:b.decadeTo,cutoff=day.value?[day.value,today,to].sort()[0]:null;return {from,to,asOf:cutoff&&cutoff>=from?cutoff:null,title:isMonth?'وضعیت ماه تا روز انتخابی':'وضعیت دهه '+['اول','دوم','سوم'][b.decade-1]+' تا روز انتخابی'}})
-const periodEvents=computed(()=>{
- const value=(date,code,name,unit,quantity,source)=>({date,code,name,unit,quantity,source})
- if(month.value<today.slice(0,7)&&historicalFinal.value.size)return (timeline.value?.historical?.receipts??[]).filter(r=>r.final_equivalent===1&&['عدد','ست'].includes(r.display_unit)).map(r=>value(r.receipt_date,r.product_code,r.product_name,r.display_unit,r.receipt_quantity,'رسید نهایی تولید'))
- if(!siteHasActual.value&&googleFinal.value.size)return (timeline.value?.received?.reports??[]).filter(r=>r.source==='google'&&r.status==='approved').flatMap(r=>(r.rows??[]).filter(x=>['عدد','ست'].includes(x.unit)&&x.quantity!==null).map(x=>value(r.date,x.code,x.name,x.unit,x.quantity,'گوگل تأییدشده')))
- const events=actual.value.filter(r=>r.recordType==='packing-approval'&&['عدد','ست'].includes(r.unit)).map(r=>value(r.date,r.code,r.name,r.unit,r.quantity,'تأیید نهایی سایت'))
- for(const row of withActual.value.rows)for(const [date,a] of Object.entries(row.actual??{})){const q=quantity(a.finish);if(q!==null&&!events.some(x=>x.date===date&&same(x,row)))events.push(value(date,row.code,row.name,row.unit,q,'ثبت تأییدشده سرپرست'))}
- return events
-})
+const periodEvents=finalEvents
 const producedModelCount=computed(()=>{if(props.publicSnapshot)return publicMonthModels.value;const entries=periodEvents.value.filter(e=>e.date?.slice(0,7)===month.value&&e.date<=today&&Number.isFinite(e.quantity)&&e.quantity>=0);return entries.length?new Set(entries.filter(e=>e.quantity>0).map(e=>String(e.code)+'|'+e.unit)).size:null})
 const periodProducts=computed(()=>{const p=activePeriod.value;return p?periodProductProgress(historicalDay.value?[]:report.value.result,periodEvents.value,p.from,p.to,p.asOf):[]})
 const periodGoalLabel=computed(()=>statusScope.value==='month'?'هدف ماه':'هدف دهه '+['اول','دوم','سوم'][Number(statusScope.value)-1])
@@ -242,10 +229,11 @@ const stageCards=computed(()=>{
  const result=report.value.result
  const isHistoric=historicalDay.value
  const intermediate=actualOnlyPeriodMetrics('intermediate',p)
- const proposedSemi=String(props.shop)==='1'?stagePeriodMetrics(result.filter(r=>r.unit==='عدد'),p.from,p.to,p.asOf,'finished',finishedSource.value.map):intermediate
+ const scopedMetrics=(planned,observed)=>[...planned.map(m=>m.actual.total===null&&m.target.total===null?observed.find(o=>o.unit===m.unit)??m:m),...observed.filter(o=>!planned.some(m=>m.unit===o.unit))]
+ const proposedSemi=String(props.shop)==='1'?scopedMetrics(stagePeriodMetrics(result.filter(r=>r.unit==='عدد'),p.from,p.to,p.asOf,'finished',finishedSource.value.map),intermediate):intermediate
  const cards=[{stage:'cut',label:'برش',source:'',metrics:actualOnlyPeriodMetrics('cut',p)},
  {stage:'intermediate',label:'محصول نیمه‌ساخته',source:'',metrics:isHistoric||props.publicSnapshot?intermediate:proposedSemi},
- {stage:'set',label:'ست',source:'',metrics:isHistoric||props.publicSnapshot?actualOnlyPeriodMetrics('set',p):stagePeriodMetrics(result.filter(r=>r.unit==='ست'),p.from,p.to,p.asOf,'finished',finishedSource.value.map)}]
+ {stage:'set',label:'ست',source:'',metrics:isHistoric||props.publicSnapshot?actualOnlyPeriodMetrics('set',p):scopedMetrics(stagePeriodMetrics(result.filter(r=>r.unit==='ست'),p.from,p.to,p.asOf,'finished',finishedSource.value.map),actualOnlyPeriodMetrics('set',p))}]
  const publicMetrics=props.publicSnapshot?cards.map(card=>({...card,metrics:publicGoals(card.stage,p.from,p.to,p.asOf,card.metrics,statusScope.value)})):cards
  return publicMetrics.filter(card=>card.metrics.some(m=>m.actual.total!==null||(!isHistoric&&m.target.total!==null))||(!isHistoric&&periodCapacity(card.stage).some(m=>m.minimum!==null))).map(card=>({...card,products:props.publicSnapshot?[]:actualOnlyStageProducts(timeline.value?.productionReports?.rows,card.stage,p.from,p.to,p.asOf)}))
 })
@@ -368,7 +356,7 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
     <p v-if="r.firstCutShortage" class="warning">کمبود برش آماده برای هدف نهایی از {{f(r.firstCutShortage.date)}}: {{f(r.firstCutShortage.qty)}} {{r.unit}}. زمان برش را جلوتر بیاورید یا هدف را بازبینی کنید.</p>
     <div class="periods"><div v-for="d in r.decade" :key="d.decade"><span>دهه {{f(d.decade)}} ({{f(d.days)}} روز)</span><b>نهایی {{f(d.finish)}}</b><small>برش {{f(d.cut)}}</small></div></div>
     <div class="daystrip">
-     <div><span>هدف نهایی روز</span><b>{{f(r.daily?.finish)}}</b><span>واقعی {{f(dayActual(r))}}</span><small>{{actualReport(r.row,day).length?'تأیید نهایی سایت':'پیش‌نویس سرپرست یا ثبت‌نشده'}}</small></div>
+     <div><span>هدف نهایی روز</span><b>{{f(r.daily?.finish)}}</b><span>واقعی {{f(dayActual(r))}}</span><small>{{actualReport(r.row,day).length?actualReport(r.row,day)[0].source:'پیش‌نویس سرپرست یا ثبت‌نشده'}}</small></div>
      <div v-if="!readOnly"><span>هدف برش آماده روز</span><b>{{f(r.daily?.cut)}}</b><span>واقعی {{f(quantity(r.row.actual?.[day]?.cut))}}</span><small>برش آماده برای برنامه داخلی</small></div>
      <div><span>پیشرفت ماه</span><b>{{r.progress.percent===null?'ثبت نشده':f(r.progress.percent)+'٪'}}</b><progress v-if="r.progress.percent!==null" :value="Math.min(100,r.progress.percent)" max="100"></progress><small>{{r.progress.complete?'کامل تا روز بررسی':'ثبت‌های موجود؛ روزهای بدون گزارش نامعلوم'}}</small></div>
     </div>

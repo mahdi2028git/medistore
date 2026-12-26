@@ -40,3 +40,11 @@ test('plan export keeps order quantities, known actual and exact prior capacity 
  const historical=productionExport({shop:'1',month:'1405/10',start,calendar:p.calendar,closed,rows,result:p.result,asOf:date,today:date,timeline,historyMonth:true}).find(x=>x.name==='روزانه').rows[1]
  assert.equal(historical[5],'ثبت نشده');assert.equal(historical[6],7);assert.equal(historical[7],0)
 })
+
+test('actual production on company closure remains in export but has no scheduled target',()=>{
+ const closed=['1405/10/01'],p=computeOrderPlan({rows,from:date,closed},start)
+ const timeline={historical:{orders:[]},productionReports:{rows:[{code:'sample',name:'نمونه',date:'1405/10/01',businessStage:'intermediate',unit:'عدد',quantity:12,source:'history',status:'recorded'}]}}
+ const sh=productionExport({shop:'1',month:'1405/10',start,calendar:p.calendar,closed,rows,result:p.result,asOf:date,timeline})
+ const off=sh.find(x=>x.name==='روزانه').rows.find(x=>x[0]==='1405/10/01')
+ assert.equal(off[5],'ثبت نشده');assert.equal(off[7],12)
+})

@@ -119,9 +119,14 @@ export function computeOrderPlan(plan,start,history=[],receipts=[]){
     if(finishedTarget>ready){firstCutShortage={date:days[i],qty:finishedTarget-ready};break}
    }
   }
+  // Actuals before the currently selected plan start or on a closure are
+  // still production. Keep them outside the allocation-day denominator.
+  const scheduled=new Set(days),monthPrefix=String(start).slice(0,7)
+  const offPlanActual=Object.entries(row.actual??{}).filter(([date])=>solar(date)===date&&date.slice(0,7)===monthPrefix&&!scheduled.has(date)).map(([date,x])=>({date,actualFinish:quantity(x?.finish),actualCut:quantity(x?.cut)})).filter(d=>d.actualFinish!==null||d.actualCut!==null)
   const finished=measuredProgress(row.actual,days,'finish'),cutDone=measuredProgress(row.actual,days,'cut')
+  for(const d of offPlanActual){if(d.actualFinish!==null)finished.total=(finished.total??0)+d.actualFinish;if(d.actualCut!==null)cutDone.total=(cutDone.total??0)+d.actualCut}
   const decade=[1,2,3].map(n=>{const part=byDay.filter(d=>Math.min(3,Math.ceil(Number(d.date.slice(-2))/10))===n);return {decade:n,days:part.length,finish:demand.target===null||!days.length?null:part.reduce((s,d)=>s+(d.finish??0),0),cut:cut===null||!days.length?null:part.reduce((s,d)=>s+(d.cut??0),0),cutSuggested:suggestedCut===null||!days.length?null:part.reduce((s,d)=>s+(d.cutSuggested??0),0)}})
-  result.push({code,unit,name:row.name,demand,buffer,opening,cut,suggestedCut,range,forecastGap:range.maximum!==null&&demand.target!==null?Math.max(0,demand.target-range.maximum):null,byDay,finished,cutDone,decade,finishCapacity,cutCapacity,firstCutShortage,
+  result.push({code,unit,name:row.name,demand,buffer,opening,cut,suggestedCut,range,forecastGap:range.maximum!==null&&demand.target!==null?Math.max(0,demand.target-range.maximum):null,byDay,offPlanActual,finished,cutDone,decade,finishCapacity,cutCapacity,firstCutShortage,
    finishShortfall:finishCapacity===null||demand.target===null?null:Math.max(0,demand.target-finishCapacity),
    cutShortfall:cutCapacity===null||cut===null?null:Math.max(0,cut-cutCapacity),
    readyForReview:cal.known&&days.length>0&&demand.netConfirmed&&opening!==null&&buffer.carry!==null&&finishCapacity!==null&&cutCapacity!==null})
@@ -135,14 +140,16 @@ export function progressAsOf(row,asOf){
  const monthTarget=row.demand.target
  const target=monthTarget===null?null:elapsed.reduce((n,d)=>n+(d.finish??0),0)
  const recorded=elapsed.filter(d=>d.actualFinish!==null)
- const actual=recorded.length?recorded.reduce((n,d)=>n+d.actualFinish,0):null
+ const extra=date?(row.offPlanActual??[]).filter(d=>d.date<=date&&d.actualFinish!==null):[]
+ const actual=recorded.length||extra.length?[...recorded,...extra].reduce((n,d)=>n+d.actualFinish,0):null
  const complete=elapsed.length>0&&recorded.length===elapsed.length
  const currentRate=complete?actual/elapsed.length:null
  const remainingRate=complete&&remaining.length&&monthTarget!==null?Math.ceil(Math.max(0,monthTarget-actual)/remaining.length):null
  const period=Number(date?.slice(-2)),activeDecade=Number.isFinite(period)?Math.min(3,Math.ceil(period/10)):null
  const decade=elapsed.filter(d=>Math.min(3,Math.ceil(Number(d.date.slice(-2))/10))===activeDecade)
  const dKnown=decade.filter(d=>d.actualFinish!==null)
- const dActual=dKnown.length?dKnown.reduce((n,d)=>n+d.actualFinish,0):null
+ const dExtra=extra.filter(d=>Math.min(3,Math.ceil(Number(d.date.slice(-2))/10))===activeDecade)
+ const dActual=dKnown.length||dExtra.length?[...dKnown,...dExtra].reduce((n,d)=>n+d.actualFinish,0):null
  const dTarget=monthTarget===null?null:decade.reduce((n,d)=>n+(d.finish??0),0)
  return {target,actual,complete,knownDays:recorded.length,elapsedDays:elapsed.length,remainingDays:remaining.length,variance:complete&&target!==null?actual-target:null,
   percent:monthTarget>0&&actual!==null?Math.floor(actual*100/monthTarget):null,
