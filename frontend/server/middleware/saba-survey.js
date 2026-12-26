@@ -8,10 +8,10 @@ export default defineEventHandler(async event=>{
   if(!scope.manager)throw createError({statusCode:403,statusMessage:'دسترسی مدیر تولید لازم است'})
   return
  }
- if(['/production','/surveys'].includes(path)){
+ if(['/production','/dashboard/production','/surveys'].includes(path)){
   const scope=await requireInternalProduction(event)
   if(!scopedWorkshop(scope,getQuery(event).workshop))throw createError({statusCode:403,statusMessage:'دسترسی کارگاه لازم است'})
-  if(path==='/production')return
+  if(path==='/production'||path==='/dashboard/production')return
   setHeader(event,'cache-control','private, no-store')
   if(await currentImedAdmin(event)){
    event.context.surveyLinks={
