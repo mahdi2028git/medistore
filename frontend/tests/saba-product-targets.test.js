@@ -1,12 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {manualTargetCatalog,normalizeManualTargets,manualTargetDecision,manualTargetSchedule,observedMonthlyTarget,combineManualProgramTargets} from '../shared/saba-product-targets.mjs'
+import {manualTargetCatalog,partitionManualTargets,normalizeManualTargets,manualTargetDecision,manualTargetSchedule,observedMonthlyTarget,combineManualProgramTargets} from '../shared/saba-product-targets.mjs'
 import {orderTarget,computeOrderPlan} from '../shared/saba-order-plan.mjs'
 import {internalProductionScope} from '../shared/saba-internal-access.mjs'
-const goods=[{code:'4010001',name:'ست گان',group:'ست',shop:1,basis:'ست',active:true,unit:'عدد',kind:'محصول تولیدی'},{code:'3020005',name:'شلوار جزء ست',shop:1,basis:'عدد',active:true},{code:'1010001',name:'اسپان',shop:null,basis:null,unit:'متر',active:true},{code:'4200001',name:'کیف بیمار',shop:2,basis:'عدد',active:true}]
-test('manager sees all rows but only exact eligible final goods are editable',()=>{
+const goods=[{code:'4010001',name:'ست گان',group:'ست',shop:1,basis:'ست',active:true,unit:'عدد',kind:'محصول تولیدی'},{code:'3020005',name:'شلوار جزء ست',shop:1,basis:'عدد',active:true},{code:'1010001',name:'اسپان',shop:null,basis:null,unit:'متر',active:true},{code:'4200001',name:'کیف بیمار',shop:2,basis:'عدد',active:true,kind:'محصول تولیدی'}]
+test('manager sees only exact eligible final goods for the selected workshop',()=>{
  const rows=manualTargetCatalog(goods,'1')
- assert.equal(rows.length,4);assert.deepEqual(rows.filter(r=>r.eligible).map(r=>r.code),['4010001'])
+ assert.equal(rows.length,1);assert.deepEqual(rows.filter(r=>r.eligible).map(r=>r.code),['4010001'])
  assert.deepEqual(normalizeManualTargets([{code:'4010001',unit:'ست',quantity:'۵۰۰'}],goods,'1405/10','1'),[{code:'4010001',name:'ست گان',unit:'ست',quantity:500}])
  for(const r of [{code:'3020005',unit:'عدد',quantity:1},{code:'1010001',unit:'متر',quantity:1},{code:'4200001',unit:'عدد',quantity:1},{code:'4010001',unit:'عدد',quantity:1},{code:'4010001',unit:'ست',quantity:'1.2'}])assert.throws(()=>normalizeManualTargets([r],goods,'1405/10','1'))
  assert.equal(normalizeManualTargets([{code:'4010001',unit:'ست',quantity:0}],goods,'1405/10','1')[0].quantity,0)
@@ -58,4 +58,20 @@ test('real SQLite schema persistence, revision conflict and workshop isolation',
  assert.deepEqual((await readManualProductionTargets(db,'2','1405/10')).rows,[])
  assert.equal((await saveManualProductionTargets(db,'1','1405/10',1,[])).revision,2)
  assert.deepEqual((await readManualProductionTargets(db,'1','1405/10')).rows,[]);raw.close()
+})
+
+import {previewTargetImport} from '../shared/saba-target-import.mjs'
+test('raw materials, inactive and incorrectly classified items never appear or enter targets',()=>{
+ const raw={code:'1010001',name:'اسپان',shop:1,basis:'عدد',active:true,kind:'محصول تولیدی'}
+ const nylon={...raw,code:'1050002',name:'نایلون'},elastic={...raw,code:'1030001',name:'کش'}
+ const inactive={...goods[0],code:'4010002',active:false},ambiguous={...goods[0],code:'4010003',kind:'نیازمند بررسی'}
+ const catalog=[...goods.filter(g=>g.code!==raw.code),raw,nylon,elastic,inactive,ambiguous]
+ const list=manualTargetCatalog(catalog,'1');assert.deepEqual(list.map(g=>g.code),['4010001'])
+ for(const row of [raw,nylon,elastic,inactive,ambiguous]){
+  const request={code:row.code,unit:row.basis,quantity:10};assert.throws(()=>normalizeManualTargets([request],catalog,'1405/10','1'))
+  assert.equal(previewTargetImport([['کد کالا','نام محصول','تعداد هدف'],[row.code,row.name,10]],list).errors.length,1)
+ }
+ const stored=[{code:'4010001',unit:'ست',quantity:1},{code:'1010001',unit:'عدد',quantity:2}]
+ assert.deepEqual(partitionManualTargets(stored,catalog,'1'),{valid:[stored[0]],held:[stored[1]]})
+ assert.deepEqual(manualTargetCatalog(catalog,'2').map(g=>g.code),['4200001'])
 })

@@ -1,5 +1,9 @@
+import {readPlannerGoods} from './saba-planner-goods.js'
+import {plannerCatalog} from '../saba/planner-catalog.mjs'
+import {sabaGoods} from './saba-goods.js'
+import {registrationSeed} from './registration-seed.js'
 import {storefrontMonthDemand} from './saba-storefront-demand.mjs'
-import {combineManualProgramTargets} from '../../shared/saba-product-targets.mjs'
+import {combineManualProgramTargets,partitionManualTargets} from '../../shared/saba-product-targets.mjs'
 const name='saba_manual_production_targets_v1'
 export const manualTargetSchema="CREATE TABLE IF NOT EXISTS "+name+" (month TEXT NOT NULL,workshop TEXT NOT NULL,revision INTEGER NOT NULL,rows_json TEXT NOT NULL,updated_at TEXT NOT NULL,PRIMARY KEY(month,workshop))"
 export async function readManualProductionTargets(db,shop,month,knownTable=false){
@@ -19,6 +23,14 @@ export async function saveManualProductionTargets(db,shop,month,revision,rows){
  return result.meta?.changes===1?{revision:next,rows,updatedAt:now}:null
 }
 
+export async function readEligibleManualProductionTargets(db,shop,month){
+ const stored=await readManualProductionTargets(db,shop,month)
+ if(!stored.rows.length)return stored
+ const raw=await readPlannerGoods(db)
+ if(!raw?.length)throw Error('Target catalog unavailable')
+ const {valid,held}=partitionManualTargets(stored.rows,plannerCatalog(raw,sabaGoods,registrationSeed),shop)
+ return {...stored,rows:valid,heldCount:held.length}
+}
 export async function effectiveManualProductionTargets(db,shop,month,manual){
  if(!manual.rows.length)return []
  const t=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='saba_commercial_demand_v1'").first()
