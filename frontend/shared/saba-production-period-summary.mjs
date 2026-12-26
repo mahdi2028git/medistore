@@ -4,6 +4,47 @@ const cutTarget=d=>d.cut??d.cutSuggested??null
 export const eventKey=(code,unit,date)=>[String(code),unit,date].join('|')
 export function finalReceiptMap(events=[]){const out=new Map(),seen=new Set();for(const e of events){if(e.final_equivalent!==1||!['عدد','ست'].includes(e.display_unit)||!Number.isSafeInteger(e.receipt_quantity)||e.receipt_quantity<0||typeof e.event_id!=='string'||seen.has(e.event_id))continue;seen.add(e.event_id);const k=eventKey(e.product_code,e.display_unit,e.receipt_date);out.set(k,(out.get(k)??0)+e.receipt_quantity)}return out}
 export function googleApprovedMap(reports=[]){const out=new Map();for(const r of reports){if(r.source!=='google'||r.status!=='approved')continue;for(const x of r.rows??[]){if(!['عدد','ست'].includes(x.unit)||!Number.isSafeInteger(x.quantity)||x.quantity<0)continue;const k=eventKey(x.code,x.unit,r.date);out.set(k,(out.get(k)??0)+x.quantity)}}return out}
+// Reconcile only the same day, SKU, unit and stage. A higher-priority
+// source may describe the same physical output; never sum competing sources.
+const sourcePriority={history:4,website:3,inbox:2,google:1,manual:0}
+export function preferredProductionRows(rows=[]){
+ const groups=new Map()
+ for(const r of rows){
+  const k=eventKey(r.code??'',r.unit,r.date)+'|'+(r.businessStage||r.stage||'')
+  const priority=sourcePriority[r.sourceKind??r.source]??-1
+  const g=groups.get(k)
+  if(!g||priority>g.priority)groups.set(k,{priority,rows:[r]})
+  else if(priority===g.priority)g.rows.push(r)
+ }
+ return [...groups.values()].flatMap(g=>g.rows)
+}
+export function finalProductionEvents(receipts=[],actual=[],reports=[],manualRows=[]){
+ const valid=x=>x.code&&units.includes(x.unit)&&typeof x.date==='string'&&Number.isSafeInteger(x.quantity)&&x.quantity>=0
+ const events=[],seen=new Set()
+ const add=x=>{if(valid(x))events.push({...x,stage:'finished',businessStage:'finished'})}
+ for(const r of receipts){
+  if(r.final_equivalent!==1||typeof r.event_id!=='string'||seen.has(r.event_id))continue
+  seen.add(r.event_id);add({date:r.receipt_date,code:r.product_code,name:r.product_name,unit:r.display_unit,quantity:r.receipt_quantity,center:r.center_code,sourceKind:'history',source:'رسید نهایی تولید'})
+ }
+ for(const r of actual)if(r.recordType==='packing-approval')add({...r,sourceKind:'website',source:'تأیید نهایی سایت'})
+ for(const r of reports){
+  if(r.status!=='approved')continue
+  if((r.source==='google'&&r.kind==='packing')||(r.source==='inbox'&&r.native===true)){
+   for(const x of r.rows??[]){if(r.source==='inbox'&&x.stage!=='pack')continue;add({...x,date:r.date,sourceKind:r.source,source:r.source==='google'?'گوگل تأییدشده':'گزارش تأییدشده سایت'})}
+  }
+ }
+ for(const r of manualRows)for(const [date,x] of Object.entries(r.actual??{}))if(x.finishVerified===true&&x.finish!==null&&x.finish!==''&&x.finish!==undefined){
+  const normal=typeof x.finish==='string'?x.finish.trim().replace(/[۰-۹٠-٩]/g,d=>String('۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩'.indexOf(d)%10)):null
+  const q=typeof x.finish==='number'?x.finish:normal&&/^\d+$/.test(normal)?Number(normal):null
+  add({date,code:r.code,name:r.name,unit:r.unit,quantity:q,sourceKind:'manual',source:'ثبت تأییدشده سرپرست'})
+ }
+ return preferredProductionRows(events)
+}
+export function finalProductionEventMap(events=[]){
+ const out=new Map()
+ for(const e of events){const k=eventKey(e.code,e.unit,e.date);out.set(k,(out.get(k)??0)+e.quantity)}
+ return out
+}
 export function stagePeriodMetrics(result,from,to,asOf,stage='cut',actualMap=null){
  return units.map(unit=>{
   const rows=result.filter(r=>r.unit===unit)
@@ -50,9 +91,8 @@ export function periodProductProgress(result,events,from,to,asOf){
 function actualStageRows(records,stage,from,to,asOf){
  if(!asOf)return []
  const rows=(records??[]).filter(r=>(r.businessStage||r.stage)===stage&&r.date>=from&&r.date<=to&&r.date<=asOf&&['recorded','registered','approved'].includes(r.status)&&Number.isFinite(r.quantity)&&r.quantity>=0&&(stage!=='cut'||['عدد','قطعه','برش'].includes(r.unit)))
- // Never combine overlapping sources for one stage. The report ledger retains them independently.
- const source=rows.some(r=>r.source==='history')?'history':rows.some(r=>r.source==='website')?'website':rows.some(r=>r.source==='google')?'google':'inbox'
- return rows.filter(r=>r.source===source)
+ // Prefer recorded receipts on overlap, but preserve independent site reports.
+ return preferredProductionRows(rows)
 }
 export function actualOnlyStageMetrics(records,stage,from,to,asOf){
  const accepted=actualStageRows(records,stage,from,to,asOf),groups=new Map()
