@@ -5,6 +5,8 @@ import {currentImedAdmin} from '../utils/imed-integration'
 export default defineEventHandler(async event=>{
  const requestURL=getRequestURL(event),path=requestURL.pathname.replace(/\/+$/,'')
  try{
+ // Former task-board routes are now a single explicit server redirect. No task data is read.
+ if(['/production/team','/dashboard/planning'].includes(path))return sendRedirect(event,'/production/register',302)
  if(['/dashboard/saba-product-targets','/production/targets','/dashboard/saba-hourly-capacity','/production/hourly-capacity','/dashboard/saba-set-capacity-report','/production/set-capacity','/dashboard/saba-production-settings','/production/settings','/dashboard/saba-production-cost','/production/cost','/dashboard/saba-paper-reports','/production/paper-reports','/dashboard/saba-source-evidence','/production/evidence','/dashboard/saba-operator-report-review','/production/report-review','/dashboard/saba-management','/production/management'].includes(path)){
   const scope=await requireInternalProduction(event)
   if(!scope.manager)throw createError({statusCode:403,statusMessage:'دسترسی مدیر تولید لازم است'})
