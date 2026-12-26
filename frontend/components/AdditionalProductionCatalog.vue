@@ -19,11 +19,11 @@ function printSheet(){if(import.meta.client)window.print()}
    <article v-if="selected" class="info-sheet">
     <div class="info-head"><span class="info-label">برگه معرفی اولیه</span><h1>{{selected.name}}</h1><p>{{selected.group}} · توسعه تجهیز صبا</p></div>
     <p>{{selected.summary}}</p>
-    <section v-if="selected.photos?.length" class="real-product-gallery" aria-label="عکس واقعی گونه محصول"><h2>عکس واقعی گونه محصول</h2><figure v-for="photo in selected.photos" :key="photo.url"><a :href="photo.url" target="_blank" rel="noopener"><img :src="photo.url" :alt="photo.caption" width="1200" height="900" loading="lazy" decoding="async"></a><figcaption>{{photo.caption}}؛ عکس نمونه بسته‌بندی همین گونه است.</figcaption></figure></section>
+    <section v-if="selected.photos?.length" class="real-product-gallery" aria-label="تصاویر گونه محصول"><h2>{{selected.photos.some(p=>!p.edited)?'تصاویر گونه محصول':'تصویر ویرایش‌شده گونه محصول'}}</h2><figure v-for="photo in selected.photos" :key="photo.url"><a :href="photo.url" target="_blank" rel="noopener"><img :src="photo.url" :alt="photo.caption" width="1200" height="900" loading="lazy" decoding="async"></a><figcaption>{{photo.caption}}{{photo.edited?'؛ تصویر ویرایش‌شده از عکس اصلی.':'؛ عکس نمونه بسته‌بندی همین گونه است.'}}</figcaption></figure></section>
     <CatalogLabelVisual v-else :product="selected"/>
     <h2>مدل‌ها و مشخصات ثبت‌شده</h2>
     <ul class="variant-list"><li v-for="v in selected.variants" :key="v">{{v}}</li></ul>
-    <dl class="facts"><div><dt>عکس و کاتالوگ رسمی</dt><dd>{{selected.photos?.length?'عکس واقعی موجود؛ کاتالوگ رسمی در حال تکمیل':'در حال تکمیل'}}</dd></div><div><dt>بسته مادر، قیمت و موجودی</dt><dd>نیازمند تأیید</dd></div><div><dt>وضعیت عرضه و مجوز</dt><dd>برای مشاهده اطلاعات اولیه؛ قابل سفارش آنلاین نیست.</dd></div></dl>
+    <dl class="facts"><div><dt>عکس و کاتالوگ رسمی</dt><dd>{{selected.photos?.some(p=>!p.edited)?'عکس واقعی موجود؛ کاتالوگ رسمی در حال تکمیل':selected.photos?.length?'تصویر ویرایش‌شده موجود؛ کاتالوگ رسمی در حال تکمیل':'در حال تکمیل'}}</dd></div><div><dt>بسته مادر، قیمت و موجودی</dt><dd>نیازمند تأیید</dd></div><div><dt>وضعیت عرضه و مجوز</dt><dd>برای مشاهده اطلاعات اولیه؛ قابل سفارش آنلاین نیست.</dd></div></dl>
     <p class="notice">این برگه معرفی بر اساس مدل‌های ثبت‌شده تولید است، نه کاتالوگ رسمی تأییدشده، مجوز عرضه یا تأییدیه بالینی. برای مشخصات نهایی با واحد فروش تماس بگیرید.</p>
     <div class="sheet-actions"><button type="button" class="sheet-print" @click="printSheet">چاپ / ذخیره PDF برگه معرفی</button><a href="/production-catalog">همه محصولات تولیدی دیگر</a><a v-if="selected.relatedOriginal" :href="'/products/'+selected.relatedOriginal">مشاهده مدل اولیه</a></div>
    </article>
@@ -36,7 +36,7 @@ function printSheet(){if(import.meta.client)window.print()}
    <p v-if="!results.length" class="notice">مدلی مطابق این جستجو در برگه‌های معرفی دیگر پیدا نشد.</p>
    <div class="other-grid"><article v-for="p in visible" :key="p.slug" class="other-card">
     <CatalogLabelVisual :product="p" compact/>
-    <div class="card-content"><small>{{p.group}}</small><h3><a :href="routeFor(p)">{{p.name}}</a></h3><p>{{p.variants.length===1?p.variants[0]:count(p.variants.length)+' گونه دارای مشخصات ثبت‌شده'}}</p><span class="info-label">{{p.photos?.length?'فقط اطلاعات · عکس واقعی یک گونه':'فقط اطلاعات · عکس در حال تکمیل'}}</span><a class="detail-link" :href="routeFor(p)">مشخصات و برگه معرفی ←</a></div>
+    <div class="card-content"><small>{{p.group}}</small><h3><a :href="routeFor(p)">{{p.name}}</a></h3><p>{{p.variants.length===1?p.variants[0]:count(p.variants.length)+' گونه دارای مشخصات ثبت‌شده'}}</p><span class="info-label">{{p.photos?.some(x=>!x.edited)?'فقط اطلاعات · عکس واقعی یک گونه':p.photos?.length?'فقط اطلاعات · تصویر ویرایش‌شده':'فقط اطلاعات · عکس در حال تکمیل'}}</span><a class="detail-link" :href="routeFor(p)">مشخصات و برگه معرفی ←</a></div>
    </article></div>
    <p class="notice">محصولات این بخش هنوز برای ثبت سفارش آنلاین فعال نشده‌اند. برای مدل، بسته‌بندی، قیمت و وضعیت عرضه اطلاعات نهایی جداگانه تأیید می‌شود.</p>
   </template>

@@ -35,12 +35,16 @@ export function displayPhotoCandidates(product, registry = productPhotoRegistry)
   const approved=approvedProductPhoto(product?.id,registry)
   return [...new Set([managed,approved?.slice(origin.length)].filter(Boolean))]
 }
-// Secondary photos are actual supplementary views of the labeled 150×160 drape.
+// Original supplementary photos remain unchanged; retouched references are
+// labelled explicitly and never replace the approved image in structured data.
 export function supplementaryProductPhotos(product) {
-  if(product?.id!==2078107 || managedProductPhoto(product))return []
+  if(managedProductPhoto(product))return []
+  if(product?.id===2078915)return [{url:'/media/products/2078915-sheet-set-edited.webp',caption:'تصویر ویرایش‌شده از بسته واقعی ست ملحفه کشدار و روبالشتی',edited:true}]
+  if(product?.id!==2078107)return []
   return [
     {url:'/media/products/2078107-drape-navy-angle.webp',caption:'نمای دیگر بسته شان دولایه ۱۵۰×۱۶۰'},
-    {url:'/media/products/2078107-drape-navy-packs.webp',caption:'نمای بسته‌های شان در کنار کلاه بیمار'}
+    {url:'/media/products/2078107-drape-navy-packs.webp',caption:'نمای بسته‌های شان در کنار کلاه بیمار'},
+    {url:'/media/products/2078107-drape-edited.webp',caption:'تصویر ویرایش‌شده از بسته واقعی شان دولایه ۱۵۰×۱۶۰',edited:true}
   ]
 }
 export function storefrontProductRecord(product, registry = productPhotoRegistry) {
