@@ -1,5 +1,5 @@
-const account='/account',planning='/dashboard/planning'
-export const workshopHomes=Object.freeze({workshop1:'/workshop-daily-report?workshop=1',workshop2:'/workshop-daily-report?workshop=2'})
+const account='/account',planning='/production/team'
+export const workshopHomes=Object.freeze({workshop1:'/production/workshop-report?workshop=1',workshop2:'/production/workshop-report?workshop=2'})
 const workshopLabels={workshop1:'مسئول کارگاه ۱',workshop2:'مسئول کارگاه ۲'}
 export function assignedCustomerHome(member){
  const state=['pending','active','revoked'].includes(member?.state)?member.state:'unregistered'
@@ -12,7 +12,9 @@ export function assignedCustomerHome(member){
 }
 export function safeCustomerHome(profile){
  const paths=[account,planning,...Object.values(workshopHomes)]
- return profile?.state==='active'&&paths.includes(profile.path)?profile.path:account
+ const old={'/dashboard/planning':planning,'/workshop-daily-report?workshop=1':workshopHomes.workshop1,'/workshop-daily-report?workshop=2':workshopHomes.workshop2}
+ const target=old[profile?.path]??profile?.path
+ return profile?.state==='active'&&paths.includes(target)?target:account
 }
 export function postCustomerAuth(next){
  if(typeof next==='string'&&['cart','orders','account'].includes(next))return '/'+next

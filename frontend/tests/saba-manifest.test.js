@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {handleSabaRequest,SABA_PREFIX} from '../server/utils/saba-integration.js'
+import {handleSabaRequest,SABA_PREFIX,SABA_PRODUCTION_PREFIX,rewriteSabaWorker,rewriteSabaHtml} from '../server/utils/saba-integration.js'
 
 test('manifest GET and HEAD survive upstream HTML and invalid icons',async t=>{
  const root=SABA_PREFIX+'/'
@@ -41,4 +41,14 @@ test('an HTML fallback cannot be installed as executable worker code',async t=>{
  assert.match(r.headers.get('content-type'),/^application\/javascript/)
  assert.equal(r.headers.get('service-worker-allowed'),SABA_PREFIX+'/')
  assert.doesNotMatch(await r.text(),/html|caches|fetch/)
+})
+
+test('canonical production calculator has distinct scoped manifest and worker; legacy scope remains',async t=>{
+ const root=SABA_PRODUCTION_PREFIX+'/'
+ globalThis.getRequestURL=()=>new URL('https://meditoos.ir'+root+'saba-manifest.webmanifest');globalThis.getMethod=()=> 'GET'
+ t.after(()=>{delete globalThis.getRequestURL;delete globalThis.getMethod})
+ const r=await handleSabaRequest({context:{}});assert.equal(r.status,200);assert.equal((await r.json()).scope,root)
+ assert.match(rewriteSabaWorker('saba-calculator-offline-v1; "/"',root),/meditoos-saba-production-offline-v1/)
+ assert.ok(rewriteSabaHtml('<a href="/settings">x</a>',root).includes(root+'settings'))
+ assert.ok(rewriteSabaHtml('<a href="/settings">x</a>').includes(SABA_PREFIX+'/settings'))
 })

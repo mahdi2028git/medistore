@@ -50,7 +50,7 @@ test('manager hourly page compiles, private API requires manager and origin chec
  const read=p=>readFileSync(new URL(p,import.meta.url),'utf8')
  const {descriptor,errors}=parse(read('../pages/saba-hourly-capacity.vue'));assert.deepEqual(errors,[]);assert.deepEqual(compileTemplate({source:descriptor.template.content,filename:'hourly.vue',id:'hourly'}).errors,[])
  assert.match(read('../server/api/admin/saba-hourly-capacity.js'),/await requireSabaPlanningManager\(event,method==='POST'\)/)
- assert.match(read('../pages/saba-production-settings.vue'),/saba-hourly-capacity/)
+ assert.match(read('../pages/saba-production-settings.vue'),/production\/hourly-capacity/)
  assert.match(read('../components/CustomerOrderReadiness.vue'),/hour|ساعت/)
 })
 

@@ -1,10 +1,7 @@
 <script setup>
-import SabaManagerNav from '../components/SabaManagerNav.vue'
-import {useSabaManagerNavigationScope} from '../composables/useSabaManagerNavigationScope.js'
-const navScope=useSabaManagerNavigationScope()
 import {blankFlow,validateFlowSnapshot,parseGoogleMovementTSV,mergeDraftMovements,parseGoogleDailyTSV,mergeObservations,parseGooglePatternTSV,mergePatterns,draftStockView,tenDaySuggestions,assertRetainedDrafts} from '../shared/saba-flow-review.mjs'
 import {stations} from '../shared/saba-cutting.mjs'
-definePageMeta({path:'/dashboard/saba-flow-review'})
+definePageMeta({layout:'production',path:'/production/flow',alias:['/dashboard/saba-flow-review']})
 useHead({title:'گردش پیشنهادی انبار و برنامه ده‌روزه صبا',meta:[{name:'robots',content:'noindex, nofollow'}]})
 const api='/api/admin/saba-flow-review',data=ref(null),pending=ref(null),revision=ref(0),today=ref(''),ready=ref(false),busy=ref(false),message=ref(''),moveText=ref(''),dailyText=ref(''),patternText=ref(''),confirmDaily=ref(false),shop=ref('all')
 const active=computed(()=>pending.value||data.value)
@@ -51,7 +48,7 @@ async function save(){
 }
 </script>
 <template><main class="flow-review" dir="rtl">
-<header><SabaManagerNav :scope="navScope"/><h1>گردش پیشنهادی انبار و برنامه ده‌روزه</h1><p>کارگاه‌های ۱ و ۲، مستقل از سپیدار و موجودی فروشگاه. ثبت در این صفحه هیچ سند عملیاتی یا تأیید دریافت ایجاد نمی‌کند.</p></header>
+<header><h1>گردش پیشنهادی انبار و برنامه ده‌روزه</h1><p>کارگاه‌های ۱ و ۲، مستقل از سپیدار و موجودی فروشگاه. ثبت در این صفحه هیچ سند عملیاتی یا تأیید دریافت ایجاد نمی‌کند.</p></header>
 <p role="status">{{message}}</p><button :disabled="busy" @click="refresh">بارگیری گزارش</button>
 <template v-if="ready">
 <section><h2>ورود گردش پیشنهادی فرم</h2><p>از شیت «پیشنهاد گردش انبار صبا»، تمام ستون‌ها همراه سربرگ را کپی کنید. خروج مواد از برش و رسید پیشنهادی خروجی برش به دوخت جدا هستند.</p><textarea v-model="moveText" rows="5" placeholder="ردیف‌های شیت و سربرگ"></textarea><button :disabled="!moveText.trim()||busy" @click="addMovement">پیش‌نمایش و افزودن گردش</button></section>
@@ -66,7 +63,7 @@ async function save(){
 <p v-if="!plan.rows.filter(show).length">داده واقعی تأییدشده برای پیشنهاد در دسترس نیست.</p>
 <div v-else class="scroll"><table><thead><tr><th>کارگاه / مرحله</th><th>کالا</th><th>روزهای مشاهده</th><th>پیشنهاد روزانه</th><th>سقف نمونه ده‌روزه</th></tr></thead><tbody><tr v-for="r in plan.rows.filter(show)" :key="r.workshop+r.station+r.stage+r.sku+r.unit"><td>کارگاه {{r.workshop}} · {{stage(r.stage)}}<br>{{station(r.station)}}</td><td>{{r.name}} ({{r.sku}})</td><td>{{fmt(r.sampleDays)}} · {{r.days.map(d=>d.date).join('، ')}}</td><td>{{fmt(r.conservativeDaily)}} {{r.unit}}</td><td>{{fmt(r.illustrativeQuantity)}} {{r.unit}}<br><small>مشروط به ظرفیت و سفارش واقعی</small></td></tr></tbody></table></div></section>
 </template><p v-else>هنوز گزارش خصوصی ذخیره نشده است.</p>
-</template><SabaManagerNav :scope="navScope" mode="footer"/></main></template>
+</template></main></template>
 <style scoped>
 .flow-review{max-width:1200px;margin:auto;padding:1rem;color:#173844}.flow-review section{border:1px solid #cbdcde;border-radius:12px;padding:1rem;margin:.8rem 0;background:#fff}.flow-review textarea{display:block;width:100%;box-sizing:border-box;min-height:95px;resize:vertical;font:inherit;border:1px solid #9fb7bd;border-radius:7px;padding:.6rem}.flow-review button,.flow-review select,.flow-review input[type=file]{font:inherit;padding:.6rem;margin:.4rem;border-radius:6px}.flow-review button{background:#087e83;color:#fff;border:0}.flow-review button:disabled{opacity:.5}.controls{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem}.scroll{overflow:auto}table{border-collapse:collapse;min-width:800px;width:100%}td,th{text-align:right;border-bottom:1px solid #dde7e9;padding:.55rem;vertical-align:top}small{color:#5b7079;overflow-wrap:anywhere}
 </style>

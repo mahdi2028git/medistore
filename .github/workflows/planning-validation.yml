@@ -22,3 +22,7 @@ jobs:
         run: |
           grep -R -F -q '/dashboard/planning-legacy' .output/server
           grep -R -F -q '/dashboard/planning' .output/server
+          grep -R -F -q '/production/team' .output/server
+          grep -R -F -q '/production/targets' .output/server
+          grep -R -F -q '/production/workshop-report' .output/server
+          grep -R -F -q '/production/management' .output/server

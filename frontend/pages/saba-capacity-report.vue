@@ -31,7 +31,7 @@ function startPeriod(){
 const showPlan=n=>n==null?'نیازمند داده':num(n)
 function printPlan(){window.print()}
 import {stages, monthOK, capacityReport, normalizeCapacity, completeSetCount} from '../shared/saba-capacity.mjs'
-definePageMeta({path:'/dashboard/saba-capacity-report'})
+definePageMeta({layout:'production',path:'/production/capacity-report',alias:['/dashboard/saba-capacity-report']})
 useHead({title:'ثبت عملکرد و ظرفیت تولید صبا', meta:[{name:'robots',content:'noindex, nofollow'}]})
 const path='/api/admin/saba-capacity'
 const dateParts=new Intl.DateTimeFormat('en-US-u-ca-persian',{timeZone:'Asia/Tehran',year:'numeric',month:'2-digit'}).formatToParts(new Date())
@@ -91,11 +91,11 @@ function applyEstimate(){if(calculated.value===null)return;estimator.value.log.g
 </script>
 <template>
  <main dir="rtl" class="cap">
-  <header><NuxtLink to="/dashboard">بازگشت به مدیریت</NuxtLink><h1>ظرفیت تولید صبا</h1><p>ثبت عملکرد آخر شیفت و برآورد ظرفیت ماهانهٔ هر کالا</p></header>
+  <header><NuxtLink to="/production/management">بازگشت به مدیریت تولید</NuxtLink><h1>ظرفیت تولید صبا</h1><p>ثبت عملکرد آخر شیفت و برآورد ظرفیت ماهانهٔ هر کالا</p></header>
   <p v-if="message" role="status" class="notice">{{message}}</p>
   <p v-if="!allowed && !busy" class="panel">برای باز کردن گزارش با حساب مدیر وارد شوید. <NuxtLink to="/dashboard">رفتن به مدیریت</NuxtLink></p>
   <template v-if="allowed">
-   <section class="panel"><a href="/dashboard/saba-capacity-survey"><b>پرسشنامهٔ روزانهٔ کارگاه ۱ و ۲ صبا ←</b></a><p>ثبت روزانه، شیفت و قطعی برق · برآورد و پیشنهاد تولید · فایل محلی رمزدار</p></section>
+   <section class="panel"><a href="/production/capacity-survey"><b>پرسشنامهٔ روزانهٔ کارگاه ۱ و ۲ صبا ←</b></a><p>ثبت روزانه، شیفت و قطعی برق · برآورد و پیشنهاد تولید · فایل محلی رمزدار</p></section>
    <form class="panel controls" @submit.prevent="open">
     <label>کارگاه<select v-model="workshop" @change="loadList"><option value="1">کارگاه ۱</option><option value="2">کارگاه ۲</option></select></label>
     <label>ماه شمسی<input v-model.trim="month" placeholder="۱۴۰۵-۰۹" @change="loadList" required /></label>

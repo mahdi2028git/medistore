@@ -1,7 +1,7 @@
 <script setup>
 import {ref,onMounted} from 'vue'
 import SabaSurvey from '../components/SabaSurvey.vue'
-definePageMeta({path:'/dashboard/saba-capacity-survey'})
+definePageMeta({layout:'production',path:'/production/capacity-survey',alias:['/dashboard/saba-capacity-survey']})
 useHead({title:'پرسشنامهٔ تدوین برنامه و ارزیابی ظرفیت تولید برای تضمین سفارش',meta:[{name:'robots',content:'noindex, nofollow'}]})
 const state=ref('checking'),account=ref(null)
 onMounted(async()=>{
@@ -14,7 +14,7 @@ onMounted(async()=>{
 </script>
 <template>
  <main class="workshop" dir="rtl">
-  <a href="/dashboard/saba-production-planner/">بازگشت به تولیدیار</a> · <NuxtLink to="/dashboard/saba-daily-report">ثبت گزارش روزانه (ورود اعضای صبا)</NuxtLink>
+  <a href="/production/calculator/">بازگشت به تولیدیار</a> · <NuxtLink to="/production/daily-report">ثبت گزارش روزانه (ورود اعضای صبا)</NuxtLink>
   <template v-if="state==='ready'">
    <h1>پرسشنامهٔ تدوین برنامه و ارزیابی ظرفیت تولید برای تضمین سفارش</h1>
    <p>ویژهٔ کارگاه‌های صبا. این ارزیابی برای تصمیم‌گیری قبل از پذیرش سفارش است و به‌تنهایی قول تحویل یا ثبت سفارش نیست.</p>

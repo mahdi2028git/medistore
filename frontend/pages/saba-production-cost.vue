@@ -1,12 +1,9 @@
 <script setup>
 import SabaSearchCombobox from '../components/SabaSearchCombobox.vue'
 import {rankProducts} from '../shared/product-name-search.mjs'
-import SabaManagerNav from '../components/SabaManagerNav.vue'
-import {useSabaManagerNavigationScope} from '../composables/useSabaManagerNavigationScope.js'
-const navScope=useSabaManagerNavigationScope()
 import {computed,ref,onMounted} from 'vue'
 import {costScenario,estimateScenarioTime,scenarioQuantity} from '../shared/saba-production-cost.mjs'
-definePageMeta({path:'/dashboard/saba-production-cost'})
+definePageMeta({layout:'production',path:'/production/cost',alias:['/dashboard/saba-production-cost']})
 useHead({title:'شبیه‌سازی هزینه و زمان تولید صبا',meta:[{name:'robots',content:'noindex,nofollow'}]})
 const products=ref([]),code=ref('3010002'),mode=ref('pack'),quantity=ref('2000'),shift=ref('8'),extra=ref(''),entry=ref(null),rates=ref({}),basis=ref('purchase'),busy=ref(false),error=ref('')
 const selected=computed(()=>products.value.find(g=>g.code===code.value))
@@ -34,7 +31,7 @@ onMounted(async()=>{busy.value=true;try{const x=await $fetch('/api/admin/saba-pr
 </script>
 <template>
  <main class="cost-page" dir="rtl">
-  <header><h1>شبیه‌سازی هزینه و زمان تولید</h1><p>پیش از پذیرش سفارش، مقدار تولید را آزمایش کنید. این محاسبه سفارش، خرید، رزرو موجودی یا تعهد تحویل ثبت نمی‌کند.</p><SabaManagerNav :scope="navScope"/></header>
+  <header><h1>شبیه‌سازی هزینه و زمان تولید</h1><p>پیش از پذیرش سفارش، مقدار تولید را آزمایش کنید. این محاسبه سفارش، خرید، رزرو موجودی یا تعهد تحویل ثبت نمی‌کند.</p></header>
   <section class="panel"><div class="inputs">
     <SabaSearchCombobox id="cost-product" :query="productQuery" :selected-code="selected?code:''" :selected-name="selected?.name||''" :options="productOptions.map(p=>({code:p.code,name:p.name+' · کارگاه '+p.shop,unit:p.unit}))" label="کالای تولیدی" placeholder="نام، کد یا مدل کالا" preserve-selection-on-query :disabled="busy" @query="productQuery=$event" @select="chooseProduct" @clear="clearProduct"/>
     <label>واحد مقدار<select v-model="mode" @change="invalidate"><option value="unit">تکی ({{selected?.unit||'عدد'}})</option><option value="pack" :disabled="!selected?.pack">بسته مادر {{selected?.pack? '('+digits(selected.pack)+' '+selected.unit+')':'(نامشخص)'}}</option></select></label>
@@ -68,7 +65,7 @@ onMounted(async()=>{busy.value=true;try{const x=await $fetch('/api/admin/saba-pr
     </template>
    </section>
   </template>
- <SabaManagerNav :scope="navScope" mode="footer"/>
+ 
  </main>
 </template>
 <style scoped>

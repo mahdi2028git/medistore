@@ -1,7 +1,7 @@
 <script setup>
 import {ref,onMounted} from 'vue'
 import {solar,tehranToday} from '../shared/saba-survey.mjs'
-definePageMeta({path:'/dashboard/saba-operator-report-review'})
+definePageMeta({layout:'production',path:'/production/report-review',alias:['/dashboard/saba-operator-report-review']})
 useHead({title:'بررسی گزارش تولید | صبا',meta:[{name:'robots',content:'noindex,nofollow'}]})
 const route=useRoute(),endpoint='/api/admin/saba-operator-report-review'
 const shop=ref(['1','2'].includes(route.query.workshop)?route.query.workshop:'1'),date=ref(typeof route.query.date==='string'&&solar(route.query.date)?solar(route.query.date):tehranToday()),data=ref(null),loading=ref(false),saving=ref(false),error=ref(''),notice=ref(''),selected=ref(null),decision=ref(''),reason=ref(''),confirmed=ref(false)

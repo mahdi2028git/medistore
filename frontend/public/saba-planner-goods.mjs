@@ -40,8 +40,8 @@ function start(root){
  #q-choice{min-width:0}#q-results{border:1px solid #cddfe5;border-radius:9px;background:white;max-height:255px;overflow:auto;overscroll-behavior:contain;margin-top:3px}#q-list{list-style:none;padding:0;margin:0}#q-list li{padding:9px 10px;min-height:44px;border-bottom:1px solid #ddebed;cursor:pointer}#q-list li.active,#q-list li:hover{background:#e6f4f1}#q-info{padding:5px 8px}
  @media(max-width:540px){details,article{padding:10px}.item{display:block}.item button{margin-top:6px}.grid{grid-template-columns:1fr}}
  </style>
- <details id="panel"><summary>برآورد مشتری · زمان، مواد و قیمت · همهٔ کالاها</summary>\n <small><a href="/surveys">پرسشنامه‌ها</a> · <a href="/dashboard/saba-capacity-survey">ثبت روزانه و برآورد تولید</a> · <a href="/dashboard/saba-capacity-survey?monthly=1">دریافت برنامهٔ ماهانه</a> · اکسل و چاپ گزارش</small>
- <nav style="display:flex;gap:12px;flex-wrap:wrap"><a href="/dashboard/saba-capacity-survey?workshop=1">فرم روزانه کارگاه ۱</a><a href="/dashboard/saba-capacity-survey?workshop=2">فرم روزانه کارگاه ۲</a></nav>
+ <details id="panel"><summary>برآورد مشتری · زمان، مواد و قیمت · همهٔ کالاها</summary>\n <small><a target="_top" href="/production/reports">پرسشنامه‌ها</a> · <a target="_top" href="/production/capacity-survey">ثبت روزانه و برآورد تولید</a> · <a target="_top" href="/production/capacity-survey?monthly=1">دریافت برنامهٔ ماهانه</a> · اکسل و چاپ گزارش</small>
+ <nav style="display:flex;gap:12px;flex-wrap:wrap"><a target="_top" href="/production/capacity-survey?workshop=1">فرم روزانه کارگاه ۱</a><a target="_top" href="/production/capacity-survey?workshop=2">فرم روزانه کارگاه ۲</a></nav>
  <p id="status" role="status"></p>
  <div id="inside" hidden>
  <div class="bar"><button id="all">همهٔ کالاها</button><button class="pale" id="made">محصولات تولیدی</button></div>
@@ -397,14 +397,14 @@ function start(root){
  const old=document.getElementById('export'),restore=document.getElementById('import')?.closest('label')
  if(old&&restore&&old.parentNode===restore.parentNode){
   const archive=el('details',''),survey=el('a','ثبت روزانه و برآورد تولید')
-  survey.href='/dashboard/saba-capacity-survey'
+  survey.href='/production/capacity-survey'
   const links=['۱','۲'].map((label,i)=>{
    const a=el('a','فرم روزانه کارگاه '+label)
    a.href=survey.href+'?workshop='+(i+1)
    return a
   })
   const hub=el('a','پرسشنامه‌ها')
-  hub.href='/surveys'
+  hub.href='/production/reports'
   old.before(hub,survey,...links,archive)
   old.textContent='دریافت نسخهٔ قدیمی'
   archive.append(el('summary','بازیابی و نگهداری سوابق قبلی'),old,restore)

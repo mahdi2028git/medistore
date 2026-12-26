@@ -1,6 +1,5 @@
 <script setup>
-import SabaManagerNav from '../components/SabaManagerNav.vue'
-definePageMeta({key:route=>route.fullPath,alias:['/dashboard/production']})
+definePageMeta({layout:'production',key:route=>route.fullPath,alias:['/dashboard/production']})
 import SabaMonthly from '../components/SabaMonthly.vue'
 const access=await useRequestFetch()('/api/planning/saba-internal-calendar',{query:useRoute().query.workshop===undefined?{}:{workshop:useRoute().query.workshop},cache:'no-store',retry:0}).catch(()=>{throw createError({statusCode:403,statusMessage:'دسترسی کارگاه لازم است'})})
 useHead({title:'تولیدیار صبا | تقویم تولید',meta:[{name:'robots',content:'noindex,nofollow'}]})
@@ -20,12 +19,12 @@ onMounted(loadPlanner)
 </script>
 <template>
  <main class="prod wide" dir="rtl">
-  <SabaManagerNav :scope="access" compact/>
+  
   <section v-if="plannerState==='ready'">
    <SabaMonthly :catalog="plannerGoods" :snapshot="{jobs:[]}" :account="plannerAccount" :allowed-shops="access.allowed" :initial-shop="workshop" :initial-month="initialMonth" :standalone="true" @back="view='planner'"/>
   </section>
   <SabaMonthly v-else :catalog="[]" :snapshot="{jobs:[]}" :account="null" :initial-shop="workshop" :initial-month="initialMonth" :standalone="true" :allowed-shops="access.allowed" :public-snapshot="access.snapshot"/>
- <SabaManagerNav :scope="access" mode="footer" compact/>
+ 
  </main>
 </template>
 <style scoped>

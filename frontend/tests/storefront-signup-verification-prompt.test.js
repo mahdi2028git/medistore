@@ -31,6 +31,6 @@ test('new registration rejects an eight-character password before network call b
 })
 
 test('workshop password login retains the requested safe production mode',async()=>{
- const target='/workshop-daily-report?mode=calculator&workshop=1',x=run(false,true,'workshop-daily-report','customer',target);await x.request()
+ const target='/production/workshop-report?mode=calculator&workshop=1',x=run(false,true,'workshop-daily-report','customer',target);await x.request()
  assert.deepEqual(x.paths,[target]);assert.deepEqual(x.req,['/api/login','/api/me'])
 })

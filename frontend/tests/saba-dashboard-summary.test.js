@@ -17,7 +17,7 @@ test('dashboard API is read-only and independently manager guarded',()=>{
  assert.doesNotMatch(page,/await useRequestFetch\(/)
  assert.match(page,/SabaCapacityOverview v-else-if="navScope"/)
  const guard=readFileSync(new URL('../server/middleware/saba-survey.js',import.meta.url),'utf8')
- assert.match(guard,/'\/dashboard\/saba-management'\].includes\(path\)/)
+ assert.match(guard,/'\/production\/management'\].includes\(path\)/)
 })
 
 test('dashboard cuts, finished sets and finished units stay separate, including verified W1 final units',()=>{

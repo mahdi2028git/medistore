@@ -1,7 +1,6 @@
 <script setup>
-import SabaManagerNav from '../components/SabaManagerNav.vue'
 import SabaCapacityOverview from '../components/SabaCapacityOverview.vue'
-definePageMeta({path:'/dashboard/saba-management'})
+definePageMeta({layout:'production',path:'/production/management',alias:['/dashboard/saba-management']})
 useHead({title:'داشبورد مدیریت تولید صبا',meta:[{name:'robots',content:'noindex,nofollow'}]})
 const navScope=ref(null),accessState=ref('checking')
 async function loadScope(){
@@ -16,12 +15,12 @@ onMounted(loadScope)
 </script>
 <template>
  <main class="manage-saba" dir="rtl">
-  <header class="management-header"><small>توسعه تجهیز صبا</small><h1>داشبورد مدیریت تولید</h1><SabaManagerNav :scope="navScope"/></header>
+  <header class="management-header"><small>توسعه تجهیز صبا</small><h1>داشبورد مدیریت تولید</h1></header>
   <p v-if="accessState==='checking'" role="status">بررسی دسترسی…</p>
   <p v-else-if="accessState==='denied'" role="alert">دسترسی مدیر تولید لازم است.</p>
   <p v-else-if="accessState==='error'" role="alert">دریافت اطلاعات ممکن نیست. <button @click="loadScope">تلاش مجدد</button></p>
   <SabaCapacityOverview v-else-if="navScope"/>
-  <footer v-if="navScope" class="management-footer"><h2>نقشه پنل</h2><SabaManagerNav :scope="navScope" mode="footer"/></footer>
+  
  </main>
 </template>
 <style scoped>

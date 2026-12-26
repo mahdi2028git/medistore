@@ -56,6 +56,6 @@ test('private manager page compiles with protected read-only endpoint and no cos
  const endpoint=read('../server/api/admin/saba-production-cost.get.js')
  assert.match(endpoint,/await requireInternalProduction\(event\)/);assert.match(endpoint,/!scope\.manager/);assert.match(endpoint,/private, no-store/)
  assert.doesNotMatch(endpoint,/\.run\(|INSERT INTO|UPDATE [a-z_]+ SET|DELETE FROM/)
- assert.match(read('../server/middleware/saba-survey.js'),/dashboard\/saba-production-cost/)
- assert.match(read('../pages/saba-customer-production-orders.vue'),/dashboard\/saba-production-cost/)
+ assert.match(read('../server/middleware/saba-survey.js'),/production\/cost/)
+ assert.match(read('../pages/saba-customer-production-orders.vue'),/production\/cost/)
 })
