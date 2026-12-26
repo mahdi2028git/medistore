@@ -73,12 +73,12 @@ test('actual target template renders the editable goal immediately after product
  const compiled=compile(descriptor.template.content,{mode:'function'})
  const render=new Function('Vue',compiled.code)(Vue)
  const g=catalog[0],draft=initialTargetDraft(catalog,prior),payload=targetDraftPayload(catalog,prior,draft,{})
- const component={render,setup(){return {navScope:null,accessState:'ready',shop:'1',month:'1405/10',excelBusy:false,excelPreview:null,excelPaste:'',readTargetFile:()=>{},readTargetPaste:()=>{},applyTargetFile:()=>{},state:{catalog,rows:prior,revision:1,shop:'1'},filtered:catalog,shown:[g],targetCount:1,payload,edits:false,busy:false,dailyBusy:false,hasErrors:false,conflict:false,canSave:false,isPast:false,search:'',filter:'eligible',category:'',categories:[],dailyError:'',message:'',page:1,pageCount:1,draft,touched:{},fa:n=>String(n),dailyFor:()=>null,meanText:()=> '1163',shownGoal:()=>null,risk:()=>false,changed:()=>{},save:()=>{},changeScope:()=>{},clearTarget:()=>{},retryDaily:()=>{},reloadConflict:()=>{},discardEdits:()=>{},changeToCurrent:()=>{},load:()=>{}}}}
+ const component={render,setup(){return {navScope:null,accessState:'ready',shop:'all',visibleShops:['1','2'],visibleCatalog:catalog,month:'1405/10',excelBusy:false,excelPreview:null,excelPaste:'',readTargetFile:()=>{},readTargetPaste:()=>{},applyTargetFile:()=>{},state:{catalog,rows:prior,byShop:{'1':{revision:1,dailyCapacity:null},'2':{revision:0,dailyCapacity:null}}},filtered:catalog,shown:[g],targetCount:1,payload,edits:false,busy:false,dailyBusy:false,hasErrors:false,conflict:false,canSave:false,isPast:false,search:'',filter:'all',category:'',categories:[],dailyError:'',message:'',page:1,pageCount:1,draft,touched:{},fa:n=>String(n),dailyFor:()=>null,meanText:()=> '1163',shownGoal:()=>null,risk:()=>false,changed:()=>{},save:()=>{},changeScope:()=>{},changeWorkshop:()=>{},clearTarget:()=>{},retryDaily:()=>{},reloadConflict:()=>{},discardEdits:()=>{},changeToCurrent:()=>{},load:()=>{}}}}
  const app=Vue.createSSRApp(component);app.component('NuxtLink',{template:'<span><slot /></span>'});app.component('SabaWorkshopDailyCapacity',{template:'<div />'});app.component('SabaManagerNav',{template:'<nav />'})
  const html=await renderToString(app)
  assert.ok(html.indexOf('هدف ماه (ست)')<html.indexOf('میانگین روزانه',html.indexOf('<tbody')))
  assert.match(html,/value="22000"[^>]*aria-label="هدف ست گان بیمار"|aria-label="هدف ست گان بیمار"[^>]*value="22000"/)
  const input=html.match(/<input[^>]*aria-label="هدف ست گان بیمار"[^>]*>/)?.[0]
  assert.ok(input&&!input.includes('disabled'))
- assert.match(html,/پیشنهاد: 22000/);assert.match(html,/ذخیره تغییرات هدف/);assert.match(html,/ورود هدف از اکسل/)
+ assert.match(html,/پیشنهاد: 22000/);assert.match(html,/ذخیره تغییرات هدف/);assert.match(html,/ورود هدف از اکسل/);assert.match(html,/همه کارگاه‌ها/);assert.match(html,/همه کالاهای تولیدی/)
 })
