@@ -48,7 +48,7 @@ export async function boundedSemanticSearch({db,ai,enabled,rows,query,now=Date.n
 }
 // Internal call only. Scope must be constructed on server from authorized catalog.
 export async function boundedPreparedSemanticSearch({db,ai,enabled,scope,namespace,now=Date.now()}){
- if(enabled!=='1'||!db||typeof ai?.run!=='function'||!scope||!['rerank','similar'].includes(scope.mode)||!Array.isArray(scope.candidates)||scope.candidates.length<1||scope.candidates.length>maxDocs||typeof namespace!=='string'||!(/^(?:public|workshop-[12]\|[0-9A-Z-]+\|(?:cut|pack|work))$/.test(namespace)))return fallback
+ if(enabled!=='1'||!db||typeof ai?.run!=='function'||!scope||!['rerank','similar'].includes(scope.mode)||!Array.isArray(scope.candidates)||scope.candidates.length<1||scope.candidates.length>maxDocs||typeof namespace!=='string'||!(/^(?:public|capacity-(?:1|2|all)|workshop-[12]\|[0-9A-Z-]+\|(?:cut|pack|work))$/.test(namespace)))return fallback
  const inputs=[scope.query,...scope.candidates.map(r=>r.name+' '+r.group)]
  if(inputs.some(x=>x.length>maxText))return fallback
  try{

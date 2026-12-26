@@ -16,7 +16,18 @@ export function workshopSearchScope(snapshot,allowed,body){
  const catalog=reportCatalog(snapshot,[body.shop]),station=catalog.stations.find(s=>s.workshop===body.shop&&s.code===body.station)
  if(!station||station.rollOnly!==true&&body.stage!==''||station.rollOnly===true&&!['cut','pack'].includes(body.stage))return null
  const rows=catalog.products.filter(p=>p.choices.some(c=>c.station===station.code&&c.stage===body.stage))
- const matching=rankProducts(rows,body.query)
+ const parsed=genericProductionSearchScope(rows,body.query)
+ if(!parsed)return null
+ const mode=rows.find(p=>p.choices.some(c=>c.station===station.code&&c.stage===body.stage))?.choices.find(c=>c.station===station.code&&c.stage===body.stage)?.mode
+ if(!['cut','pack','work'].includes(mode))return null
+ return {scope:parsed,namespace:'workshop-'+body.shop+'|'+station.code+'|'+mode}
+}
+// Same restricted generic vocabulary for already-authorized finished product catalogs.
+export function genericProductionSearchScope(rows,raw){
+ if(typeof raw!=='string'||raw.length>80||!/^[\p{L}\p{M}\s‌‍-]+$/u.test(raw))return null
+ const query=tokens(raw)
+ if(query.length<2||query.length>8||query.some(t=>!queryTerms.has(t)))return null
+ const matching=rankProducts(rows,raw)
  if(matching.length===1)return null
  const eligible=rows.flatMap(p=>{
   const parts=tokens(p.name)
@@ -26,15 +37,13 @@ export function workshopSearchScope(snapshot,allowed,body){
   const name=parts.filter(t=>safeTerms.has(t)).join(' ')
   return name?[{id:Number(p.code),code:p.code,name,group:'تولید کارگاه',orderable:true}]:[]
  })
- const parsed=searchCandidates(eligible,body.query)
+ const parsed=searchCandidates(eligible,raw)
  if(!parsed)return null
  if(matching.length){
   // If any matching private/unknown name was omitted, retain lexical ordering entirely.
   if(parsed.mode!=='rerank'||parsed.candidates.length!==matching.length||matching.some(p=>!parsed.candidates.some(r=>r.code===p.code)))return null
  }else if(parsed.mode==='rerank')return null
- const mode=rows.find(p=>p.choices.some(c=>c.station===station.code&&c.stage===body.stage))?.choices.find(c=>c.station===station.code&&c.stage===body.stage)?.mode
- if(!['cut','pack','work'].includes(mode))return null
- return {scope:parsed,namespace:'workshop-'+body.shop+'|'+station.code+'|'+mode}
+ return parsed
 }
 export async function boundedWorkshopSearch({snapshot,allowed,body,db,ai,enabled,now}){
  if(enabled!=='1')return fallback
