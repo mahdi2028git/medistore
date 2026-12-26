@@ -1,5 +1,5 @@
 import {rankProducts,productSearchText,normalizeProductName} from '../shared/product-name-search.mjs'
-import {additionalProductionProducts} from '../shared/saba-additional-public-catalog.mjs'
+import {publicAdditionalProductionProducts as additionalProductionProducts} from '../shared/saba-finished-public-catalog.mjs'
 import {filterCatalog} from './storefront-catalog.js'
 
 const text=r=>productSearchText(r)+' '+(r.group??'')

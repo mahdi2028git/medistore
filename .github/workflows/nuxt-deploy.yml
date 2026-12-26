@@ -419,12 +419,12 @@ jobs:
             }
             throw Error('Expected catalog content unavailable at '+path)
           }
-          const home=await get('/?landing_probe=1',s=>s.includes('محصولات دارای عکس واقعی')&&s.includes('role="combobox"'))
+          const home=await get('/?landing_probe=1',s=>s.includes('همه محصولات صبا')&&s.includes('تصویر نمونه')&&s.includes('role="combobox"'))
           assert(home.includes('سایر محصولات تولیدی'))
           assert(home.includes('href="/production-catalog"'))
           const full=await get('/?catalog=all',s=>s.includes('other-production-catalog')&&s.includes('همه محصولات صبا'))
           const catalog=await get('/production-catalog',s=>s.includes('کاتالوگ معرفی سایر محصولات تولیدی')&&s.includes('لباس پارچه‌ای بیمار زنانه'))
-          assert.equal((catalog.match(/class="other-card"/g)||[]).length,16)
+          assert.equal((catalog.match(/class="other-card"/g)||[]).length,15)
           const men=await get('/production-catalog?model=cloth-men-patient',s=>s.includes('cloth-men-patient-blue-checkered-xxl.webp')&&s.includes('لباس مردانه چهارخانه آبی، سایز XXL')&&s.includes('قابل سفارش آنلاین نیست'))
           assert(men.includes('عکس نمونه بسته‌بندی همین گونه'))
           const photo=await fetch(base+'/media/products/cloth-men-patient-blue-checkered-xxl.webp',{cache:'no-store',signal:AbortSignal.timeout(15000)})
@@ -450,11 +450,14 @@ jobs:
           }
           console.log('Verified exact approved photos and supplementary original images')
           const cardIds=html=>[...html.matchAll(/<a\b[^>]*class="product-name"[^>]*>/g)].map(m=>Number(m[0].match(/href="\/products\/(\d+)"/)?.[1])).filter(Number.isSafeInteger)
-          const expected=products.filter(p=>displayPhotoCandidates(p).length).map(p=>p.id)
+          const expected=products.map(p=>p.id)
           assert.deepEqual(cardIds(home),expected.slice(0,24))
+          assert.equal((home.match(/class="other-card"/g)||[]).length,15)
+          assert(home.includes('عکس واقعی موجود نیست'))
+          assert(detail.includes('تصویر نمونه'))
           assert.deepEqual(cardIds(full),products.slice(0,24).map(p=>p.id))
-          console.log(JSON.stringify({genuinePhotoHomeCards:cardIds(home).length,fullCatalogCards:cardIds(full).length,informationalCards:16,headerCombobox:true}))
-          console.log('16 informational sheets visible, original 23 retail records preserved and brand mark rendered; no order submitted.')
+          console.log(JSON.stringify({allHomeCards:cardIds(home).length,fullCatalogCards:cardIds(full).length,informationalCards:15,headerCombobox:true}))
+          console.log('15 verified finished informational sheets visible, original 23 retail records preserved and brand mark rendered; no order submitted.')
           JS
 
       - name: Verify live unified storefront search deep links

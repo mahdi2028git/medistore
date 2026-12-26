@@ -25,7 +25,7 @@ test('account and login screens do not fetch catalog during SSR; home/product/ca
  }
 })
 test('approved photos are used consistently on ordinary product cards',()=>{
- assert.match(storefront,/<ProductDiagram :product="p" compact prefer-photo :photo-only="!fullCatalog"/)
+ assert.match(storefront,/<ProductDiagram :product="p" compact prefer-photo\/>/)
  assert.match(storefront,/<ProductDiagram :product="p" compact prefer-photo photo-only @photo-unavailable/)
  assert.match(storefront,/<ProductDiagram v-if="!r.information&&displayPhotoCandidates\(r.product\).length" :product="r.product" compact prefer-photo photo-only/)
  assert.match(storefront,/<ProductDiagram :product="p" compact prefer-photo\/>/)
