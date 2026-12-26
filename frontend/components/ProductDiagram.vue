@@ -85,7 +85,7 @@ function choose(key){if(!props.compact){active.value=active.value===key?null:key
     <small v-if="!compact" class="pv-note">طرح شماتیک برای شناخت محصول است؛ عکس واقعی، رنگ قطعی یا الگوی برش نیست. ابعاد و جزئیات فقط بر اساس مشخصات ثبت‌شده نمایش داده می‌شوند.</small>
   </template>
   <div v-else-if="!photoOnly" class="pv-empty">نمای تصویری این محصول هنوز ثبت نشده است.</div>
-  <button v-if="!photoOnly && !compact && (failed.length||sampleFailed.length) && !photo" type="button" class="pv-retry" @click="retryPhoto">بارگذاری دوباره عکس</button>
+  <button v-if="!photoOnly && !compact && !photo && failed.length" type="button" class="pv-retry" @click="retryPhoto">بارگذاری دوباره عکس</button>
 </div>
 </template>
 <style scoped>
