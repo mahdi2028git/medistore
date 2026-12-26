@@ -87,7 +87,7 @@ test('native report and login reachability and recovery diagnostics',async()=>{
  const checks=[]
  for(const path of ['/workshop-daily-report?workshop=1&date=1405%2F10%2F05','/production/workshop-report?workshop=1&date=1405%2F10%2F05','/login']){
   const r=await get(base+path),html=await r.text()
-  checks.push({path,status:r.status,cache:r.headers.get('cache-control'),title:path.startsWith('/workshop')?html.includes('گزارش روزانه تولید'):html.includes('ورود'),recovery:html.includes('meditoos-connection-recovery')})
+  checks.push({path,status:r.status,cache:r.headers.get('cache-control'),title:path!=='/login'?html.includes('گزارش روزانه تولید'):html.includes('ورود'),recovery:html.includes('meditoos-connection-recovery')})
  }
  const native=await get(base+'/api/planning/saba-operator-report?workshop=1')
  const review=await get(base+'/api/admin/saba-operator-report-review')

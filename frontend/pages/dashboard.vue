@@ -1,11 +1,15 @@
 <script setup>
+import {safeProductionReturn} from '../shared/saba-production-login.mjs'
 import {clearOperatorDrafts} from '../shared/saba-operator-draft.mjs'
 import {rankProducts} from '../shared/product-name-search.mjs'
 import ProductPhotoPreview from '../components/ProductPhotoPreview.vue'
 import {parseRegistrationSheets} from '../utils/registration-import'
 // Operational dashboard by default. Demo mode is explicit and never authorizes private APIs.
 const demoMode=useRoute().query.mode==='demo'
+const dashboardRoute=useRoute()
+const productionReturn=dashboardRoute.query.mode==='owner'?safeProductionReturn(dashboardRoute.query.production_return):null
 const {data:account,error:authError}=demoMode?{data:ref({role:'admin',name:'مدیر آزمایشی'}),error:ref(null)}:await useFetch('/api/admin/session',{key:'meditoos-dashboard-account'})
+if(!demoMode&&productionReturn&&account.value?.role==='admin')await navigateTo(productionReturn,{replace:true})
 const demoCatalog=[{id:900001,name:'گان پزشکی (نمونه)',kind:'goods',group:'گان',visible:true,featured:false,price_rial:null,customer:{name:'گان پزشکی (نمونه)',group:'گان',specs:[]}}]
 const demoReport={orders:[],counts:[],customers:0}
 async function requestApi(path,options){
@@ -36,7 +40,7 @@ async function adminLogin(){
   adminPassword.value=''
   const verified=await requestApi('/api/admin/session')
   if(verified?.role!=='admin')throw Error('نشست مدیر تأیید نشد؛ دوباره وارد شوید.')
-  window.location.replace('/dashboard?mode=owner')
+  window.location.replace(productionReturn??'/dashboard?mode=owner')
  }catch(e){const status=e.statusCode||e.response?.status;adminLoginNotice.value=status===401?'ایمیل یا رمز عبور مدیر اشتباه است یا درخواست ورود منقضی شده.':status===403?'دسترسی مدیر لازم است.':status>=500?'سرویس ورود مدیریت در دسترس نیست؛ دوباره تلاش کنید.':'ورود انجام نشد. اتصال اینترنت و اطلاعات حساب مدیر را بررسی کنید.'}finally{adminLoginBusy.value=false}
 }
 const mobileNav=ref(false),navPanel=ref(null),navClose=ref(null),heading=ref(null)
@@ -166,7 +170,7 @@ onBeforeUnmount(()=>{mobileViewport?.removeEventListener('change',onMenuResize);
  <label>ایمیل مدیر<input v-model.trim="adminEmail" type="email" autocomplete="username" required maxlength="254"></label>
  <label>رمز عبور<input v-model="adminPassword" :type="adminShowPassword?'text':'password'" autocomplete="current-password" required maxlength="128"></label>
  <label class="show-admin-password"><input v-model="adminShowPassword" type="checkbox"> نمایش رمز عبور</label>
- <button :disabled="adminLoginBusy">{{adminLoginBusy?'در حال بررسی…':'ورود به داشبورد'}}</button>
+ <button :disabled="adminLoginBusy">{{adminLoginBusy?'در حال بررسی…':productionReturn?'ورود به تولیدیار صبا':'ورود به داشبورد'}}</button>
  </form>
  <p><a href="/dashboard/imed-manager/forgot-password.html">بازیابی رمز عبور مدیر</a></p><p v-if="adminLoginNotice" role="alert">{{adminLoginNotice}}</p>
  </section>
