@@ -28,7 +28,7 @@ const links=useState('survey-nav',()=>useRequestEvent()?.context.surveyLinks??nu
  <main class="hub" dir="rtl">
   <SabaManagerNav v-if="initial.manager" :scope="navScope"/><a v-if="!navScope" class="back" :href="links?.planner??'/production'">بازگشت به برنامه تولید</a>
   <div class="brand"><img src="/saba-surveys-company-logo.svg" width="1689" height="385" alt="نشان شرکت صبا"></div>
-  <h1>گزارش‌های کارگاه‌ها</h1>
+  <h1>گزارش‌های کارگاه‌ها</h1><a v-if="initial.manager" href="/dashboard/saba-paper-reports">گزارش‌های کاغذی قدیمی</a>
   <div class="choices"><a v-for="shop in shownWorkshops" :key="shop" :href="'/workshop-daily-report?workshop='+shop">ثبت گزارش کارگاه {{fa(shop)}}</a></div>
   <section class="listing" aria-label="گزارش‌های ثبت‌شده">
    <h2>گزارش‌های ثبت‌شده</h2>
