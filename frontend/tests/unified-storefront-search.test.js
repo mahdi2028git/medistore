@@ -68,6 +68,6 @@ test('actual storefront shares home query ref, current matched ranking, direct l
  assert.match(src,/function searchSite\(\)\{closeSearch\(\);const q=headerQuery.value.trim\(\).slice\(0,120\);if\(view==='home'\)\{query.value=q;go\('catalog'\)\}/)
  assert.match(src,/v-model="headerQuery" type="search"/);assert.match(src,/v-model="query" type="search"/)
  assert.match(src,/v-if="p.informationalOnly"/)
- assert.match(src,/AdditionalProductionCatalog v-if="view==='home'&&fullCatalog&&!query.trim\(\)"/)
+ assert.match(src,/AdditionalProductionCatalog v-if="view==='home'&&!query.trim\(\)"/)
  assert.match(src,/role="combobox"/);assert.match(src,/role="listbox"/)
 })
