@@ -72,3 +72,11 @@ test('actual stage retains new site reports on distinct days and products',()=>{
  const rows=[mk('1405/10/01','a','history',10),mk('1405/10/01','a','website',10),mk('1405/10/01','b','website',7),mk('1405/10/02','a','website',5)]
  assert.equal(actualOnlyStageMetrics(rows,'cut','1405/10/01','1405/10/03','1405/10/02')[0].actual.total,22)
 })
+
+test('period metrics include actual receipts before plan start without adding a goal',()=>{
+ const r={...row,offPlanActual:[{date:'1405/10/01',actualFinish:12,actualCut:null}]}
+ const m=stagePeriodMetrics([r],'1405/10/01','1405/10/10','1405/10/05','finished')[0]
+ assert.equal(m.targetElapsed.total,4)
+ assert.equal(m.actual.total,14)
+ assert.equal(m.variance,10)
+})
