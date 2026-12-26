@@ -11,7 +11,7 @@ test('only calculator paths are allowed',()=>{
 })
 test('links and settings navigation stay inside calculator',()=>{
  const s=rewriteSabaHtml(`<a href="/">خانه</a><link href="/saba-manifest.webmanifest"><script>if(location.pathname==='/settings')location.href='/#calc';location.href='/settings#'+k;navigator.serviceWorker.register('/saba-offline.js');location.href='https://medistore-nuxt.mahdigithub28.workers.dev/admin';</script>`)
- for(const part of [root,root+'settings',root+'#calc',root+'saba-manifest.webmanifest',root+'saba-offline.js',"location.href='/dashboard'"])assert.ok(s.includes(part),part)
+ for(const part of [root,root+'settings',root+'#calc',root+'saba-manifest.webmanifest',root+'saba-offline.js',"location.href='/production'"])assert.ok(s.includes(part),part)
 })
 test('manifest and offline navigation cannot take over store',()=>{
  const m=rewriteSabaManifest({icons:[{src:'/saba-icon-192.png'}]})
