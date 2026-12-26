@@ -31,7 +31,7 @@ test('workshop registration only creates pending membership for signed-in ordina
 })
 test('public onboarding asks for login and old boards cannot mount; all auth return targets stay allowlisted',async()=>{
  assert.equal(postCustomerAuth('production-register'),'/production/register')
- assert.equal(postCustomerAuth('https://bad.example'),'/account?home=1')
+ assert.equal(postCustomerAuth('https://bad.example'),'/account')
  assert.equal(assignedCustomerHome({state:'unregistered'}).path,'/account')
  assert.equal(assignedCustomerHome({state:'active',role:'planning_manager'}).path,'/production/management')
  assert.equal(assignedCustomerHome({state:'active',role:'tailor',affiliation:'workshop2'}).path,'/production?workshop=2')
@@ -42,7 +42,7 @@ test('public onboarding asks for login and old boards cannot mount; all auth ret
   const s=read(p);assert.match(s,/navigateTo\('\/production\/register'/);assert.doesNotMatch(s,/\$fetch\(|تابلوی کارها/)
  }
  const page=read('../pages/workshop-registration.vue')
- assert.match(page,/state==='unregistered'/);assert.match(page,/state==='guest'/);assert.match(page,/\/login\?next=production-register/)
+ assert.match(page,/state==='unregistered'/);assert.match(page,/state==='guest'/);assert.match(page,/const login='\/panel-login'/);assert.match(page,/await redirectGuest\(\)/);assert.doesNotMatch(page,/اگر حساب ندارید، یک‌بار در مدیتوس ثبت‌نام کنید/)
  const {parse,compileScript,compileTemplate}=await import('@vue/compiler-sfc'),{descriptor,errors}=parse(page,{filename:'workshop-registration.vue'});assert.deepEqual(errors,[]);const script=compileScript(descriptor,{id:'workshop-registration'});assert.deepEqual(compileTemplate({source:descriptor.template.content,filename:'workshop-registration.vue',id:'registration',compilerOptions:{bindingMetadata:script.bindings}}).errors,[])
  assert.match(read('../server/api/planning/workshop-registration.post.js'),/identity\(event,true,\{ensureSchema:false\}\)/)
  assert.match(read('../server/api/planning/workshop-registration.get.js'),/identity\(event,false,\{ensureSchema:false\}\)/)

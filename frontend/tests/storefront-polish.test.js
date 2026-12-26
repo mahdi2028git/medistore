@@ -32,11 +32,11 @@ test('homepage hierarchy stays separate and quick buying actions remain accessib
 
 test('storefront quick access switches between guest and authenticated actions', () => {
   const template = descriptor.template.content
-  const header = template.slice(template.indexOf('<header v-if="!workshopLogin">'), template.indexOf('</header>'))
+  const header = template.slice(template.indexOf('<header v-if="!workshopLogin&&!panelMode">'), template.indexOf('</header>'))
   assert.match(header, /class="header-account" aria-label="حساب کاربری"><template v-if="user"><a href="\/account">حساب کاربری<\/a><button type="button" class="header-logout" @click="logout">خروج<\/button><\/template><a v-else href="\/login">ورود \/ ثبت‌نام<\/a>/)
   assert.doesNotMatch(header, /href="\/contact-us"/)
   assert.match(header, /href="tel:\+982191015246"/)
-  assert.match(template.slice(template.indexOf('<footer>')), /href="\/contact-us">تماس با ما/)
+  assert.match(template.slice(template.indexOf('<footer v-if="!panelMode">')), /href="\/contact-us">تماس با ما/)
   assert.match(descriptor.scriptSetup.content, /\$fetch\('\/api\/logout',\{method:'POST'\}\);user\.value=null/)
   assert.match(polish.content, /@media\(max-width:640px\)\{header>\.store-contact-bar>\.header-account>a,header>\.store-contact-bar \.header-logout\{min-height:44px/)
   assert.match(header, /class="header-account-status" role="status"/)

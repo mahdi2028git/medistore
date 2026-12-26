@@ -164,8 +164,8 @@ onBeforeUnmount(()=>{mobileViewport?.removeEventListener('change',onMenuResize);
  <section class="manager-login-card">
  <a href="/" class="manager-login-back">بازگشت به فروشگاه</a>
  <img src="/meditoos-icon.png" alt="مدیتوس" width="72" height="72">
- <h1>ورود به مدیریت مدیتوس</h1>
- <p>با حساب مجاز وارد شوید.</p><a class="manager-customer-login" href="/login">ورود کارکنان با ایمیل یا شماره تلفن</a><h2 class="owner-password-heading">ورود مدیر اصلی با رمز عبور</h2>
+ <h1>ورود به پنل مدیریت</h1>
+ <p>با حساب مجاز وارد شوید.</p><a class="manager-customer-login" :href="'/panel-login'+(productionReturn?'?production_return='+encodeURIComponent(productionReturn):'')">ادامه با ایمیل یا شماره تلفن</a><h2 class="owner-password-heading">ورود مدیر اصلی با رمز عبور</h2>
  <form @submit.prevent="adminLogin">
  <label>ایمیل مدیر<input v-model.trim="adminEmail" type="email" autocomplete="username" required maxlength="254"></label>
  <label>رمز عبور<input v-model="adminPassword" :type="adminShowPassword?'text':'password'" autocomplete="current-password" required maxlength="128"></label>

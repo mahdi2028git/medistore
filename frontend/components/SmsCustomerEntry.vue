@@ -1,8 +1,9 @@
 <script setup>
 import {workshopLoginReturn} from '../shared/saba-workshop-login.mjs'
+import {postCustomerAuth,customerAuthNext} from '../shared/customer-landing.mjs'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { beginWebOtp } from '../utils/one-time-code.mjs'
-const props=defineProps({linkMode:Boolean,online:{type:Boolean,default:true},embedded:Boolean,embeddedPhone:{type:String,default:''}})
+const props=defineProps({linkMode:Boolean,online:{type:Boolean,default:true},embedded:Boolean,embeddedPhone:{type:String,default:''},panelMode:Boolean})
 const route=useRoute()
 const emit=defineEmits(['availability','busy-change','use-email'])
 const repeat=ref(''),providerUnavailable=ref(false)
@@ -83,8 +84,7 @@ async function verify(){
    if(!r.user)throw Error('session not confirmed')
    const me=await $fetch('/api/me')
    if(me?.id!==r.user.id)throw Error('session not confirmed')
-   const next=typeof route.query.next==='string'&&['cart','orders','account','production-register'].includes(route.query.next)?route.query.next:'account'
-   window.location.assign(workshopLoginReturn(route.query)||(next==='production-register'?'/production/register':next==='account'&&route.query.next!=='account'?'/account?home=1':'/'+next))
+   window.location.assign(workshopLoginReturn(route.query)||postCustomerAuth(customerAuthNext(route.query.next,props.panelMode)))
   }
  }catch(err){
   report(err,'تأیید کد انجام نشد.')
