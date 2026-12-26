@@ -18,7 +18,7 @@ function productionOwnerLoginHref(value){return '/dashboard?mode=owner&productio
 const productionReturn=computed(()=>{
  const raw=props.error?.url
  const relative=typeof raw==='string'&&raw.startsWith('https://meditoos.ir/')?raw.slice('https://meditoos.ir'.length):raw
- return safeErrorReturn(relative)||safeErrorReturn(request.pathname+request.search)
+ return safeErrorReturn(props.error?.data?.productionReturn)||safeErrorReturn(relative)||safeErrorReturn(request.pathname+request.search)
 })
 const accessDenied=computed(()=>[401,403].includes(Number(props.error?.statusCode))&&!!productionReturn.value)
 </script>
