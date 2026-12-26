@@ -5,10 +5,12 @@ let request=0
 const roleDraft=ref(null),roleBusy=ref(false),roleMessage=ref('')
 const verified=r=>r.phoneVerified||r.emailVerified||r.googleLinked
 const editable=r=>r.accountRole==='customer'
-const expected=r=>({state:r.staffState,role:r.staffRole,affiliation:r.staffAffiliation})
+const expected=r=>({state:r.staffState,role:r.staffRole,affiliation:r.staffAffiliation,delegateScope:r.staffDelegationScope??null})
 const staffStates={pending:'در انتظار تأیید',active:'فعال',revoked:'غیرفعال'}
-const roles={ordinary:'کاربر معمولی',tailor:'خیاط',workshop_lead:'مدیر کارگاه',warehouse:'انباردار',warehouse_manager:'مدیر انبار',sales_manager:'مدیر فروش',technical:'مسئول فنی',accounting:'حسابدار',planning_manager:'مدیر برنامه‌ریزی'}
+const roles={ordinary:'کاربر معمولی',tailor:'خیاط',workshop_lead:'مدیر کارگاه',warehouse:'انباردار',warehouse_manager:'مدیر انبار',sales_manager:'مدیر فروش',technical:'مسئول فنی',accounting:'حسابدار',planning_manager:'مدیر برنامه‌ریزی',ceo:'مدیرعامل (CEO)'}
 const affiliations={workshop1:'کارگاه ۱',workshop2:'کارگاه ۲',office:'دفتر / سایر'}
+const delegatorRoles=['ceo','technical','planning_manager']
+const delegationScopes={workshop1:'کارگاه ۱',workshop2:'کارگاه ۲',both:'هر دو کارگاه'}
 const number=n=>Number(n).toLocaleString('fa-IR')
 const pages=computed(()=>Math.max(1,Math.ceil((total.value??0)/pageSize.value)))
 async function load(target=1){
@@ -24,20 +26,21 @@ function openRole(r,action){
  if(roleBusy.value||!editable(r)||(!verified(r)&&action!=='revoke'))return
  roleMessage.value=''
  const role=r.staffRole||'ordinary'
- roleDraft.value={id:r.id,name:r.name,action,expected:expected(r),role,affiliation:role==='sales_manager'?'office':r.staffAffiliation||'',confirmed:false}
+ roleDraft.value={id:r.id,name:r.name,action,expected:expected(r),role,affiliation:['sales_manager','ceo'].includes(role)?'office':r.staffAffiliation||'',delegateScope:r.staffDelegationScope||(r.staffState&&['technical','planning_manager'].includes(role)?'none':''),confirmed:false}
 }
 function selectRole(){
  const p=roleDraft.value
- if(p.role==='sales_manager')p.affiliation='office'
+ if(['sales_manager','ceo'].includes(p.role))p.affiliation='office'
+ p.delegateScope=''
  if(p.role==='workshop_lead'&&p.affiliation==='office')p.affiliation=''
  p.confirmed=false
 }
 async function saveRole(){
  const p=roleDraft.value
- if(!p||roleBusy.value||!p.confirmed||(p.action==='assign'&&!p.affiliation))return
+ if(!p||roleBusy.value||!p.confirmed||(p.action==='assign'&&(!p.affiliation||(delegatorRoles.includes(p.role)&&!p.delegateScope))))return
  roleBusy.value=true;roleMessage.value=''
  try{
-  const result=await $fetch('/api/admin/users/role',{method:'POST',body:{userId:p.id,action:p.action,expected:p.expected,role:p.role,affiliation:p.affiliation,confirmed:true},retry:0,cache:'no-store'})
+  const result=await $fetch('/api/admin/users/role',{method:'POST',body:{userId:p.id,action:p.action,expected:p.expected,role:p.role,affiliation:p.affiliation,delegateScope:p.action==='assign'&&p.delegateScope&&p.delegateScope!=='none'?p.delegateScope:null,confirmed:true},retry:0,cache:'no-store'})
   if(result.id!==p.id)throw Error('شناسه نامعتبر')
   roleDraft.value=null
   await load(page.value)
@@ -67,7 +70,7 @@ onMounted(()=>load())
   <div v-if="!busy&&rows.length" class="directory-table"><table><thead><tr><th>حساب</th><th>راه ارتباطی</th><th>عضویت کارکنان</th></tr></thead><tbody>
    <tr v-for="r in rows" :key="r.id"><td><strong>{{r.name}}</strong><small>کد {{number(r.id)}} · {{r.accountRole==='customer'?'حساب مشتری':'حساب سامانه'}}</small></td>
    <td><small v-if="r.emailHint"><bdi>{{r.emailHint}}</bdi> · {{r.emailVerified?'تأیید شده':'تأیید نشده'}}</small><small v-if="r.mobileHint">همراه <bdi dir="ltr">••••{{r.mobileHint}}</bdi> · تأیید شده</small><small v-if="r.googleLinked">ورود گوگل تأیید شده</small><small v-if="!r.emailHint&&!r.mobileHint&&!r.googleLinked">اطلاعات ارتباطی موجود نیست</small></td>
-   <td><strong>{{r.staffState?staffStates[r.staffState]:'عضو کارکنان نیست'}}</strong><small v-if="r.staffState">{{roles[r.staffRole]||'مسئولیت نامشخص'}} · {{affiliations[r.staffAffiliation]||'محل فعالیت نامشخص'}}</small>
+   <td><strong>{{r.staffState?staffStates[r.staffState]:'عضو کارکنان نیست'}}</strong><small v-if="r.staffState">{{roles[r.staffRole]||'مسئولیت نامشخص'}} · {{affiliations[r.staffAffiliation]||'محل فعالیت نامشخص'}}</small><small v-if="r.staffDelegationScope">مدیریت کارکنان: {{delegationScopes[r.staffDelegationScope]}}</small>
     <div v-if="editable(r)" class="directory-role-actions">
      <button v-if="verified(r)" type="button" class="secondary" :disabled="roleBusy" @click="openRole(r,r.staffState?'assign':'enroll')">{{r.staffState==='active'?'تغییر نقش':r.staffState==='pending'?'تأیید عضویت و نقش':r.staffState==='revoked'?'فعال‌سازی و تعیین نقش':'افزودن به کارکنان'}}</button>
      <small v-else class="unverified">برای تعیین نقش، تأیید همراه یا ایمیل لازم است.</small>
@@ -84,12 +87,14 @@ onMounted(()=>load())
     <p v-else-if="roleDraft.action==='revoke'">فقط دسترسی کارکنان غیرفعال می‌شود؛ حساب مشتری و سفارش‌ها حذف نمی‌شوند.</p>
     <template v-else>
      <label>مسئولیت<select v-model="roleDraft.role" required :disabled="roleBusy" @change="selectRole"><option v-for="(label,k) in roles" :key="k" :value="k">{{label}}</option></select></label>
-     <label>محل فعالیت<select v-model="roleDraft.affiliation" required :disabled="roleBusy" @change="roleDraft.confirmed=false"><option value="">انتخاب کنید</option><option v-for="(label,k) in affiliations" :key="k" :value="k" :disabled="roleDraft.role==='workshop_lead'&&k==='office'||roleDraft.role==='sales_manager'&&k!=='office'">{{label}}</option></select></label>
+     <label>محل فعالیت<select v-model="roleDraft.affiliation" required :disabled="roleBusy" @change="roleDraft.confirmed=false"><option value="">انتخاب کنید</option><option v-for="(label,k) in affiliations" :key="k" :value="k" :disabled="roleDraft.role==='workshop_lead'&&k==='office'||['sales_manager','ceo'].includes(roleDraft.role)&&k!=='office'">{{label}}</option></select></label>
+     <label v-if="delegatorRoles.includes(roleDraft.role)">محدوده مدیریت کارکنان تولید<select v-model="roleDraft.delegateScope" required :disabled="roleBusy" @change="roleDraft.confirmed=false"><option value="">انتخاب کنید</option><option v-if="roleDraft.role!=='ceo'" value="none">بدون اختیار تعیین نقش کارکنان</option><option v-for="(label,k) in delegationScopes" :key="k" :value="k">{{label}}</option></select></label>
+     <p v-if="roleDraft.role==='ceo'">مدیرعامل فقط به بخش‌های مجاز تولید و مدیریت کارکنان همان محدوده دسترسی دارد؛ مدیر کل فروشگاه یا سامانه نیست.</p>
      <p v-if="roleDraft.role==='sales_manager'">این نقش فعلاً فقط برای مسئولیت فروش ثبت می‌شود و دسترسی مدیریت فروشگاه یا تولید ندارد.</p>
      <p>این تغییر فقط نقش کارکنان را تعیین می‌کند؛ هیچ‌کدام از نقش‌ها مدیر اصلی سامانه نیست.</p>
     </template>
     <label class="role-confirm"><input v-model="roleDraft.confirmed" type="checkbox" :disabled="roleBusy"> این تغییر برای همین حساب را تأیید می‌کنم.</label>
-    <button type="submit" :disabled="roleBusy||!roleDraft.confirmed||(roleDraft.action==='assign'&&!roleDraft.affiliation)">{{roleBusy?'در حال ذخیره…':'تأیید و ذخیره'}}</button>
+    <button type="submit" :disabled="roleBusy||!roleDraft.confirmed||(roleDraft.action==='assign'&&(!roleDraft.affiliation||(delegatorRoles.includes(roleDraft.role)&&!roleDraft.delegateScope)))">{{roleBusy?'در حال ذخیره…':'تأیید و ذخیره'}}</button>
    </form>
   </div>
   <nav v-if="total!==null&&pages>1" class="directory-pages" aria-label="صفحات حساب‌ها"><button :disabled="busy||page<=1" @click="roleDraft=null;load(page-1)">قبلی</button><span>صفحه {{number(page)}} از {{number(pages)}}</span><button :disabled="busy||page>=pages" @click="roleDraft=null;load(page+1)">بعدی</button></nav>

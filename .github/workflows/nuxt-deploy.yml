@@ -390,6 +390,18 @@ jobs:
           case "$status" in 401|403) ;; *) exit 1 ;; esac
           echo "Anonymous role mutation denied, no real account targeted."
 
+      - name: Verify scoped staff management denies anonymous access
+        run: |
+          set -eu
+          base=https://meditoos.ir
+          status="$(curl -sS --max-time 25 -o /tmp/staff-list-denied.json -w '%{http_code}' -X POST -H 'Origin: https://meditoos.ir' -H 'Content-Type: application/json' --data '{"action":"list"}' "$base/api/planning/staff-roles")"
+          case "$status" in 401|403) ;; *) exit 1 ;; esac
+          status="$(curl -sS --max-time 25 -o /tmp/staff-role-denied.json -w '%{http_code}' -X POST -H 'Origin: https://meditoos.ir' -H 'Content-Type: application/json' --data '{"action":"assign","userId":0,"confirmed":false}' "$base/api/planning/staff-roles")"
+          case "$status" in 401|403) ;; *) exit 1 ;; esac
+          status="$(curl -sS --max-time 25 -o /tmp/staff-page-denied.html -w '%{http_code}' -H 'Accept: text/html' "$base/production/staff?probe=${GITHUB_SHA}")"
+          case "$status" in 302|401|403) ;; *) exit 1 ;; esac
+          echo "Anonymous staff directory, assignment and private page denied; no real user targeted."
+
       - name: Verify live additional informational catalogue and original brand mark
         run: |
           node --input-type=module <<'JS'

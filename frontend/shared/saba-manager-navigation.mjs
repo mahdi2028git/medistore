@@ -34,15 +34,17 @@ export function sabaProductionMenus(scope){
  const current=shops.includes(scope.workshop)?scope.workshop:shops[0]
  return [
   {title:'تقویم',href:'/production?workshop='+current,items:shops.map(w=>link('تقویم کارگاه '+(w==='1'?'۱':'۲'),'/production?workshop='+w))},
-  {title:'گزارش‌ها',href:'/production/reports',items:[link('گزارش‌ها','/production/reports'),...shops.map(w=>link('ثبت گزارش کارگاه '+(w==='1'?'۱':'۲'),'/production/workshop-report?workshop='+w))]}
+  ...(scope?.staffReadOnly===true?[]:[{title:'گزارش‌ها',href:'/production/reports',items:[link('گزارش‌ها','/production/reports'),...shops.map(w=>link('ثبت گزارش کارگاه '+(w==='1'?'۱':'۲'),'/production/workshop-report?workshop='+w))]}])
  ]
 }
 export function sabaProductionTools(scope){
+ const staff=scope?.staffRoleManager===true?[link('مدیریت کارکنان تولید','/production/staff','◎')]:[]
+ if(scope?.staffReadOnly===true)return staff
  if(scope?.manager===true){
   const all=sabaManagerGroups(scope).flatMap(g=>g.items),pick=paths=>paths.flatMap(href=>all.filter(x=>x.href===href))
-  return [link('محاسبه مواد تولید','/production/workshop-report?mode=calculator'),...pick(['/production/calculator/','/production/calculator/#estimate','/api/admin/saba-workshop-apk'])]
+  return [link('محاسبه مواد تولید','/production/workshop-report?mode=calculator'),...pick(['/production/calculator/','/production/calculator/#estimate','/api/admin/saba-workshop-apk']),...staff]
  }
- return [...new Set((scope?.allowed??[]).filter(w=>['1','2'].includes(w)))].map(w=>link('محاسبه مواد کارگاه '+(w==='1'?'۱':'۲'),'/production/workshop-report?mode=calculator&workshop='+w))
+ return [...[...new Set((scope?.allowed??[]).filter(w=>['1','2'].includes(w)))].map(w=>link('محاسبه مواد کارگاه '+(w==='1'?'۱':'۲'),'/production/workshop-report?mode=calculator&workshop='+w)),...staff]
 }
 export function sabaMenuCurrent(href,route,scope,groups=[]){
  const aliases={"/dashboard/saba-product-targets":"/production/targets","/dashboard/saba-hourly-capacity":"/production/hourly-capacity","/dashboard/saba-set-capacity-report":"/production/set-capacity","/dashboard/saba-production-settings":"/production/settings","/dashboard/saba-production-cost":"/production/cost","/dashboard/saba-paper-reports":"/production/paper-reports","/dashboard/saba-source-evidence":"/production/evidence","/dashboard/saba-management":"/production/management","/dashboard/saba-capacity-report":"/production/capacity-report","/dashboard/saba-capacity-survey":"/production/capacity-survey","/dashboard/saba-production-review":"/production/review","/dashboard/saba-customer-production-orders":"/production/orders","/dashboard/saba-flow-review":"/production/flow","/dashboard/saba-daily-report":"/production/daily-report","/dashboard/saba-cutting-daily":"/production/daily-report","/dashboard/saba-cut-formulas":"/production/cut-formulas","/dashboard/saba-operator-report-review":"/production/report-review","/dashboard/planning-legacy":"/production/team-archive","/dashboard/planning":"/production/team","/surveys":"/production/reports","/workshop-daily-report":"/production/workshop-report","/dashboard/saba-production-planner":"/production/calculator","/dashboard/production":"/production"}

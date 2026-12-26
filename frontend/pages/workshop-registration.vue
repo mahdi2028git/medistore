@@ -7,7 +7,7 @@ async function applyResult(result){
  state.value=result.state;name.value=result.name||''
  if(result.state==='admin')await navigateTo('/production',{replace:true})
  else if(result.state==='active'){
-  const allowed=['/production/management','/production?workshop=1','/production?workshop=2','/production/workshop-report?workshop=1','/production/workshop-report?workshop=2','/account']
+  const allowed=['/production/staff','/production/management','/production?workshop=1','/production?workshop=2','/production/workshop-report?workshop=1','/production/workshop-report?workshop=2','/account']
   if(allowed.includes(result.path))await navigateTo(result.path,{replace:true})
  }
 }

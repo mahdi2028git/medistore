@@ -15,7 +15,7 @@ async function loadPlanner(){
   const verified=await $fetch('/api/planning/saba-internal-calendar',{query:route.query.workshop===undefined?{}:{workshop:route.query.workshop},cache:'no-store',retry:0})
   if(!verified?.allowed?.includes(verified.workshop)||!verified.snapshot)throw Error('scope')
   access.value=verified;workshop.value=verified.workshop
-  scope.value={manager:verified.manager===true,admin:verified.admin===true,allowed:verified.allowed,workshop:verified.workshop}
+  scope.value={manager:verified.manager===true,admin:verified.admin===true,staffRoleManager:verified.staffRoleManager===true,staffReadOnly:verified.staffReadOnly===true,staffManagerRole:verified.staffManagerRole??null,allowed:verified.allowed,workshop:verified.workshop}
  }catch(e){scope.value={manager:false,admin:false,allowed:[]};plannerState.value=[401,403].includes(e?.statusCode??e?.response?.status)?'denied':'error';return}
  if(!access.value.manager||!access.value.admin){plannerState.value='scoped';return}
  try{

@@ -67,9 +67,9 @@ test('usual productive day is manager-confirmed and scoped separately; no histor
 test('actual Saba-only manager helper accepts active customer planning_manager and denies ordinary/workshop/pending and cross-origin mutations',async()=>{
  const source=readFileSync(new URL('../server/utils/saba-internal-access.js',import.meta.url),'utf8').replace(/^import .*$/gm,'').replace(/^export /gm,'')
  const {internalProductionScope}=await import('../shared/saba-internal-access.mjs')
- const guard=Function('identity','internalProductionScope','setHeader','getRequestHeader','getRequestURL','createError',source+';return requireSabaPlanningManager')(
+ const guard=Function('identity','readProductionStaffDelegation','internalProductionScope','setHeader','getRequestHeader','getRequestURL','createError',source+';return requireSabaPlanningManager')(
   async e=>({admin:false,user:{id:123,role:'customer'},status:e.member,db:{prepare(sql){return {bind(){return {first:async()=>sql.includes('roles')?{role:e.role}:{affiliation:e.affiliation}}}}}}}),
-  internalProductionScope,()=>{},e=>e.origin,()=>({origin:'https://meditoos.ir'}),e=>Object.assign(Error(e.statusMessage),e))
+  async()=>null,internalProductionScope,()=>{},e=>e.origin,()=>({origin:'https://meditoos.ir'}),e=>Object.assign(Error(e.statusMessage),e))
  const manager={context:{},member:'active',role:'planning_manager',affiliation:'office',origin:'https://meditoos.ir'}
  assert.deepEqual(await guard(manager),{admin:false,manager:true,allowed:['1','2']})
  assert.equal((await guard({...manager,context:{}},true)).manager,true)

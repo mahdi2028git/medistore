@@ -119,6 +119,7 @@ test('native customer profile page is reachable; anonymous private profile reads
 test('email status returns only public capabilities and no provider diagnostics',async()=>{
  const status=await get(base+'/api/customer-email/status')
  assert.equal(status.status,200);assert.match(status.headers.get('cache-control')||'',/no-store/)
- const data=await status.json();assert.deepEqual(Object.keys(data).sort(),['enabled','publicEnabled'])
- assert.equal(typeof data.enabled,'boolean');assert.equal(typeof data.publicEnabled,'boolean')
+ const data=await status.json();assert.deepEqual(Object.keys(data).sort(),['authEnabled','enabled','publicEnabled'])
+ assert.equal(typeof data.enabled,'boolean');assert.equal(typeof data.publicEnabled,'boolean');assert.equal(typeof data.authEnabled,'boolean')
+ if(data.authEnabled)assert.equal(data.publicEnabled,true)
 })
