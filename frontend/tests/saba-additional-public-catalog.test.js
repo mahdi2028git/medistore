@@ -40,3 +40,13 @@ test('main catalog, search and details link informative route, use existing bran
  assert.match(store,/headerProductSuggestions/);assert.match(read('../utils/storefront-header-search.mjs'),/production-catalog\?model=/)
  const route=read('../pages/production-catalog.vue');assert.match(route,/Storefront view="additional-catalog"/)
 })
+
+test('approved informational variant photo is scoped to the exact XXL blue checkered sheet',()=>{
+ const p=additionalProductBySlug('cloth-men-patient')
+ assert.deepEqual(p.photos,[{url:'/media/products/cloth-men-patient-blue-checkered-xxl.webp',caption:'لباس مردانه چهارخانه آبی، سایز XXL'}])
+ assert.equal(additionalProductionProducts.filter(x=>x.photos?.length).length,1)
+ assert.ok(p.variants.includes('اندازه XXL'))
+ const bytes=readFileSync(new URL('../public'+p.photos[0].url,import.meta.url))
+ assert.equal(bytes.subarray(0,4).toString(),'RIFF');assert.equal(bytes.subarray(8,12).toString(),'WEBP')
+ const component=read('../components/AdditionalProductionCatalog.vue');assert.match(component,/selected\.photos\?\.length/);assert.match(component,/عکس نمونه بسته‌بندی همین گونه/)
+})
