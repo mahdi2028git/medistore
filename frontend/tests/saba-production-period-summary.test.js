@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {periodBounds,stagePeriodMetrics,finalReceiptMap,googleApprovedMap,eventKey,intermediatePeriodMetrics,periodProductProgress,actualOnlyStageMetrics,actualOnlyStageProducts} from '../shared/saba-production-period-summary.mjs'
+import {periodBounds,stagePeriodMetrics,finalReceiptMap,googleApprovedMap,eventKey,intermediatePeriodMetrics,periodProductProgress,actualOnlyStageMetrics,actualOnlyStageProducts,finalProductionEvents,finalProductionEventMap} from '../shared/saba-production-period-summary.mjs'
 const dates=Array.from({length:30},(_,i)=>'1405/10/'+String(i+1).padStart(2,'0'))
 const row={code:'4010001',unit:'ست',byDay:[{date:'1405/10/05',cut:5,finish:4,actualCut:3,actualFinish:2},{date:'1405/10/06',cut:5,finish:4,actualCut:0,actualFinish:null},{date:'1405/10/07',cut:5,finish:4,actualCut:null,actualFinish:null},{date:'1405/10/11',cut:5,finish:4,actualCut:null,actualFinish:null}]}
 test('month uses today independently of clicked date, selected decade uses end of block',()=>{
@@ -48,4 +48,27 @@ test('stage period product list agrees with exact actual-only summary',()=>{
  const rows=[{code:'a',name:'A',date:'1405/09/01',businessStage:'cut',quantity:3,unit:'عدد',source:'history',status:'recorded'},{code:'b',name:'B',date:'1405/09/01',businessStage:'cut',quantity:7,unit:'عدد',source:'history',status:'recorded'},{code:'a',date:'1405/09/01',businessStage:'cut',quantity:3,unit:'عدد',source:'website',status:'registered'}]
  const products=actualOnlyStageProducts(rows,'cut','1405/09/01','1405/09/30','1405/09/01')
  assert.deepEqual(products.map(r=>r.quantity),[3,7]);assert.equal(products.reduce((n,r)=>n+r.quantity,0),actualOnlyStageMetrics(rows,'cut','1405/09/01','1405/09/30','1405/09/01')[0].actual.total)
+})
+
+test('current-month verified production combines independent days and SKUs without counting overlapping sources twice',()=>{
+ const date='1405/10/01',next='1405/10/02',code='sample-a'
+ const receipt=(id,quantity,final=1)=>({event_id:id,receipt_date:date,product_code:code,product_name:'نمونه الف',display_unit:'عدد',receipt_quantity:quantity,final_equivalent:final})
+ const receipts=[receipt('r1',20),receipt('r1',20),receipt('r2',3),receipt('cut',99,0)]
+ const site=[{date,code,unit:'عدد',quantity:23,recordType:'packing-approval'},{date:next,code,unit:'عدد',quantity:10,recordType:'packing-approval'},{date,code:'sample-b',unit:'ست',quantity:7,recordType:'packing-approval'},{date,code:'pending',unit:'ست',quantity:8,recordType:'packing-report'}]
+ const reports=[{date:next,source:'google',kind:'packing',status:'approved',rows:[{code,unit:'عدد',quantity:10},{code:'sample-c',unit:'ست',quantity:4}]},{date,source:'inbox',native:true,status:'approved',rows:[{code:'sample-d',unit:'عدد',stage:'pack',quantity:2},{code:'cut-only',unit:'عدد',stage:'cut',quantity:99}]},{date,source:'inbox',native:true,status:'pending',rows:[{code:'pending',unit:'ست',stage:'pack',quantity:8}]}]
+ const events=finalProductionEvents(receipts,site,reports,[{code,unit:'عدد',actual:{[date]:{finish:23,finishVerified:true},'1405/10/03':{finish:'۰',finishVerified:true}}}])
+ const map=finalProductionEventMap(events)
+ assert.equal(map.get(eventKey(code,'عدد',date)),23)
+ assert.equal(map.get(eventKey(code,'عدد',next)),10)
+ assert.equal(map.get(eventKey('sample-b','ست',date)),7)
+ assert.equal(map.get(eventKey('sample-c','ست',next)),4)
+ assert.equal(map.get(eventKey('sample-d','عدد',date)),2)
+ assert.equal(map.get(eventKey(code,'عدد','1405/10/03')),0)
+ assert.equal(map.has(eventKey('cut-only','عدد',date)),false)
+ assert.equal(map.has(eventKey('pending','ست',date)),false)
+})
+test('actual stage retains new site reports on distinct days and products',()=>{
+ const mk=(date,code,source,quantity)=>({date,code,businessStage:'cut',unit:'عدد',source,quantity,status:source==='history'?'recorded':'registered'})
+ const rows=[mk('1405/10/01','a','history',10),mk('1405/10/01','a','website',10),mk('1405/10/01','b','website',7),mk('1405/10/02','a','website',5)]
+ assert.equal(actualOnlyStageMetrics(rows,'cut','1405/10/01','1405/10/03','1405/10/02')[0].actual.total,22)
 })
