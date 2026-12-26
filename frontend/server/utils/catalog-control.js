@@ -44,6 +44,11 @@ export async function readCatalog(db){
  const r=await db.batch([db.prepare('SELECT id,name,gtin,irc_code,ir_code,status FROM catalog_registration_updates'),db.prepare('SELECT product_id,visible,featured FROM catalog_visibility'),db.prepare('SELECT id,price_rial FROM products'),db.prepare('SELECT product_id,payload FROM catalog_product_profiles')])
  return attachProfiles(mergeCatalog(r[0].results,r[1].results,r[2].results),r[3].results)
 }
+const tokens=(s)=>s.replace(/[-–ـ]/g,' ').replace(/\s+/g,' ')
+const compileTerms=terms=>terms.map(t=>[t,new RegExp('(^|[^\\p{L}])('+tokens(t)+')(?=$|[^\\p{L}])','u')])
+const modelTerms=compileTerms(['کشدار','کش دار','بدون کش','اسلیو','پرفوره','دو لایه','دولایه','تک لایه','تک‌لایه','دکمه دار','زیپ دار','شیردهی','شیر دهی','نوزاد','اطفال','نوجوان','زنانه','مردانه','ساده','رزا','دریا','یکبار مصرف','یک بار مصرف'])
+const colorTerms=compileTerms(['آبی نفتی','آبی روشن','آبی تیره','سرمه ای','سبز روشن','سبز تیره','صورتی روشن','صورتی','بنفش','فیروزه ای','سفید','مشکی','سیاه','خاکستری','طوسی','کرم','بژ','صدری','قرمز','زرد','نارنجی','قهوه ای','آبی','سبز'])
+const materialTerms=compileTerms(['چرم مصنوعی','پلی استر ویسکوز','پلی استر','اسپان','تترون','ساتن','داکرون','کجراه','متقال','تنسل','پنبه','نایلون','چرمی','پارچه ای','کاغذی'])
 export function customerProduct(p){
  const clean=v=>String(v??'').replace(/[۰-۹]/g,x=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(x))).replace(/[٠-٩]/g,x=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(x))).replace(/ي/g,'ی').replace(/ك/g,'ک').replace(/\s+/g,' ').trim();
  const safe=v=>clean(v).replace(/\b(?:GTIN|IRC|IR[\s_-]*CODE)\s*[:：]?\s*[A-Za-z0-9_-]+/gi,'').replace(/کد\s*(?:کالا|ثبت|محصول)\s*[:：]?\s*[0-9A-Za-z_-]+/g,'').trim();
@@ -51,10 +56,9 @@ export function customerProduct(p){
  const outer=outerPackFor(p),packLabel=outer.unit==='ست'?'اجزای هر ست':'تعداد در بسته جزئی';
  const attrs=[];
  const add=(label,value)=>{if(value)attrs.push({label,value});};
- const tokens=(s)=>s.replace(/[-–ـ]/g,' ').replace(/\s+/g,' ');
- const matchTerms=(terms)=>{let rest=tokens(text),out=[];for(const t of terms){let word=tokens(t);let re=new RegExp('(^|[^\\p{L}])('+word+')(?=$|[^\\p{L}])','u');if(re.test(rest)){out.push(t);rest=rest.replace(re,'$1 ');}}return [...new Set(out)].join('، ');};
- add('مدل',matchTerms(['کشدار','کش دار','بدون کش','اسلیو','پرفوره','دو لایه','دولایه','تک لایه','تک‌لایه','دکمه دار','زیپ دار','شیردهی','شیر دهی','نوزاد','اطفال','نوجوان','زنانه','مردانه','ساده','رزا','دریا','یکبار مصرف','یک بار مصرف']));
- add('رنگ',matchTerms(['آبی نفتی','آبی روشن','آبی تیره','سرمه ای','سبز روشن','سبز تیره','صورتی روشن','صورتی','بنفش','فیروزه ای','سفید','مشکی','سیاه','خاکستری','طوسی','کرم','بژ','صدری','قرمز','زرد','نارنجی','قهوه ای','آبی','سبز']));
+ const matchTerms=(terms)=>{let rest=tokens(text),out=[];for(const [t,re] of terms){if(re.test(rest)){out.push(t);rest=rest.replace(re,'$1 ');}}return [...new Set(out)].join('، ');};
+ add('مدل',matchTerms(modelTerms));
+ add('رنگ',matchTerms(colorTerms));
  const sizes=[...text.matchAll(/(?:سایز|اندازه)\s*[:：-]?\s*(آزاد|[0-9]{1,3}(?:XL)?|[XSML]{1,4}|کوچک|متوسط|بزرگ)(?![\p{L}0-9])/giu)].map(m=>m[1]);
  for(const m of text.matchAll(/(?:^|[\s(-])((?:[2-6]XL)|(?:X{1,4}L)|XS|S|M|L)(?=$|[\s),،-])/g))sizes.push(m[1]);
  for(const m of text.matchAll(/([0-9]{1,4}(?:[.٫][0-9]+)?)\s*[*×xX]\s*([0-9]{1,4}(?:[.٫][0-9]+)?)(?:\s*(cm|سانتی\s*متر|mm|میلی\s*متر|متر))?/giu))sizes.push(m[1]+'×'+m[2]+(m[3]?' '+m[3].replace(/^cm$/i,'سانتی‌متر').replace(/^mm$/i,'میلی‌متر'):''));
@@ -63,7 +67,7 @@ export function customerProduct(p){
  if(width)sizes.push('عرض '+width[1]+(width[2]?' '+width[2]:''));
  if(length)sizes.push('طول '+length[1]+(length[2]?' '+length[2]:''));
  add('اندازه',[...new Set(sizes.map(v=>v.trim()))].join('، '));
- add('جنس',matchTerms(['چرم مصنوعی','پلی استر ویسکوز','پلی استر','اسپان','تترون','ساتن','داکرون','کجراه','متقال','تنسل','پنبه','نایلون','چرمی','پارچه ای','کاغذی']));
+ add('جنس',matchTerms(materialTerms));
  const weight=text.match(/(?:^|[^0-9])([0-9]{1,3}(?:[.٫][0-9]+)?)\s*گرم(?:\s*بر\s*مترمربع)?/u);
  if(weight)add('وزن یا گرماژ درج‌شده',weight[1]+' گرم');
  const pack=clean(p.label).match(/(?:^|[،,\s])([0-9]{1,4})\s*عدد(?:[،,\s]|$)|(?:^|[،,\s])عدد\s*([0-9]{1,4})(?:[،,\s]|$)/u)||text.match(/بسته\s*([0-9]{1,4})\s*عددی/u);
@@ -74,6 +78,21 @@ export function customerProduct(p){
  for(const k of detailKeys)if(custom[k])specs.push({label:k==='pack'?packLabel:fields[k],value:safe(custom[k])});
  return {id:p.id,name:safe(custom.name)||name,group:safe(custom.group)||(safe(p.group)==='محصولات ثبت‌شده'?'سایر محصولات صبا':safe(p.group)),unit:safe(p.unit),orderable:p.orderable!==false,price_rial:p.price_rial??null,featured:!!p.featured,specs,outer_pack_count:outer.count,outer_pack_unit:outer.unit,description:safe(custom.description)};
 }
+// Cache only deterministic public projections, keyed by complete current source row.
+// Every request still reads visibility, prices and profiles from D1. No stale hidden
+// product, changed price or manager-only fields can be returned from this cache.
+const publicProjectionCache=new Map(),PUBLIC_PROJECTION_CACHE_MAX=256
+function cachedCustomerProduct(p){
+ const key=JSON.stringify(p)
+ let result=publicProjectionCache.get(key)
+ if(!result){
+  result=customerProduct(p)
+  if(publicProjectionCache.size>=PUBLIC_PROJECTION_CACHE_MAX)publicProjectionCache.delete(publicProjectionCache.keys().next().value)
+  publicProjectionCache.set(key,result)
+ }
+ // Callers historically own their projection and may decorate it; isolate cached values.
+ return {...result,specs:result.specs.map(spec=>({...spec}))}
+}
 export function publicCatalog(rows){
- return rows.filter(p=>p.visible&&p.kind==='gtin'&&p.registration_status==='approved'&&typeof p.gtin==='string'&&p.gtin.trim()!=='').map(customerProduct)
+ return rows.filter(p=>p.visible&&p.kind==='gtin'&&p.registration_status==='approved'&&typeof p.gtin==='string'&&p.gtin.trim()!=='').map(cachedCustomerProduct)
 }
