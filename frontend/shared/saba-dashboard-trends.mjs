@@ -42,7 +42,7 @@ export function dashboardTrendSeries(ranges,names,month,today,outages=[]){
    const top=d?[...d.products].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]))[0]:null
    return {period,quantity:d?.quantity??null,recordedDays:d?1:0,productCount:d?.products.size??null,topProduct:top?{name:names.get(top[0])||top[0],quantity:top[1]}:null,calendarClosed:isPlanningHoliday(period),outage:o??null}
   })
-  const monthly=[...g.months].sort(([a],[b])=>a.localeCompare(b)).map(([period,m])=>({period,quantity:m.quantity,recordedDays:m.days.size,productCount:m.products.size,inProgress:period===todayMonth}))
+  const monthly=[...g.months].sort(([a],[b])=>a.localeCompare(b)).map(([period,m])=>({period,quantity:m.quantity,recordedDays:m.days.size,productCount:m.products.size,inProgress:period===todayMonth,outageReportedDays:[...context.keys()].filter(d=>d.slice(0,7)===period).length,outagePositiveDays:[...context].filter(([d,o])=>d.slice(0,7)===period&&o.maximumMinutes>0).length}))
   return {stage:g.stage,unit:g.unit,daily,monthly,dailyExtremes:extremes(daily),monthlyExtremes:extremes(monthly)}
  }).sort((a,b)=>a.stage.localeCompare(b.stage)||a.unit.localeCompare(b.unit))
 }
