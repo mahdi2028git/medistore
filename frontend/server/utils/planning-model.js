@@ -1,3 +1,4 @@
+import {classifyCustomerIdentifier} from '../../utils/customer-identifier.mjs'
 export const lanes=['todo','doing','review','done']
 const clean=(v,n)=>typeof v==='string'?v.trim().slice(0,n):''
 const idOk=v=>typeof v==='string'&&/^[a-z0-9-]{1,48}$/.test(v)
@@ -32,6 +33,37 @@ async function verifiedStaffPredicate(db){
  if(tables.has('customer_google_identities'))p.push("EXISTS(SELECT 1 FROM customer_google_identities g WHERE g.user_id=u.id AND g.email=u.email)")
  if(tables.has('sms_customer_phones'))p.push("EXISTS(SELECT 1 FROM sms_customer_phones s WHERE s.user_id=u.id)")
  return "u.role='customer' AND ("+(p.join(' OR ')||'0')+")"
+}
+// Exact contact lookup is owner-only and performed in the POST body, not a URL.
+// Verification must be for the searched contact itself: a different verified email
+// cannot validate a typed phone, nor a verified phone validate an unverified email.
+async function verifiedContactMatch(db,value){
+ if(typeof value!=='string'||value.length>254)fail(400,'شماره همراه یا ایمیل معتبر وارد کنید.')
+ const contact=classifyCustomerIdentifier(value)
+ if(!contact)fail(400,'شماره همراه یا ایمیل معتبر وارد کنید.')
+ const tables=new Set((await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('customer_email_verified','customer_google_identities','sms_customer_phones')").all()).results.map(r=>r.name))
+ if(contact.kind==='phone'){
+  return tables.has('sms_customer_phones')?{where:"u.role='customer' AND EXISTS(SELECT 1 FROM sms_customer_phones s WHERE s.user_id=u.id AND s.mobile=?)",args:[contact.value],hint:'••••'+contact.value.slice(-4)}:{where:'0',args:[],hint:null}
+ }
+ const email=contact.value.toLowerCase(),proof=[]
+ if(email.endsWith('@sms.meditoos.invalid'))return {where:'0',args:[],hint:null}
+ if(tables.has('customer_email_verified'))proof.push("EXISTS(SELECT 1 FROM customer_email_verified e WHERE e.user_id=u.id AND e.email=u.email AND e.verified_at>0)")
+ if(tables.has('customer_google_identities'))proof.push("EXISTS(SELECT 1 FROM customer_google_identities g WHERE g.user_id=u.id AND g.email=u.email)")
+ return proof.length?{where:"u.role='customer' AND u.email=? AND ("+proof.join(' OR ')+")",args:[email],hint:email}:{where:'0',args:[],hint:null}
+}
+async function staffContactAction(a,b){
+ if(!a.admin)fail(403,'دسترسی مدیر صبا لازم است.')
+ const db=a.db,match=await verifiedContactMatch(db,b.contact)
+ const find=async()=>await db.prepare("SELECT u.id,u.name,m.state FROM users u LEFT JOIN planning_team_members m ON m.user_id=u.id WHERE "+match.where+" LIMIT 1").bind(...match.args).first()
+ const found=await find()
+ if(b.action==='staff-find')return {found:found?{id:found.id,name:found.name,state:found.state??null,contactHint:match.hint}:null}
+ if(!Number.isSafeInteger(b.userId)||b.userId<1||!found||found.id!==b.userId)fail(409,'حساب تأییدشده تغییر کرده یا پیدا نشد؛ دوباره جستجو کنید.')
+ // Idempotent: add pending only, never reactivate a revoked member or alter a role.
+ // Recheck identity/contact at the write with a bound predicate to prevent stale lookup.
+ if(!found.state)await db.prepare("INSERT OR IGNORE INTO planning_team_members(user_id,state,created_at) SELECT u.id,'pending',? FROM users u WHERE u.id=? AND "+match.where).bind(now(),b.userId,...match.args).run()
+ const after=await find()
+ if(!after||after.id!==b.userId||!after.state)fail(409,'حساب تأییدشده تغییر کرده؛ دوباره جستجو کنید.')
+ return {ok:true,id:after.id,state:after.state}
 }
 async function staffRows(db){
  const proof=await verifiedStaffPredicate(db)
@@ -121,6 +153,7 @@ export function validatedCard(input){
 
 export async function writePlanning(a,b){
  if(!b||typeof b!=='object')fail(400,'درخواست نامعتبر است.')
+ if(['staff-find','staff-enroll'].includes(b.action))return staffContactAction(a,b)
  if(b.action==='staff-assign')return assignStaff(a,b,true)
  if(['daily-create','affiliation','daily-role'].includes(b.action))return writeDaily(a,b)
  const db=a.db,time=now()
