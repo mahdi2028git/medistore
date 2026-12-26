@@ -5,7 +5,7 @@ import {teamSchema,readPlanning,writePlanning} from '../server/utils/planning-mo
 globalThis.createError=({statusCode,message})=>Object.assign(new Error(message),{statusCode})
 test('staff registration, scope, role admin only, work logs remain personal by default',async()=>{
  const sql=new DatabaseSync(':memory:')
- sql.exec("CREATE TABLE users (id INTEGER PRIMARY KEY,name TEXT,email TEXT);INSERT INTO users VALUES (1,'Staff A','a@example.invalid'),(2,'Staff B','b@example.invalid');")
+ sql.exec("CREATE TABLE users (id INTEGER PRIMARY KEY,name TEXT,email TEXT,role TEXT DEFAULT 'customer');INSERT INTO users(id,name,email) VALUES (1,'Staff A','a@example.invalid'),(2,'Staff B','b@example.invalid');CREATE TABLE customer_email_verified(user_id INTEGER,email TEXT,verified_at INTEGER);INSERT INTO customer_email_verified SELECT id,email,1 FROM users;")
  for(const s of teamSchema)sql.exec(s)
  const db={prepare(q){
   const stmt=sql.prepare(q)
@@ -25,6 +25,8 @@ test('staff registration, scope, role admin only, work logs remain personal by d
  }
  const a=person(1,'active')
  const scope=()=>readPlanning(a,{daily:'1',affiliation:'workshop2'})
+ await assert.rejects(writePlanning(a,{action:'affiliation',affiliation:'workshop2'}),{statusCode:403})
+ await assert.rejects(readPlanning(a,{staff:'1'}),{statusCode:403})
  assert.deepEqual((await scope()).entries.map(r=>r.title),['Fixture 1'])
  assert.equal((await scope()).role,'ordinary')
  assert.equal((await scope()).entries[0].quantity,0)
@@ -39,6 +41,13 @@ test('staff registration, scope, role admin only, work logs remain personal by d
   await writePlanning(admin,{action:'daily-role',userId:1,affiliation:'workshop1',role})
   assert.deepEqual((await scope()).entries.map(r=>r.title),['Fixture 1'])
  }
+ await assert.rejects(writePlanning(admin,{action:'staff-assign',userId:1,affiliation:'workshop1',role:'sales_manager'}),{statusCode:400})
+ await writePlanning(admin,{action:'staff-assign',userId:1,affiliation:'office',role:'sales_manager'})
+ assert.equal((await readPlanning(a,{daily:'1'})).role,'sales_manager')
+ assert.equal(sql.prepare('SELECT role FROM planning_daily_roles WHERE user_id=1').get().role,'ordinary')
+ assert.equal((await readPlanning(admin,{staff:'1'})).staff.find(r=>r.id===1).role,'sales_manager')
+ await writePlanning(admin,{action:'staff-assign',userId:1,affiliation:'workshop1',role:'warehouse_manager'})
+ assert.equal(sql.prepare('SELECT COUNT(*) n FROM planning_sales_staff').get().n,0)
  await writePlanning(admin,{action:'member',userId:1,state:'revoked'})
  await assert.rejects(writePlanning(a,entry(3)),{statusCode:409})
  await assert.rejects(readPlanning(person(1,'revoked'),{daily:'1'}),{statusCode:403})
