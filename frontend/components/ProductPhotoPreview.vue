@@ -1,11 +1,14 @@
 <script setup>
 import {computed,ref,onBeforeUnmount} from 'vue'
+import {approvedProductPhoto} from '../utils/storefront-product-media.mjs'
 const props=defineProps({product:{type:Object,required:true}})
 const demo=useRoute().query.mode==='demo'
 const canEdit=computed(()=>!demo&&props.product.kind==='gtin')
 const mayShow=computed(()=>props.product.visible&&props.product.registration_status==='approved')
 const preview=ref(''),busy=ref(false),saving=ref(false),error=ref(''),message=ref('')
 const approved=ref(false),removeConfirmed=ref(false),savedUrl=ref(props.product.photo_url||'')
+const originalUrl=computed(()=>approvedProductPhoto(props.product.id)||'')
+const currentUrl=computed(()=>mayShow.value?(savedUrl.value||originalUrl.value):originalUrl.value)
 let latest=0,staged=null
 function release(){
  if(preview.value)URL.revokeObjectURL(preview.value)
@@ -66,20 +69,21 @@ async function changePhoto(remove){
   savedUrl.value=remove?'':result.photo_url
   props.product.photo_url=savedUrl.value
   removeConfirmed.value=false
-  if(!remove)approved.value=false
-  message.value=remove?'عکس دیگر در فروشگاه نمایش داده نمی‌شود.':mayShow.value?'عکس ذخیره شد؛ در صفحهٔ محصول و کاتالوگ نمایش داده می‌شود.':'عکس ذخیره شد؛ بعد از قابل‌نمایش شدن کالا در فروشگاه دیده می‌شود.'
+  release();approved.value=false
+  message.value=remove?(originalUrl.value?'عکس جدید برداشته شد؛ عکس اصلی محصول بازگردانده شد.':'عکس دیگر در فروشگاه نمایش داده نمی‌شود.'):mayShow.value?'عکس ذخیره شد؛ در صفحهٔ محصول و کاتالوگ نمایش داده می‌شود.':'عکس ذخیره شد؛ بعد از قابل‌نمایش شدن کالا در فروشگاه دیده می‌شود.'
  }catch{error.value='تغییر عکس انجام نشد. اتصال و دسترسی مدیریت را بررسی و دوباره تلاش کنید.'}
  finally{saving.value=false}
 }
 </script>
 <template>
- <details class="picture">
-  <summary>عکس محصول</summary>
+ <details class="picture" open>
+  <summary>مدیریت عکس محصول</summary>
   <p>{{product.customer?.name||product.name}}</p>
   <p v-if="demo">در پیش‌نمایش آزمایشی، هیچ عکسی در فروشگاه ذخیره نمی‌شود.</p>
   <p v-else-if="!canEdit">ثبت عکس برای مدل‌های کاتالوگ فروشگاه در دسترس است.</p>
   <p v-else>عکس واقعی همین مدل را انتخاب کنید. ذخیرهٔ عکس از ذخیرهٔ مشخصات و قیمت جداست.</p>
-  <label>{{preview?'جایگزینی پیش‌نمایش':'انتخاب عکس'}} · حداکثر ۵ مگابایت
+  <figure v-if="currentUrl&&!preview"><img :src="currentUrl" :alt="'عکس فعلی '+(product.customer?.name||product.name)" loading="lazy"><figcaption>عکس فعلی محصول</figcaption></figure>
+  <label v-if="canEdit">{{preview?'جایگزینی پیش‌نمایش':(currentUrl?'تغییر عکس':'افزودن عکس')}} · حداکثر ۵ مگابایت
    <input type="file" accept="image/jpeg,image/png,image/webp" :disabled="busy||saving" @change="select">
   </label>
   <p role="alert" v-if="error">{{error}}</p>
@@ -97,8 +101,8 @@ async function changePhoto(remove){
   <template v-if="savedUrl&&canEdit">
    <p>{{mayShow?'عکس ذخیره‌شده برای فروشگاه':'عکس ذخیره شده ولی کالا برای مشتری قابل نمایش نیست.'}}</p>
    <a v-if="mayShow" :href="savedUrl" target="_blank" rel="noopener">مشاهدهٔ عکس ذخیره‌شده</a>
-   <label class="confirm"><input type="checkbox" v-model="removeConfirmed" :disabled="saving"> عکس نمایش‌داده‌شده برداشته شود.</label>
-   <button type="button" class="secondary" :disabled="saving||!removeConfirmed" @click="changePhoto(true)">برداشتن عکس از فروشگاه</button>
+   <label class="confirm"><input type="checkbox" v-model="removeConfirmed" :disabled="saving"> عکس بارگذاری‌شده برداشته شود.</label>
+   <button type="button" class="secondary" :disabled="saving||!removeConfirmed" @click="changePhoto(true)">{{originalUrl?'بازگرداندن عکس اصلی':'برداشتن عکس از فروشگاه'}}</button>
   </template>
  </details>
 </template>

@@ -63,3 +63,30 @@ function compileRoute(source,deps){
  const body=source.replace(/^import .*$/gm,'').replace('export default','return')
  return Function('defineEventHandler','createError',...Object.keys(deps),body)(f=>f,({message,...rest})=>Object.assign(new Error(message),rest),...Object.values(deps))
 }
+
+test('real admin PUT and DELETE handlers replace only one exact model in an isolated database',async()=>{
+ const putSource=await routeSource('admin/product-photo/[id].put.js'),deleteSource=await routeSource('admin/product-photo/[id].delete.js')
+ const rows=new Map(),id=2078107,otherId=2078084
+ rows.set(otherId,{enabled:1,version:'other'})
+ let raw=original(), authorized=true
+ const db={prepare(sql){return {bind(...args){return {run:async()=>{
+  if(sql.startsWith('INSERT')){const [key,version,bytes,width,height]=args;rows.set(key,{enabled:1,version,bytes,width,height})}
+  else if(sql.startsWith('UPDATE')){rows.get(args[0]).enabled=0}
+  else throw Error('unrecognized write')
+ }}}}}}
+ const deps={requireCatalogAdmin:(_,write)=>{assert.equal(write,true);if(!authorized)throw {statusCode:403}},getRouterParam:()=>String(id),productPhotoId,getDB:()=>db,readCatalog:()=>[{id,kind:'gtin'}],getRequestHeader:(_,key)=>key==='content-type'?'image/webp':String(raw.length),MAX_PRODUCT_PHOTO_BYTES,digestPhoto,encodePhoto,photoPath,readWebpSize,readRawBody:()=>raw}
+ const put=compileRoute(putSource,deps),remove=compileRoute(deleteSource,deps)
+ const first=await put({})
+ assert.equal(first.photo_url,photoPath(id,await digestPhoto(raw)))
+ assert.deepEqual(Buffer.from(rows.get(id).bytes,'base64'),raw)
+ // A valid 1200px real WebP, with metadata stripped at ingestion.
+ raw=await readFile(new URL('../public/media/products/2078107-drape-navy.webp',import.meta.url))
+ const replacement=await put({})
+ assert.notEqual(replacement.photo_url,first.photo_url)
+ assert.deepEqual(Buffer.from(rows.get(id).bytes,'base64'),raw)
+ assert.equal(rows.get(id).width,1200)
+ assert.deepEqual(rows.get(otherId),{enabled:1,version:'other'})
+ authorized=false;await assert.rejects(remove({}),{statusCode:403});assert.equal(rows.get(id).enabled,1)
+ authorized=true;assert.deepEqual(await remove({}),{ok:true});assert.equal(rows.get(id).enabled,0)
+ assert.equal(rows.get(otherId).enabled,1)
+})

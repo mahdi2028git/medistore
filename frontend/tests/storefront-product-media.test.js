@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {existsSync} from 'node:fs'
-import {packageTitle,approvedProductPhoto,storefrontProductRecord,safeProductJsonLd,productPhotoRegistry} from '../utils/storefront-product-media.mjs'
+import {packageTitle,approvedProductPhoto,storefrontProductRecord,safeProductJsonLd,productPhotoRegistry,supplementaryProductPhotos} from '../utils/storefront-product-media.mjs'
 const item={id:2078033,name:'گان بیمار',group:'البسه بیمار',price_rial:99000,description:'مدل تک'}
 test('request-only listing has no fake photo, offer, or stock declaration',()=>{
   const data=storefrontProductRecord(item,{})
@@ -43,4 +43,18 @@ test('package previews stay out of the photo registry and product metadata',()=>
   }
   for(const id of [2078064,123]) assert.equal(packageTitle({id,name:'test'}),'')
   for(const file of ['package.webp','paper.webp']) assert.ok(existsSync(new URL('../public/media/products/'+file,import.meta.url)))
+})
+
+test('actual labeled package photos map only to verified product IDs; extra views remain supplementary',()=>{
+ const exact={2078084:'2078084-cap-navy.webp',2078107:'2078107-drape-navy.webp',2078915:'2078915-sheet-set-white.webp'}
+ for(const [id,file] of Object.entries(exact)){
+  assert.equal(approvedProductPhoto(Number(id)),'https://meditoos.ir/media/products/'+file)
+  assert.equal(packageTitle({id:Number(id),name:'test'}),'')
+ }
+ assert.equal(approvedProductPhoto(2078814),null)
+ const extras=supplementaryProductPhotos({id:2078107})
+ assert.equal(extras.length,2)
+ for(const x of extras)assert.ok(existsSync(new URL('../public'+x.url,import.meta.url)))
+ assert.deepEqual(supplementaryProductPhotos({id:2078097}),[])
+ assert.deepEqual(supplementaryProductPhotos({id:2078107,photo_url:'/api/product-photos/2078107?v='+'a'.repeat(64)}),[])
 })
