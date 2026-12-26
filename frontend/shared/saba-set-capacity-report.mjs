@@ -3,6 +3,7 @@ import {solar} from './saba-survey.mjs'
 import {hypotheticalHours,parallelTiming} from './saba-hourly-capacity.mjs'
 import {specialMonthTotals} from './saba-urgent-target.mjs'
 export const standardSetScope={shop:'1',code:'4010001',unit:'ست'}
+export const isStandardSetScope=scope=>scope?.shop===standardSetScope.shop&&scope?.code===standardSetScope.code&&scope?.unit===standardSetScope.unit
 const sum=xs=>xs.reduce((a,b)=>a+b,0)
 const average=xs=>xs.length?sum(xs)/xs.length:null
 const extra=m=>m==='1405/10'?['1405/10/01']:[]
@@ -16,11 +17,12 @@ export function setCapacityEvidence(rows,today,month,closed=[]){
  return {from,to,sourceAsOf:source.map(r=>r.sourceAsOf).sort().at(-1)??null,lastReceipt:source.map(r=>r.date).sort().at(-1)??null,recordedDates:source.length,days:valid.length,excluded:source.length-valid.length,quantity:sum(sorted),mean:average(sorted),lower:average(lower),upper:average(upper),minimum:sorted[0]??null,maximum:sorted.at(-1)??null,median:sorted.length?(sorted[mid]+sorted[Math.floor((sorted.length-1)/2)])/2:null,rows:valid,recorded:source}
 }
 export const exampleNominal={readyCut:true,efficiency:null,stages:[{stage:'elastic',seconds:25,resources:1},{stage:'sewing',seconds:30,resources:1},{stage:'packing',seconds:45,resources:1}]}
-export function setOrderEstimate(quantity,evidence,normalMinutes,scenario){
+export function setOrderEstimate(quantity,evidence,normalMinutes,scenario,scope=standardSetScope){
  if(!Number.isSafeInteger(quantity)||quantity<1||quantity>1000000)return null
  const lower=hypotheticalHours(quantity,evidence?.lower,normalMinutes),mean=hypotheticalHours(quantity,evidence?.mean,normalMinutes)
- const timing=parallelTiming({...(scenario??exampleNominal),quantity})
- return {lower:lower?{...lower,days:lower.hours*60/normalMinutes,wholeDays:Math.ceil(lower.hours*60/normalMinutes)}:null,mean:mean?{...mean,days:mean.hours*60/normalMinutes}:null,nominal:timing,nominalExample:!scenario}
+ const selected=scenario??(isStandardSetScope(scope)?exampleNominal:null)
+ const timing=selected?parallelTiming({...selected,quantity}):null
+ return {lower:lower?{...lower,days:lower.hours*60/normalMinutes,wholeDays:Math.ceil(lower.hours*60/normalMinutes)}:null,mean:mean?{...mean,days:mean.hours*60/normalMinutes}:null,nominal:timing,nominalExample:!scenario&&!!selected}
 }
 export function setGoalPeriods({month,today,closed=[],base=null,special=[],evidence,confirmed=null,storefront=null}){
  const calendar=monthCalendar(month+'/01',[...new Set([...extra(month),...closed])]),days=calendar.known?calendar.all:[]
