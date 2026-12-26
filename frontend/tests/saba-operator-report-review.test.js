@@ -101,7 +101,7 @@ test('additional actual consumables survive immutable review replay and are visi
  const tampered=JSON.parse(x.payload);tampered.rows[0].consumables[0].unit='متر';assert.equal(verifyNativeForApproval({...raw,payload:JSON.stringify(tampered)},snapshot,today),false)
 })
 
-test('native report void is manager-only, audited, atomic and never changes approved production',async()=>{
+test('native report void is owner-only, audited, atomic and never changes approved production',async()=>{
  const {parseVoid,canVoid,validVoid,voidReplay,voidAuditSchema,voidInsertSql,voidUpdateSql,voidLookupSql}=await import('../shared/saba-report-history.mjs')
  const sql=new DatabaseSync(':memory:');sql.exec(schema+';'+reviewAuditSchema+';'+voidAuditSchema)
  const rows=make(ids[0],[row(setA,7,'13')]),approved=make(ids[1],[row(setA,2,'13')]),insert=sql.prepare('INSERT INTO saba_daily_inbox(request_id,received,status,payload) VALUES(?,?,?,?)')
@@ -109,7 +109,7 @@ test('native report void is manager-only, audited, atomic and never changes appr
  decide(sql,{id:approved.id,decision:'approved',reason:''})
  const decision=parseVoid({id:rows.id,date:today,shop,reason:'آزمایش ابطال',confirmed:true},today);assert(decision)
  assert.equal(parseVoid({...decision,confirmed:false},today),null);assert.equal(parseVoid({...decision,reason:''},today),null)
- assert(canVoid({manager:true},{native:true,status:'pending'}));assert(!canVoid({manager:false},{native:true,status:'pending'}));assert(!canVoid({manager:true},{native:true,status:'approved'}));assert(!canVoid({manager:true},{native:false,status:'pending'}))
+ assert(canVoid({admin:true},{native:true,status:'pending'}));assert(!canVoid({manager:true,admin:false},{native:true,status:'pending'}));assert(!canVoid({admin:true},{native:true,status:'approved'}));assert(!canVoid({admin:true},{native:false,status:'pending'}))
  const raw=sql.prepare(voidLookupSql).get(rows.id);assert(validVoid(raw,decision,today));assert(!validVoid(raw,{...decision,shop:'2'},today))
  sql.exec('BEGIN');assert.equal(sql.prepare(voidInsertSql).run(decision.reason,1234567,'account-10',rows.id,raw.status,raw.payload).changes,1);assert.equal(sql.prepare(voidUpdateSql).run(rows.id,raw.status,raw.payload,decision.reason).changes,1);sql.exec('COMMIT')
  const final=sql.prepare(voidLookupSql).get(rows.id);assert(voidReplay(final,decision));assert.equal(final.payload,raw.payload)
@@ -158,4 +158,30 @@ test('review preserves previously submitted workshop 2 roll measurement records 
  const x=parseOperatorReport(body,{today,allowed:['2'],snapshot:source,reviewStored:true});assert(x);const {id,...report}=x
  const raw={request_id:id,payload:JSON.stringify({...report,submittedBy:null,submittedVia:'workshop-link',submitterScope:'workshop-link-2'}),status:'pending',received:1}
  assert(verifyNativeForApproval(raw,source,today));assert.equal(nativeReportForReview(raw,today).rows[0].rollCount,3)
+})
+
+import {ownerReportDetail,ownerDetailResponse,mutateOwnerReport,readReportOwnerStates} from '../server/utils/saba-report-owner.js'
+import {historyOwnerProjection,parseOwnerAction,ownerStateTable,ownerAuditTable} from '../shared/saba-report-owner.mjs'
+function ownerDb(sql){return {prepare(statement){let args=[];const q={bind(...v){args=v;return q},async all(){return {results:sql.prepare(statement).all(...args)}},async first(){return sql.prepare(statement).get(...args)??null},execute(){return {meta:{changes:Number(sql.prepare(statement).run(...args).changes)}}}};return q},async batch(stmts){sql.exec('BEGIN');try{const result=stmts.map(s=>s.execute());sql.exec('COMMIT');return result}catch(e){sql.exec('ROLLBACK');throw e}}}}
+const owner={admin:true,manager:true,allowed:['1','2']}
+const ownerInput=(detail,action,changes=null)=>parseOwnerAction({source:detail.report.source,id:detail.report.id,shop:detail.report.shop,date:detail.report.date,action,revision:detail.state?.revision??0,fingerprint:detail.fingerprint,reason:'اصلاح آزمایشی',confirmed:true,changes},today)
+test('owner can edit exact pending native quantities then void; audit preserves original, approved report only proposal',async()=>{
+ const sql=new DatabaseSync(':memory:');sql.exec(schema+';'+reviewAuditSchema+';CREATE TABLE saba_operator_bom_snapshot(id INTEGER PRIMARY KEY,payload TEXT)');sql.prepare('INSERT INTO saba_operator_bom_snapshot VALUES(1,?)').run(JSON.stringify(snapshot))
+ const native=make(ids[0],[row(setA,7,'13')]),approved=make(ids[1],[row(setA,3,'13')]),ins=sql.prepare('INSERT INTO saba_daily_inbox(request_id,received,status,payload) VALUES(?,?,?,?)');for(const r of [native,approved])ins.run(r.id,1,'pending',r.payload)
+ decide(sql,{id:approved.id,date:today,shop,decision:'approved',reason:''})
+ const db=ownerDb(sql),ref={source:'inbox',id:native.id,shop,date:today}
+ let d=await ownerReportDetail(db,ref,owner,today);assert.equal(ownerDetailResponse(d).actions.edit,'direct')
+ const edit={date:today,rows:d.report.rows.map(r=>({name:r.name,quantity:8,materials:r.materials.map(m=>({net:m.net,waste:m.waste}))}))}
+ const input=ownerInput(d,'edit',edit);assert(input);const result=await mutateOwnerReport(db,d,input,'legacy-admin',today);assert.equal(result.mode,'direct');assert.equal(result.revision,1)
+ assert.equal(JSON.parse(sql.prepare('SELECT payload FROM saba_daily_inbox WHERE request_id=?').get(native.id).payload).rows[0].good,8)
+ assert.equal(await mutateOwnerReport(db,d,input,'legacy-admin',today),null)
+ d=await ownerReportDetail(db,ref,owner,today);assert.equal(d.report.rows[0].quantity,8)
+ const voided=await mutateOwnerReport(db,d,ownerInput(d,'void'),'legacy-admin',today);assert.equal(voided.status,'voided');assert.equal(sql.prepare('SELECT status FROM saba_daily_inbox WHERE request_id=?').get(native.id).status,'voided')
+ const prior=sql.prepare('SELECT before_source FROM '+ownerAuditTable+' WHERE record_key=? AND revision=1').get('inbox:'+native.id);assert.equal(JSON.parse(prior.before_source).payload,native.payload)
+ const approvedRef={source:'inbox',id:approved.id,shop,date:today},a=await ownerReportDetail(db,approvedRef,owner,today);assert.equal(ownerDetailResponse(a).actions.void,'proposal')
+ const proposed=await mutateOwnerReport(db,a,ownerInput(a,'void'),'legacy-admin',today);assert.equal(proposed.mode,'proposal');assert.equal(sql.prepare('SELECT status FROM saba_daily_inbox WHERE request_id=?').get(approved.id).status,'approved')
+ const list=await receivedWorkshopReports(db,new Set(['saba_daily_inbox','saba_operator_report_review_audit']),month,shop,today);assert.equal(list.reports.length,1);assert.equal(list.reports[0].recordId,approved.id)
+ const states=await readReportOwnerStates(db,owner);assert.equal(states.length,2);assert.equal(sql.prepare('SELECT count(*) n FROM '+ownerAuditTable).get().n,3)
+ const shown=historyOwnerProjection([],states,owner,'voided');assert.equal(shown[0].status,'voided');assert.equal(shown[0].id,native.id);assert.equal(historyOwnerProjection([],states,{admin:false,allowed:['1']},'visible').length,0)
+ sql.close()
 })

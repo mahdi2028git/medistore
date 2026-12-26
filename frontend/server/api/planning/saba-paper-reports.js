@@ -6,7 +6,8 @@ import {parsePaperImport,mappedPaperReview,paperSchema,paperInsertSql,paperRevie
 const fail=(statusCode,statusMessage)=>{throw createError({statusCode,statusMessage})}
 export default defineEventHandler(async event=>{
  const method=getMethod(event);if(!['GET','POST'].includes(method))fail(405,'درخواست نامعتبر')
- await requireSabaPlanningManager(event,method==='POST')
+ const scope=await requireSabaPlanningManager(event,method==='POST')
+ if(method==='POST'&&scope.admin!==true)fail(403,'دسترسی مالک اصلی لازم است')
  const db=event.context.cloudflare?.env?.DB;if(!db)fail(503,'دریافت گزارش ممکن نیست')
  const q=getQuery(event),exists=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='saba_paper_report_inbox_v1'").first()
  if(method==='GET'){
@@ -37,6 +38,8 @@ export default defineEventHandler(async event=>{
  const now=Math.floor(Date.now()/1000)
  if(q.action==='check'){
   if(!exists||!b||b.confirmed!==true||typeof b.sourceSha256!=='string'||!/^[a-f0-9]{64}$/.test(b.sourceSha256)||!Number.isInteger(b.page)||typeof b.note!=='string'||b.note.trim().length<3||b.note.length>500)fail(400,'تأیید بررسی معتبر نیست')
+  const ownerTable=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='saba_report_owner_state_v1'").first()
+  if(ownerTable&&await db.prepare("SELECT revision FROM saba_report_owner_state_v1 WHERE record_key=?").bind('paper:'+b.sourceSha256+':'+b.page).first())fail(409,'ویرایش این گزارش از فهرست گزارش‌ها انجام می‌شود')
   const row=await db.prepare("SELECT original_payload,status,checked_payload FROM saba_paper_report_inbox_v1 WHERE source_sha=? AND page=?").bind(b.sourceSha256,b.page).first()
   if(!row||!['pending','checked'].includes(row.status)||!Object.hasOwn(b,'expectedChecked')||b.expectedChecked!==row.checked_payload)fail(409,'نسخه گزارش تغییر کرده است؛ دوباره بارگیری کنید')
   const snapshot=await readOperatorBom(db)

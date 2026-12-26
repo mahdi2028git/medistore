@@ -1,4 +1,7 @@
 import {requireInternalProduction,requireSabaPlanningManager} from '../../utils/saba-internal-access.js'
+import {readReportOwnerStates} from '../../utils/saba-report-owner.js'
+import {historyOwnerProjection} from '../../../shared/saba-report-owner.mjs'
+import {groupWorkshopReports} from '../../../shared/saba-report-day-groups.mjs'
 import {identity} from '../../utils/planning-team.js'
 import {readPaperHistory} from '../../utils/saba-paper-history.js'
 import {receivedWorkshopReports} from '../../utils/saba-received-reports.js'
@@ -9,22 +12,28 @@ const fail=(statusCode,statusMessage)=>{throw createError({statusCode,statusMess
 export default defineEventHandler(async event=>{
  const method=getMethod(event);if(!['GET','POST'].includes(method))fail(405,'درخواست نامعتبر')
  const scope=method==='POST'?await requireSabaPlanningManager(event,true):await requireInternalProduction(event)
+ if(method==='POST'&&scope.admin!==true)fail(403,'دسترسی مالک اصلی لازم است')
  const db=event.context.cloudflare?.env?.DB;if(!db)fail(503,'گزارش‌ها موقتاً قابل دریافت نیست')
  const today=tehranToday(),q=getQuery(event),month=q.month??today.slice(0,7)
  if(!(method==='GET'&&month==='all')&&(typeof month!=='string'||solar(month+'/01')!==month+'/01'||month>today.slice(0,7)))fail(400,'ماه معتبر نیست')
  if(q.workshop!==undefined&&!scope.allowed.includes(q.workshop))fail(403,'دسترسی این کارگاه مجاز نیست')
  const names=new Set((await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('saba_cutting_daily','saba_daily_inbox','saba_google_approved','saba_operator_report_review_audit','saba_operator_report_void_audit_v1')").all()).results.map(r=>r.name))
  if(method==='GET'){
+  const filter=q.filter??'visible',requestedPage=q.page===undefined?1:Number(q.page)
+  if(!['visible','voided','deleted'].includes(filter)||filter!=='visible'&&scope.admin!==true||!Number.isSafeInteger(requestedPage)||requestedPage<1||requestedPage>10000)fail(400,'فیلتر یا صفحه معتبر نیست')
   const shops=q.workshop?[q.workshop]:scope.allowed,reports=[];let truncated=false,invalid=false
   for(const shop of shops){
    const data=await receivedWorkshopReports(db,names,month==='all'?null:month,shop,today);truncated||=data.truncated;invalid||=data.invalid
-   for(const r of data.reports)reports.push({id:r.recordId,shop,date:r.date,status:r.status,received:r.received,source:r.source,canVoid:canVoid(scope,r),canApprove:scope.manager===true&&r.native===true&&r.status==='pending',rows:r.rows.map(x=>({code:x.code,name:x.name,quantity:x.quantity,unit:x.unit,station:x.station,stage:x.stage??null,rollCount:x.rollCount??null,rollLengthMeters:x.rollLengthMeters??null,rollTotalMeters:x.rollTotalMeters??null}))})
+   for(const r of data.reports)reports.push({id:r.recordId,shop,date:r.date,status:r.status,received:r.received,source:r.source,native:r.native===true,canVoid:canVoid(scope,r),canApprove:scope.manager===true&&r.native===true&&r.status==='pending',rows:r.rows.map(x=>({code:x.code,name:x.name,quantity:x.quantity,unit:x.unit,station:x.station,stage:x.stage??null,rollCount:x.rollCount??null,rollLengthMeters:x.rollLengthMeters??null,rollTotalMeters:x.rollTotalMeters??null}))})
   }
-  const paper=await readPaperHistory(db,scope,{...(q.workshop?{workshop:q.workshop}:{}),...(month==='all'?{}:{month})}).catch(()=>({reports:[],invalid:true,truncated:false}))
+  const paper=await readPaperHistory(db,scope,{...(q.workshop?{workshop:q.workshop}:{})}).catch(()=>({reports:[],invalid:true,truncated:false}))
   truncated||=paper.truncated;invalid||=paper.invalid
   for(const r of paper.reports)reports.push({...r,canVoid:false,canApprove:false})
-  reports.sort((a,b)=>(b.date??'').localeCompare(a.date??'')||Number(b.received??0)-Number(a.received??0))
-  return {today,month,allowed:scope.allowed,manager:scope.manager,reports,truncated,invalid}
+  const states=await readReportOwnerStates(db,scope)
+  const projected=historyOwnerProjection(reports,states,scope,filter).filter(r=>(!q.workshop||r.shop===q.workshop)&&(month==='all'||(r.month??r.date?.slice(0,7))===month))
+  const groups=groupWorkshopReports(projected),pageCount=Math.max(1,Math.ceil(groups.length/20)),page=Math.min(requestedPage,pageCount)
+  const pageReports=groups.slice((page-1)*20,page*20).flatMap(g=>g.reports)
+  return {today,month,allowed:scope.allowed,manager:scope.manager,owner:scope.admin===true,reports:pageReports,truncated,invalid,page,pageCount,totalReports:projected.length,filter}
  }
  if(!/^application\/json(?:;\s*charset=utf-8)?$/i.test(getRequestHeader(event,'content-type')||'')||getRequestHeader(event,'content-encoding'))fail(415,'نوع درخواست معتبر نیست')
  const length=getRequestHeader(event,'content-length');if(length&&(!/^\d+$/.test(length)||Number(length)>4096))fail(413,'درخواست بیش از حد بزرگ است')

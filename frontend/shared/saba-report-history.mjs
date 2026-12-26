@@ -9,7 +9,7 @@ export function parseVoid(body,today=tehranToday()){
  if(!body||Object.keys(body).sort().join(',')!=='confirmed,date,id,reason,shop'||!uuid(body.id)||!['1','2'].includes(body.shop)||typeof body.date!=='string'||solar(body.date)!==body.date||body.date>today||typeof body.reason!=='string'||body.confirmed!==true)return null
  const reason=body.reason.trim();return reason.length>=3&&reason.length<=500?{...body,reason}:null
 }
-export function canVoid(scope,report){return scope?.manager===true&&report?.native===true&&['pending','rejected'].includes(report.status)}
+export function canVoid(scope,report){return scope?.admin===true&&report?.native===true&&['pending','rejected'].includes(report.status)}
 export function validVoid(raw,decision,today){
  const p=readNativeReport(raw,today);return !!p&&p.date===decision.date&&String(p.shop)===decision.shop
 }
