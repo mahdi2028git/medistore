@@ -99,3 +99,6 @@ CREATE TABLE IF NOT EXISTS saba_hourly_normal_day_v1(shop TEXT PRIMARY KEY CHECK
 
 -- Manager-reported nominal final single-unit packaging hint, never a measured receipt rate.
 CREATE TABLE IF NOT EXISTS saba_product_final_pack_hint_v1(shop TEXT NOT NULL CHECK(shop IN ('1','2')),code TEXT NOT NULL,unit TEXT NOT NULL CHECK(unit IN ('ست','عدد')),seconds_per_unit INTEGER NOT NULL CHECK(seconds_per_unit BETWEEN 1 AND 86400),source TEXT NOT NULL,updated_at INTEGER NOT NULL,PRIMARY KEY(shop,code,unit));
+
+-- Owner-assigned sales responsibility stays separate from production/admin roles.
+CREATE TABLE IF NOT EXISTS planning_sales_staff (user_id INTEGER PRIMARY KEY);

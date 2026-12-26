@@ -6,7 +6,7 @@ globalThis.createError=({statusCode,message})=>Object.assign(new Error(message),
 
 function fixture(){
  const sql=new DatabaseSync(':memory:')
- sql.exec("CREATE TABLE users (id INTEGER PRIMARY KEY,name TEXT,email TEXT);INSERT INTO users VALUES (1,'کاربر آزمایشی','test@example.invalid'),(2,'همکار آزمایشی','second@example.invalid');CREATE TABLE planning_tasks (id TEXT PRIMARY KEY,payload TEXT NOT NULL,updated_at TEXT NOT NULL);INSERT INTO planning_tasks VALUES ('private','{}','today');")
+ sql.exec("CREATE TABLE users (id INTEGER PRIMARY KEY,name TEXT,email TEXT,role TEXT DEFAULT 'customer');INSERT INTO users(id,name,email) VALUES (1,'کاربر آزمایشی','test@example.invalid'),(2,'همکار آزمایشی','second@example.invalid');CREATE TABLE customer_email_verified(user_id INTEGER,email TEXT,verified_at INTEGER);INSERT INTO customer_email_verified SELECT id,email,1 FROM users;CREATE TABLE planning_tasks (id TEXT PRIMARY KEY,payload TEXT NOT NULL,updated_at TEXT NOT NULL);INSERT INTO planning_tasks VALUES ('private','{}','today');")
  for(const s of teamSchema)sql.exec(s)
  const db={prepare(q){
   const stmt=sql.prepare(q)
