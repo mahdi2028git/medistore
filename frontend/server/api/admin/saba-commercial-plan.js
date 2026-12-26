@@ -1,3 +1,5 @@
+import {specialMonthTotals,mergeSpecialProgramTargets} from '../../../shared/saba-urgent-target.mjs'
+import {readUrgentMonth} from '../../utils/saba-urgent-targets.js'
 import {readEligibleManualProductionTargets} from '../../utils/saba-product-targets.js'
 import {combineManualProgramTargets} from '../../../shared/saba-product-targets.mjs'
 import {storefrontMonthDemand} from '../../utils/saba-storefront-demand.mjs'
@@ -29,6 +31,7 @@ export default defineEventHandler(async event=>{
  const q=getQuery(event),shop=q.workshop,month=q.month
  if(!['1','2'].includes(shop)||typeof month!=='string'||month.length!==7||!date(month+'/01'))fail(400,'ماه یا کارگاه نامعتبر.')
  const today=tehranToday(),days=monthDates(month+'/01'),last=days.at(-1),orders=await confirmedOrders(db,shop,last)
+ const urgentTargets=await readUrgentMonth(db,shop,month)
  let row;try{row=await db.prepare('SELECT revision,context,assignments FROM saba_commercial_plan_state_v1 WHERE shop=? AND month=?').bind(shop,month).first()}catch{if(method==='POST')fail(503,'ساختار ذخیره نسخه هنوز آماده نیست.')}
  const saved=parseState(row)
  let context=saved.context
@@ -48,17 +51,17 @@ export default defineEventHandler(async event=>{
    const exact=plannerCatalog(raw,sabaGoods,registrationSeed).find(g=>g.code===selected.code&&g.active&&g.kind==='محصول تولیدی'&&String(g.shop)===shop&&g.basis===selected.unit&&saleable.has(g.code))
    if(!exact)return {promise:{unknown:true,reason:'candidate-route-or-stock-unknown',remainingCapacity:null}}
    const candidate={id:'headroom-'+selected.code+'-'+selected.unit,code:selected.code,name:selected.name,shop,unit:selected.unit,quantity:1,dueDate:last,confirmed:false}
-   return {promise:capacityToPromise({shop,month,asOf:today,orders,context,previousAssignments:saved.assignments},candidate)}
+   return {promise:capacityToPromise({shop,month,asOf:today,orders,context,previousAssignments:saved.assignments,urgentTargets},candidate)}
   }
   if(body.action==='promise'){
    const candidate={...body.candidate,confirmed:false}
    if(!candidate?.dueDate?.startsWith(month+'/')||orders.some(o=>o.id===candidate.id))fail(400,'سفارش موردی معتبر نیست.')
-   return {promise:capacityToPromise({shop,month,asOf:today,orders,context,previousAssignments:saved.assignments},candidate)}
+   return {promise:capacityToPromise({shop,month,asOf:today,orders,context,previousAssignments:saved.assignments,urgentTargets},candidate)}
   }
-  const plan=computeCommercialCapacity({shop,month,asOf:today,orders,context,previousAssignments:saved.assignments,traceRequirements:true})
+  const plan=computeCommercialCapacity({shop,month,asOf:today,orders,context,previousAssignments:saved.assignments,urgentTargets,traceRequirements:true})
   if(body.action==='preview')return {shop,month,asOf:today,revision:saved.revision,planStatus:'proposal',plan,capacityProducts:capacityProducts(context)}
   if(!plan.ready||!plan.finishable||body.managerConfirmed!==true)fail(422,'برنامه نیازمند رفع کسری و تأیید مدیر است.')
-  const assignments=JSON.stringify([...plan.frozen,...plan.assignments]),raw=JSON.stringify({...context,demandVersion:commercialDemandVersion(orders)}),now=Math.floor(Date.now()/1000)
+  const assignments=JSON.stringify([...plan.frozen,...plan.assignments]),raw=JSON.stringify({...context,demandVersion:commercialDemandVersion(orders),urgentVersion:JSON.stringify(urgentTargets)}),now=Math.floor(Date.now()/1000)
   if(assignments.length>1000000)fail(422,'حجم برنامه بیش از حد مجاز است.')
   // Refuse to save if confirmed demand changed during preview. D1 batch is
   // atomic, guard exact row count by indexed scope; quantities never update.
@@ -70,18 +73,18 @@ export default defineEventHandler(async event=>{
  // frozen history in the state; current plan is a proposal until saved again.
  if(context?.asOf!==today)context=null
  else if(context){try{const source=await db.prepare('SELECT payload FROM saba_operator_bom_snapshot WHERE id=1').first();if(!selectedBomIsVerified(context,JSON.parse(source?.payload||'null')))context=null}catch{context=null}}
- const plan=computeCommercialCapacity({shop,month,asOf:today,orders,context,previousAssignments:saved.assignments,traceRequirements:true})
+ const plan=computeCommercialCapacity({shop,month,asOf:today,orders,context,previousAssignments:saved.assignments,urgentTargets,traceRequirements:true})
  const storefront=await storefrontMonthDemand(db,shop,month,plan.targets).catch(()=>({known:false,targets:[],combined:[],lines:[]}))
  // Current-month order-intake simulation only; end of month is a horizon, not
  // an agreed delivery date. Never persist pending requests or change confirmed plan.
  let proposedPeriods=null
  if(storefront.known&&!storefront.unmatched&&storefront.lines.length&&storefront.lines.length<=12&&orders.length<=150&&context?.recipes?.length<=300&&month===today.slice(0,7)&&plan.ready&&plan.finishable){
   const candidates=storefront.lines.map(l=>({...l,dueDate:last}))
-  const preview=computeCommercialCapacity({shop,month,asOf:today,orders,context,previousAssignments:saved.assignments,candidates,conservative:true})
+  const preview=computeCommercialCapacity({shop,month,asOf:today,orders,context,previousAssignments:saved.assignments,urgentTargets,candidates,conservative:true})
   if(preview.finishable)proposedPeriods=periodRows(preview.assignments.filter(a=>a.purpose?.startsWith('store:')),month)
  }
  const manualTargets=await readEligibleManualProductionTargets(db,shop,month)
- const programTargets=combineManualProgramTargets(manualTargets.rows,plan.targets,storefront)
+ const programTargets=mergeSpecialProgramTargets(manualTargets.rows,plan.targets,storefront,specialMonthTotals(urgentTargets),combineManualProgramTargets)
  const {lines,...reviewDemand}=storefront
- return {shop,month,asOf:today,revision:saved.revision,manualTargets,programTargets,storefront:{...reviewDemand,proposedPeriods},planStatus:saved.revision&&!context?'stale':commercialPlanStatus(saved,orders,today),plan,capacityProducts:capacityProducts(context),frozen:saved.assignments.filter(r=>r.date<=today),stateAvailable:!!row}
+ return {shop,month,asOf:today,revision:saved.revision,manualTargets,programTargets,storefront:{...reviewDemand,proposedPeriods},planStatus:saved.revision&&(!context||(saved.context?.urgentVersion??'[]')!==JSON.stringify(urgentTargets))?'stale':commercialPlanStatus(saved,orders,today),plan,capacityProducts:capacityProducts(context),frozen:saved.assignments.filter(r=>r.date<=today),stateAvailable:!!row}
 })

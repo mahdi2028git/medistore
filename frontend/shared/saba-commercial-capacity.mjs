@@ -1,3 +1,4 @@
+import {urgentPriorityDate} from './saba-urgent-target.mjs'
 import {solar,monthDates} from './saba-survey.mjs'
 import {monthCalendar} from './saba-order-plan.mjs'
 import {allocateProductionBlocks} from './saba-production-blocks.mjs'
@@ -49,7 +50,7 @@ export function periodRows(assignments,month){
  const days=monthDates(month+'/01').map(date=>({date,rows:grouped(rows.filter(r=>r.date===date)).map(r=>({...r,date}))}))
  return {days,decades:[1,2,3].map(decade=>({decade,rows:grouped(rows.filter(r=>Math.min(3,Math.ceil(Number(r.date.slice(-2))/10))===decade))})),month:grouped(rows)}
 }
-export function computeCommercialCapacity({shop,month,asOf,orders,context,previousAssignments=[],candidate=null,candidates=[],conservative=false,traceRequirements=false}={}){
+export function computeCommercialCapacity({shop,month,asOf,orders,context,previousAssignments=[],candidate=null,candidates=[],conservative=false,traceRequirements=false,urgentTargets=[]}={}){
  const confirmed=normalizeConfirmedDemand(orders,{shop,month}),cal=validDate(asOf)&&monthCalendar(month+'/01',context?.closed||[])
  if(!confirmed||!cal?.known)return {ready:false,reason:'invalid-demand-or-calendar',targets:[],assignments:[]}
  const targets=aggregate(confirmed.filter(r=>r.dueDate.startsWith(month+'/')),r=>r.code+'|'+r.unit)
@@ -101,7 +102,8 @@ export function computeCommercialCapacity({shop,month,asOf,orders,context,previo
   return {deps:[id],ok:true,stock:spent.used}
  }
  const proposed=candidates.length?candidates:candidate?[candidate]:[]
- const active=[...confirmed,...proposed].sort((a,b)=>a.dueDate.localeCompare(b.dueDate)||Number(b.urgent===true)-Number(a.urgent===true)||a.id.localeCompare(b.id))
+ const priority=o=>urgentPriorityDate(o,urgentTargets.filter(r=>cal.all.includes(r.date)),asOf)
+ const active=[...confirmed,...proposed].sort((a,b)=>priority(a).localeCompare(priority(b))||Number(b.urgent===true)-Number(a.urgent===true)||a.id.localeCompare(b.id))
  for(const o of active){
   const remaining=o.quantity-(fulfil.get(o.id)||0)
   const choices=context.recipes.filter(r=>r.code===o.code&&r.unit===o.unit&&r.stage!=='برش')
@@ -117,7 +119,9 @@ export function computeCommercialCapacity({shop,month,asOf,orders,context,previo
   if(missing>0){const result=produce(b,b.quantity,cal.dates.at(-1),'buffer:'+k,[],true);reserves.push({...b,missing,ok:result.ok})}
   else reserves.push({...b,missing:0,ok:true})
  }
- const block=allocateProductionBlocks({asOf,workingDays:cal.all,tasks,previousAssignments,coverageConfirmed:true})
+ const priorityByPurpose=new Map(active.map(o=>[o.id,priority(o)]))
+ const prioritized=tasks.map(t=>({...t,priorityDate:priorityByPurpose.get(t.purpose)||t.dueDate}))
+ const block=allocateProductionBlocks({asOf,workingDays:cal.all,tasks:prioritized,previousAssignments,coverageConfirmed:true})
  const names=new Map(tasks.map(t=>[t.id,t]))
  const assignments=block.assignments.map(a=>({...a,name:names.get(a.id)?.name,purpose:names.get(a.id)?.purpose,workerDailyRate:names.get(a.id)?.workerDailyRate}))
  const frozen=(block.frozen||[]).filter(a=>a.date.startsWith(month+'/'))
