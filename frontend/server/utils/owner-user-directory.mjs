@@ -1,3 +1,4 @@
+import {classifyCustomerIdentifier} from '../../utils/customer-identifier.mjs'
 // Owner-only directory data: one row per account with separately labeled enrollment.
 const tablesAllowed=['sms_customer_phones','customer_email_verified','customer_google_identities','planning_team_members','planning_daily_profiles','planning_daily_roles','planning_sales_staff']
 const digits=s=>s.replace(/[۰-۹٠-٩]/g,d=>String(d.charCodeAt(0)&15))
@@ -21,7 +22,10 @@ export async function listOwnerAccounts(db,body={}){
  if(q){
   const fields=["lower(replace(replace(u.name,'ي','ی'),'ك','ک'))","CAST(u.id AS TEXT)","lower(CASE WHEN u.email LIKE '%@sms.meditoos.invalid' THEN '' ELSE u.email END)"]
   if(phone)fields.push("COALESCE(s.mobile,'')")
-  if(q.includes('@')){where.push(fields[2]+'=?');args.push(q)}else{where.push('('+fields.map(f=>'instr('+f+',?)>0').join(' OR ')+')');args.push(...fields.map(()=>q))}
+  const identity=classifyCustomerIdentifier(q)
+  if(q.includes('@')){where.push(fields[2]+'=?');args.push(q)}
+  else if(phone&&identity?.kind==='phone'){where.push('s.mobile=?');args.push(identity.value)}
+  else{where.push('('+fields.map(f=>'instr('+f+',?)>0').join(' OR ')+')');args.push(...fields.map(()=>q))}
  }
  const from=' FROM users u '+joins+(where.length?' WHERE '+where.join(' AND '):'')
  const total=Number((await db.prepare('SELECT COUNT(*) AS n'+from).bind(...args).first())?.n)||0
@@ -30,7 +34,7 @@ export async function listOwnerAccounts(db,body={}){
   phone?'substr(s.mobile,-4) AS mobile_hint':'NULL AS mobile_hint',
   email?"EXISTS(SELECT 1 FROM customer_email_verified e WHERE e.user_id=u.id AND e.email=u.email AND e.verified_at>0) AS email_verified":'0 AS email_verified',
   google?"EXISTS(SELECT 1 FROM customer_google_identities g WHERE g.user_id=u.id AND g.email=u.email) AS google_linked":'0 AS google_linked',
-  member?'m.state AS staff_state':'NULL AS staff_state',profile?'p.affiliation AS staff_affiliation':'NULL AS staff_affiliation',
+  member?'m.state AS staff_state':'NULL AS staff_state',profile?'CASE WHEN m.user_id IS NULL THEN NULL ELSE p.affiliation END AS staff_affiliation':'NULL AS staff_affiliation',
   member?"CASE WHEN m.user_id IS NULL THEN NULL "+(sales?"WHEN a.user_id IS NOT NULL THEN 'sales_manager' ":"")+"ELSE "+(role?"COALESCE(r.role,'ordinary')":"'ordinary'")+" END AS staff_role":'NULL AS staff_role']
  const result=await db.prepare('SELECT '+select.join(',')+from+' ORDER BY u.id DESC LIMIT ? OFFSET ?').bind(...args,pageSize,(page-1)*pageSize).all()
  const rows=result.results.map(r=>({id:r.id,name:r.name,accountRole:r.account_role,emailHint:maskedEmail(r.email),mobileHint:r.mobile_hint||null,emailVerified:Boolean(r.email_verified||r.google_linked),phoneVerified:Boolean(r.mobile_hint),googleLinked:Boolean(r.google_linked),staffState:r.staff_state??null,staffRole:r.staff_role??null,staffAffiliation:r.staff_affiliation??null}))

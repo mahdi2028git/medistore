@@ -362,6 +362,13 @@ jobs:
           console.log('Anonymous owner account directory denied; no account details exposed.')
           JS
 
+      - name: Verify owner-only role mutation denies anonymous request
+        run: |
+          set -eu
+          status="$(curl -sS --max-time 25 -o /tmp/owner-role-denied.json -w '%{http_code}' -X POST -H 'Origin: https://meditoos.ir' -H 'Content-Type: application/json' --data '{"userId":0,"action":"assign","confirmed":false}' 'https://meditoos.ir/api/admin/users/role')"
+          case "$status" in 401|403) ;; *) exit 1 ;; esac
+          echo "Anonymous role mutation denied, no real account targeted."
+
       - name: Verify live additional informational catalogue and original brand mark
         run: |
           node --input-type=module <<'JS'

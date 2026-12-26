@@ -71,22 +71,59 @@ async function staffRows(db){
  const mobileHint=hasPhone?"(SELECT substr(s.mobile,-4) FROM sms_customer_phones s WHERE s.user_id=u.id)":'NULL'
  return (await db.prepare("SELECT u.id,u.name,"+mobileHint+" AS mobileHint,CASE WHEN u.email LIKE '%@sms.meditoos.invalid' THEN NULL ELSE u.email END email,m.state,p.affiliation,CASE WHEN s.user_id IS NOT NULL THEN 'sales_manager' ELSE COALESCE(g.role,'ordinary') END role,CASE WHEN "+proof+" THEN 1 ELSE 0 END verified FROM planning_team_members m JOIN users u ON u.id=m.user_id LEFT JOIN planning_daily_profiles p ON p.user_id=m.user_id LEFT JOIN planning_daily_roles g ON g.user_id=m.user_id LEFT JOIN planning_sales_staff s ON s.user_id=m.user_id ORDER BY m.state='pending' DESC,m.created_at DESC LIMIT 500").all()).results
 }
+function validateStaffAssignment(b){
+ if(!Number.isSafeInteger(b.userId)||b.userId<1||!dailyRoles.includes(b.role)||!dailyUnits.includes(b.affiliation)||(b.role==='workshop_lead'&&!['workshop1','workshop2'].includes(b.affiliation))||(b.role==='sales_manager'&&b.affiliation!=='office'))fail(400,'نقش یا محل فعالیت معتبر نیست.')
+}
+// Both staff management entry points use the same role/scope writes.
+function staffAssignmentTasks(db,b,guard,guardArgs,activate){
+ const role=b.role==='sales_manager'?'ordinary':b.role
+ const tasks=[
+  db.prepare('INSERT INTO planning_daily_profiles (user_id,affiliation) SELECT ?,? WHERE '+guard+' ON CONFLICT(user_id) DO UPDATE SET affiliation=excluded.affiliation').bind(b.userId,b.affiliation,...guardArgs),
+  db.prepare('INSERT INTO planning_daily_roles (user_id,role) SELECT ?,? WHERE '+guard+' ON CONFLICT(user_id) DO UPDATE SET role=excluded.role').bind(b.userId,role,...guardArgs),
+  b.role==='sales_manager'?db.prepare('INSERT OR IGNORE INTO planning_sales_staff(user_id) SELECT ? WHERE '+guard).bind(b.userId,...guardArgs):db.prepare('DELETE FROM planning_sales_staff WHERE user_id=? AND '+guard).bind(b.userId,...guardArgs)
+ ]
+ if(activate)tasks.push(db.prepare("UPDATE planning_team_members SET state='active' WHERE user_id=? AND "+guard).bind(b.userId,...guardArgs))
+ return tasks
+}
 async function assignStaff(a,b,activate=false){
  if(!a.admin)fail(403,'تعیین دسترسی فقط با مدیر صباست.')
- if(!Number.isSafeInteger(b.userId)||b.userId<1||!dailyRoles.includes(b.role)||!dailyUnits.includes(b.affiliation)||(b.role==='workshop_lead'&&!['workshop1','workshop2'].includes(b.affiliation))||(b.role==='sales_manager'&&b.affiliation!=='office'))fail(400,'نقش یا محل فعالیت معتبر نیست.')
+ validateStaffAssignment(b)
  const db=a.db,proof=await verifiedStaffPredicate(db),guard="EXISTS(SELECT 1 FROM users u JOIN planning_team_members m ON m.user_id=u.id WHERE u.id=? AND "+proof+")"
  const present=await db.prepare('SELECT user_id FROM planning_team_members WHERE user_id=?').bind(b.userId).first()
  if(!present)fail(404,'درخواست عضویت پیدا نشد.')
- const role=b.role==='sales_manager'?'ordinary':b.role
- const tasks=[
-  db.prepare('INSERT INTO planning_daily_profiles (user_id,affiliation) SELECT ?,? WHERE '+guard+' ON CONFLICT(user_id) DO UPDATE SET affiliation=excluded.affiliation').bind(b.userId,b.affiliation,b.userId),
-  db.prepare('INSERT INTO planning_daily_roles (user_id,role) SELECT ?,? WHERE '+guard+' ON CONFLICT(user_id) DO UPDATE SET role=excluded.role').bind(b.userId,role,b.userId),
-  b.role==='sales_manager'?db.prepare('INSERT OR IGNORE INTO planning_sales_staff(user_id) SELECT ? WHERE '+guard).bind(b.userId,b.userId):db.prepare('DELETE FROM planning_sales_staff WHERE user_id=? AND '+guard).bind(b.userId,b.userId)
- ]
- if(activate)tasks.push(db.prepare("UPDATE planning_team_members SET state='active' WHERE user_id=? AND "+guard).bind(b.userId,b.userId))
- const results=await db.batch(tasks)
+ const results=await db.batch(staffAssignmentTasks(db,b,guard,[b.userId],activate))
  if(!results[0]?.meta?.changes||!results[1]?.meta?.changes||(activate&&!results[3]?.meta?.changes))fail(409,'ابتدا شماره همراه یا ایمیل این حساب باید تأیید شود.')
  return {ok:true}
+}
+export const staffRoleAuditSchema="CREATE TABLE IF NOT EXISTS planning_staff_role_audit_v1 (id TEXT PRIMARY KEY, changed_at TEXT NOT NULL, actor TEXT NOT NULL, user_id INTEGER NOT NULL, action TEXT NOT NULL, old_state TEXT, old_role TEXT, old_affiliation TEXT, new_state TEXT NOT NULL, new_role TEXT, new_affiliation TEXT)"
+// Unlike public account roles, these are scoped staff memberships. Never update users,
+// credentials, identity records, or owner/admin privileges. Every mutation is gated on
+// the current snapshot and an audit row inserted in the SAME atomic D1 batch.
+export async function writeOwnerDirectoryStaff(a,b){
+ if(!a.admin)fail(403,'دسترسی مدیر صبا لازم است.')
+ if(!b||typeof b!=='object'||Array.isArray(b)||!Number.isSafeInteger(b.userId)||b.userId<1||!['enroll','assign','revoke'].includes(b.action)||b.confirmed!==true)fail(400,'درخواست یا تأیید معتبر نیست.')
+ const e=b.expected
+ if(!e||!['active','pending','revoked',null].includes(e.state)||![...dailyRoles,null].includes(e.role)||![...dailyUnits,null].includes(e.affiliation)||(!e.state&&(e.role!==null||e.affiliation!==null)))fail(400,'وضعیت فعلی حساب معتبر نیست.')
+ if(b.action==='enroll'&&e.state!==null||b.action==='assign'&&e.state===null||b.action==='revoke'&&!['pending','active'].includes(e.state))fail(409,'ابتدا فهرست را به‌روز کنید.')
+ if(b.action==='assign')validateStaffAssignment(b)
+ const db=a.db,proof=await verifiedStaffPredicate(db)
+ // Only the four membership/profile/role tables and audit, not the retired task workspace.
+ await db.batch([...teamSchema.slice(0,4),staffRoleAuditSchema].map(sql=>db.prepare(sql)))
+ const audit=crypto.randomUUID(),time=now(),targetState=b.action==='enroll'?'pending':b.action==='assign'?'active':'revoked'
+ const oldRole="CASE WHEN m.user_id IS NULL THEN NULL WHEN s.user_id IS NOT NULL THEN 'sales_manager' ELSE COALESCE(r.role,'ordinary') END"
+ const oldAffiliation="CASE WHEN m.user_id IS NULL THEN NULL ELSE p.affiliation END"
+ const targetRole=b.action==='assign'?b.role:b.action==='enroll'?'ordinary':e.role
+ const targetAffiliation=b.action==='assign'?b.affiliation:b.action==='enroll'?null:e.affiliation
+ const check=b.action==='revoke'?"u.role='customer'":proof
+ const insertAudit=db.prepare("INSERT INTO planning_staff_role_audit_v1(id,changed_at,actor,user_id,action,old_state,old_role,old_affiliation,new_state,new_role,new_affiliation) SELECT ?,?,'owner-admin',u.id,?,m.state,"+oldRole+","+oldAffiliation+",?,?,? FROM users u LEFT JOIN planning_team_members m ON m.user_id=u.id LEFT JOIN planning_daily_roles r ON r.user_id=u.id LEFT JOIN planning_daily_profiles p ON p.user_id=u.id LEFT JOIN planning_sales_staff s ON s.user_id=u.id WHERE u.id=? AND "+check+" AND m.state IS ? AND ("+oldRole+") IS ? AND ("+oldAffiliation+") IS ?").bind(audit,time,b.action,targetState,targetRole,targetAffiliation,b.userId,e.state,e.role,e.affiliation)
+ const guard="EXISTS(SELECT 1 FROM planning_staff_role_audit_v1 WHERE id=?)"
+ const tasks=[insertAudit]
+ if(b.action==='enroll')tasks.push(db.prepare("INSERT INTO planning_team_members(user_id,state,created_at) SELECT ?,'pending',? WHERE "+guard).bind(b.userId,time,audit))
+ else if(b.action==='assign')tasks.push(...staffAssignmentTasks(db,b,guard,[audit],true))
+ else tasks.push(db.prepare("UPDATE planning_team_members SET state='revoked' WHERE user_id=? AND "+guard).bind(b.userId,audit))
+ const result=await db.batch(tasks)
+ if(!result[0]?.meta?.changes)fail(409,'وضعیت یا تأیید حساب تغییر کرده است. فهرست را به‌روز کنید و دوباره تلاش کنید.')
+ return {ok:true,id:b.userId,state:targetState}
 }
 const dailyStatus=['todo','doing','done']
 async function dailyProfile(a){
