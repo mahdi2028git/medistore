@@ -331,6 +331,20 @@ jobs:
           console.log('Anonymous manager cost scenario denied; no order or cost write.')
           JS
 
+      - name: Verify owner-only account directory denial
+        run: |
+          set -eu
+          base=https://meditoos.ir
+          status="$(curl -sS --max-time 25 -o /tmp/owner-directory-denied.json -w '%{http_code}' -X POST -H 'Origin: https://meditoos.ir' -H 'Content-Type: application/json' --data '{"q":"","filter":"all","page":1}' "$base/api/admin/users")"
+          case "$status" in 401|403) ;; *) exit 1 ;; esac
+          node --input-type=module <<'JS'
+          import fs from 'node:fs'
+          import assert from 'node:assert/strict'
+          const r=JSON.parse(fs.readFileSync('/tmp/owner-directory-denied.json','utf8'))
+          assert.ok(!Object.hasOwn(r,'rows'))
+          console.log('Anonymous owner account directory denied; no account details exposed.')
+          JS
+
       - name: Verify live additional informational catalogue and original brand mark
         run: |
           node --input-type=module <<'JS'
