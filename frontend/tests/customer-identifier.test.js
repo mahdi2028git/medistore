@@ -53,7 +53,7 @@ test('embedded SMS uses existing start/verify with automatic initial send and co
  const parent=component('Storefront.vue')
  assert.doesNotMatch(parent.template.content,/\{\{identifierKind==='phone'\?identifierPhone:email\}\}/)
  assert.match(parent.template.content,/v-else-if="identifierKind==='phone'"[^>]+>تغییر شماره/)
- assert.match(parent.template.content,/v-if="identifierKind!=='phone'" type="button" class="secondary identifier-switch"/)
+ assert.match(parent.template.content,/v-if="!workshopLogin&&identifierKind!=='phone'" type="button" class="secondary identifier-switch"/)
  assert.match(template.content,/autocomplete="one-time-code"/)
  assert.match(template.content,/v-if="!embedded" type="button" class="secondary" :aria-expanded="expanded"/)
 })
