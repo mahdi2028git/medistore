@@ -2,6 +2,7 @@
 import SabaManagerNav from '../components/SabaManagerNav.vue'
 const route=useRoute(),request=useRequestFetch()
 const empty=()=>({manager:false,admin:false,allowed:[]})
+const legacyApp=computed(()=>route.path==='/workshop-daily-report')
 const {data:scope}=await useAsyncData('saba-production-layout-scope',async()=>{
  const workshop=typeof route.query.workshop==='string'&&['1','2'].includes(route.query.workshop)?route.query.workshop:undefined
  try{return await request('/api/planning/saba-internal-calendar',{query:{access:'1',...(workshop?{workshop}:{})},cache:'no-store',retry:0})}
@@ -10,9 +11,9 @@ const {data:scope}=await useAsyncData('saba-production-layout-scope',async()=>{
 </script>
 <template>
  <div class="production-layout" dir="rtl">
-  <header v-if="scope?.allowed?.length||scope?.manager" class="production-navigation"><div class="production-brand">تولیدیار صبا</div><SabaManagerNav :scope="scope" compact/></header>
+  <header v-if="!legacyApp&&(scope?.allowed?.length||scope?.manager)" class="production-navigation"><div class="production-brand">تولیدیار صبا</div><SabaManagerNav :scope="scope" compact/></header>
   <slot/>
-  <footer v-if="scope?.allowed?.length||scope?.manager" class="production-navigation production-footer"><SabaManagerNav :scope="scope" compact mode="footer"/></footer>
+  <footer v-if="!legacyApp&&(scope?.allowed?.length||scope?.manager)" class="production-navigation production-footer"><SabaManagerNav :scope="scope" compact mode="footer"/></footer>
  </div>
 </template>
 <style scoped>

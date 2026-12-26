@@ -23,10 +23,12 @@ test('native APK no bridge, no file access, only correct route and both modes',(
 
 import {workshopLoginReturn,workshopLoginHref} from '../shared/saba-workshop-login.mjs'
 test('safe login return keeps exact workshop mode and rejects arbitrary redirect targets',()=>{
- assert.equal(workshopLoginReturn({next:'workshop-daily-report',mode:'calculator',workshop:'1'}),'/production/workshop-report?mode=calculator&workshop=1')
- assert.equal(workshopLoginHref('report','2'),'/login?next=workshop-daily-report&mode=report&workshop=2')
+ assert.equal(workshopLoginReturn({next:'workshop-daily-report',mode:'calculator',workshop:'1'}),'/workshop-daily-report?mode=calculator&workshop=1')
+ assert.equal(workshopLoginHref('report','2',true),'/login?next=workshop-daily-report&mode=report&workshop=2')
  for(const next of ['https://evil.invalid','//evil.invalid','/dashboard','account'])assert.equal(workshopLoginReturn({next}),null)
- assert.equal(workshopLoginReturn({next:'workshop-daily-report',mode:'https://evil.invalid',workshop:'3'}),'/production/workshop-report?mode=report')
+ assert.equal(workshopLoginReturn({next:'workshop-daily-report',mode:'https://evil.invalid',workshop:'3'}),'/workshop-daily-report?mode=report')
+ assert.equal(workshopLoginReturn({next:'workshop-daily-report',mode:'calculator',workshop:'1',production:'1'}),'/production/workshop-report?mode=calculator&workshop=1')
+ assert.equal(workshopLoginHref('report','2'),'/login?next=workshop-daily-report&mode=report&workshop=2&production=1')
  const page=fs.readFileSync(new URL('../pages/workshop-daily-report.vue',import.meta.url),'utf8')
  assert.match(page,/switchScreen\('calculator'\)/);assert.match(page,/switchScreen\('report'\)/);assert.match(page,/screen.value==='report'\)await persistDraft\(\)/)
  assert.match(page,/history.replaceState\(null,'',location.pathname\+location.search\)/)
