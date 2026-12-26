@@ -105,7 +105,7 @@ jobs:
         run: curl --fail --retry 8 --retry-all-errors --retry-delay 5 https://medistore-nuxt.mahdigithub28.workers.dev/api/products
       - name: Verify production page and private timeline after deployment
         run: |
-          for path in /production /surveys /api/planning/saba-internal-calendar /dashboard/saba-production-settings /dashboard/saba-product-targets '/api/planning/saba-product-targets?workshop=1&month=1405%2F10'; do
+          for path in /production /dashboard/production /surveys /api/planning/saba-internal-calendar /dashboard/saba-production-settings /dashboard/saba-product-targets '/api/planning/saba-product-targets?workshop=1&month=1405%2F10'; do
             status="$(curl -sS --max-time 25 -o /tmp/saba-production-smoke.html -w '%{http_code}' "https://meditoos.ir$path")"
             case "$status" in 401|403) ;; *) exit 1 ;; esac
           done
