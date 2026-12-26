@@ -19,3 +19,8 @@ test('paper history is private manager-only and never mutates operational report
  const api=readFileSync(new URL('../server/api/planning/saba-paper-reports.js',import.meta.url),'utf8'),middleware=readFileSync(new URL('../server/middleware/saba-survey.js',import.meta.url),'utf8')
  assert.match(api,/await requireSabaPlanningManager\(event,method==='POST'\)/);assert.match(api,/productionEffect:false/);assert.doesNotMatch(api,/INSERT INTO (saba_daily_inbox|goods_master|orders)|UPDATE (saba_daily_inbox|goods_master|orders)/);assert.match(middleware,/\/dashboard\/saba-paper-reports/)
 })
+
+test('paper calendar evidence is separate from operational actuals and scoped by selected day and workshop',()=>{
+ const api=readFileSync(new URL('../server/api/planning/saba-paper-reports.js',import.meta.url),'utf8'),calendar=readFileSync(new URL('../components/SabaOrderPlan.vue',import.meta.url),'utf8'),component=readFileSync(new URL('../components/SabaPaperEvidence.vue',import.meta.url),'utf8')
+ assert.match(api,/q.summary==='1'/);assert.match(api,/json_extract\(COALESCE\(checked_payload,original_payload\)/);assert.match(calendar,/<SabaPaperEvidence v-if="!publicSnapshot/);assert.match(component,/workshop:props.shop,date:props.date/);assert.match(component,/هنوز به تولید ثبت‌شده اضافه نشده‌اند/)
+})
