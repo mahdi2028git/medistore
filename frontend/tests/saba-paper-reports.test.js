@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
 import {DatabaseSync} from 'node:sqlite'
 import {parsePaperImport,mappedPaperReview,paperSchema,paperInsertSql,paperCheckSql} from '../shared/saba-paper-reports.mjs'
 const material={nameRaw:'پارچه فرضی',codeRaw:null,netRaw:'۲',wasteRaw:null,unitRaw:'متر',code:'1019999',net:2,waste:null,unit:'متر'}
@@ -12,4 +13,9 @@ test('paper evidence is idempotent and staged only, complete exact mapping check
  assert(mappedPaperReview(page,page,snapshot,'1405/10/05'));assert(!mappedPaperReview(page,{...page,rawText:'changed'},snapshot,'1405/10/05'));assert(!mappedPaperReview(page,{...page,shop:'2'},snapshot,'1405/10/05'));assert(!mappedPaperReview(page,{...page,uncertainty:['unknown']},snapshot,'1405/10/05'))
  const db=new DatabaseSync(':memory:');db.exec(paperSchema);const p=JSON.stringify(page);assert.equal(db.prepare(paperInsertSql).run(source.sourceSha256,1,source.sourceName,1,'account-1',p).changes,1);assert.equal(db.prepare(paperInsertSql).run(source.sourceSha256,1,source.sourceName,1,'account-1',p).changes,0)
  assert.equal(db.prepare(paperCheckSql).run(p,2,'account-1','checked',source.sourceSha256,1,p).changes,1);assert.equal(db.prepare(paperCheckSql).run(p,2,'account-1','checked',source.sourceSha256,1,p).changes,0);assert.equal(db.prepare('SELECT original_payload FROM saba_paper_report_inbox_v1').get().original_payload,p);db.close()
+})
+
+test('paper history is private manager-only and never mutates operational reports or stock',()=>{
+ const api=readFileSync(new URL('../server/api/planning/saba-paper-reports.js',import.meta.url),'utf8'),middleware=readFileSync(new URL('../server/middleware/saba-survey.js',import.meta.url),'utf8')
+ assert.match(api,/await requireSabaPlanningManager\(event,method==='POST'\)/);assert.match(api,/productionEffect:false/);assert.doesNotMatch(api,/INSERT INTO (saba_daily_inbox|goods_master|orders)|UPDATE (saba_daily_inbox|goods_master|orders)/);assert.match(middleware,/\/dashboard\/saba-paper-reports/)
 })
