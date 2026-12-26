@@ -40,7 +40,9 @@ test('unverified or stale contact cannot be promoted; SMS or current Google proo
 test('dashboard renders only one owner staff entry and no legacy manager invitation label',async()=>{
  const page=readFileSync(new URL('../pages/dashboard.vue',import.meta.url),'utf8')
  assert.doesNotMatch(page,/مدیریت مدیران و دعوت کاربر/)
- assert.match(page,/PlanningStaffManager v-if="tab==='staff'&&!demoMode&&account\?\.role==='admin'"/)
+ assert.match(page,/OwnerUserDirectory v-if="tab==='staff'&&!demoMode&&account\?\.role==='admin'"/)
+ assert.equal((page.match(/<OwnerUserDirectory\b/g)||[]).length,1)
+ assert.doesNotMatch(page,/<PlanningStaffManager\b/)
  const filename='PlanningStaffManager.vue',src=readFileSync(new URL('../components/'+filename,import.meta.url),'utf8')
  const {parse,compileScript,compileTemplate}=await import('@vue/compiler-sfc'),{descriptor,errors}=parse(src,{filename});assert.deepEqual(errors,[])
  const script=compileScript(descriptor,{id:'staff'});assert.deepEqual(compileTemplate({source:descriptor.template.content,filename,id:'staff',compilerOptions:{bindingMetadata:script.bindings}}).errors,[])
