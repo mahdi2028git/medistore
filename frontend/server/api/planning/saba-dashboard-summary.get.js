@@ -1,5 +1,5 @@
 import {requireSabaPlanningManager} from '../../utils/saba-internal-access.js'
-import {readManualProductionTargets} from '../../utils/saba-product-targets.js'
+import {readEligibleManualProductionTargets} from '../../utils/saba-product-targets.js'
 import {observedDailyCapacity} from '../../utils/saba-observed-daily-capacity.js'
 import {previousCapacityMonths} from '../../../shared/saba-observed-daily-capacity.mjs'
 import {capacityDashboardRows,dashboardReceiptStage,recordedDashboardStages} from '../../../shared/saba-dashboard-summary.mjs'
@@ -18,7 +18,7 @@ export default defineEventHandler(async event=>{
  const prior=previousCapacityMonths(month),months=[...prior,month]
  const table=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='saba_sepidar_daily_receipts'").first()
  const data=await Promise.all(scope.allowed.map(async shop=>{
-  const manual=await readManualProductionTargets(db,shop,month)
+  const manual=await readEligibleManualProductionTargets(db,shop,month)
   const all=table?(await db.prepare("SELECT "+columns+" FROM saba_sepidar_daily_receipts WHERE workshop=? AND receipt_date<=? ORDER BY receipt_date,event_id LIMIT 5001").bind(shop,today).all()).results:[]
   const allTruncated=all.length>5000
   const window=allTruncated?(await db.prepare("SELECT "+columns+" FROM saba_sepidar_daily_receipts WHERE workshop=? AND receipt_date>=? AND receipt_date<=? AND receipt_date<=? ORDER BY receipt_date,event_id LIMIT 5001").bind(shop,prior[0]+'/01',month+'/31',today).all()).results:all.filter(r=>r.receipt_date>=prior[0]+'/01'&&r.receipt_date<=month+'/31')

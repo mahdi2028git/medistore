@@ -75,3 +75,10 @@ test('raw materials, inactive and incorrectly classified items never appear or e
  assert.deepEqual(partitionManualTargets(stored,catalog,'1'),{valid:[stored[0]],held:[stored[1]]})
  assert.deepEqual(manualTargetCatalog(catalog,'2').map(g=>g.code),['4200001'])
 })
+
+import {readFileSync} from 'node:fs'
+test('dashboard summary reads only eligible stored production targets',()=>{
+ const source=readFileSync(new URL('../server/api/planning/saba-dashboard-summary.get.js',import.meta.url),'utf8')
+ assert.match(source,/const manual=await readEligibleManualProductionTargets\(db,shop,month\)/)
+ assert.doesNotMatch(source,/\breadManualProductionTargets\b/)
+})
