@@ -48,3 +48,12 @@ test('public onboarding asks for login and old boards cannot mount; all auth ret
  assert.match(read('../server/api/planning/workshop-registration.get.js'),/identity\(event,false,\{ensureSchema:false\}\)/)
  assert.match(read('../components/PlanningStaffManager.vue'),/\/production\/register/);assert.doesNotMatch(read('../components/PlanningStaffManager.vue'),/\/production\/team/)
 })
+
+test('server middleware redirects old public board paths before any private scope lookup',async()=>{
+ const source=read('../server/middleware/saba-survey.js').replace(/^import.*\n/gm,'').replace('export default','return')
+ const make=Function('defineEventHandler','getRequestURL','sendRedirect','requireInternalProduction',source)
+ for(const path of ['/production/team','/dashboard/planning']){
+  const handler=make(f=>f,()=>({pathname:path}),(_e,to,code)=>({to,code}),()=>{throw Error('must not fetch any scope for redirect')})
+  assert.deepEqual(await handler({}),{to:'/production/register',code:302})
+ }
+})
