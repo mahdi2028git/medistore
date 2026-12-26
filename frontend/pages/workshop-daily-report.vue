@@ -7,7 +7,17 @@ import {restoredReportStep} from '../shared/saba-operator-steps.mjs'
 import {reportNumber,expectedQuantity,wholeMaterialUnit,selectedReportDay} from '../shared/saba-operator-report.mjs'
 definePageMeta({path:'/workshop-daily-report'})
 useHead({title:'گزارش روزانه تولید | صبا',meta:[{name:'robots',content:'noindex,nofollow'},{name:'referrer',content:'no-referrer'}]})
-const route=useRoute(),endpoint='/api/planning/saba-operator-report',config=ref(null),loading=ref(true),error=ref(''),authError=ref(false),step=ref(1),shop=ref(''),power=ref(''),rows=ref([]),busy=ref(false),receipt=ref(null),pending=ref(null)
+const route=useRoute(),screen=ref(route.query.mode==='calculator'?'calculator':'report'),calcShop=ref(''),calcCode=ref(''),calcChoice=ref(''),calcVariant=ref(''),calcQty=ref('')
+const calcProducts=computed(()=>config.value?.products?.filter(p=>p.choices.some(c=>config.value.stations.some(s=>s.workshop===calcShop.value&&s.code===c.station)))||[])
+const calcProduct=computed(()=>calcProducts.value.find(p=>p.code===calcCode.value))
+const calcChoices=computed(()=>calcProduct.value?.choices.filter(c=>config.value.stations.some(s=>s.workshop===calcShop.value&&s.code===c.station))||[])
+const calcSelected=computed(()=>calcChoices.value.find(c=>c.station+'|'+c.stage===calcChoice.value))
+const calcFormula=computed(()=>calcSelected.value?.variants.find(f=>f.key===calcVariant.value))
+const calcResult=computed(()=>{const q=num(calcQty.value,true);if(!(q>0)||!calcFormula.value)return [];return calcFormula.value.materials.map(m=>({...m,needed:expectedQuantity(q,calcFormula.value.outputQuantity,m.quantity)}))})
+watch(calcShop,()=>{calcCode.value='';calcChoice.value='';calcVariant.value=''})
+watch(calcCode,()=>{calcChoice.value=calcChoices.value.length===1?calcChoices.value[0].station+'|'+calcChoices.value[0].stage:''})
+watch(calcChoice,()=>{calcVariant.value=calcSelected.value?.variants.length===1?calcSelected.value.variants[0].key:''})
+const endpoint='/api/planning/saba-operator-report',config=ref(null),loading=ref(true),error=ref(''),authError=ref(false),step=ref(1),shop=ref(''),power=ref(''),rows=ref([]),busy=ref(false),receipt=ref(null),pending=ref(null)
 let rowId=0,materialId=0,privateHeaders=null,activeDraftShop='',draftEpoch=0,draftReady=false,restoring=false,mounted=true
 const draftNotice=ref(''),draftState=ref('')
 const fa=v=>String(v??'').replace(/\d/g,d=>'۰۱۲۳۴۵۶۷۸۹'[+d]),show=v=>v==null?'ثبت نشده':fa(v),num=(v,int=false)=>reportNumber(v,int),provided=v=>String(v??'').trim()!==''
@@ -113,12 +123,13 @@ async function submit(){if(busy.value||receipt.value||step.value!==3)return;if(!
  catch(e){const status=e.statusCode??e.response?.status;if([400,413,415].includes(status)){const checked=await recoverReceipt();if(checked==='missing'){pending.value=null;step.value=1;error.value='گزارش ثبت نشد. داده‌ها را بررسی کنید.'}else if(checked!=='found')error.value='رسید ذخیره هنوز قطعی نیست؛ پیش‌نویس و شناسه ارسال حفظ شد.'}else if(status===403){error.value='دسترسی ثبت گزارش تأیید نشد؛ پیش‌نویس حفظ شد.'}else error.value='هنوز رسید ذخیره را دریافت نکردیم؛ برای جلوگیری از ثبت تکراری، همین گزارش را دوباره ارسال کنید.'}finally{busy.value=false}}
 function newReport(){restoring=true;receipt.value=null;pending.value=null;step.value=1;power.value='';rows.value=[blank()];error.value='';draftNotice.value='';restoring=false}
 async function load(){loading.value=true;error.value='';authError.value=false;draftReady=false;restoring=true;try{
- const query={};if(route.query.date!==undefined)query.date=route.query.date;if(route.query.workshop!==undefined)query.workshop=route.query.workshop
+ const query={action:'calculator'};if(route.query.date!==undefined)query.date=route.query.date;if(route.query.workshop!==undefined)query.workshop=route.query.workshop
  let data
  try{data=await $fetch(endpoint,{cache:'no-store',retry:0,headers:authHeaders(),query})}
  catch(e){if(privateHeaders&&!privateHeaders['x-saba-report-key']&&[401,403].includes(e.statusCode??e.response?.status)){privateHeaders=null;data=await $fetch(endpoint,{cache:'no-store',retry:0,query})}else throw e}
  if(!data?.date||!Array.isArray(data.workshops)||!Array.isArray(data.products)||!data.readOnly&&data.workshops.some(w=>w.canSubmit)&&!data.products.length)throw Error('کاتالوگ آماده نیست')
  config.value=data
+ calcShop.value=data.workshops.find(w=>w.shop===String(route.query.workshop??''))?.shop??(data.workshops.length===1?data.workshops[0].shop:'')
  if(privateHeaders?.['x-saba-report-key']&&data.draftContext&&validReportTab(privateHeaders['x-saba-report-tab'])){try{saveReportTab(sessionStorage,privateHeaders['x-saba-workshop'],privateHeaders['x-saba-report-tab'])}catch{};privateHeaders={'x-saba-workshop':privateHeaders['x-saba-workshop'],'x-saba-report-tab':privateHeaders['x-saba-report-tab']}}
  const requested=String(route.query.workshop??'');let last='';try{const k=lastDraftKey(data.draftContext);last=k?sessionStorage.getItem(k):''}catch{}
  shop.value=data.workshops.find(w=>w.shop===requested)?.shop??(data.workshops.length===1?data.workshops[0].shop:data.workshops.find(w=>w.shop===last&&w.canSubmit)?.shop??'')
@@ -131,9 +142,14 @@ onBeforeUnmount(()=>{mounted=false;draftEpoch++})
 </script>
 <template>
  <main class="report-form" dir="rtl">
-  <header v-if="config" class="card title-card"><p class="brand">توسعه تجهیز صبا</p><h1>گزارش روزانه تولید</h1><p>ایستگاه کاری، محصول و تعداد واقعی امروز را وارد کنید. برای برش، مصرف پارچه و ضایعات را جدا بنویسید.</p><p v-if="shownDay" class="date"><span v-if="headerShop">کارگاه {{fa(headerShop)}} · </span>{{shownDay}}</p><p class="required-note">* سؤال ضروری</p></header>
+  <header v-if="config" class="card title-card"><nav aria-label="تولیدیار"><button type="button" class="secondary" :aria-pressed="screen==='calculator'" @click="screen='calculator'">محاسبه مواد موردنیاز</button><button type="button" class="secondary" :aria-pressed="screen==='report'" @click="screen='report'">ثبت تولید روز</button></nav><p class="brand">توسعه تجهیز صبا</p><h1>{{screen==='calculator'?'محاسبه مواد موردنیاز':'گزارش روزانه تولید'}}</h1><p v-if="screen==='report'">ایستگاه کاری، محصول و تعداد واقعی امروز را وارد کنید. برای برش، مصرف پارچه و ضایعات را جدا بنویسید.</p><p v-if="shownDay" class="date"><span v-if="headerShop">کارگاه {{fa(headerShop)}} · </span>{{shownDay}}</p><p class="required-note">* سؤال ضروری</p></header>
   <div v-if="loading" class="card" role="status">در حال آماده‌سازی فرم…</div>
   <div v-else-if="!config" class="card"><p role="alert">{{error}}</p><a v-if="authError" class="primary" href="/login">ورود به حساب کارگاه</a><p v-if="authError">لینک اختصاصی کارگاه را از مسئول کارگاه دریافت کنید، یا بعد از ورود همین فرم را دوباره باز کنید.</p><button v-else class="primary" @click="load">تلاش دوباره</button></div>
+  <section v-else-if="screen==='calculator'" class="card"><h2>محاسبه مواد و اقلام</h2><label v-if="config.workshops.length>1">کارگاه<select v-model="calcShop"><option value="">انتخاب کنید</option><option v-for="w in config.workshops" :key="w.shop" :value="w.shop">کارگاه {{fa(w.shop)}}</option></select></label>
+<label>محصول<select v-model="calcCode"><option value="">انتخاب محصول</option><option v-for="p in calcProducts" :key="p.code" :value="p.code">{{p.name}}</option></select></label>
+<label v-if="calcChoices.length>1">مرحله تولید<select v-model="calcChoice"><option value="">انتخاب مرحله</option><option v-for="c in calcChoices" :key="c.station+'|'+c.stage" :value="c.station+'|'+c.stage">{{config.stations.find(s=>s.code===c.station)?.name}} · {{c.mode==='cut'?'برش':c.mode==='pack'?'بسته‌بندی':'کار مرحله‌ای'}}</option></select></label>
+<label v-if="calcSelected?.variants.length>1">نوع مواد<select v-model="calcVariant"><option value="">انتخاب نوع</option><option v-for="f in calcSelected.variants" :key="f.key" :value="f.key">{{f.materials.map(m=>m.name).join('، ')}} · {{fa(f.formulaCode)}} / {{fa(f.version)}}</option></select></label>
+<label>تعداد موردنیاز ({{calcSelected?.unit||'عدد'}})<input v-model="calcQty" inputmode="numeric" placeholder="مثلاً ۱۰۰"></label><p v-if="calcSelected&&!calcSelected.variants.length" class="notice">فرمول معتبر برای این محصول ثبت نشده است.</p><div v-if="calcResult.length"><h3>اقلام لازم برای مرحله انتخاب‌شده</h3><p v-for="m in calcResult" :key="m.code" class="material">{{m.name}} · <strong>{{show(m.needed)}} {{m.unit}}</strong></p><p class="hint">مقدار نظری بر اساس فرمول تأییدشده؛ موجودی آزاد یا ضایعات واقعی محسوب نمی‌شود.</p></div></section>
   <div v-else-if="config.readOnly" class="card" role="status"><h2>گزارش تولید روز انتخاب‌شده</h2><p>کارگاه {{fa(shop)}} · {{fa(config.date)}}</p><p v-if="!shop" class="notice">کارگاه را در برنامه تولید انتخاب کنید.</p><p v-else-if="!workshop?.working" class="notice">این تاریخ برای کارگاه تعطیل است یا تقویم آن تأیید نشده است.</p><p v-else-if="config.mode==='future'">این روز هنوز نرسیده است. برای ثبت آمار واقعی، در همان روز کاری وارد فرم شوید.</p><p v-else>ثبت واقعی روز گذشته در فرم کارگاه مجاز نیست؛ اصلاح گزارش گذشته فقط با مجوز و بررسی مدیر ممکن است.</p><a class="secondary" href="/production">بازگشت به برنامه تولید</a></div>
   <div v-else-if="receipt" class="card done" role="status"><h2>{{receipt.status==='voided'?'گزارش باطل شده':'گزارش ثبت شد ✓'}}</h2><p>{{receipt.status==='pending'?'برای بررسی مسئول کارگاه ذخیره شد.':receipt.status==='approved'?'این گزارش قبلاً تأیید شده است.':receipt.status==='voided'?'این گزارش قبلاً باطل شده است؛ دوباره ثبت نشده.':'این گزارش قبلاً ثبت و رد شده است.'}}</p><p>شماره پیگیری: <bdi dir="ltr">{{receipt.receipt}}</bdi></p><button type="button" class="secondary" @click="newReport">ثبت گزارش دیگری</button></div>
   <form v-else novalidate @submit.prevent="step===3?submit():next()">

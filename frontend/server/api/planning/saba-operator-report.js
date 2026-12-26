@@ -26,6 +26,8 @@ export default defineEventHandler(async event=>{
  const q=getQuery(event),selected=selectedReportDay(method==='GET'?q.date:undefined,today)
  if(!selected)fail(400,'تاریخ انتخاب‌شده معتبر نیست.')
  if(method==='GET'&&q.workshop!==undefined&&(!['1','2'].includes(q.workshop)||!access.allowed.includes(q.workshop)))fail(403,'دسترسی به کارگاه انتخاب‌شده مجاز نیست.')
+ const calculator=method==='GET'&&q.action==='calculator'
+ if(method==='GET'&&q.action!==undefined&&!calculator)fail(400,'درخواست نامعتبر.')
  const semantic=method==='POST'&&q.action==='semantic-search'
  if(method==='POST'&&q.action!==undefined&&!semantic)fail(400,'درخواست نامعتبر.')
  const date=selected.date,allowed=method==='GET'&&q.workshop?[q.workshop]:access.allowed
@@ -37,12 +39,12 @@ export default defineEventHandler(async event=>{
   const prior=await db.prepare("SELECT status FROM saba_daily_inbox WHERE request_id=? AND json_valid(payload) AND json_extract(payload,'$.version')=? AND json_extract(payload,'$.submitterScope')=? AND json_extract(payload,'$.date')=? AND CAST(json_extract(payload,'$.shop') AS TEXT)=?").bind(q.receipt,reportVersion,submitterScope,today,q.workshop).first()
   return prior&&['pending','approved','rejected','voided'].includes(prior.status)?{ok:true,found:true,receipt:q.receipt,status:prior.status}:{ok:true,found:false}
  }
- if(method==='GET'&&(selected.mode!=='today'||!active.length))return {date,today,mode:selected.mode,readOnly:true,workshops:publicScope,stations:[],products:[],sourceDate:null}
+ if(method==='GET'&&!calculator&&(selected.mode!=='today'||!active.length))return {date,today,mode:selected.mode,readOnly:true,workshops:publicScope,stations:[],products:[],sourceDate:null}
  if(method==='POST'&&!active.length)fail(409,'امروز روز کاری تأییدشده برای این کارگاه نیست.')
  if(method==='POST'&&(!/^application\/json(?:;\s*charset=utf-8)?$/i.test(getRequestHeader(event,'content-type')||'')||getRequestHeader(event,'content-encoding')))fail(415,'نوع درخواست معتبر نیست.')
  const declared=getRequestHeader(event,'content-length');if(method==='POST'&&declared&&(!/^\d+$/.test(declared)||Number(declared)>(semantic?512:40960)))fail(413,'گزارش بیش از حد بزرگ است.')
  let snapshot;try{snapshot=await readOperatorBom(db)}catch{fail(503,'فهرست کالا و فرمول‌ها موقتاً قابل دریافت نیست؛ دوباره تلاش کنید.')}
- if(method==='GET'){const catalog=reportCatalog(snapshot,active);if(!catalog.products.length)fail(503,'فهرست کالاهای کارگاه آماده نیست.');const draftContext=via==='account'?await accountDraftContext(browserSession,who,role,affiliation,access.allowed,today):await capabilityDraftContext(env,access.allowed[0],today,tab,browserSession);return {date,today,mode:'today',readOnly:false,workshops:publicScope,...catalog,draftContext}}
+ if(method==='GET'){const catalog=reportCatalog(snapshot,calculator?allowed:active);if(!catalog.products.length)fail(503,'فهرست کالاهای کارگاه آماده نیست.');const draftContext=via==='account'?await accountDraftContext(browserSession,who,role,affiliation,access.allowed,today):await capabilityDraftContext(env,access.allowed[0],today,tab,browserSession);return {date,today,mode:selected.mode,readOnly:selected.mode!=='today'||!active.length,workshops:publicScope,...catalog,draftContext}}
  const raw=await readRawBody(event,false);if(!raw||raw.length<2||raw.length>(semantic?512:40960)||declared&&Number(declared)!==raw.length)fail(413,'اندازه گزارش معتبر نیست.')
  let body;try{body=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(raw))}catch{fail(400,'گزارش معتبر نیست.')}
  const shop=scope.find(s=>s.shop===body?.shop);if(!shop||!shop.working)fail(403,'کارگاه یا روز گزارش مجاز نیست.')

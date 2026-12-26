@@ -1,0 +1,70 @@
+name: Build private Saba workshop app
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'android/saba-workshop/**'
+      - '.github/workflows/saba-workshop-apk.yml'
+permissions:
+  contents: read
+concurrency:
+  group: saba-workshop-apk-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: ''
+      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - run: gradle -p android/saba-workshop --no-daemon assembleDebug assembleRelease
+      - name: Verify installable package
+        run: |
+          APK=android/saba-workshop/app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep "name='ir.saba.workshop'"
+          test "$(stat -c%s "$APK")" -le 262144
+      - name: Sign release and prepare private store
+        if: github.ref == 'refs/heads/main'
+        env:
+          SABA_ANDROID_SIGNING: ${{ secrets.SABA_ANDROID_SIGNING }}
+        run: |
+          python3 - <<'PY'
+          import base64,json,os,pathlib,subprocess,tempfile
+          cfg=json.loads(os.environ.pop('SABA_ANDROID_SIGNING',''))
+          env=dict(os.environ,SABA_SIGN_PASSWORD=cfg['password'])
+          tool=pathlib.Path(os.environ['ANDROID_HOME'])/'build-tools/35.0.0'
+          src='android/saba-workshop/app/build/outputs/apk/release/app-release-unsigned.apk'
+          apk=pathlib.Path(os.environ['RUNNER_TEMP'])/'saba-workshop.apk'
+          with tempfile.TemporaryDirectory() as d:
+              ks=pathlib.Path(d)/'key.p12';ks.write_bytes(base64.b64decode(cfg['keystore'],validate=True));ks.chmod(0o600)
+              aligned=pathlib.Path(d)/'aligned.apk'
+              subprocess.run([str(tool/'zipalign'),'-f','4',src,str(aligned)],check=True)
+              subprocess.run([str(tool/'apksigner'),'sign','--ks',str(ks),'--ks-type','PKCS12','--ks-key-alias','saba','--ks-pass','env:SABA_SIGN_PASSWORD','--key-pass','env:SABA_SIGN_PASSWORD','--out',str(apk),str(aligned)],env=env,check=True)
+              result=subprocess.run([str(tool/'apksigner'),'verify','--verbose','--print-certs',str(apk)],check=True,capture_output=True,text=True)
+              assert '070c51f94c7cb89d281843b125507cd1107430a97353d1fdfe8507aa3c734f3f' in result.stdout.lower().replace(':','')
+          subprocess.run(['python3','android/saba-workshop/publish_private.py',str(apk),str(pathlib.Path(os.environ['RUNNER_TEMP'])/'saba-workshop.sql')],check=True)
+          PY
+      - uses: actions/setup-node@v4
+        if: github.ref == 'refs/heads/main'
+        with:
+          node-version: '22'
+      - name: Store verified private APK only in D1
+        if: github.ref == 'refs/heads/main'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: 6b69469c755b76ca66f2e7bb9fec45dd
+        working-directory: frontend
+        run: |
+          npm ci
+          npx wrangler d1 execute medistore-db --remote --file="$RUNNER_TEMP/saba-workshop.sql"
