@@ -7,6 +7,7 @@ export const teamSchema=[
  "CREATE TABLE IF NOT EXISTS planning_team_members (user_id INTEGER PRIMARY KEY, state TEXT NOT NULL CHECK(state IN ('pending','active','revoked')), created_at TEXT NOT NULL)",
  "CREATE TABLE IF NOT EXISTS planning_daily_profiles (user_id INTEGER PRIMARY KEY, affiliation TEXT NOT NULL CHECK(affiliation IN ('workshop1','workshop2','office')))",
  "CREATE TABLE IF NOT EXISTS planning_daily_roles (user_id INTEGER PRIMARY KEY, role TEXT NOT NULL CHECK(role IN ('ordinary','tailor','workshop_lead','warehouse','warehouse_manager','technical','accounting','planning_manager')))",
+ "CREATE TABLE IF NOT EXISTS planning_sales_staff (user_id INTEGER PRIMARY KEY)",
  "CREATE TABLE IF NOT EXISTS planning_daily_work (id TEXT PRIMARY KEY, user_id INTEGER NOT NULL, affiliation TEXT NOT NULL CHECK(affiliation IN ('workshop1','workshop2','office')), day TEXT NOT NULL, title TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('todo','doing','done')), quantity REAL, unit TEXT NOT NULL, note TEXT NOT NULL, created_at TEXT NOT NULL)",
  "CREATE INDEX IF NOT EXISTS planning_daily_work_owner ON planning_daily_work(user_id,day,created_at)",
  "CREATE INDEX IF NOT EXISTS planning_daily_work_filter ON planning_daily_work(affiliation,day,created_at)",
@@ -22,8 +23,39 @@ const unpack=r=>({...JSON.parse(r.payload),id:r.id,revision:r.revision,archived:
 const publicStatus=a=>({status:a.status,user:actor(a)})
 
 const dailyUnits=['workshop1','workshop2','office']
-const dailyRoles=['ordinary','tailor','workshop_lead','warehouse','warehouse_manager','technical','accounting','planning_manager']
-async function dailyRole(a){return a.admin?'admin':(await a.db.prepare('SELECT role FROM planning_daily_roles WHERE user_id=?').bind(a.user.id).first())?.role||'ordinary'}
+const dailyRoles=['ordinary','tailor','workshop_lead','warehouse','warehouse_manager','technical','accounting','planning_manager','sales_manager']
+async function dailyRole(a){return a.admin?'admin':(await a.db.prepare("SELECT CASE WHEN s.user_id IS NOT NULL THEN 'sales_manager' ELSE COALESCE(r.role,'ordinary') END AS role FROM planning_team_members m LEFT JOIN planning_daily_roles r ON r.user_id=m.user_id LEFT JOIN planning_sales_staff s ON s.user_id=m.user_id WHERE m.user_id=?").bind(a.user.id).first())?.role||'ordinary'}
+// Only trusted authentication records count; a typed/registered email alone does not.
+async function verifiedStaffPredicate(db){
+ const tables=new Set((await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('customer_email_verified','customer_google_identities','sms_customer_phones')").all()).results.map(r=>r.name)),p=[]
+ if(tables.has('customer_email_verified'))p.push("EXISTS(SELECT 1 FROM customer_email_verified e WHERE e.user_id=u.id AND e.email=u.email AND e.verified_at>0)")
+ if(tables.has('customer_google_identities'))p.push("EXISTS(SELECT 1 FROM customer_google_identities g WHERE g.user_id=u.id AND g.email=u.email)")
+ if(tables.has('sms_customer_phones'))p.push("EXISTS(SELECT 1 FROM sms_customer_phones s WHERE s.user_id=u.id)")
+ return "u.role='customer' AND ("+(p.join(' OR ')||'0')+")"
+}
+async function staffRows(db){
+ const proof=await verifiedStaffPredicate(db)
+ const hasPhone=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='sms_customer_phones'").first()
+ const mobileHint=hasPhone?"(SELECT substr(s.mobile,-4) FROM sms_customer_phones s WHERE s.user_id=u.id)":'NULL'
+ return (await db.prepare("SELECT u.id,u.name,"+mobileHint+" AS mobileHint,CASE WHEN u.email LIKE '%@sms.meditoos.invalid' THEN NULL ELSE u.email END email,m.state,p.affiliation,CASE WHEN s.user_id IS NOT NULL THEN 'sales_manager' ELSE COALESCE(g.role,'ordinary') END role,CASE WHEN "+proof+" THEN 1 ELSE 0 END verified FROM planning_team_members m JOIN users u ON u.id=m.user_id LEFT JOIN planning_daily_profiles p ON p.user_id=m.user_id LEFT JOIN planning_daily_roles g ON g.user_id=m.user_id LEFT JOIN planning_sales_staff s ON s.user_id=m.user_id ORDER BY m.state='pending' DESC,m.created_at DESC LIMIT 500").all()).results
+}
+async function assignStaff(a,b,activate=false){
+ if(!a.admin)fail(403,'تعیین دسترسی فقط با مدیر صباست.')
+ if(!Number.isSafeInteger(b.userId)||b.userId<1||!dailyRoles.includes(b.role)||!dailyUnits.includes(b.affiliation)||(b.role==='workshop_lead'&&!['workshop1','workshop2'].includes(b.affiliation))||(b.role==='sales_manager'&&b.affiliation!=='office'))fail(400,'نقش یا محل فعالیت معتبر نیست.')
+ const db=a.db,proof=await verifiedStaffPredicate(db),guard="EXISTS(SELECT 1 FROM users u JOIN planning_team_members m ON m.user_id=u.id WHERE u.id=? AND "+proof+")"
+ const present=await db.prepare('SELECT user_id FROM planning_team_members WHERE user_id=?').bind(b.userId).first()
+ if(!present)fail(404,'درخواست عضویت پیدا نشد.')
+ const role=b.role==='sales_manager'?'ordinary':b.role
+ const tasks=[
+  db.prepare('INSERT INTO planning_daily_profiles (user_id,affiliation) SELECT ?,? WHERE '+guard+' ON CONFLICT(user_id) DO UPDATE SET affiliation=excluded.affiliation').bind(b.userId,b.affiliation,b.userId),
+  db.prepare('INSERT INTO planning_daily_roles (user_id,role) SELECT ?,? WHERE '+guard+' ON CONFLICT(user_id) DO UPDATE SET role=excluded.role').bind(b.userId,role,b.userId),
+  b.role==='sales_manager'?db.prepare('INSERT OR IGNORE INTO planning_sales_staff(user_id) SELECT ? WHERE '+guard).bind(b.userId,b.userId):db.prepare('DELETE FROM planning_sales_staff WHERE user_id=? AND '+guard).bind(b.userId,b.userId)
+ ]
+ if(activate)tasks.push(db.prepare("UPDATE planning_team_members SET state='active' WHERE user_id=? AND "+guard).bind(b.userId,b.userId))
+ const results=await db.batch(tasks)
+ if(!results[0]?.meta?.changes||!results[1]?.meta?.changes||(activate&&!results[3]?.meta?.changes))fail(409,'ابتدا شماره همراه یا ایمیل این حساب باید تأیید شود.')
+ return {ok:true}
+}
 const dailyStatus=['todo','doing','done']
 async function dailyProfile(a){
  if(a.admin)return '';
@@ -45,26 +77,10 @@ async function readDaily(a,q){
  return {daily:true,affiliation,role,team,canFilter:team&&!lead,entries:rows.slice(0,100),truncated:rows.length>100}
 }
 async function writeDaily(a,b){
- if(b.action==='daily-role'){
-  if(!a.admin)fail(403,'تعیین دسترسی فقط با مدیر صباست.')
-  if(!Number.isSafeInteger(b.userId)||b.userId<1||!dailyRoles.includes(b.role)||!dailyUnits.includes(b.affiliation)||(b.role==='workshop_lead'&&!['workshop1','workshop2'].includes(b.affiliation)))fail(400,'نقش یا محل فعالیت معتبر نیست.')
-  const present=await a.db.prepare('SELECT user_id FROM planning_team_members WHERE user_id=?').bind(b.userId).first()
-  if(!present)fail(404,'درخواست عضویت پیدا نشد.')
-  await a.db.batch([
-   a.db.prepare('INSERT INTO planning_daily_profiles (user_id,affiliation) VALUES (?,?) ON CONFLICT(user_id) DO UPDATE SET affiliation=excluded.affiliation').bind(b.userId,b.affiliation),
-   a.db.prepare('INSERT INTO planning_daily_roles (user_id,role) VALUES (?,?) ON CONFLICT(user_id) DO UPDATE SET role=excluded.role').bind(b.userId,b.role)
-  ])
-  return {ok:true}
- }
+ if(b.action==='daily-role')return assignStaff(a,b)
  if(a.admin||a.status!=='active')fail(403,'ثبت گزارش مخصوص اعضای تأییدشدهٔ صبا است.')
  const db=a.db
- if(b.action==='affiliation'){
-  if(await dailyRole(a)!=='ordinary')fail(403,'تغییر محل فعالیت برای این نقش فقط با مدیر است.')
-  if(!dailyUnits.includes(b.affiliation))fail(400,'محل فعالیت را انتخاب کنید.')
-  const r=await db.prepare("INSERT INTO planning_daily_profiles (user_id,affiliation) SELECT ?,? WHERE EXISTS(SELECT 1 FROM planning_team_members WHERE user_id=? AND state='active') ON CONFLICT(user_id) DO UPDATE SET affiliation=excluded.affiliation").bind(a.user.id,b.affiliation,a.user.id).run()
-  if(!r.meta.changes)fail(403,'دسترسی این حساب فعال نیست.')
-  return {ok:true}
- }
+ if(b.action==='affiliation')fail(403,'تغییر محل فعالیت فقط با مدیر صباست.')
  const affiliation=await dailyProfile(a)
  if(!affiliation)fail(400,'ابتدا محل فعالیت را مشخص کنید.')
  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tehran',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())
@@ -77,6 +93,7 @@ async function writeDaily(a,b){
 }
 
 export async function readPlanning(a,query){
+ if(query.staff==='1'){if(!a.admin)fail(403,'دسترسی مدیر صبا لازم است.');return {staff:await staffRows(a.db)}}
  if(query.daily==='1')return readDaily(a,query)
  const out=publicStatus(a)
  if(!canRead(a))return out
@@ -88,7 +105,7 @@ export async function readPlanning(a,query){
  const members=(await db.prepare("SELECT users.id,users.name FROM planning_team_members m JOIN users ON users.id=m.user_id WHERE m.state='active' ORDER BY users.name,users.id LIMIT 500").all()).results
  out.boards=boards;out.board=board.id;out.cards=rows.slice(0,500).map(unpack);out.truncated=rows.length>500
  out.members=[{id:'admin',name:'مدیر صبا'},...members.map(m=>({...m,id:String(m.id)}))]
- if(a.admin)out.requests=(await db.prepare("SELECT users.id,users.name,users.email,m.state,p.affiliation,COALESCE(g.role, 'ordinary') AS role FROM planning_team_members m LEFT JOIN planning_daily_profiles p ON p.user_id=m.user_id LEFT JOIN planning_daily_roles g ON g.user_id=m.user_id JOIN users ON users.id=m.user_id ORDER BY m.created_at DESC LIMIT 500").all()).results
+ if(a.admin)out.requests=await staffRows(db)
  return out
 }
 
@@ -104,6 +121,7 @@ export function validatedCard(input){
 
 export async function writePlanning(a,b){
  if(!b||typeof b!=='object')fail(400,'درخواست نامعتبر است.')
+ if(b.action==='staff-assign')return assignStaff(a,b,true)
  if(['daily-create','affiliation','daily-role'].includes(b.action))return writeDaily(a,b)
  const db=a.db,time=now()
  if(b.action==='join'){
@@ -120,8 +138,10 @@ export async function writePlanning(a,b){
  if(b.action==='member'){
   if(!a.admin)fail(403,'فقط مدیر می‌تواند دسترسی اعضا را تغییر دهد.')
   if(!Number.isSafeInteger(b.userId)||!['active','revoked'].includes(b.state))fail(400,'عضو یا وضعیت نامعتبر است.')
-  const r=await db.prepare('UPDATE planning_team_members SET state=? WHERE user_id=?').bind(b.state,b.userId).run()
-  if(!r.meta.changes)fail(404,'درخواست عضویت پیدا نشد.')
+  const proof=await verifiedStaffPredicate(db)
+  const gate=b.state==='active'?" AND EXISTS(SELECT 1 FROM users u WHERE u.id=planning_team_members.user_id AND "+proof+")":''
+  const r=await db.prepare('UPDATE planning_team_members SET state=? WHERE user_id=?'+gate).bind(b.state,b.userId).run()
+  if(!r.meta.changes)fail(b.state==='active'?409:404,b.state==='active'?'ابتدا شماره همراه یا ایمیل این حساب باید تأیید شود.':'درخواست عضویت پیدا نشد.')
   return {ok:true}
  }
  if(b.action==='board'){
