@@ -44,7 +44,11 @@ test('main catalog, search and details link informative route, use existing bran
 test('approved informational variant photo is scoped to the exact XXL blue checkered sheet',()=>{
  const p=additionalProductBySlug('cloth-men-patient')
  assert.deepEqual(p.photos,[{url:'/media/products/cloth-men-patient-blue-checkered-xxl.webp',caption:'لباس مردانه چهارخانه آبی، سایز XXL'}])
- assert.equal(additionalProductionProducts.filter(x=>x.photos?.length).length,1)
+ assert.deepEqual(additionalProductionProducts.filter(x=>x.photos?.some(photo=>!photo.edited)).map(x=>x.slug),['cloth-men-patient'])
+ const bag=additionalProductBySlug('leather-style-patient-bag')
+ assert.deepEqual(bag.photos,[{url:'/media/products/patient-bag-beige-edited.webp',caption:'نمونه رنگ نسکافه‌ای؛ نمای بیرون و داخل کیف',edited:true}])
+ const editedBytes=readFileSync(new URL('../public'+bag.photos[0].url,import.meta.url))
+ assert.equal(editedBytes.subarray(0,4).toString(),'RIFF');assert.equal(editedBytes.subarray(8,12).toString(),'WEBP')
  assert.ok(p.variants.includes('اندازه XXL'))
  const bytes=readFileSync(new URL('../public'+p.photos[0].url,import.meta.url))
  assert.equal(bytes.subarray(0,4).toString(),'RIFF');assert.equal(bytes.subarray(8,12).toString(),'WEBP')
