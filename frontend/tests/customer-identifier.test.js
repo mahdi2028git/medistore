@@ -25,11 +25,11 @@ function component(path){
  assert.deepEqual(compiled.errors,[])
  return descriptor
 }
-test('identifier-first screen still uses original email and Google routes, and embeds SMS',()=>{
+test('identifier-first screen defaults to verified email, preserves password and Google, embeds SMS',()=>{
  const {template,scriptSetup}=component('Storefront.vue')
  assert.match(template.content,/ایمیل یا شماره تلفن<input v-model.trim="identifier"/)
  assert.match(template.content,/v-if="!identifierKind" class="identifier-form"/)
- assert.match(template.content,/v-if="identifierKind==='email'" @submit.prevent="authenticate"/)
+ assert.match(template.content,/v-if="identifierKind==='email'&&emailOtpChecked&&\(!emailOtpEnabled\|\|emailPasswordMode\)" @submit.prevent="authenticate"/)
  assert.match(template.content,/embedded :embedded-phone="identifierPhone"/)
  assert.match(template.content,/@click="toggleRegistration"/)
  assert.match(template.content,/v-if="googleEnabled" class="page-link" :href="'\/api\/customer-google\/start\?next='\+googleNext">ادامه با گوگل/)
@@ -53,7 +53,7 @@ test('embedded SMS uses existing start/verify with automatic initial send and co
  const parent=component('Storefront.vue')
  assert.doesNotMatch(parent.template.content,/\{\{identifierKind==='phone'\?identifierPhone:email\}\}/)
  assert.match(parent.template.content,/v-else-if="identifierKind==='phone'"[^>]+>تغییر شماره/)
- assert.match(parent.template.content,/v-if="!workshopLogin&&identifierKind!=='phone'" type="button" class="secondary identifier-switch"/)
+ assert.match(parent.template.content,/v-if="!workshopLogin&&identifierKind==='email'&&emailOtpChecked&&!emailOtpEnabled" type="button" class="secondary identifier-switch"/)
  assert.match(template.content,/autocomplete="one-time-code"/)
  assert.match(template.content,/v-if="!embedded" type="button" class="secondary" :aria-expanded="expanded"/)
 })

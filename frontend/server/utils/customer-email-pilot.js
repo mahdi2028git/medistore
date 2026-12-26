@@ -13,7 +13,7 @@ const accepted={ok:true}
 const unavailable=()=>createError({statusCode:503,statusMessage:'Service unavailable',message:'ارسال ایمیل در حال حاضر انجام نشد. کمی بعد دوباره تلاش کنید.'})
 const invalid=()=>createError({statusCode:400,statusMessage:'Invalid or expired link'})
 const recipient=x=>typeof x==='string'&&x.length<=254&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x)&&!x.endsWith('@sms.meditoos.invalid')
-const config=event=>{
+export const emailTransportConfig=event=>{
  const e=event.context.cloudflare?.env||{}
  const pilot=String(e.MEDITOOS_CUSTOMER_EMAIL_PILOT||'').trim().toLowerCase()
  if(e.MEDITOOS_CUSTOMER_EMAIL_ENABLED!=='1')return null
@@ -26,8 +26,8 @@ const config=event=>{
  const binding=provider==='mailjet'?mailjetPilotSender(e):provider==='resend'?resendPilotSender(e):provider==='gmail'?gmailPilotSender(e):provider==='cloudflare'?e.CUSTOMER_EMAIL:null
  return typeof binding?.send==='function'?{pilot,binding,provider,publicAccess}:null
 }
-export const emailPilotEnabled=event=>Boolean(config(event))
-export const emailPublicEnabled=event=>Boolean(config(event)?.publicAccess)
+export const emailPilotEnabled=event=>Boolean(emailTransportConfig(event))
+export const emailPublicEnabled=event=>Boolean(emailTransportConfig(event)?.publicAccess)
 const reachable=(email,transport)=>recipient(email)&&(transport.publicAccess||email===transport.pilot)
 export function emailPrivate(event){
  setHeader(event,'Cache-Control','private, no-store')
@@ -38,7 +38,7 @@ function requireSameOrigin(event){
   throw createError({statusCode:403,statusMessage:'Request origin or content type not allowed'})
  }
 }
-async function quota(db,key,limit,seconds=3600){
+export async function quota(db,key,limit,seconds=3600){
  const t=now(), window=Math.floor(t/seconds), bucket=digest(seconds+':'+window+':'+key)
  await db.prepare('DELETE FROM customer_email_rate WHERE expires_at<=?').bind(t).run()
  const r=await db.prepare('INSERT INTO customer_email_rate(bucket,expires_at,hits) VALUES(?,?,1) ON CONFLICT(bucket) DO UPDATE SET hits=hits+1 WHERE hits<? RETURNING hits').bind(bucket,(window+1)*seconds,limit).first()
@@ -46,12 +46,12 @@ async function quota(db,key,limit,seconds=3600){
 }
 const deliveryCategories=['accepted','provider_authorization','provider_throttled','provider_unavailable','provider_request_rejected','provider_unexpected_status','network_timeout','network_failure','network_dns','network_tls','network_connection_lost','network_connection_refused','network_policy','provider_redirect_same_origin','provider_redirect_cross_origin','provider_redirect_unknown','provider_invalid_json','provider_missing_receipt','config_unavailable']
 const deliveryCodes=['restricted_api_key','invalid_api_key','missing_api_key','validation_error','invalid_from_address','invalid_to_address','rate_limit_exceeded','daily_quota_exceeded','monthly_quota_exceeded','domain_not_verified','invalid_access','not_found','internal_server_error']
-async function recordEmailDelivery(db,purpose,provider,result,error){
+export async function recordEmailDelivery(db,purpose,provider,result,error){
  const detail=error?.deliveryDiagnostic||result
  const category=error?(deliveryCategories.includes(detail?.category)?detail.category:deliveryCategories.includes(error.deliveryCategory)?error.deliveryCategory:'network_failure'):'accepted'
  const http=Number.isSafeInteger(detail?.httpStatus)&&detail.httpStatus>=0&&detail.httpStatus<=599?detail.httpStatus:0
  const code=deliveryCodes.includes(detail?.providerCode)?detail.providerCode:''
- const scope=['verify','reset','profile'].includes(purpose)?purpose:'other'
+ const scope=['verify','reset','profile','auth'].includes(purpose)?purpose:'other'
  const channel=['resend','gmail','mailjet','cloudflare'].includes(provider)?provider:'other'
  if(category!=='accepted')console.warn('customer_email_delivery_failed',scope,channel,category,http,code)
  try{
@@ -63,7 +63,7 @@ async function recordEmailDelivery(db,purpose,provider,result,error){
 export async function beginEmail(event,body){
  emailPrivate(event)
  requireSameOrigin(event)
- const transport=config(event)
+ const transport=emailTransportConfig(event)
  if(!transport)throw unavailable()
  const purpose=body?.purpose
  if(purpose!=='verify'&&purpose!=='reset')throw invalid()
@@ -120,7 +120,7 @@ export async function beginEmail(event,body){
 export async function finishEmail(event,body){
  emailPrivate(event)
  requireSameOrigin(event)
- const transport=config(event)
+ const transport=emailTransportConfig(event)
  if(!transport)throw unavailable()
  const {purpose,token,password,confirmPassword}=body||{},short=normalizeEmailCode(token),legacy=typeof token==='string'&&/^[a-f0-9]{64}$/.test(token)
  if(!['verify','reset'].includes(purpose)||(!short&&!legacy))throw invalid()
@@ -178,7 +178,7 @@ async function profileChangeCredential(db,user,password){
 }
 export async function beginProfileEmail(event,body){
  emailPrivate(event);requireSameOrigin(event)
- const transport=config(event)
+ const transport=emailTransportConfig(event)
  if(!transport)throw unavailable()
  const db=getDB(event),user=await currentUser(event)
  if(!user||user.role!=='customer')throw createError({statusCode:401,statusMessage:'Sign in required'})
@@ -203,7 +203,7 @@ export async function beginProfileEmail(event,body){
 }
 export async function completeProfileEmail(event,body){
  emailPrivate(event);requireSameOrigin(event)
- const transport=config(event)
+ const transport=emailTransportConfig(event)
  if(!transport)throw unavailable()
  const db=getDB(event),user=await currentUser(event)
  if(!user||user.role!=='customer')throw createError({statusCode:401,statusMessage:'Sign in required'})

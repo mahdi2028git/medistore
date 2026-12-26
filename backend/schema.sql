@@ -102,3 +102,9 @@ CREATE TABLE IF NOT EXISTS saba_product_final_pack_hint_v1(shop TEXT NOT NULL CH
 
 -- Owner-assigned sales responsibility stays separate from production/admin roles.
 CREATE TABLE IF NOT EXISTS planning_sales_staff (user_id INTEGER PRIMARY KEY);
+
+-- Unified email login/signup: challenges are keyed by email, not user; existing accounts are not modified.
+CREATE TABLE IF NOT EXISTS customer_email_auth_codes(email TEXT PRIMARY KEY,challenge_id TEXT NOT NULL UNIQUE,digest TEXT NOT NULL,expires_at INTEGER NOT NULL,created_at INTEGER NOT NULL,delivered INTEGER NOT NULL CHECK(delivered IN (0,1)),attempts INTEGER NOT NULL CHECK(attempts BETWEEN 0 AND 5),claim TEXT);
+CREATE INDEX IF NOT EXISTS customer_email_auth_expiry ON customer_email_auth_codes(expires_at);
+CREATE TABLE IF NOT EXISTS customer_email_rate(bucket TEXT PRIMARY KEY,expires_at INTEGER NOT NULL,hits INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS customer_email_rate_expiry ON customer_email_rate(expires_at);
