@@ -23,7 +23,7 @@ import {readFileSync} from 'node:fs'
 test('actual hub middleware fails closed and leaves public order page alone',async()=>{
  const raw=readFileSync(new URL('../server/middleware/saba-survey.js',import.meta.url),'utf8')
  const run=new Function('defineEventHandler','getRequestURL','currentImedAdmin','setHeader','sendRedirect','requireInternalProduction','scopedWorkshop','getQuery','createError',raw.replace(/^import .*$/gm,'').replace('export default','return'))(f=>f,e=>e,e=>e.admin,()=>{},()=>{},async e=>{if(!e.scope)throw Object.assign(Error('denied'),{statusCode:403});return e.scope},scopedWorkshop,e=>e.query??{},e=>Object.assign(Error('denied'),e))
- for(const path of ['/production','/surveys']){
+ for(const path of ['/production','/dashboard/production','/surveys']){
   await assert.rejects(run({pathname:path}),{statusCode:403})
   const scope=internalProductionScope(active,'workshop_lead','workshop1')
   await assert.rejects(run({pathname:path,scope,query:{workshop:'2'}}),{statusCode:403})
@@ -38,3 +38,5 @@ test('actual hub middleware fails closed and leaves public order page alone',asy
  assert.equal(await run({pathname:'/dashboard/saba-hourly-capacity',scope:manager}),undefined)
  assert.equal(await run({pathname:'/production-order'}),undefined)
 })
+
+test('dashboard production aliases the existing page',()=>assert.match(readFileSync(new URL('../pages/production.vue',import.meta.url),'utf8'),/alias:\[\s*'\/dashboard\/production'\s*\]/))
