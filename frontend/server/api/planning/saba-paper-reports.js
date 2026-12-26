@@ -14,9 +14,13 @@ export default defineEventHandler(async event=>{
   if(q.date!==undefined&&(typeof q.date!=='string'||solar(q.date)!==q.date||q.date>tehranToday()))fail(400,'تاریخ معتبر نیست')
   if(q.workshop!==undefined&&!['1','2'].includes(q.workshop))fail(400,'کارگاه معتبر نیست')
   if(q.month!==undefined&&(typeof q.month!=='string'||solar(q.month+'/01')!==q.month+'/01'||q.month>tehranToday().slice(0,7)))fail(400,'ماه معتبر نیست')
+  if(q.source!==undefined&&(typeof q.source!=='string'||!/^[a-f0-9]{64}$/.test(q.source)))fail(400,'شناسه مستند معتبر نیست')
+  if(q.page!==undefined&&(typeof q.page!=='string'||!/^\d{1,5}$/.test(q.page)||Number(q.page)<1||Number(q.page)>10000||!q.source))fail(400,'صفحه معتبر نیست')
   const bucketTable=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='saba_paper_date_interpretations_v1'").first()
   if(!exists)return q.summary==='1'?{count:0,pending:0,checked:0}:{reports:[]}
   const where=[],args=[];for(const [field,value] of [['date',q.date],['shop',q.workshop]])if(value!==undefined){where.push("json_extract(COALESCE(checked_payload,original_payload),'$."+field+"')=?");args.push(value)}
+  if(q.source!==undefined){where.push('source_sha=?');args.push(q.source)}
+  if(q.page!==undefined){where.push('page=?');args.push(Number(q.page))}
   if(q.precision==='month'){if(!q.month||q.date!==undefined)fail(400,'بازه ماه معتبر لازم است');if(!bucketTable)return {reports:[]};where.push("EXISTS (SELECT 1 FROM saba_paper_date_interpretations_v1 b WHERE b.source_sha=saba_paper_report_inbox_v1.source_sha AND b.page=saba_paper_report_inbox_v1.page AND b.bucket_date=?)");args.push(q.month+'/01')}
   const condition=where.length?' WHERE '+where.join(' AND '):''
   if(q.summary==='1'){const r=await db.prepare("SELECT count(*) AS count,COALESCE(sum(status='pending'),0) AS pending,COALESCE(sum(status='checked'),0) AS checked FROM saba_paper_report_inbox_v1"+condition).bind(...args).first();let monthOnly=0;if(bucketTable&&q.date&&q.workshop){const b=await db.prepare("SELECT count(*) AS n FROM saba_paper_date_interpretations_v1 b JOIN saba_paper_report_inbox_v1 i ON i.source_sha=b.source_sha AND i.page=b.page WHERE b.bucket_date=? AND json_extract(i.original_payload,'$.shop')=? AND json_extract(COALESCE(i.checked_payload,i.original_payload),'$.date') IS NULL").bind(q.date.slice(0,7)+'/01',q.workshop).first();monthOnly=b?.n??0}return {...r,monthOnly}}
