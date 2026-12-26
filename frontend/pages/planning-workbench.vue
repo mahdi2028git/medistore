@@ -1,4 +1,5 @@
 <script setup>
+import PlanningStaffManager from '../components/PlanningStaffManager.vue'
 import {clearOperatorDrafts} from '../shared/saba-operator-draft.mjs'
 definePageMeta({layout:'production',path:'/production/team',alias:['/dashboard/planning']})
 useHead({title:'میز کار تیمی صبا'})
@@ -24,7 +25,7 @@ const visible=computed(()=>(loaded.value?.cards||[]).filter(c=>
  persian([c.title,c.description,c.unit,member(c.assignee),...c.labels].join(' ')).includes(persian(search.value))))
 
 const affiliations={workshop1:'کارگاه ۱',workshop2:'کارگاه ۲',office:'دفتر / سایر'}
-const accessRoles={ordinary:'کاربر معمولی',tailor:'خیاط',workshop_lead:'مسئول کارگاه',warehouse:'انباردار',warehouse_manager:'مدیر انبار',technical:'مسئول فنی',accounting:'حسابدار',planning_manager:'مدیر برنامه‌ریزی'}
+const accessRoles={ordinary:'کاربر معمولی',tailor:'خیاط',workshop_lead:'مسئول کارگاه',warehouse:'انباردار',warehouse_manager:'مدیر انبار',technical:'مسئول فنی',accounting:'حسابدار',sales_manager:'مدیر فروش',planning_manager:'مدیر برنامه‌ریزی'}
 const dailyStates={todo:'برای انجام',doing:'در حال انجام',done:'انجام‌شده'}
 const selectedAff=ref(''), daily=ref(null), dailyFilter=ref({affiliation:'',day:''}), dailyPending=ref(null)
 const dailyBlank=()=>({day:new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tehran',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()),title:'',status:'done',quantity:'',unit:'',note:''})
@@ -145,24 +146,14 @@ function exportCsv(){
   </nav>
 
   <section class="panel" v-if="screen==='members'&&admin">
-   <h2>مدیریت کاربران صبا</h2><p>ثبت‌نام با نقش معمولی است. تأیید عضویت و تعیین مسئولیت جداست و هیچ نقشی دسترسی مدیر کل نمی‌دهد.</p>
-   <p v-if="!loaded.requests?.length">هنوز درخواست عضویتی ثبت نشده است.</p>
-   <ul class="people">
-    <li v-for="p in loaded.requests" :key="p.id">
-     <div><strong>{{p.name}}</strong><br><bdi>{{p.email}}</bdi><p>{{affiliations[p.affiliation]||"محل فعالیت مشخص نشده"}}</p></div>
-     <form class="line" @submit.prevent="post('daily-role',{userId:Number(p.id),role:p.role,affiliation:p.affiliation},'دسترسی صبا ذخیره شد.')"><label>مسئولیت<select v-model="p.role" required><option v-for="(label,k) in accessRoles" :key="k" :value="k">{{label}}</option></select></label><label>محل فعالیت<select v-model="p.affiliation" required><option :value="null">انتخاب کنید</option><option v-for="(label,k) in affiliations" :value="k" :key="k" :disabled="p.role==='workshop_lead'&&k==='office'">{{label}}</option></select></label><button :disabled="busy">ذخیرهٔ دسترسی</button></form>
-     <span>{{{active:'فعال',pending:'در انتظار',revoked:'غیرفعال'}[p.state]}}</span>
-     <button v-if="p.state!=='active'" :disabled="busy" @click="post('member',{userId:Number(p.id),state:'active'},'عضویت فعال شد.')">تأیید عضویت</button>
-     <button v-if="p.state!=='revoked'" :disabled="busy" @click="post('member',{userId:Number(p.id),state:'revoked'},'دسترسی غیرفعال شد.')">غیرفعال کردن</button>
-    </li>
-   </ul>
+   <PlanningStaffManager/>
    <form class="line" @submit.prevent="post('board',{title:newBoard},'تابلو ساخته شد.')"><label>نام تابلوی جدید<input v-model="newBoard" required maxlength="100"></label><button class="primary" :disabled="busy">ساخت تابلو</button></form>
   </section>
 
   <section class="panel" v-else-if="screen==='daily'">
    <h2>{{daily?.team?'گزارش روزانهٔ تیم صبا':'کارهای روزانهٔ من'}}</h2>
    <p>این گزارش‌ها از آمار رسمی تولید جدا هستند. نمایش گزارش همکاران به دسترسی صبا محدود است.</p>
-   <form v-if="!admin&&daily?.role==='ordinary'" class="line" @submit.prevent="setAffiliation"><label>محل فعالیت<select v-model="selectedAff" required><option value="">انتخاب کنید</option><option v-for="(label,k) in affiliations" :value="k" :key="k">{{label}}</option></select></label><button :disabled="busy">ذخیرهٔ محل فعالیت</button></form>
+   <p v-if="!admin&&!daily?.affiliation">محل فعالیت را مدیر مشخص می‌کند.</p>
    <form v-if="!admin&&daily?.affiliation" class="form" @submit.prevent="saveDaily">
     <label>روز کاری<input v-model="reportForm.day" type="date" required></label>
     <label>کار انجام‌شده یا برنامهٔ روز<input v-model.trim="reportForm.title" maxlength="160" required></label>
