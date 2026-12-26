@@ -5,7 +5,8 @@ import {rankProducts} from '../shared/product-name-search.mjs'
 import ProductPhotoPreview from '../components/ProductPhotoPreview.vue'
 import {parseRegistrationSheets} from '../utils/registration-import'
 // Operational dashboard by default. Demo mode is explicit and never authorizes private APIs.
-const dashboardRoute=useRoute(),demoMode=dashboardRoute.query.mode==='demo'
+const demoMode=useRoute().query.mode==='demo'
+const dashboardRoute=useRoute()
 const productionReturn=dashboardRoute.query.mode==='owner'?safeProductionReturn(dashboardRoute.query.production_return):null
 const {data:account,error:authError}=demoMode?{data:ref({role:'admin',name:'مدیر آزمایشی'}),error:ref(null)}:await useFetch('/api/admin/session',{key:'meditoos-dashboard-account'})
 if(!demoMode&&productionReturn&&account.value?.role==='admin')await navigateTo(productionReturn,{replace:true})
