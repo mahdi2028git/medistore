@@ -1,13 +1,25 @@
 <script setup>
 import SabaManagerNav from '../components/SabaManagerNav.vue'
-const route=useRoute(),request=useRequestFetch()
+const route=useRoute(),event=useRequestEvent()
 const empty=()=>({manager:false,admin:false,allowed:[]})
 const legacyApp=computed(()=>route.path==='/workshop-daily-report')
-const {data:scope}=await useAsyncData('saba-production-layout-scope',async()=>{
- const workshop=typeof route.query.workshop==='string'&&['1','2'].includes(route.query.workshop)?route.query.workshop:undefined
- try{return await request('/api/planning/saba-internal-calendar',{query:{access:'1',...(workshop?{workshop}:{})},cache:'no-store',retry:0})}
- catch{return empty()}
-},{default:empty,watch:[()=>route.fullPath]})
+const calendar=computed(()=>['/production','/dashboard/production'].includes(route.path.replace(/\/+$/,'')))
+const scope=useState('saba-production-layout-scope',()=>empty())
+function setScope(value){
+ const allowed=Array.isArray(value?.allowed)?value.allowed.filter(w=>['1','2'].includes(w)):[]
+ scope.value={manager:value?.manager===true,admin:value?.admin===true,allowed,workshop:allowed.includes(route.query.workshop)?route.query.workshop:allowed.includes(value?.workshop)?value.workshop:allowed[0]}
+}
+// Use the already-authorized SSR scope. Do not redispatch an internal HTTP
+// request or run a second role lookup in the same Worker request.
+if(import.meta.server&&event?.context?.internalProductionScope)setScope(event.context.internalProductionScope)
+async function loadScope(){
+ if(legacyApp.value||calendar.value||scope.value.allowed.length)return
+ try{const workshop=['1','2'].includes(route.query.workshop)?route.query.workshop:undefined;setScope(await $fetch('/api/planning/saba-internal-calendar',{query:{access:'1',...(workshop?{workshop}:{})},cache:'no-store',retry:0}))}
+ catch{scope.value=empty()}
+}
+onMounted(loadScope)
+watch(()=>route.fullPath,()=>{if(scope.value.allowed.length)setScope(scope.value);else loadScope()})
+onBeforeUnmount(()=>{scope.value=empty()})
 </script>
 <template>
  <div class="production-layout" dir="rtl">
