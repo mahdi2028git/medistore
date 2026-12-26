@@ -11,7 +11,7 @@ export function sabaManagerGroups(scope){
   {title:'گزارش‌ها',items:[link('ثبت و بررسی گزارش','/surveys','▤'),link('مستندات کاغذی','/dashboard/saba-paper-reports','▤'),link('مستندات تولید','/dashboard/saba-source-evidence','▤'),...(admin?[link('ظرفیت و منابع','/dashboard/saba-capacity-report','▥'),link('برنامه ماهانه تفصیلی','/dashboard/saba-capacity-survey?monthly=1','▦')]:[link('عملکرد واقعی','/dashboard/saba-production-review','▥')])]},
   {title:'هزینه و سفارش',items:[link('هزینه و زمان','/dashboard/saba-production-cost','▤'),...(admin?[link('سفارش مشتریان','/dashboard/saba-customer-production-orders','▤')]:[])]},
   {title:'انبار و تیم',items:[link('میز کار تیمی','/dashboard/planning','▦'),...(admin?[link('تولیدیار صبا','/dashboard/saba-production-planner/','⌘'),link('برآورد مسیر ساخت','/dashboard/saba-production-planner/#estimate','↗')]:[link('گردش انبار','/dashboard/saba-flow-review','↗')])]},
-  ...(admin?[{title:'مدیریت',items:[link('مدیریت فروشگاه','/dashboard','▦'),link('ثبت گزارش قدیمی','/dashboard/saba-capacity-survey','▤')]}]:[])
+  ...(admin?[{title:'مدیریت',items:[link('دانلود اپ تولید کارگاه‌ها','/api/admin/saba-workshop-apk','↓'),link('مدیریت فروشگاه','/dashboard','▦'),link('ثبت گزارش قدیمی','/dashboard/saba-capacity-survey','▤')]}]:[])
  ]
 }
 export const sabaDashboardLink=link('داشبورد صبا','/dashboard/saba-management','▥')

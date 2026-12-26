@@ -79,7 +79,7 @@ test('profile page compiles, private API derives actor from session and shares e
  assert.match(mail,/quota\(db,'public-resend',70,86400\)/);assert.match(mail,/markProfileEmailSent\(db,user,h,true,version\)/)
  assert.match(wrapper,/<Storefront view="customer-profile"/)
  const store=read('../components/Storefront.vue'),details=read('../components/CustomerAccountDetails.vue')
- assert.match(store,/CustomerProfile v-if="user\?\.role==='customer'"/);assert.match(store,/<header>/);assert.match(store,/<footer>/)
+ assert.match(store,/CustomerProfile v-if="user\?\.role==='customer'"/);assert.match(store,/<header v-if="!workshopLogin">/);assert.match(store,/<footer>/)
  assert.match(store,/CustomerAccountDetails v-if="user.role==='customer'"/);assert.match(details,/onMounted\(load\)/);assert.match(details,/href="\/customer-profile">تکمیل حساب/);assert.match(details,/profile.mobile/);assert.match(details,/profile.emailVerified/);assert.doesNotMatch(details,/password_hash|sms\.meditoos\.invalid/)
  assert.match(page,/server:false/);assert.match(page,/emit\('session-ended'\)/)
 })
