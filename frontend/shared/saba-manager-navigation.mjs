@@ -8,7 +8,7 @@ export function sabaManagerGroups(scope){
    link('سفارش‌های تولید','/production/evidence?kind=order-bom','▤'),link('تقویم کارگاه ۱','/production?workshop=1','▦'),link('تقویم کارگاه ۲','/production?workshop=2','▦'),
    link('تعیین هدف','/production/targets','◎'),link('ظرفیت ساعتی','/production/hourly-capacity','◷'),link('گزارش ظرفیت ست بیمار','/production/set-capacity','▥'),link('تنظیمات برنامه','/production/settings','⚙')
   ]},
-  {title:'گزارش‌ها',items:[link('ثبت و بررسی گزارش','/production/reports','▤'),link('مستندات کاغذی','/production/paper-reports','▤'),link('مستندات تولید','/production/evidence','▤'),...(admin?[link('ظرفیت و منابع','/production/capacity-report','▥'),link('برنامه ماهانه تفصیلی','/production/capacity-survey?monthly=1','▦')]:[link('عملکرد واقعی','/production/review','▥')])]},
+  {title:'گزارش‌ها',items:[link('ثبت و بررسی گزارش','/production/reports','▤'),link('مستندات تولید','/production/evidence','▤'),...(admin?[link('ظرفیت و منابع','/production/capacity-report','▥'),link('برنامه ماهانه تفصیلی','/production/capacity-survey?monthly=1','▦')]:[link('عملکرد واقعی','/production/review','▥')])]},
   {title:'هزینه و سفارش',items:[link('هزینه و زمان','/production/cost','▤'),...(admin?[link('سفارش مشتریان','/production/orders','▤')]:[])]},
   {title:'انبار و تیم',items:[link('میز کار تیمی','/production/team','▦'),...(admin?[link('تولیدیار صبا','/production/calculator/','⌘'),link('برآورد مسیر ساخت','/production/calculator/#estimate','↗')]:[link('گردش انبار','/production/flow','↗')])]},
   ...(admin?[{title:'مدیریت',items:[link('دانلود اپ تولید کارگاه‌ها','/api/admin/saba-workshop-apk','↓'),link('ثبت گزارش قدیمی','/production/capacity-survey','▤')]}]:[])
@@ -24,7 +24,7 @@ export function sabaProductionMenus(scope){
   const calendar='/production?workshop='+(['1','2'].includes(scope.workshop)?scope.workshop:'1')
   return [
    {title:'تقویم',href:calendar,items:pick(['/production?workshop=1','/production?workshop=2'])},
-   {title:'گزارش‌ها',href:'/production/reports',items:[...pick(['/production/reports','/production/paper-reports','/production/evidence','/production/capacity-survey']),link('ثبت گزارش تولید','/production/workshop-report'),link('بررسی گزارش تولید','/production/report-review')]},
+   {title:'گزارش‌ها',href:'/production/reports',items:[...pick(['/production/reports','/production/evidence','/production/capacity-survey']),link('ثبت گزارش تولید','/production/workshop-report'),link('بررسی گزارش تولید','/production/report-review')]},
    {title:'تعیین اهداف',href:'/production/targets',items:pick(['/production/targets','/production/settings','/production/evidence?kind=order-bom','/production/orders','/production/capacity-survey?monthly=1'])},
    {title:'داشبورد',href:'/production/management',items:[sabaDashboardLink,...pick(['/production/hourly-capacity','/production/set-capacity','/production/capacity-report','/production/cost','/production/review','/production/flow'])]}
   ]

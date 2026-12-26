@@ -3,7 +3,7 @@ import {ref,onMounted,computed} from 'vue'
 import {solar} from '../shared/saba-survey.mjs'
 import {rankProducts} from '../shared/product-name-search.mjs'
 import SabaSearchCombobox from '../components/SabaSearchCombobox.vue'
-definePageMeta({layout:'production',path:'/production/paper-reports',alias:['/dashboard/saba-paper-reports']})
+definePageMeta({layout:'production',path:'/production/paper-reports',alias:['/dashboard/saba-paper-reports'],middleware:()=>navigateTo('/production/reports',{redirectCode:302})})
 useHead({title:'گزارش‌های کاغذی تولید | صبا',meta:[{name:'robots',content:'noindex,nofollow'}]})
 const route=useRoute(),filter=ref({...(typeof route.query.source==='string'&&typeof route.query.page==='string'?{source:route.query.source,page:route.query.page}:{}),...(typeof route.query.date==='string'?{date:route.query.date}:{}),...(typeof route.query.workshop==='string'?{workshop:route.query.workshop}:{}),...(typeof route.query.month==='string'&&route.query.precision==='month'?{month:route.query.month,precision:'month'}:{})})
 const endpoint='/api/planning/saba-paper-reports',state=ref(null),goods=ref([]),busy=ref(false),error=ref(''),notice=ref(''),selected=ref(null),mapped=ref(null),confirmed=ref(false),note=ref(''),upload=ref(null),query=ref({})

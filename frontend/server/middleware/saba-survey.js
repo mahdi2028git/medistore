@@ -8,6 +8,9 @@ export default defineEventHandler(async event=>{
  if(['/dashboard/saba-product-targets','/production/targets','/dashboard/saba-hourly-capacity','/production/hourly-capacity','/dashboard/saba-set-capacity-report','/production/set-capacity','/dashboard/saba-production-settings','/production/settings','/dashboard/saba-production-cost','/production/cost','/dashboard/saba-paper-reports','/production/paper-reports','/dashboard/saba-source-evidence','/production/evidence','/dashboard/saba-operator-report-review','/production/report-review','/dashboard/saba-management','/production/management'].includes(path)){
   const scope=await requireInternalProduction(event)
   if(!scope.manager)throw createError({statusCode:403,statusMessage:'دسترسی مدیر تولید لازم است'})
+  // Historical report evidence is now in the ordinary report list. Keep the
+  // archive and role guard intact, but do not mount a separate review interface.
+  if(['/production/paper-reports','/dashboard/saba-paper-reports'].includes(path))return sendRedirect(event,'/production/reports',302)
   return
  }
  // Match the existing private API roles before rendering canonical and legacy pages.
