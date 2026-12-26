@@ -20,7 +20,7 @@ test('survey hub shows report history and separate native form links',()=>{
 })
 test('internal guide gates destinations and preserves form protection',()=>{
  const middleware=read('server/middleware/saba-survey.js')
- assert.match(middleware,/if\(await currentImedAdmin\(event\)\)\{\s*event.context.surveyLinks=/)
+ assert.match(middleware,/if\(scope.admin\)\{\s*event.context.surveyLinks=/)
  for(const text of ["'/surveys'","'/dashboard/saba-capacity-survey'","'private, no-store'","await currentImedAdmin(event)","sendRedirect(event,'/dashboard',302)"])
   assert.ok(middleware.includes(text))
 })

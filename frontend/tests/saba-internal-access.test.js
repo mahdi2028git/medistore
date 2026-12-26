@@ -42,7 +42,7 @@ test('actual hub middleware fails closed and leaves public order page alone',asy
  for(const path of ['/production/review','/production/flow','/production/cut-formulas']){
   await assert.rejects(run({pathname:path}),{statusCode:403});await assert.rejects(run({pathname:path,scope:worker}),{statusCode:403});assert.equal(await run({pathname:path,scope:manager}),undefined);await assert.rejects(run({pathname:path,scope:{admin:true,manager:true,allowed:['1','2']}}),{statusCode:403})
  }
- for(const path of ['/production/orders','/production/capacity-report','/production/team-archive']){await assert.rejects(run({pathname:path}),{statusCode:403});assert.equal(await run({pathname:path,admin:true}),undefined)}
+ for(const path of ['/production/orders','/production/capacity-report','/production/team-archive']){await assert.rejects(run({pathname:path}),{statusCode:403});assert.equal(await run({pathname:path,admin:true,context:{}}),undefined)}
  assert.equal(await run({pathname:'/production-order'}),undefined)
 })
 

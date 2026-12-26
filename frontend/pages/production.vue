@@ -1,32 +1,42 @@
 <script setup>
 definePageMeta({layout:'production',key:route=>route.fullPath,alias:['/dashboard/production']})
-import SabaMonthly from '../components/SabaMonthly.vue'
-const access=await useRequestFetch()('/api/planning/saba-internal-calendar',{query:useRoute().query.workshop===undefined?{}:{workshop:useRoute().query.workshop},cache:'no-store',retry:0}).catch(()=>{throw createError({statusCode:403,statusMessage:'دسترسی کارگاه لازم است'})})
+import {defineAsyncComponent} from 'vue'
+import {productionOwnerLoginHref} from '../shared/saba-production-login.mjs'
+const SabaMonthly=defineAsyncComponent(()=>import('../components/SabaMonthly.vue'))
+const route=useRoute(),access=ref(null),scope=useState('saba-production-layout-scope',()=>({manager:false,admin:false,allowed:[]}))
 useHead({title:'تولیدیار صبا | تقویم تولید',meta:[{name:'robots',content:'noindex,nofollow'}]})
 const plannerState=ref('checking'),plannerAccount=ref(null),plannerGoods=ref([]),view=ref('daily')
-const workshop=ref(access.workshop),initialMonth=typeof useRoute().query.month==='string'?useRoute().query.month:''
+const workshop=ref(''),initialMonth=typeof route.query.month==='string'?route.query.month:''
 async function loadPlanner(){
- plannerState.value='checking'
+ plannerState.value='checking';access.value=null
+ // SSR middleware already verifies the user. Load actual calendar data only
+ // in the browser so the free Worker need not render/serialize it twice.
  try{
-  if(!access.manager){plannerState.value='scoped';return}
+  const verified=await $fetch('/api/planning/saba-internal-calendar',{query:route.query.workshop===undefined?{}:{workshop:route.query.workshop},cache:'no-store',retry:0})
+  if(!verified?.allowed?.includes(verified.workshop)||!verified.snapshot)throw Error('scope')
+  access.value=verified;workshop.value=verified.workshop
+  scope.value={manager:verified.manager===true,admin:verified.admin===true,allowed:verified.allowed,workshop:verified.workshop}
+ }catch(e){scope.value={manager:false,admin:false,allowed:[]};plannerState.value=[401,403].includes(e?.statusCode??e?.response?.status)?'denied':'error';return}
+ if(!access.value.manager||!access.value.admin){plannerState.value='scoped';return}
+ try{
   const data=await $fetch('/api/admin/saba-planner-goods',{cache:'no-store',retry:0})
   plannerGoods.value=data.rows.filter(g=>[1,2].includes(g.shop))
-  if(!plannerGoods.value.length){plannerState.value='error';return}
+  if(!plannerGoods.value.length){plannerState.value='scoped';return}
   plannerState.value='ready';view.value='planner'
- }catch{plannerState.value='denied'}
+ }catch{plannerState.value='scoped'}
 }
 onMounted(loadPlanner)
 </script>
 <template>
  <main class="prod wide" dir="rtl">
-  
-  <section v-if="plannerState==='ready'">
+  <p v-if="plannerState==='checking'" role="status">در حال دریافت تقویم تولید…</p>
+  <div v-else-if="!access" role="alert"><p>{{plannerState==='denied'?'ورود به حساب مجاز تولید لازم است.':'دریافت تقویم ممکن نشد؛ دوباره تلاش کنید.'}}</p><a v-if="plannerState==='denied'" :href="productionOwnerLoginHref(route.fullPath)">ورود مدیر اصلی صبا</a><button type="button" @click="loadPlanner">تلاش مجدد</button></div>
+  <section v-else-if="plannerState==='ready'">
    <SabaMonthly :catalog="plannerGoods" :snapshot="{jobs:[]}" :account="plannerAccount" :allowed-shops="access.allowed" :initial-shop="workshop" :initial-month="initialMonth" :standalone="true" @back="view='planner'"/>
   </section>
   <SabaMonthly v-else :catalog="[]" :snapshot="{jobs:[]}" :account="null" :initial-shop="workshop" :initial-month="initialMonth" :standalone="true" :allowed-shops="access.allowed" :public-snapshot="access.snapshot"/>
- 
  </main>
 </template>
 <style scoped>
-.prod{max-width:760px;margin:0 auto;padding:1rem .75rem 3rem;font-family:system-ui,Tahoma,sans-serif;background:#f7f8fa;min-height:100vh;box-sizing:border-box}.prod.wide{max-width:1180px}.tabs{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}.tabs a{box-sizing:border-box;min-height:44px;background:#e6eeef;color:#15454c;text-decoration:none;padding:9px 13px;border-radius:10px}
+.prod{max-width:760px;margin:0 auto;padding:1rem .75rem 3rem;font-family:system-ui,Tahoma,sans-serif;background:#f7f8fa;min-height:100vh;box-sizing:border-box}.prod.wide{max-width:1180px}.prod button{margin:8px;min-height:44px;padding:8px 12px}.prod a{color:#17665b}
 </style>
