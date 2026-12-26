@@ -20,3 +20,14 @@ test('native APK no bridge, no file access, only correct route and both modes',(
  const java=fs.readFileSync(new URL('../../android/saba-workshop/app/src/main/java/ir/saba/workshop/MainActivity.java',import.meta.url),'utf8')
  assert.match(java,/https:\/\/meditoos\.ir\/workshop-daily-report/);assert.match(java,/open\("calculator"\)/);assert.match(java,/open\("report"\)/);assert.doesNotMatch(java,/addJavascriptInterface|onReceivedSslError|\.proceed\(/);assert.match(java,/setAllowFileAccess\(false\)/)
 })
+
+import {workshopLoginReturn,workshopLoginHref} from '../shared/saba-workshop-login.mjs'
+test('safe login return keeps exact workshop mode and rejects arbitrary redirect targets',()=>{
+ assert.equal(workshopLoginReturn({next:'workshop-daily-report',mode:'calculator',workshop:'1'}),'/workshop-daily-report?mode=calculator&workshop=1')
+ assert.equal(workshopLoginHref('report','2'),'/login?next=workshop-daily-report&mode=report&workshop=2')
+ for(const next of ['https://evil.invalid','//evil.invalid','/dashboard','account'])assert.equal(workshopLoginReturn({next}),null)
+ assert.equal(workshopLoginReturn({next:'workshop-daily-report',mode:'https://evil.invalid',workshop:'3'}),'/workshop-daily-report?mode=report')
+ const page=fs.readFileSync(new URL('../pages/workshop-daily-report.vue',import.meta.url),'utf8')
+ assert.match(page,/switchScreen\('calculator'\)/);assert.match(page,/switchScreen\('report'\)/);assert.match(page,/screen.value==='report'\)await persistDraft\(\)/)
+ assert.match(page,/history.replaceState\(null,'',location.pathname\+location.search\)/)
+})

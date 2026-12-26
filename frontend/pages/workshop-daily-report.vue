@@ -1,5 +1,6 @@
 <script setup>
 import {computed,ref,onMounted,onBeforeUnmount,watch} from 'vue'
+import {workshopLoginHref} from '../shared/saba-workshop-login.mjs'
 import {operatorDraftKey,lastDraftKey,sealOperatorDraft,openOperatorDraft,readReportTabs,saveReportTab,validReportTab} from '../shared/saba-operator-draft.mjs'
 import {rankProducts} from '../shared/product-name-search.mjs'
 import SabaSearchCombobox from '../components/SabaSearchCombobox.vue'
@@ -92,6 +93,7 @@ async function persistDraft(w=activeDraftShop,force=false){
  const value={v:2,date,shop:w,step:step.value,power:field(power.value,40),rows:serializeRows(w),pending:pending.value?JSON.parse(JSON.stringify(pending.value)):null}
  try{const encrypted=await sealOperatorDraft(context,w,value);if(!encrypted||epoch!==draftEpoch||!mounted)return;sessionStorage.setItem(key,encrypted);const last=lastDraftKey(context);if(last)sessionStorage.setItem(last,w);draftState.value='saved'}catch{draftState.value='unavailable'}
 }
+async function switchScreen(next){if(busy.value||screen.value===next)return;if(screen.value==='report')await persistDraft();screen.value=next}
 function clearDraft(w=activeDraftShop){draftEpoch++;const k=operatorDraftKey(config.value?.draftContext,w);if(k)try{sessionStorage.removeItem(k)}catch{}draftState.value=''}
 function restoreRow(raw){
  const r=blank();if(!raw||typeof raw!=='object')return r
@@ -142,9 +144,9 @@ onBeforeUnmount(()=>{mounted=false;draftEpoch++})
 </script>
 <template>
  <main class="report-form" dir="rtl">
-  <header v-if="config" class="card title-card"><nav aria-label="تولیدیار"><button type="button" class="secondary" :aria-pressed="screen==='calculator'" @click="screen='calculator'">محاسبه مواد موردنیاز</button><button type="button" class="secondary" :aria-pressed="screen==='report'" @click="screen='report'">ثبت تولید روز</button></nav><p class="brand">توسعه تجهیز صبا</p><h1>{{screen==='calculator'?'محاسبه مواد موردنیاز':'گزارش روزانه تولید'}}</h1><p v-if="screen==='report'">ایستگاه کاری، محصول و تعداد واقعی امروز را وارد کنید. برای برش، مصرف پارچه و ضایعات را جدا بنویسید.</p><p v-if="shownDay" class="date"><span v-if="headerShop">کارگاه {{fa(headerShop)}} · </span>{{shownDay}}</p><p class="required-note">* سؤال ضروری</p></header>
+  <header v-if="config" class="card title-card"><nav aria-label="تولیدیار"><button type="button" class="secondary" :aria-pressed="screen==='calculator'"  :disabled="busy" @click="switchScreen('calculator')">محاسبه مواد موردنیاز</button><button type="button" class="secondary" :aria-pressed="screen==='report'"  :disabled="busy" @click="switchScreen('report')">ثبت تولید روز</button></nav><p class="brand">توسعه تجهیز صبا</p><h1>{{screen==='calculator'?'محاسبه مواد موردنیاز':'گزارش روزانه تولید'}}</h1><p v-if="screen==='report'">ایستگاه کاری، محصول و تعداد واقعی امروز را وارد کنید. برای برش، مصرف پارچه و ضایعات را جدا بنویسید.</p><p v-if="shownDay" class="date"><span v-if="headerShop">کارگاه {{fa(headerShop)}} · </span>{{shownDay}}</p><p class="required-note">* سؤال ضروری</p></header>
   <div v-if="loading" class="card" role="status">در حال آماده‌سازی فرم…</div>
-  <div v-else-if="!config" class="card"><p role="alert">{{error}}</p><a v-if="authError" class="primary" href="/login">ورود به حساب کارگاه</a><p v-if="authError">لینک اختصاصی کارگاه را از مسئول کارگاه دریافت کنید، یا بعد از ورود همین فرم را دوباره باز کنید.</p><button v-else class="primary" @click="load">تلاش دوباره</button></div>
+  <div v-else-if="!config" class="card"><p role="alert">{{error}}</p><a v-if="authError" class="primary" :href="workshopLoginHref(screen,route.query.workshop)">ورود به حساب کارگاه</a><p v-if="authError">لینک اختصاصی کارگاه را از مسئول کارگاه دریافت کنید، یا بعد از ورود همین فرم را دوباره باز کنید.</p><button v-else class="primary" @click="load">تلاش دوباره</button></div>
   <section v-else-if="screen==='calculator'" class="card"><h2>محاسبه مواد و اقلام</h2><label v-if="config.workshops.length>1">کارگاه<select v-model="calcShop"><option value="">انتخاب کنید</option><option v-for="w in config.workshops" :key="w.shop" :value="w.shop">کارگاه {{fa(w.shop)}}</option></select></label>
 <label>محصول<select v-model="calcCode"><option value="">انتخاب محصول</option><option v-for="p in calcProducts" :key="p.code" :value="p.code">{{p.name}}</option></select></label>
 <label v-if="calcChoices.length>1">مرحله تولید<select v-model="calcChoice"><option value="">انتخاب مرحله</option><option v-for="c in calcChoices" :key="c.station+'|'+c.stage" :value="c.station+'|'+c.stage">{{config.stations.find(s=>s.code===c.station)?.name}} · {{c.mode==='cut'?'برش':c.mode==='pack'?'بسته‌بندی':'کار مرحله‌ای'}}</option></select></label>

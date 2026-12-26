@@ -34,6 +34,11 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep "name='ir.saba.workshop'"
           test "$(stat -c%s "$APK")" -le 262144
+      - name: Check existing signing configuration (no key values)
+        env:
+          SABA_ANDROID_SIGNING: ${{ secrets.SABA_ANDROID_SIGNING }}
+        run: |
+          if [ -n "$SABA_ANDROID_SIGNING" ]; then echo "Persistent Saba signing secret configured."; else echo "Persistent Saba signing secret unavailable."; fi
       - name: Sign release and prepare private store
         if: github.ref == 'refs/heads/main'
         env:
@@ -41,7 +46,9 @@ jobs:
         run: |
           python3 - <<'PY'
           import base64,json,os,pathlib,subprocess,tempfile
-          cfg=json.loads(os.environ.pop('SABA_ANDROID_SIGNING',''))
+          secret=os.environ.pop('SABA_ANDROID_SIGNING','')
+          if not secret: raise SystemExit('Persistent Saba signing secret missing; no APK uploaded. Existing version preserved.')
+          cfg=json.loads(secret)
           env=dict(os.environ,SABA_SIGN_PASSWORD=cfg['password'])
           tool=pathlib.Path(os.environ['ANDROID_HOME'])/'build-tools/35.0.0'
           src='android/saba-workshop/app/build/outputs/apk/release/app-release-unsigned.apk'

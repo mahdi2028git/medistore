@@ -25,13 +25,14 @@ public class MainActivity extends Activity {
   // Existing query parameters are restricted to workshop, and the capability stays in the fragment.
   Uri.Builder b=Uri.parse(HOME).buildUpon().appendQueryParameter("mode",mode);
   String workshop=u.getQueryParameter("workshop");if("1".equals(workshop)||"2".equals(workshop))b.appendQueryParameter("workshop",workshop);
+  last=b.build().toString(); // fallback contains mode/workshop only; never retain the link fragment.
   if(u.getFragment()!=null)b.encodedFragment(u.getEncodedFragment());
   started=true;landing.setVisibility(View.GONE);top.setVisibility(View.VISIBLE);web.setVisibility(View.VISIBLE);link.setText("");web.loadUrl(b.build().toString());
  }
  Button btn(String caption,Runnable task){Button b=new Button(this);b.setText(caption);b.setOnClickListener(v->task.run());return b;}
  @Override public void onCreate(Bundle state){
   super.onCreate(state);LinearLayout base=new LinearLayout(this);base.setOrientation(LinearLayout.VERTICAL);base.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);base.setBackgroundColor(Color.WHITE);
-  top=new LinearLayout(this);top.setVisibility(View.GONE);top.addView(btn("بازگشت به فرم",()->{offline.setVisibility(View.GONE);if(!"/workshop-daily-report".equals(Uri.parse(web.getUrl()==null?HOME:web.getUrl()).getPath()))web.loadUrl(HOME);}));
+  top=new LinearLayout(this);top.setVisibility(View.GONE);top.addView(btn("بازگشت به فرم",()->{offline.setVisibility(View.GONE);if(!"/workshop-daily-report".equals(Uri.parse(web.getUrl()==null?HOME:web.getUrl()).getPath()))web.loadUrl(last);}));
   base.addView(top);FrameLayout body=new FrameLayout(this);base.addView(body,new LinearLayout.LayoutParams(-1,0,1));
   web=new WebView(this);web.setVisibility(View.GONE);WebSettings s=web.getSettings();s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setAllowFileAccessFromFileURLs(false);s.setAllowUniversalAccessFromFileURLs(false);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);s.setSaveFormData(false);
   CookieManager.getInstance().setAcceptCookie(true);CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);

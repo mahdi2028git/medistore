@@ -1,4 +1,5 @@
 <script setup>
+import {workshopLoginReturn} from '../shared/saba-workshop-login.mjs'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { beginWebOtp } from '../utils/one-time-code.mjs'
 const props=defineProps({linkMode:Boolean,online:{type:Boolean,default:true},embedded:Boolean,embeddedPhone:{type:String,default:''}})
@@ -83,7 +84,7 @@ async function verify(){
    const me=await $fetch('/api/me')
    if(me?.id!==r.user.id)throw Error('session not confirmed')
    const next=typeof route.query.next==='string'&&['cart','orders','account'].includes(route.query.next)?route.query.next:'account'
-   window.location.assign(next==='account'&&route.query.next!=='account'?'/account?home=1':'/'+next)
+   window.location.assign(workshopLoginReturn(route.query)||(next==='account'&&route.query.next!=='account'?'/account?home=1':'/'+next))
   }
  }catch(err){
   report(err,'تأیید کد انجام نشد.')
