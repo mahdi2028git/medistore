@@ -23,7 +23,7 @@ const periodLabel=d=>period.value==='daily'?fa(Number(d.period.slice(-2))):d.per
 </script>
 <template>
  <section class="trend-shell" dir="rtl" aria-labelledby="trend-title">
-  <header class="trend-hero"><div><small>پایش عملکرد واقعی</small><h2 id="trend-title">فراز و فرود تولید کارگاه‌ها</h2><p>مقایسه روند رسیدهای ثبت‌شده، به تفکیک کارگاه، مرحله و واحد؛ نه جمع مراحل متفاوت.</p></div><span class="hero-icon" aria-hidden="true">▥</span></header>
+  <header class="trend-hero"><div><small>پایش عملکرد واقعی</small><h2 id="trend-title">فراز و فرود تولید کارگاه‌ها</h2><p>مقایسه روند رسیدهای ثبت‌شده، به تفکیک کارگاه، مرحله و واحد؛ نه جمع مراحل متفاوت. مقیاس هر نمودار مستقل است.</p></div><span class="hero-icon" aria-hidden="true">▥</span></header>
   <div class="trend-controls">
    <label>کارگاه<select v-model="shop"><option value="all">همه کارگاه‌ها</option><option v-for="w in state.workshops" :key="w.shop" :value="w.shop">کارگاه {{fa(Number(w.shop))}}</option></select></label>
    <label>مرحله و واحد<select v-model="kind"><option value="all">همه مراحل (نمودار جداگانه)</option><option v-for="c in choices" :key="c.key" :value="c.key">{{c.label}}</option></select></label>
@@ -56,7 +56,7 @@ const periodLabel=d=>period.value==='daily'?fa(Number(d.period.slice(-2))):d.per
       <p v-if="period==='daily'&&detail(w,s).calendarClosed">طبق تقویم برنامه‌ریزی، این روز غیرکاری است؛ این موضوع به‌تنهایی دلیل مقدار تولید نیست.</p>
       <p v-if="period==='daily'&&detail(w,s).outage" class="observed">در گزارش تأییدشده همین کارگاه، بیشترین مدت قطعی برق ثبت‌شده: {{fa(detail(w,s).outage.maximumMinutes)}} دقیقه ({{fa(detail(w,s).outage.reports)}} گزارش؛ جمع نشده).</p>
       <p v-else-if="period==='daily'">گزارش تأییدشده قطعی برق برای این روز {{w.outagePartial?'در پوشش فعلی کامل نیست':'یافت نشد'}}.</p>
-      <p v-if="period==='monthly'&&detail(w,s).quantity!=null" class="observed">{{detail(w,s).outageReportedDays?fa(detail(w,s).outagePositiveDays)+' روز با قطعی برق از '+fa(detail(w,s).outageReportedDays)+' روز دارای گزارش تأییدشده':'گزارش تأییدشده قطعی برق در این ماه یافت نشد.'}}</p>
+      <p v-if="period==='monthly'&&detail(w,s).quantity!=null" class="observed">{{detail(w,s).outageReportedDays?fa(detail(w,s).outagePositiveDays)+' روز با قطعی برق از '+fa(detail(w,s).outageReportedDays)+' روز دارای گزارش تأییدشده':(w.outagePartial?'پوشش گزارش تأییدشده قطعی برق ناقص است.':'گزارش تأییدشده قطعی برق در این ماه یافت نشد.')}}</p>
       <p class="unknown">دلیل قطعی اوج یا کف، از جمله وضعیت دستگاه، مواد یا نیروی انسانی، از اطلاعات موجود اثبات نشده است. موارد بالا فقط زمینه ثبت‌شده‌اند.</p>
      </div>
     </article>
