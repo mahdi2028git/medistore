@@ -331,6 +331,21 @@ jobs:
           console.log('Anonymous manager cost scenario denied; no order or cost write.')
           JS
 
+      - name: Verify standalone workshop registration and retired task board
+        run: |
+          set -eu
+          base=https://meditoos.ir
+          curl --retry 5 --retry-all-errors --fail --max-time 25 -sS "$base/production/register" -o /tmp/workshop-registration.html
+          grep -q 'ثبت‌نام کارکنان و کارگاه‌ها' /tmp/workshop-registration.html
+          if grep -q 'تابلوی کارها' /tmp/workshop-registration.html; then exit 1; fi
+          for p in /production/team /dashboard/planning; do
+            target="$(curl -sS --max-time 25 -o /dev/null -w '%{redirect_url}' "$base$p")"
+            test "$target" = "$base/production/register"
+          done
+          status="$(curl -sS --max-time 25 -o /dev/null -w '%{http_code}' "$base/api/planning/workshop-registration")"
+          case "$status" in 401|403) ;; *) exit 1 ;; esac
+          echo 'Standalone workshop registration, task-board redirects and anonymous enrollment API denial verified.'
+          
       - name: Verify owner-only account directory denial
         run: |
           set -eu

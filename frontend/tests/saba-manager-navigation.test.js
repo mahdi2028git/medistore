@@ -11,8 +11,8 @@ test('manager tree is role-aware, short and scoped to genuine panel destinations
  const admin=sabaManagerGroups({manager:true,admin:true}).flatMap(g=>g.items)
  for(const list of [manager,admin]){
   assert.equal(new Set(list.map(x=>x.href)).size,list.length)
-  for(const path of ['/production?workshop=1','/production?workshop=2','/production/targets','/production/hourly-capacity','/production/cost','/production/settings','/production/reports','/production/team'])assert.ok(list.some(x=>x.href===path),path)
-  assert.ok(list.every(x=>x.text.length<30))
+  for(const path of ['/production?workshop=1','/production?workshop=2','/production/targets','/production/hourly-capacity','/production/cost','/production/settings','/production/reports'])assert.ok(list.some(x=>x.href===path),path)
+  assert.ok(list.every(x=>x.text.length<30));assert.ok(!list.some(x=>x.href.includes('/production/team')))
  }
  assert.ok(admin.some(x=>x.href==='/production/orders'))
  assert.ok(!manager.some(x=>x.href==='/production/orders'||x.href==='/dashboard'))

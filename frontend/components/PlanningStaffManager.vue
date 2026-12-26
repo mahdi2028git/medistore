@@ -32,7 +32,7 @@ async function copyInvite(){
  try{await navigator.clipboard.writeText(inviteLink.value);copyMessage.value='لینک کپی شد. آن را برای کاربر ارسال کنید.'}
  catch{copyMessage.value='لینک را از کادر بالا انتخاب و کپی کنید.'}
 }
-onMounted(()=>{inviteLink.value=new URL('/production/team',window.location.origin).href;load()})
+onMounted(()=>{inviteLink.value=new URL('/production/register',window.location.origin).href;load()})
 </script>
 <template>
  <section class="staff-panel" dir="rtl" aria-labelledby="staff-heading">
@@ -46,11 +46,11 @@ onMounted(()=>{inviteLink.value=new URL('/production/team',window.location.origi
    <div class="onboarding-link" :class="{highlight:searched&&!found}">
     <p v-if="searched&&!found"><strong>حساب تأییدشده‌ای با این راه ارتباطی پیدا نشد.</strong> از فرد بخواهید ابتدا حساب خود را بسازد و شماره یا ایمیلش را تأیید کند.</p>
     <p v-else>اگر فرد هنوز حساب ندارد، از این لینک برای ثبت‌نام و درخواست عضویت استفاده کند. حساب یا دسترسی مدیریتی از طرف او ساخته نمی‌شود.</p>
-    <label>لینک ثبت‌نام کارکنان<input :value="inviteLink" readonly dir="ltr" @focus="$event.target.select()"></label><div class="actions"><button type="button" :disabled="!inviteLink" @click="copyInvite">کپی لینک ثبت‌نام</button><a href="/production/team" target="_blank" rel="noopener">باز کردن صفحه ثبت‌نام</a></div>
+    <label>لینک ثبت‌نام کارکنان<input :value="inviteLink" readonly dir="ltr" @focus="$event.target.select()"></label><div class="actions"><button type="button" :disabled="!inviteLink" @click="copyInvite">کپی لینک ثبت‌نام</button><a href="/production/register" target="_blank" rel="noopener">باز کردن صفحه ثبت‌نام</a></div>
     <small v-if="copyMessage" role="status">{{copyMessage}}</small>
    </div>
   </section>
-  <div class="staff-filter"><label>وضعیت <select v-model="filter"><option value="all">همه کارکنان</option><option v-for="(label,k) in states" :key="k" :value="k">{{label}}</option></select></label><a href="/production/team">ثبت‌نام / درخواست عضویت کارکنان</a></div>
+  <div class="staff-filter"><label>وضعیت <select v-model="filter"><option value="all">همه کارکنان</option><option v-for="(label,k) in states" :key="k" :value="k">{{label}}</option></select></label><a href="/production/register">ثبت‌نام / درخواست عضویت کارکنان</a></div>
   <p v-if="busy" role="status">در حال بررسی…</p><p v-if="message" role="status">{{message}}</p>
   <p v-if="!busy&&!visible.length">کاربری با این وضعیت یافت نشد.</p>
   <article v-for="p in visible" :key="p.id" :id="'staff-row-'+p.id" class="staff-row" :class="{selected:p.id===selectedStaff}">
