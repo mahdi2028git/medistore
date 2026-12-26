@@ -1,5 +1,6 @@
 import {requireInternalProduction,requireSabaPlanningManager} from '../../utils/saba-internal-access.js'
 import {identity} from '../../utils/planning-team.js'
+import {readPaperHistory} from '../../utils/saba-paper-history.js'
 import {receivedWorkshopReports} from '../../utils/saba-received-reports.js'
 import {solar,tehranToday} from '../../../shared/saba-survey.mjs'
 import {readNativeReport,reviewLookupSql} from '../../../shared/saba-operator-report-review.mjs'
@@ -10,16 +11,19 @@ export default defineEventHandler(async event=>{
  const scope=method==='POST'?await requireSabaPlanningManager(event,true):await requireInternalProduction(event)
  const db=event.context.cloudflare?.env?.DB;if(!db)fail(503,'گزارش‌ها موقتاً قابل دریافت نیست')
  const today=tehranToday(),q=getQuery(event),month=q.month??today.slice(0,7)
- if(typeof month!=='string'||solar(month+'/01')!==month+'/01'||month>today.slice(0,7))fail(400,'ماه معتبر نیست')
+ if(!(method==='GET'&&month==='all')&&(typeof month!=='string'||solar(month+'/01')!==month+'/01'||month>today.slice(0,7)))fail(400,'ماه معتبر نیست')
  if(q.workshop!==undefined&&!scope.allowed.includes(q.workshop))fail(403,'دسترسی این کارگاه مجاز نیست')
  const names=new Set((await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('saba_cutting_daily','saba_daily_inbox','saba_google_approved','saba_operator_report_review_audit','saba_operator_report_void_audit_v1')").all()).results.map(r=>r.name))
  if(method==='GET'){
   const shops=q.workshop?[q.workshop]:scope.allowed,reports=[];let truncated=false,invalid=false
   for(const shop of shops){
-   const data=await receivedWorkshopReports(db,names,month,shop,today);truncated||=data.truncated;invalid||=data.invalid
+   const data=await receivedWorkshopReports(db,names,month==='all'?null:month,shop,today);truncated||=data.truncated;invalid||=data.invalid
    for(const r of data.reports)reports.push({id:r.recordId,shop,date:r.date,status:r.status,received:r.received,source:r.source,canVoid:canVoid(scope,r),canApprove:scope.manager===true&&r.native===true&&r.status==='pending',rows:r.rows.map(x=>({code:x.code,name:x.name,quantity:x.quantity,unit:x.unit,station:x.station,stage:x.stage??null,rollCount:x.rollCount??null,rollLengthMeters:x.rollLengthMeters??null,rollTotalMeters:x.rollTotalMeters??null}))})
   }
-  reports.sort((a,b)=>b.date.localeCompare(a.date)||Number(b.received??0)-Number(a.received??0))
+  const paper=await readPaperHistory(db,scope,{...(q.workshop?{workshop:q.workshop}:{}),...(month==='all'?{}:{month})}).catch(()=>({reports:[],invalid:true,truncated:false}))
+  truncated||=paper.truncated;invalid||=paper.invalid
+  for(const r of paper.reports)reports.push({...r,canVoid:false,canApprove:false})
+  reports.sort((a,b)=>(b.date??'').localeCompare(a.date??'')||Number(b.received??0)-Number(a.received??0))
   return {today,month,allowed:scope.allowed,manager:scope.manager,reports,truncated,invalid}
  }
  if(!/^application\/json(?:;\s*charset=utf-8)?$/i.test(getRequestHeader(event,'content-type')||'')||getRequestHeader(event,'content-encoding'))fail(415,'نوع درخواست معتبر نیست')

@@ -4,17 +4,19 @@ const safeCount=v=>Number.isSafeInteger(v)&&v>=0?v:null
 const safeMeters=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0?v:null
 const safeText=(v,max=160)=>typeof v==='string'?v.slice(0,max):''
 const parse=v=>{try{const x=JSON.parse(v);return x&&typeof x==='object'&&!Array.isArray(x)?x:null}catch{return null}}
-const dateOK=(date,month)=>typeof date==='string'&&solar(date)===date&&date.slice(0,7)===month
+const dateOK=(date,month,today)=>typeof date==='string'&&solar(date)===date&&(month===null?date<=today:date.slice(0,7)===month)
 const status=v=>['pending','approved','rejected'].includes(v)?v:'unknown'
 const rowOf=(p,qty)=>({code:safeText(p.productCode??p.code,32),name:safeText(p.productName),station:safeText(p.station,16),unit:safeText(p.unit,16),quantity:safeCount(qty),netMeters:safeMeters(p.netFabricMeters),wasteMeters:safeMeters(p.wasteMeters),cutLengthMeters:safeMeters(p.cutLengthMeters),cutLengths:safeCount(p.cutLengths),rollCount:safeCount(p.rollCount)})
 const reference=(date,p)=>[date,p.workshop,p.station,p.productCode,p.unit,p.reportReference].join('|')
 export async function receivedWorkshopReports(db,names,month,workshop,today=tehranToday()){
  const reports=[];let truncated=false,invalid=false
+ const dateFilter=field=>month===null?' AND '+field+'<=?':' AND substr('+field+',1,7)=?'
+ const dateArg=month===null?today:month
  const safeLimit=list=>{if(list.length>1000)truncated=true;return list.slice(0,1000)}
  if(names.has('saba_cutting_daily')){
-  const {results}=await db.prepare("SELECT rowid AS stable_id,day AS date,payload,created_at AS received FROM saba_cutting_daily WHERE json_valid(payload) AND CAST(json_extract(payload,'$.workshop') AS TEXT)=? AND substr(day,1,7)=? ORDER BY day DESC,created_at DESC LIMIT 1001").bind(workshop,month).all()
+  const {results}=await db.prepare("SELECT rowid AS stable_id,day AS date,payload,created_at AS received FROM saba_cutting_daily WHERE json_valid(payload) AND CAST(json_extract(payload,'$.workshop') AS TEXT)=?"+dateFilter('day')+" ORDER BY day DESC,created_at DESC LIMIT 1001").bind(workshop,dateArg).all()
   const records=[]
-  for(const raw of safeLimit(results)){const p=parse(raw.payload);if(!p||String(p.workshop)!==workshop||!dateOK(raw.date,month)||!['packing-report','packing-approval','handoff'].includes(p.recordType)){invalid=true;continue}records.push({date:raw.date,received:raw.received,recordId:String(raw.stable_id),p})}
+  for(const raw of safeLimit(results)){const p=parse(raw.payload);if(!p||String(p.workshop)!==workshop||!dateOK(raw.date,month,today)||!['packing-report','packing-approval','handoff'].includes(p.recordType)){invalid=true;continue}records.push({date:raw.date,received:raw.received,recordId:String(raw.stable_id),p})}
   const approvals=new Map(),reportsByRef=new Map()
   for(const r of records){if(!r.p.reportReference)continue;const key=reference(r.date,r.p);if(r.p.recordType==='packing-approval')approvals.set(key,r);if(r.p.recordType==='packing-report')reportsByRef.set(key,r)}
   const matches=(a,b)=>a&&b&&safeCount(a.p.approvedCount)!==null&&safeCount(a.p.approvedCount)===safeCount(b.p.packedQuantity)
@@ -31,9 +33,9 @@ export async function receivedWorkshopReports(db,names,month,workshop,today=tehr
  if(names.has('saba_daily_inbox')){
   const audit=names.has('saba_operator_report_review_audit')
   const fields=audit?',a.decision AS audited_decision,a.reviewed,a.reviewer_kind':',NULL AS audited_decision,NULL AS reviewed,NULL AS reviewer_kind'
-  const sql="SELECT i.rowid AS stable_id,i.request_id,i.received,i.status,i.payload"+fields+" FROM saba_daily_inbox i "+(audit?'LEFT JOIN saba_operator_report_review_audit a ON a.request_id=i.request_id AND a.original_payload=i.payload ':'')+"WHERE json_valid(i.payload) AND CAST(json_extract(i.payload,'$.shop') AS TEXT)=? AND substr(json_extract(i.payload,'$.date'),1,7)=? ORDER BY i.received DESC LIMIT 1001"
-  const {results}=await db.prepare(sql).bind(workshop,month).all()
-  for(const raw of safeLimit(results)){const p=parse(raw.payload);if(!p||String(p.shop)!==workshop||!dateOK(p.date,month)||!Array.isArray(p.rows)||!p.rows.length){invalid=true;continue}
+  const sql="SELECT i.rowid AS stable_id,i.request_id,i.received,i.status,i.payload"+fields+" FROM saba_daily_inbox i "+(audit?'LEFT JOIN saba_operator_report_review_audit a ON a.request_id=i.request_id AND a.original_payload=i.payload ':'')+"WHERE json_valid(i.payload) AND CAST(json_extract(i.payload,'$.shop') AS TEXT)=?"+dateFilter("json_extract(i.payload,'$.date')")+" ORDER BY i.received DESC LIMIT 1001"
+  const {results}=await db.prepare(sql).bind(workshop,dateArg).all()
+  for(const raw of safeLimit(results)){const p=parse(raw.payload);if(!p||String(p.shop)!==workshop||!dateOK(p.date,month,today)||!Array.isArray(p.rows)||!p.rows.length){invalid=true;continue}
    if(p.version==='internal-report-v1'){
     // Voided native reports retain their original payload and audit, but never project to production.
     if(raw.status==='voided')continue
@@ -48,9 +50,9 @@ export async function receivedWorkshopReports(db,names,month,workshop,today=tehr
   }
  }
  if(names.has('saba_google_approved')){
-  const {results}=await db.prepare("SELECT rowid AS stable_id,report_date AS date,shop,product_code,unit,approved,received,payload FROM saba_google_approved WHERE shop=? AND substr(report_date,1,7)=? ORDER BY report_date DESC,received DESC LIMIT 1001").bind(Number(workshop),month).all()
+  const {results}=await db.prepare("SELECT rowid AS stable_id,report_date AS date,shop,product_code,unit,approved,received,payload FROM saba_google_approved WHERE shop=?"+dateFilter('report_date')+" ORDER BY report_date DESC,received DESC LIMIT 1001").bind(Number(workshop),dateArg).all()
   const groups=new Map()
-  for(const raw of safeLimit(results)){const p=parse(raw.payload);if(!p||String(raw.shop)!==workshop||!dateOK(raw.date,month)||p.date!==raw.date||String(p.shop)!==workshop||p.productCode!==raw.product_code||p.unit!==raw.unit||p.approved!==raw.approved||safeCount(raw.approved)===null||typeof p.reportId!=='string'){invalid=true;continue}
+  for(const raw of safeLimit(results)){const p=parse(raw.payload);if(!p||String(raw.shop)!==workshop||!dateOK(raw.date,month,today)||p.date!==raw.date||String(p.shop)!==workshop||p.productCode!==raw.product_code||p.unit!==raw.unit||p.approved!==raw.approved||safeCount(raw.approved)===null||typeof p.reportId!=='string'){invalid=true;continue}
    const key=raw.date+'|'+p.reportId
    if(!groups.has(key))groups.set(key,{recordId:p.reportId,date:raw.date,source:'google',kind:'packing',status:'approved',received:raw.received,rows:[]})
    groups.get(key).rows.push({...rowOf(p,raw.approved),recordId:typeof p.rowId==='string'?p.reportId+':'+p.rowId:String(raw.stable_id)})
