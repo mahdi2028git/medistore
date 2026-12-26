@@ -12,7 +12,7 @@ export function assignedCustomerHome(member){
  return {state,role:'customer',affiliation:null,label:'مشتری',path:account}
 }
 export function safeCustomerHome(profile){
- const paths=[account,planning,'/production/management','/production?workshop=1','/production?workshop=2',...Object.values(workshopHomes)]
+ const paths=[account,planning,'/production/management','/production/staff','/production?workshop=1','/production?workshop=2',...Object.values(workshopHomes)]
  const old={'/production/team':planning,'/production/team-archive':planning,'/dashboard/planning':planning,'/dashboard/planning-legacy':planning,'/workshop-daily-report?workshop=1':workshopHomes.workshop1,'/workshop-daily-report?workshop=2':workshopHomes.workshop2}
  const target=old[profile?.path]??profile?.path
  return profile?.state==='active'&&paths.includes(target)?target:account

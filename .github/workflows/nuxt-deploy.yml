@@ -101,16 +101,29 @@ jobs:
             sleep 4
           done
           exit 1
-      - name: Verify production owner sign-in return is offered without exposing data
+      - name: Verify production redirects anonymous browser to existing manager sign-in
         run: |
+          set -eu
+          base=https://meditoos.ir
+          url="$base/production?workshop=1&month=1405%2F10"
           for attempt in $(seq 1 8); do
-            status="$(curl --max-time 25 -sS -H 'Accept: text/html' 'https://meditoos.ir/production?workshop=1&month=1405%2F10' -o /tmp/saba-owner-return.html -w '%{http_code}')"
-            caption=no; return_query=no; grep -q 'ورود مدیر اصلی صبا' /tmp/saba-owner-return.html && caption=yes || true; grep -q 'production_return=%2Fproduction%3Fworkshop%3D1' /tmp/saba-owner-return.html && return_query=yes || true
-            echo "owner gate status=$status caption=$caption return_query=$return_query"
-            if { [ "$status" = 401 ] || [ "$status" = 403 ]; } && [ "$caption" = yes ] && [ "$return_query" = yes ]; then exit 0; fi
+            result="$(curl --max-time 25 -sS -H 'Accept: text/html' "$url" -o /dev/null -w '%{http_code} %{redirect_url}')"
+            echo "owner gate $result"
+            case "$result" in "302 $base/dashboard?mode=owner&production_return=%2Fproduction%3Fworkshop%3D1"*) break ;; esac
             sleep 4
           done
-          exit 1
+          case "$result" in "302 $base/dashboard?mode=owner&production_return=%2Fproduction%3Fworkshop%3D1"*) ;; *) exit 1 ;; esac
+          target="${result#* }"
+          curl --fail --max-time 25 -sS "$target" -o /tmp/owner-signin.html
+          grep -q 'ورود به مدیریت مدیتوس' /tmp/owner-signin.html
+          grep -q 'ورود کارکنان با ایمیل یا شماره تلفن' /tmp/owner-signin.html
+      - name: Verify email authentication endpoints deny unsafe origin without sending email
+        run: |
+          set -eu
+          for p in auth-start auth-finish; do
+            status="$(curl -sS --max-time 25 -o /dev/null -w '%{http_code}' -X POST -H 'Origin: https://example.invalid' -H 'Content-Type: application/json' --data '{}' "https://meditoos.ir/api/customer-email/$p")"
+            test "$status" = 403
+          done
       - name: Verify public API
         run: curl --fail --retry 8 --retry-all-errors --retry-delay 5 https://medistore-nuxt.mahdigithub28.workers.dev/api/products
       - name: Verify production page and private timeline after deployment

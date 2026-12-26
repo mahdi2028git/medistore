@@ -1,4 +1,5 @@
 import {emailPilotEnabled,emailPublicEnabled,emailPrivate} from '../../utils/customer-email-pilot'
+import {emailAuthEnabled} from '../../utils/customer-email-auth.js'
 import {runArmedResendProbe} from '../../utils/customer-email-probe.mjs'
 export default defineEventHandler(async event=>{
  emailPrivate(event)
@@ -9,5 +10,5 @@ export default defineEventHandler(async event=>{
   if(typeof ctx?.waitUntil==='function')ctx.waitUntil(job)
   else await job
  }
- return {enabled:emailPilotEnabled(event),publicEnabled:emailPublicEnabled(event)}
+ return {enabled:emailPilotEnabled(event),publicEnabled:emailPublicEnabled(event),authEnabled:emailAuthEnabled(event)}
 })

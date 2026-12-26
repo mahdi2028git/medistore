@@ -165,7 +165,7 @@ onBeforeUnmount(()=>{mobileViewport?.removeEventListener('change',onMenuResize);
  <a href="/" class="manager-login-back">بازگشت به فروشگاه</a>
  <img src="/meditoos-icon.png" alt="مدیتوس" width="72" height="72">
  <h1>ورود به مدیریت مدیتوس</h1>
- <p>با حساب مدیر وارد داشبورد فروشگاه شوید.</p>
+ <p>با حساب مجاز وارد شوید.</p><a class="manager-customer-login" href="/login">ورود کارکنان با ایمیل یا شماره تلفن</a><h2 class="owner-password-heading">ورود مدیر اصلی با رمز عبور</h2>
  <form @submit.prevent="adminLogin">
  <label>ایمیل مدیر<input v-model.trim="adminEmail" type="email" autocomplete="username" required maxlength="254"></label>
  <label>رمز عبور<input v-model="adminPassword" :type="adminShowPassword?'text':'password'" autocomplete="current-password" required maxlength="128"></label>
@@ -357,5 +357,6 @@ onBeforeUnmount(()=>{mobileViewport?.removeEventListener('change',onMenuResize);
  .admin-navigation .side-link{min-height:44px}
 }
 .saba-dash-nav{margin:14px 0;padding:14px;border:1px solid #dce8e7;border-radius:12px;background:white}.saba-dash-nav h3{margin:0 0 8px;font-size:15px}.saba-dash-nav summary{font-weight:700;color:#255a59;padding:8px}.saba-dash-links{display:flex;flex-wrap:wrap;gap:8px}.saba-dash-links a{display:inline-flex;align-items:center;min-height:44px;background:#edf6f3;color:#075c58;border-radius:9px;padding:8px 11px;text-decoration:none;font-size:13px}.production-gateway{display:flex;align-items:center;gap:15px;min-width:0;padding:16px 20px;margin:12px 0 20px;border-radius:16px;background:linear-gradient(120deg,#063d56,#076c68);color:#fff;text-decoration:none;box-shadow:0 6px 18px #123c4e24;border:1px solid #0e817a}.production-gateway>span:nth-child(2){display:grid;gap:4px;flex:1;min-width:0}.production-gateway strong{font-size:clamp(18px,3vw,24px);line-height:1.5}.production-gateway small{color:#d5eeeb;font-size:12px}.production-gateway-icon{display:grid;place-items:center;flex:0 0 46px;height:46px;background:#ffffff20;border-radius:12px;font-size:30px}.production-gateway-action{padding:8px 12px;border:1px solid #b5d8d1;border-radius:10px;font-size:13px;font-weight:700;white-space:nowrap}.production-gateway:focus-visible{outline:3px solid #44bdb2;outline-offset:3px}.production-gateway:hover{filter:brightness(1.08)}@media(max-width:540px){.production-gateway{flex-wrap:wrap;padding:13px;gap:9px}.production-gateway-action{width:100%;text-align:center}.production-gateway-icon{flex-basis:40px;height:40px}}
+.manager-customer-login{display:block;width:100%;box-sizing:border-box;text-align:center;padding:12px;border-radius:10px;background:#087d79;color:#fff;text-decoration:none;font-weight:700;margin:12px 0}.owner-password-heading{font-size:15px;margin-top:18px;color:#365865}
 </style>
 
