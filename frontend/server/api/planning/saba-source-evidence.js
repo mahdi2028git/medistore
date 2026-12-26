@@ -1,6 +1,6 @@
 import {requireSabaPlanningManager} from '../../utils/saba-internal-access.js'
 import {solar,digits,tehranToday} from '../../../shared/saba-survey.mjs'
-const kinds=['formula','product','consumption','receipt','cut-note']
+const kinds=['formula','order-bom','product','consumption','receipt','cut-note']
 const norm=s=>digits(s??'').normalize('NFKC').replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/[\u200c\s]+/g,' ').trim().toLowerCase()
 export default defineEventHandler(async event=>{
  if(getMethod(event)!=='GET')throw createError({statusCode:405})
