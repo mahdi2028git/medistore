@@ -1,0 +1,17 @@
+import { readFileSync } from 'node:fs';
+import assert from 'node:assert/strict';
+const src=readFileSync(new URL('./index.mjs',import.meta.url),'utf8');
+const f=src.slice(src.indexOf('const bytes64='),src.indexOf('async function broadcastPush'));
+const {sendPush,pushEndpoint}=new Function(f+'\nreturn {sendPush,pushEndpoint}')();
+const key=await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify']);
+const jwk=await crypto.subtle.exportKey('jwk',key.privateKey);
+const writes=[];const env={PUSH_VAPID_JWK:JSON.stringify(jwk),DB:{prepare(sql){return {bind(...args){writes.push([sql,args]);return {run:async()=>({meta:{changes:1}})}}}}}};
+const endpoint='https://fcm.googleapis.com/fcm/send/test-only-not-a-real-subscription';
+let calls=[];globalThis.fetch=async (url,options)=>{ calls.push([url,options]);assert.equal(options.redirect,'manual');assert.match(options.headers.Authorization,/^vapid t=/);return new Response(null,{status:201})};
+assert.equal(await sendPush(env,endpoint),201);assert.equal(calls.length,1);assert.equal(writes.at(-1)[1][0],201);
+globalThis.fetch=async(url,options)=>{assert.equal(options.redirect,'manual');return new Response(null,{status:302,headers:{Location:'https://example.invalid/'}})};
+assert.equal(await sendPush(env,endpoint),302);assert.equal(writes.at(-1)[1][0],302);
+globalThis.fetch=async()=>new Response(null,{status:410});assert.equal(await sendPush(env,endpoint),410);assert.match(writes.at(-1)[0],/DELETE/);
+globalThis.fetch=async()=>{throw new TypeError('network failure')};assert.equal(await sendPush(env,endpoint),0);assert.equal(writes.at(-1)[1][0],0);
+assert.equal(pushEndpoint('https://evil.example/fcm/send/token'),null);assert.equal(await sendPush(env,'https://evil.example/fcm/send/token'),400);
+const line=src.split('\n').find(l=>l.startsWith('const PUSH_CLIENT='));const js=new Function(line+';return PUSH_CLIENT')();new Function(js);assert.match(js,/e.status===429/);assert.match(js,/e.status===404/);console.log('PASS: accepted, redirect never forwarded, expired subscription, network failure, allowlist, client status and syntax');
