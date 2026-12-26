@@ -3,7 +3,7 @@ import {observedDailyCapacity} from '../../utils/saba-observed-daily-capacity.js
 import {requireInternalProduction} from '../../utils/saba-internal-access.js'
 import {scopedWorkshop} from '../../../shared/saba-internal-access.mjs'
 import {validPlanScope} from '../../../shared/saba-production-settings.mjs'
-import {manualTargetCatalog,normalizeManualTargets,observedMonthlyTarget} from '../../../shared/saba-product-targets.mjs'
+import {manualTargetCatalog,normalizeManualTargets,observedMonthlyTarget,partitionManualTargets} from '../../../shared/saba-product-targets.mjs'
 import {tehranToday} from '../../../shared/saba-survey.mjs'
 import {readManualProductionTargets,saveManualProductionTargets,effectiveManualProductionTargets} from '../../utils/saba-product-targets.js'
 import {savedProductionPlan} from '../../utils/saba-production-settings.js'
@@ -22,11 +22,13 @@ export default defineEventHandler(async event=>{
  if(method==='GET'&&q.capacity==='1'&&q.catalog===undefined)return {month,shop,dailyCapacity:await readTargetDailyCapacity(db,shop,month)}
  const stored=await readManualProductionTargets(db,shop,month)
  const closed=(await savedProductionPlan(db,month,shop))?.plan?.closed??[]
- const initial={month,shop,...stored,closed,canManage:scope.manager}
- if(method==='GET'&&q.catalog===undefined)return {...initial,effective:await effectiveManualProductionTargets(db,shop,month,stored)}
+ if(method==='GET'&&q.catalog===undefined&&!stored.rows.length)return {month,shop,...stored,closed,canManage:scope.manager,effective:[]}
  const raw=await readPlannerGoods(db)
  if(!raw?.length)fail(503,'فهرست کالا در دسترس نیست')
  const goods=plannerCatalog(raw,sabaGoods,registrationSeed)
+ const {valid,held}=partitionManualTargets(stored.rows,goods,shop)
+ const initial={month,shop,...stored,rows:valid,closed,canManage:scope.manager,...(scope.manager?{heldCount:held.length}:{})}
+ if(method==='GET'&&q.catalog===undefined)return {...initial,effective:await effectiveManualProductionTargets(db,shop,month,{...stored,rows:valid})}
  if(method==='GET'){
   const {results}=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('saba_sepidar_daily_receipts','saba_commercial_demand_v1')").all(),names=new Set(results.map(r=>r.name))
   const receipts=names.has('saba_sepidar_daily_receipts')?(await db.prepare("SELECT event_id,workshop,receipt_date,source_as_of,product_code,center_code,final_equivalent,source_unit,display_unit,receipt_quantity FROM saba_sepidar_daily_receipts WHERE workshop=? AND receipt_date<? AND receipt_date<=? AND final_equivalent=1 ORDER BY receipt_date,event_id LIMIT 5001").bind(shop,month+'/01',tehranToday()).all()).results:[]
@@ -40,7 +42,7 @@ export default defineEventHandler(async event=>{
  const body=await readBody(event)
  if(!body||JSON.stringify(body).length>200000||!Number.isSafeInteger(body.expectedRevision)||body.expectedRevision<0)fail(400,'نسخه یا حجم درخواست نامعتبر است')
  let rows;try{rows=normalizeManualTargets(body.rows,goods,month,shop)}catch(e){fail(400,e.message)}
- const saved=await saveManualProductionTargets(db,shop,month,body.expectedRevision,rows)
+ const saved=await saveManualProductionTargets(db,shop,month,body.expectedRevision,[...rows,...held])
  if(!saved)fail(409,'هدف‌ها تغییر کرده‌اند؛ نسخه جدید را بارگیری کنید')
- return {...initial,...saved}
+ return {...initial,...saved,rows}
 })
