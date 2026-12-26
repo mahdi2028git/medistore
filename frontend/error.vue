@@ -1,11 +1,24 @@
 <script setup>
-import {safeProductionReturn,productionOwnerLoginHref} from './shared/saba-production-login.mjs'
 const props=defineProps({error:Object})
 const request=useRequestURL()
+// Nuxt's error shell is independently compiled; no external module import.
+// The actual owner gateway revalidates the exact allowed return route.
+function safeErrorReturn(value){
+ if(typeof value!=='string'||value.length>1000)return null
+ try{
+  const url=new URL(value,'https://meditoos.ir')
+  if(url.origin!=='https://meditoos.ir'||!(/^(?:\/production(?:\/|$)|\/dashboard\/(?:production(?:\/|$)|saba-[a-z-]+(?:\/|$)|planning(?:-legacy)?(?:\/|$))|\/surveys(?:\/|$)|\/workshop-daily-report(?:\/|$))/.test(url.pathname)))return null
+  const allowed=new Set(['workshop','month','date','source','kind','code','unit','stage','monthly','page','mode','view','model'])
+  const q=new URLSearchParams()
+  for(const [k,v] of url.searchParams)if(allowed.has(k)&&v.length<=160&&!q.has(k))q.set(k,v)
+  return url.pathname+(q.size?'?'+q.toString():'')
+ }catch{return null}
+}
+function productionOwnerLoginHref(value){return '/dashboard?mode=owner&production_return='+encodeURIComponent(value??'/production')}
 const productionReturn=computed(()=>{
  const raw=props.error?.url
  const relative=typeof raw==='string'&&raw.startsWith('https://meditoos.ir/')?raw.slice('https://meditoos.ir'.length):raw
- return safeProductionReturn(relative)||safeProductionReturn(request.pathname+request.search)
+ return safeErrorReturn(relative)||safeErrorReturn(request.pathname+request.search)
 })
 const accessDenied=computed(()=>[401,403].includes(Number(props.error?.statusCode))&&!!productionReturn.value)
 </script>
