@@ -1,7 +1,8 @@
 <script setup>
 import {computed,ref,watch,useId} from 'vue'
-import {packageTitle,supplementaryProductPhotos} from '../utils/storefront-product-media.mjs'
-import {previewPhotoCandidates,samplePreviewCandidates,inlinePreviewFor} from '../utils/storefront-inline-thumbnails.mjs'
+import {supplementaryProductPhotos} from '../utils/storefront-product-media.mjs'
+import {previewPhotoCandidates,inlinePreviewFor} from '../utils/storefront-inline-thumbnails.mjs'
+import CatalogLabelVisual from './CatalogLabelVisual.vue'
 import {productParts} from '../utils/product-diagrams.js'
 const props=defineProps({product:{type:Object,required:true},compact:Boolean,preferPhoto:Boolean,photoOnly:Boolean})
 const emit=defineEmits(['photo-unavailable'])
@@ -9,12 +10,7 @@ const failed=ref([])
 const photoUrls=computed(()=>(props.preferPhoto||props.photoOnly)?previewPhotoCandidates(props.product,props.compact):[])
 const photo=computed(()=>photoUrls.value.find(url=>!failed.value.includes(url))||null)
 const markPhotoFailed=()=>{if(photo.value)failed.value=[...failed.value,photo.value];if(props.photoOnly&&!photo.value)emit('photo-unavailable',props.product.id)}
-const sampleFailed=ref([])
-const sampleUrls=computed(()=>samplePreviewCandidates(props.compact))
-const samplePhoto=computed(()=>sampleUrls.value.find(url=>!sampleFailed.value.includes(url))||null)
-const markSampleFailed=()=>{if(samplePhoto.value)sampleFailed.value=[...sampleFailed.value,samplePhoto.value]}
-const retryPhoto=()=>{failed.value=[];sampleFailed.value=[]}
-const sample=computed(()=>props.preferPhoto&&!photo.value&&samplePhoto.value?packageTitle(props.product):'')
+const retryPhoto=()=>{failed.value=[]}
 const extraPhotos=computed(()=>props.compact?[]:supplementaryProductPhotos(props.product))
 const isStaticPhoto=path=>photo.value===path||photo.value===inlinePreviewFor(path)
 const parts=computed(()=>productParts(props.product))
@@ -37,12 +33,7 @@ function choose(key){if(!props.compact){active.value=active.value===key?null:key
   <img :class="{'pv-set':isStaticPhoto('/media/products/2078834-set.webp'),'pv-drape':isStaticPhoto('/media/products/2078097-drape.webp')}" :key="photo" :src="photo" class="catalog-product-photo" :alt="product.name" width="600" height="600" :loading="compact?'lazy':'eager'" decoding="async" @error="markPhotoFailed">
   <div v-if="extraPhotos.length" class="pv-photo-extras" dir="rtl"><a v-for="extra in extraPhotos" :key="extra.url" :href="extra.url" target="_blank" rel="noopener"><img :src="extra.url" :alt="extra.caption" loading="lazy" decoding="async" width="300" height="225"><small>{{extra.caption}}</small></a></div>
   </span>
-  <span v-else-if="!photoOnly&&sample" class="pv-pack" role="img" :aria-label="'نمونه بسته‌بندی '+sample">
-    <span class="pv-print"><img class="pv-pack-base"  :src="samplePhoto" :key="samplePhoto" alt="" width="1536" height="1152" :loading="compact?'lazy':'eager'" @error="markSampleFailed">
-    <span class="pv-title" dir="rtl" :class="{'pv-long':sample.length>30}">{{ sample }}</span>
-    </span>
-    <span class="pv-tag" dir="rtl">نمونه بسته‌بندی</span>
-  </span>
+  <CatalogLabelVisual v-else-if="!photoOnly&&preferPhoto" :product="product" :compact="compact"/>
   <template v-else-if="!photoOnly&&parts.length">
     <div v-if="!compact" class="pv-heading"><div><small>تصویر شماتیک اجزای محصول</small><h3>{{product.name}}</h3></div><span>{{count.toLocaleString('fa-IR')}} جزء</span></div>
     <div class="pv-stage"><div v-if="!compact" class="pv-stagebar"><span>● {{selected?'نمای نزدیک جزء':'نمای تفکیکی محصول'}}</span><span>{{count.toLocaleString('fa-IR')}} جزء</span></div><div class="pv-art" :class="{'pv-zoomed':zoom>1}">
@@ -95,7 +86,6 @@ function choose(key){if(!props.compact){active.value=active.value===key?null:key
   </template>
   <div v-else-if="!photoOnly" class="pv-empty">نمای تصویری این محصول هنوز ثبت نشده است.</div>
   <button v-if="!photoOnly && !compact && (failed.length||sampleFailed.length) && !photo" type="button" class="pv-retry" @click="retryPhoto">بارگذاری دوباره عکس</button>
-  <small v-if="!photoOnly && sample && !compact" class="pv-caption">نام کالا روی عکس نمونه درج شده است. تعداد، سری ساخت و تاریخ روی عکس مربوط به بستهٔ نمونه است.</small>
 </div>
 </template>
 <style scoped>
@@ -106,16 +96,8 @@ function choose(key){if(!props.compact){active.value=active.value===key?null:key
 @media(max-width:600px){.pv-art{padding:5px}.pv-controls button{font-size:12px;padding:7px 10px}}
  .pv:not(.pv-mini){padding:clamp(10px,2vw,20px);background:#fff;border:1px solid #e0eaed;border-radius:20px}.pv-heading{align-items:center;margin-bottom:12px}.pv-heading h3{color:#143d4c;font-weight:800}.pv-stage{overflow:hidden;border:1px solid #d5e5e9;border-radius:18px;background:radial-gradient(ellipse at 50% 35%,#fff 0%,#edf5f6 65%,#e0ebee 100%)}.pv-stagebar,.pv-stagefoot{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:10px 14px;font-size:12px;color:#42636e}.pv-art{background:transparent;padding:10px 14px;overflow:auto;direction:ltr;overscroll-behavior-x:contain}.pv-art svg{max-height:360px;transition:width .22s ease-out;max-width:none;min-width:0}.pv-zoomed svg{max-height:none}.pv-part>g{transform-box:fill-box;transform-origin:center;transition:transform .24s ease}.pv-part:hover>g,.pv-part:focus-visible>g{transform:translateY(-3px)}.pv-zoom{display:flex;align-items:center;gap:9px;direction:ltr}.pv-zoom button{font:600 19px Tahoma,Arial;background:#fff;color:#245465;border:1px solid #c9dade;border-radius:8px;width:36px;height:36px;cursor:pointer}.pv-zoom button:disabled{opacity:.42;cursor:default}.pv-zoom span{min-width:43px;text-align:center}.pv-info{padding:14px;border-inline-start:3px solid #087e83}.pv-mini .pv-stage{border:0;background:transparent}.pv-mini .pv-art{overflow:hidden}.pv-mini .pv-art svg{height:110px}.pv-note{line-height:1.9}@media(min-width:800px){.pv:not(.pv-mini) .pv-art svg{max-width:660px}.pv:not(.pv-mini) .pv-zoomed svg{max-width:none}}@media(max-width:600px){.pv-stagebar,.pv-stagefoot{padding:8px}.pv-art{padding:4px}}@media(prefers-reduced-motion:reduce){.pv-art svg,.pv-part>g{transition:none}}
 
-.pv-pack{position:relative;width:100%;max-width:780px;margin:auto;overflow:hidden;border-radius:12px;container-type:inline-size;display:block;direction:ltr}
-.pv-pack img.pv-pack-base{display:block;width:100%;height:auto;max-height:none;aspect-ratio:4/3}
-.pv-pack .pv-title{position:absolute;left:41.95%;top:52.9%;width:29.65%;height:11.65%;transform:rotate(4.5deg);background:#c4c0b9 url('/media/products/paper.webp') center/100% 100%;display:flex;align-items:center;justify-content:center;text-align:center;color:#191612;font:700 2.38cqw/1.35 Tahoma,Arial,sans-serif;box-shadow:0 0 .25cqw .16cqw #c2bfb9;overflow:hidden;white-space:normal;letter-spacing:normal}
-.pv-pack .pv-long{font-size:1.68cqw}
-.pv-pack .pv-tag{position:absolute;bottom:4%;right:3%;background:#fff;color:#24424a;font:normal clamp(10px,2.6cqw,14px)/1.7 Tahoma,sans-serif;border-radius:5px;padding:0 5px}
-.pv-mini .pv-pack{max-width:147px}
-.pv-caption{display:block;color:#48616a;font-size:12px;line-height:1.8;margin-top:8px}
 
-.pv-print{display:block;position:relative;transform:rotate(-4.5deg) scale(1.13);direction:ltr}
-.pv .pv-print img.pv-pack-base{border-radius:0}
+
 .pv .pv-original{display:block;overflow:hidden;border-radius:14px;direction:ltr}
 .pv-original img.pv-set{transform:rotate(-3deg) scale(1.08)}
 .pv-original img.pv-drape{transform:rotate(3.8deg) scale(1.1)}

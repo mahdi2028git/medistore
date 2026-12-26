@@ -1,13 +1,14 @@
 <script setup>
 import {computed,ref} from 'vue'
-import {additionalProductionProducts,additionalProductGroups,additionalProductBySlug,searchAdditionalProducts} from '../shared/saba-additional-public-catalog.mjs'
+import CatalogLabelVisual from './CatalogLabelVisual.vue'
+import {publicAdditionalProductionProducts as additionalProductionProducts,publicAdditionalProductGroups as additionalProductGroups,publicAdditionalProductBySlug as additionalProductBySlug} from '../shared/saba-finished-public-catalog.mjs'
 import {storefrontSearchResults} from '../utils/storefront-header-search.mjs'
 const props=defineProps({query:{type:String,default:''},compact:{type:Boolean,default:false},detailSlug:{type:String,default:''}})
-const localQuery=ref(''),group=ref(''),limit=ref(6)
+const localQuery=ref(''),group=ref('')
 const routeFor=p=>'/production-catalog?model='+encodeURIComponent(p.slug)
 const selected=computed(()=>additionalProductBySlug(props.detailSlug))
-const results=computed(()=>{const q=props.compact?props.query:localQuery.value;return q.trim()?storefrontSearchResults([],q,{group:group.value||'همه محصولات'}).map(r=>r.product):searchAdditionalProducts('',group.value)})
-const visible=computed(()=>props.compact&&!props.query.trim()?results.value.slice(0,limit.value):results.value)
+const results=computed(()=>{const q=props.compact?props.query:localQuery.value;return q.trim()?storefrontSearchResults([],q,{group:group.value||'همه محصولات'}).map(r=>r.product):additionalProductionProducts.filter(p=>!group.value||p.group===group.value)})
+const visible=results
 const count=n=>new Intl.NumberFormat('fa-IR').format(n)
 function printSheet(){if(import.meta.client)window.print()}
 </script>
@@ -19,6 +20,7 @@ function printSheet(){if(import.meta.client)window.print()}
     <div class="info-head"><span class="info-label">برگه معرفی اولیه</span><h1>{{selected.name}}</h1><p>{{selected.group}} · توسعه تجهیز صبا</p></div>
     <p>{{selected.summary}}</p>
     <section v-if="selected.photos?.length" class="real-product-gallery" aria-label="عکس واقعی گونه محصول"><h2>عکس واقعی گونه محصول</h2><figure v-for="photo in selected.photos" :key="photo.url"><a :href="photo.url" target="_blank" rel="noopener"><img :src="photo.url" :alt="photo.caption" width="1200" height="900" loading="lazy" decoding="async"></a><figcaption>{{photo.caption}}؛ عکس نمونه بسته‌بندی همین گونه است.</figcaption></figure></section>
+    <CatalogLabelVisual v-else :product="selected"/>
     <h2>مدل‌ها و مشخصات ثبت‌شده</h2>
     <ul class="variant-list"><li v-for="v in selected.variants" :key="v">{{v}}</li></ul>
     <dl class="facts"><div><dt>عکس و کاتالوگ رسمی</dt><dd>{{selected.photos?.length?'عکس واقعی موجود؛ کاتالوگ رسمی در حال تکمیل':'در حال تکمیل'}}</dd></div><div><dt>بسته مادر، قیمت و موجودی</dt><dd>نیازمند تأیید</dd></div><div><dt>وضعیت عرضه و مجوز</dt><dd>برای مشاهده اطلاعات اولیه؛ قابل سفارش آنلاین نیست.</dd></div></dl>
@@ -33,10 +35,9 @@ function printSheet(){if(import.meta.client)window.print()}
    <p class="found">{{count(results.length)}} مدل{{compact&&query?' مطابق جستجو':''}}</p>
    <p v-if="!results.length" class="notice">مدلی مطابق این جستجو در برگه‌های معرفی دیگر پیدا نشد.</p>
    <div class="other-grid"><article v-for="p in visible" :key="p.slug" class="other-card">
-    <div class="sheet-art" aria-hidden="true"><svg width="48" height="48" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5h17l8 8v30H12z" stroke-linejoin="round"/><path d="M29 5v9h8M18 22h13M18 28h13M18 34h10" stroke-linecap="round"/></svg><span>برگه معرفی</span></div>
+    <CatalogLabelVisual :product="p" compact/>
     <div class="card-content"><small>{{p.group}}</small><h3><a :href="routeFor(p)">{{p.name}}</a></h3><p>{{p.variants.length===1?p.variants[0]:count(p.variants.length)+' گونه دارای مشخصات ثبت‌شده'}}</p><span class="info-label">{{p.photos?.length?'فقط اطلاعات · عکس واقعی یک گونه':'فقط اطلاعات · عکس در حال تکمیل'}}</span><a class="detail-link" :href="routeFor(p)">مشخصات و برگه معرفی ←</a></div>
    </article></div>
-   <button v-if="compact&&visible.length<results.length" type="button" class="more-btn" @click="limit+=6">نمایش مدل‌های بیشتر ({{count(visible.length)}} از {{count(results.length)}})</button>
    <p class="notice">محصولات این بخش هنوز برای ثبت سفارش آنلاین فعال نشده‌اند. برای مدل، بسته‌بندی، قیمت و وضعیت عرضه اطلاعات نهایی جداگانه تأیید می‌شود.</p>
   </template>
  </section>
