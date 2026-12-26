@@ -1,4 +1,5 @@
 <script setup>
+import SabaHistoricalOrderEvidence from './SabaHistoricalOrderEvidence.vue'
 import {computed,ref,onMounted,watch} from 'vue'
 import SabaCommercialManagerInputs from './SabaCommercialManagerInputs.vue'
 import SabaDecisionEvidence from './SabaDecisionEvidence.vue'
@@ -43,7 +44,7 @@ async function pdf(){if(!plan.value?.ready)return;const win=window.open('','_bla
 </script>
 <template>
  <details class="commercial" open dir="rtl">
-  <summary>برنامه تولید و اهداف سفارش‌ها</summary>
+  <summary>برنامه تولید و اهداف سفارش‌ها</summary><SabaHistoricalOrderEvidence :shop="String(shop)" :month="month"/>
   <div class="top"><button type="button" class="secondary" :disabled="busy" @click="load">به‌روزرسانی سفارش‌ها</button><span v-if="state">نسخه {{f(state.revision)}} · {{state.asOf}}</span></div>
   <p v-if="busy">در حال بررسی…</p><p v-if="error" class="warn" role="alert">{{error}}</p>
   <template v-if="plan"><p v-if="state.planStatus==='stale'" class="warn">سفارش‌های تأییدشده یا تاریخ مبنا تغییر کرده‌اند؛ هدف قطعی تازه نمایش داده می‌شود. تخصیص آینده فقط پیشنهاد است و باید نسخه جدید را مدیر تأیید کند. برنامه گذشته محفوظ است.</p><p v-else-if="state.planStatus==='proposal'" class="warn">پیش‌نمایش تازه؛ هنوز جایگزین نسخه ذخیره نشده است.</p>
