@@ -48,3 +48,11 @@ export function capacityDashboardRows(ranges,targets,month,recordedRanges=ranges
   return {unit,actual:total(dayTotals),actualDays:dayTotals.size,matchedActual:total(matched),target:targetsForUnit.length?targetsForUnit.reduce((s,r)=>s+r.quantity,0):null,targetProducts:codes.size,historyDays:historical.size,...observedHalfMeans([...historical.values()])}
  })
 }
+
+export function recordedDashboardProducts(ranges,names,month){
+ return (ranges??[]).filter(r=>['cut','set','finished'].includes(r.stage)).flatMap(r=>{
+  const days=(r.days??[]).filter(d=>d.date.slice(0,7)===month&&Number.isFinite(d.quantity)&&d.quantity>=0)
+  if(!days.length)return []
+  return [{code:r.code,name:names.get(String(r.code))||String(r.code),stage:r.stage,unit:r.unit,total:days.reduce((s,d)=>s+d.quantity,0),recordedDays:days.length}]
+ }).sort((a,b)=>a.stage.localeCompare(b.stage)||a.unit.localeCompare(b.unit)||b.total-a.total||String(a.code).localeCompare(String(b.code)))
+}
