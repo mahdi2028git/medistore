@@ -12,6 +12,7 @@ import {planningCalendarGrid,calendarDayMetrics} from '../shared/saba-planning-c
 import {capacityBusinessStage,observedCapacityAt,aggregateObservedCapacity,observedPeriodCapacityAt,aggregateObservedPeriodCapacity} from '../shared/saba-observed-daily-capacity.mjs'
 import {finalPlannerGoods,isSetComponent} from '../shared/saba-production-settings.mjs'
 import {stagePeriodMetrics,periodBounds,finalReceiptMap,googleApprovedMap,intermediatePeriodMetrics,periodProductProgress,actualOnlyStageMetrics,actualOnlyStageProducts} from '../shared/saba-production-period-summary.mjs'
+import SabaPaperEvidence from './SabaPaperEvidence.vue'
 import SabaProductionTimeline from './SabaProductionTimeline.vue'
 
 const productPickerId='order-plan-product-'+useId()
@@ -303,7 +304,7 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
   <section v-if="!settingsMode&&selectedCell?.closure" class="selected-day" aria-live="polite"><strong>تعطیل</strong></section>
   <section v-else-if="!settingsMode" class="selected-day" aria-live="polite">
    <div class="selected-head"><div><span>روز انتخابی</span><h3><bdi dir="ltr">{{f(day)}}</bdi> <small v-if="selectedCell?.closure">{{selectedCell.closure}}</small></h3></div><span class="selection-badge">{{historicalDay?(selectedCell?.closure||'روز کاری'):selectedCell?.scheduled?'روز برنامه':selectedCell?.closure||'خارج از برنامه'}}</span></div>
-   <div class="selected-action"><a v-if="loaded&&!busy&&!error&&selectedCell?.knownCalendar&&!selectedCell?.closure" :href="'/workshop-daily-report?workshop='+shop+'&date='+encodeURIComponent(day)" class="day-entry">ثبت گزارش تولید</a><p v-if="selectedCell?.closure">تعطیل · {{selectedCell.closure}}</p><p v-else-if="day===today&&(!loaded||busy||error||!selectedCell?.knownCalendar)">در حال بررسی روز کاری</p><p v-else-if="day!==today">ثبت گزارش واقعی فقط در روز کاری جاری</p></div>
+   <SabaPaperEvidence v-if="!publicSnapshot&&day&&day<=today" :shop="shop" :date="day"/><div class="selected-action"><a v-if="loaded&&!busy&&!error&&selectedCell?.knownCalendar&&!selectedCell?.closure" :href="'/workshop-daily-report?workshop='+shop+'&date='+encodeURIComponent(day)" class="day-entry">ثبت گزارش تولید</a><p v-if="selectedCell?.closure">تعطیل · {{selectedCell.closure}}</p><p v-else-if="day===today&&(!loaded||busy||error||!selectedCell?.knownCalendar)">در حال بررسی روز کاری</p><p v-else-if="day!==today">ثبت گزارش واقعی فقط در روز کاری جاری</p></div>
    <p v-if="publicCutGoals.length" class="calendar-hint">هدف پیشنهادی برابر حداکثر ظرفیت تولید است.</p><p v-if="!selectedRawCuts.length&&!selectedStageCards.length&&!publicCutGoals.length">هنوز گزارش نداریم.</p>
    <h4 class="cut-title">محصولات تولیدی</h4>
    <div class="daily-stage-cards">
