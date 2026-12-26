@@ -1,6 +1,7 @@
 import {requireSabaPlanningManager} from '../../utils/saba-internal-access.js'
 import {identity} from '../../utils/planning-team.js'
 import {readOperatorBom} from '../../utils/saba-operator-bom.js'
+import {solar,tehranToday} from '../../../shared/saba-survey.mjs'
 import {parsePaperImport,mappedPaperReview,paperSchema,paperInsertSql,paperCheckSql} from '../../../shared/saba-paper-reports.mjs'
 const fail=(statusCode,statusMessage)=>{throw createError({statusCode,statusMessage})}
 export default defineEventHandler(async event=>{
@@ -10,8 +11,13 @@ export default defineEventHandler(async event=>{
  const q=getQuery(event),exists=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='saba_paper_report_inbox_v1'").first()
  if(method==='GET'){
   if(q.catalog==='1'){const snapshot=await readOperatorBom(db);return {goods:snapshot.catalog.map(({code,name,unit})=>({code,name,unit}))}}
-  if(!exists)return {reports:[]}
-  const {results}=await db.prepare("SELECT source_sha,page,source_name,status,original_payload,checked_payload,check_note FROM saba_paper_report_inbox_v1 ORDER BY received DESC,source_sha,page LIMIT 201").all()
+  if(q.date!==undefined&&(typeof q.date!=='string'||solar(q.date)!==q.date||q.date>tehranToday()))fail(400,'تاریخ معتبر نیست')
+  if(q.workshop!==undefined&&!['1','2'].includes(q.workshop))fail(400,'کارگاه معتبر نیست')
+  if(!exists)return q.summary==='1'?{count:0,pending:0,checked:0}:{reports:[]}
+  const where=[],args=[];for(const [field,value] of [['date',q.date],['shop',q.workshop]])if(value!==undefined){where.push("json_extract(COALESCE(checked_payload,original_payload),'$."+field+"')=?");args.push(value)}
+  const condition=where.length?' WHERE '+where.join(' AND '):''
+  if(q.summary==='1'){const r=await db.prepare("SELECT count(*) AS count,COALESCE(sum(status='pending'),0) AS pending,COALESCE(sum(status='checked'),0) AS checked FROM saba_paper_report_inbox_v1"+condition).bind(...args).first();return r}
+  const {results}=await db.prepare("SELECT source_sha,page,source_name,status,original_payload,checked_payload,check_note FROM saba_paper_report_inbox_v1"+condition+" ORDER BY received DESC,source_sha,page LIMIT 201").bind(...args).all()
   return {reports:results.slice(0,200).map(r=>({sourceSha256:r.source_sha,page:r.page,sourceName:r.source_name,status:r.status,original:JSON.parse(r.original_payload),checked:r.checked_payload?JSON.parse(r.checked_payload):null,note:r.check_note})),truncated:results.length>200}
  }
  if(!/^application\/json(?:;\s*charset=utf-8)?$/i.test(getRequestHeader(event,'content-type')||'')||getRequestHeader(event,'content-encoding'))fail(415,'نوع درخواست معتبر نیست')
