@@ -1,6 +1,7 @@
 <script setup>
 import SabaHistoricalOrderEvidence from './SabaHistoricalOrderEvidence.vue'
 import SabaSearchCombobox from './SabaSearchCombobox.vue'
+import SabaDailyUrgentTargets from './SabaDailyUrgentTargets.vue'
 import SabaScopedProductTargets from './SabaScopedProductTargets.vue'
 import SabaCommercialPlan from './SabaCommercialPlan.vue'
 import SabaForecastPlan from './SabaForecastPlan.vue'
@@ -341,6 +342,7 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
    <p v-if="!activePeriod.asOf" class="calendar-hint">این بازه هنوز شروع نشده است.</p>
   </section>
   <SabaProductionTimeline v-if="!settingsMode&&!publicSnapshot&&!selectedCell?.closure" :timeline="timeline" :month="month" :shop="shop" :day="day" :busy="timelineBusy" :error="timelineError"/>
+  <SabaDailyUrgentTargets v-if="!settingsMode&&!selectedCell?.closure&&day" :month="month" :shop="shop" :day="day"/>
   <SabaScopedProductTargets v-if="publicSnapshot" :month="month" :shop="shop" :day="day"/>
   <SabaForecastPlan v-if="!publicSnapshot&&loaded&&!error" :historical="historicalDay" :month="month" :shop="shop" :day="day" :history="history" :receipt-history="receiptHistory" :goods="items.filter(g=>!manualTargets.some(t=>t.code===String(g.code)&&t.unit===g.basis))" :closed="plan.closed"/>
   <SabaCommercialPlan v-if="!publicSnapshot&&(settingsMode||!selectedCell?.closure)" :month="month" :shop="shop" :day="day" :settings-mode="settingsMode" :actual-rows="timeline?.productionReports?.rows??[]"/>

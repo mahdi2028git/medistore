@@ -17,7 +17,7 @@ export function allocateProductionBlocks({asOf,workingDays,tasks,previousAssignm
   seen.add(t.id)
  }
  if(tasks.some(t=>t.dependencies.some(id=>id===t.id||!seen.has(id))))return fail('invalid-dependency')
- const todo=tasks.slice().sort((a,b)=>a.dueDate.localeCompare(b.dueDate)||Number(b.urgent===true)-Number(a.urgent===true)||a.id.localeCompare(b.id))
+ const todo=tasks.slice().sort((a,b)=>(validDate(a.priorityDate)?a.priorityDate:a.dueDate).localeCompare(validDate(b.priorityDate)?b.priorityDate:b.dueDate)||Number(b.urgent===true)-Number(a.urgent===true)||a.id.localeCompare(b.id))
  const completed=new Map(tasks.filter(t=>t.remaining===0).map(t=>[t.id,asOf])),reserved=new Set(),done=new Set(),assignments=[],unallocated=[]
  // Repeatedly resolve only tasks whose upstream requirements have completed.
  // A dependency release is after the upstream last workday; no same-day
