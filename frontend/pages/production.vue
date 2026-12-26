@@ -1,6 +1,6 @@
 <script setup>
 import SabaManagerNav from '../components/SabaManagerNav.vue'
-definePageMeta({key:route=>route.fullPath})
+definePageMeta({key:route=>route.fullPath,alias:['/dashboard/production']})
 import SabaMonthly from '../components/SabaMonthly.vue'
 const access=await useRequestFetch()('/api/planning/saba-internal-calendar',{query:useRoute().query.workshop===undefined?{}:{workshop:useRoute().query.workshop},cache:'no-store',retry:0}).catch(()=>{throw createError({statusCode:403,statusMessage:'دسترسی کارگاه لازم است'})})
 useHead({title:'تولیدیار صبا | تقویم تولید',meta:[{name:'robots',content:'noindex,nofollow'}]})

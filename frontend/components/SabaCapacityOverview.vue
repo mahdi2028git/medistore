@@ -1,10 +1,37 @@
 <script setup>
 import {tehranToday} from '../shared/saba-survey.mjs'
+import {monthDays} from '../shared/saba-period.mjs'
 const props=defineProps({initial:{type:Object,default:null}})
-const month=ref(props.initial?.month??tehranToday().slice(0,7)),state=ref(props.initial),busy=ref(false),error=ref('')
-const fa=v=>v==null?'ثبت نشده':new Intl.NumberFormat('fa-IR',{maximumFractionDigits:1}).format(v)
+const today=tehranToday(),month=ref(props.initial?.month??today.slice(0,7)),state=ref(props.initial),busy=ref(false),error=ref('')
+const names=['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور','مهر','آبان','آذر','دی','بهمن','اسفند']
+const fa=v=>v==null?'—':new Intl.NumberFormat('fa-IR',{maximumFractionDigits:1}).format(v)
+const stageTitle=s=>({cut:'برش ثبت‌شده',set:'ست نهایی',finished:'محصول نهایی'}[s]??s)
+const stageTone=s=>({cut:'blue',set:'violet',finished:'green'}[s]??'blue')
+const stageIcon=s=>({cut:'✂',set:'▦',finished:'✓'}[s]??'•')
+const stageKey=r=>r.stage+'|'+r.unit
+const monthLabel=m=>names[Number(m.slice(-2))-1]+' '+fa(Number(m.slice(0,4)))
+const months=computed(()=>{
+ const y=today.slice(0,4),m=Number(today.slice(5,7))
+ return [...new Set([month.value,...(state.value?.availableMonths??[]),...Array.from({length:m},(_,i)=>y+'/'+String(i+1).padStart(2,'0'))])].sort().reverse()
+})
+const metrics=computed(()=>{
+ const rows=state.value?.overall?.rows??[]
+ const base=[{stage:'cut',unit:'عدد'},{stage:'set',unit:'ست'},{stage:'finished',unit:'عدد'}]
+ const keys=new Set(base.map(stageKey))
+ return [...base,...rows.filter(r=>!keys.has(stageKey(r)))].map(r=>({...r,...rows.find(d=>stageKey(d)===stageKey(r))}))
+})
+const overallDates=computed(()=>{
+ const rows=state.value?.overall?.rows??[],first=rows.map(r=>r.first).filter(Boolean).sort()[0],last=rows.map(r=>r.last).filter(Boolean).sort().at(-1)
+ return first&&last?first+' تا '+last:'بازه ثبت‌شده در دسترس نیست'
+})
+function shopTotal(w,r){return w.rows?.find(x=>stageKey(x)===stageKey(r))?.total??null}
+function comparisonWidth(r,value){
+ const max=Math.max(1,...(state.value?.overall?.workshops??[]).map(w=>shopTotal(w,r)??0))
+ return value==null?'0%':Math.min(100,value/max*100)+'%'
+}
 async function load(){
- busy.value=true;error.value='';state.value=null
+ if(busy.value)return
+ busy.value=true;error.value=''
  try{state.value=await $fetch('/api/planning/saba-dashboard-summary',{query:{month:month.value},cache:'no-store',retry:0})}
  catch{error.value='دریافت اطلاعات انجام نشد. ماه و دسترسی را بررسی کنید.'}finally{busy.value=false}
 }
@@ -13,24 +40,73 @@ function scale(unit,value){
  const max=Math.max(1,...(state.value?.workshops??[]).flatMap(w=>w.rows.filter(r=>r.unit===unit).map(r=>r.maximum??0)))
  return Math.max(0,Math.min(100,(value??0)/max*100))+'%'
 }
-const progress=r=>r.target>0&&r.matchedActual!=null?Math.min(100,r.matchedActual/r.target*100)+'%':'0%'
+const progress=r=>r.target>0&&r.matchedActual!=null?Math.max(0,Math.min(100,r.matchedActual/r.target*100))+'%':'0%'
+function daySlots(s){
+ const lookup=new Map((s.days??[]).map(d=>[Number(d.date.slice(-2)),d.quantity])),n=monthDays(state.value.month.replace('/','-')),max=Math.max(1,...lookup.values())
+ const availableDays=state.value.month===state.value.today.slice(0,7)?Number(state.value.today.slice(-2)):n
+ return Array.from({length:Math.min(n,availableDays)},(_,i)=>{
+  const day=i+1,quantity=lookup.get(day),show=day===1||day%5===0||day===availableDays
+  return {day,quantity,show,height:quantity==null?'0%':Math.max(quantity===0?2:4,quantity/max*100)+'%'}
+ })
+}
 </script>
 <template>
  <section class="capacity-overview" dir="rtl" aria-labelledby="capacity-graph-title">
-  <header class="capacity-top"><div><p>گزارش مدیریتی صبا</p><h2 id="capacity-graph-title">ظرفیت تولید کارگاه‌ها</h2><small>مقایسهٔ جداگانهٔ کالاهای نهایی (ست و عدد)</small></div><form @submit.prevent="load"><label>ماه شمسی <input v-model.trim="month" dir="ltr" pattern="14[0-9]{2}/(0[1-9]|1[0-2])" maxlength="7" required></label><button :disabled="busy">نمایش</button></form></header>
-  <p v-if="busy" role="status">در حال دریافت اطلاعات…</p><p v-else-if="error" role="alert">{{error}}</p>
-  <template v-else-if="state"><p class="period">عملکرد {{state.month}} تا {{state.today}}؛ ظرفیت روزانه از رسیدهای روزهای کاری سه ماه قبل. این بازه ظرفیت اسمی یا تضمین تولید نیست.</p>
-  <div class="workshop-grid"><article v-for="w in state.workshops" :key="w.shop" class="workshop-card">
-   <h3>کارگاه {{fa(Number(w.shop))}}</h3>
-   <p v-if="w.receiptState!=='available'" class="warning">اطلاعات رسیدها {{w.receiptState==='partial'?'ناقص است؛ اعداد فقط برای ثبت‌های معتبرند':'کامل در دسترس نیست'}}.</p>
-   <div v-for="r in w.rows" :key="r.unit" class="unit-card"><h4>{{r.unit==='ست'?'محصولات ستی':'محصولات عددی'}}</h4><div class="kpis"><div><small>تولید ثبت‌شدهٔ ماه</small><strong>{{fa(r.actual)}}</strong><small>{{fa(r.actualDays)}} روز ثبت‌شده</small></div><div><small>هدف دستی ماه</small><strong>{{fa(r.target)}}</strong><small>{{fa(r.targetProducts)}} کالا دارای هدف</small></div></div>
-    <div v-if="r.minimum!=null&&r.maximum!=null" class="range" role="img" :aria-label="'میانگین پایین '+fa(r.minimum)+' و میانگین بالا '+fa(r.maximum)+' '+r.unit+' در روز'"><label>حد پایین روزانه <b>{{fa(r.minimum)}} {{r.unit}}</b></label><div class="track"><span :style="{width:scale(r.unit,r.minimum)}"></span></div><label>حد بالا روزانه <b>{{fa(r.maximum)}} {{r.unit}}</b></label><div class="track high"><span :style="{width:scale(r.unit,r.maximum)}"></span></div><small>{{fa(r.historyDays)}} روز مشاهده‌شده؛ مقیاس مشترک فقط برای واحد یکسان</small></div>
-    <p v-else class="muted">دادهٔ تاریخی کافی برای محاسبهٔ بازه نیست.</p>
-    <div v-if="r.target!=null&&r.matchedActual!=null"><label class="progress-label">عملکرد کالاهای دارای هدف: {{fa(r.matchedActual)}} از {{fa(r.target)}} {{r.unit}}</label><div v-if="r.target>0" class="track progress" role="img" :aria-label="'تحقق هدف '+fa(r.matchedActual/r.target*100)+' درصد'"><span :style="{width:progress(r)}"></span></div></div><p v-else class="muted">مقایسهٔ عملکرد با هدف به ثبت هدف و رسید همان کالاها نیاز دارد.</p>
+  <header class="overview-hero"><div><p class="eyebrow"><span class="live-dot"></span> گزارش مدیریتی صبا</p><h2 id="capacity-graph-title">نمای کلی تولید کارگاه‌ها</h2><p>همهٔ رسیدهای ثبت‌شده در بازهٔ موجود، بدون جمع‌زدن برش با محصول نهایی.</p></div><a href="/production" class="calendar-link">تقویم تولید <span aria-hidden="true">‹</span></a></header>
+  <div v-if="state?.overall" class="all-panel">
+   <div class="summary-label"><strong>آمار کلی</strong><span>{{overallDates}}</span></div>
+   <div v-if="state.overall.partial" class="warning" role="status">برخی اطلاعات کامل نیست؛ مقادیر فقط از رسیدهای معتبر موجود محاسبه شده‌اند.</div>
+   <div class="overview-metrics">
+    <article v-for="r in metrics" :key="stageKey(r)" class="hero-metric" :class="stageTone(r.stage)">
+     <div class="metric-heading"><span class="metric-symbol" aria-hidden="true">{{stageIcon(r.stage)}}</span><span>{{stageTitle(r.stage)}}</span></div>
+     <div class="metric-number"><strong>{{fa(r.total)}}</strong><span v-if="r.total!=null">{{r.unit}}</span></div>
+     <small v-if="r.total!=null">{{fa(r.recordedDays)}} روز دارای ثبت · {{fa(r.productCount)}} قلم کالا</small><small v-else>دادهٔ ثبت‌شده در دسترس نیست</small>
+    </article>
    </div>
-  </article></div></template>
+   <div class="compare-panel"><h3>مقایسه کارگاه‌ها در کل دوره</h3><div class="compare-grid">
+     <article v-for="r in metrics" :key="stageKey(r)" class="comparison-card" :class="stageTone(r.stage)">
+      <h4>{{stageTitle(r.stage)}} <small>({{r.unit}})</small></h4>
+      <div v-for="w in state.overall.workshops" :key="w.shop" class="compare-row">
+       <div><span>کارگاه {{fa(Number(w.shop))}}</span><b>{{fa(shopTotal(w,r))}}</b></div>
+       <div class="compare-track" :class="{unknown:shopTotal(w,r)==null}"><span :style="{width:comparisonWidth(r,shopTotal(w,r))}"></span></div>
+      </div>
+     </article>
+   </div></div>
+  </div>
+  <header class="month-head"><div><p class="eyebrow dark">گزارش تفکیکی</p><h3>عملکرد ماهانه کارگاه‌ها</h3></div><form @submit.prevent="load"><label>ماه شمسی <select v-model="month" :disabled="busy" @change="load"><option v-for="m in months" :key="m" :value="m">{{monthLabel(m)}}</option></select></label><button :disabled="busy" type="submit">به‌روزرسانی</button></form></header>
+  <p v-if="busy" role="status" class="notice-line">در حال دریافت اطلاعات…</p><p v-else-if="error" role="alert" class="warning">{{error}}</p>
+  <template v-else-if="state"><p class="period">ماه {{monthLabel(state.month)}} · آخرین تاریخ بررسی {{state.today}}. روز بدون رسید به معنی تولید صفر نیست.</p>
+   <div class="workshop-grid">
+    <article v-for="w in state.workshops" :key="w.shop" class="workshop-card">
+     <header class="workshop-title"><div><span class="workshop-badge">کارگاه {{fa(Number(w.shop))}}</span><h3>برش و تولید نهایی</h3></div><span class="workshop-marker" aria-hidden="true">▥</span></header>
+     <p v-if="w.receiptState!=='available'" class="warning">اطلاعات رسیدها {{w.receiptState==='partial'?'ناقص است؛ اعداد فقط برای ثبت‌های معتبرند':'کامل در دسترس نیست'}}.</p>
+     <div v-if="!w.stages?.length" class="empty-chart">برای این ماه رسید معتبر برش یا تولید نهایی ثبت نشده است.</div>
+     <div v-for="s in w.stages||[]" :key="stageKey(s)" class="stage-card" :class="stageTone(s.stage)">
+      <div class="stage-heading"><div><span class="stage-icon" aria-hidden="true">{{stageIcon(s.stage)}}</span> {{stageTitle(s.stage)}}</div><strong>{{fa(s.total)}} <small>{{s.unit}}</small></strong></div>
+      <div class="stage-kpis"><div><small>روز دارای رسید</small><b>{{fa(s.recordedDays)}}</b></div><div><small>میانگین روز ثبت‌شده</small><b>{{fa(s.total/s.recordedDays)}}</b></div><div><small>تنوع کالا</small><b>{{fa(s.productCount)}}</b></div></div>
+      <div class="chart-label"><strong>روند روزانه</strong><small>مقیاس مستقل برای {{s.unit}}</small></div>
+      <div class="daily-chart" role="img" :aria-label="stageTitle(s.stage)+' کارگاه '+fa(Number(w.shop))+'؛ '+fa(s.total)+' '+s.unit">
+       <div v-for="d in daySlots(s)" :key="d.day" class="day-column" :title="fa(d.day)+' روز ماه: '+(d.quantity==null?'فاقد رسید':fa(d.quantity)+' '+s.unit)">
+        <div class="bar-slot"><span v-if="d.quantity!=null" class="daily-bar" :style="{height:d.height}" :class="{zero:d.quantity===0}"></span></div>
+        <span class="day-number">{{d.show?fa(d.day):''}}</span>
+       </div>
+      </div>
+      <details class="daily-details"><summary>مقادیر دقیق روزها</summary><div class="days-list"><span v-for="d in s.days" :key="d.date">{{d.date}} <b>{{fa(d.quantity)}} {{s.unit}}</b></span></div></details>
+     </div>
+     <div class="capacity-block"><h4>هدف و ظرفیت مشاهده‌شده</h4>
+      <div v-for="r in w.rows" :key="r.unit" class="unit-card" :class="r.unit==='ست'?'violet':'green'">
+       <h5>{{r.unit==='ست'?'محصولات ستی':'محصولات عددی'}}</h5>
+       <div class="kpis"><div><small>تولید ماه</small><strong>{{fa(r.actual)}}</strong><small>{{fa(r.actualDays)}} روز ثبت‌شده</small></div><div><small>هدف ماه</small><strong>{{fa(r.target)}}</strong><small>{{fa(r.targetProducts)}} کالا دارای هدف</small></div></div>
+       <div v-if="r.target!=null&&r.matchedActual!=null" class="target-progress"><label>تحقق هدف کالاهای منطبق <b>{{r.target>0?fa(r.matchedActual/r.target*100)+'٪':'—'}}</b></label><div v-if="r.target>0" class="track progress" role="img" :aria-label="'تحقق هدف '+fa(r.matchedActual/r.target*100)+' درصد'"><span :style="{width:progress(r)}"></span></div><small>{{fa(r.matchedActual)}} از {{fa(r.target)}} {{r.unit}}</small></div>
+       <p v-else class="muted">هدف یا رسید منطبق موجود نیست.</p>
+       <div v-if="r.minimum!=null&&r.maximum!=null" class="range" role="img" :aria-label="'حد پایین '+fa(r.minimum)+' و حد بالا '+fa(r.maximum)+' '+r.unit+' در روز'"><label>حد پایین روزانه <b>{{fa(r.minimum)}}</b></label><div class="track"><span :style="{width:scale(r.unit,r.minimum)}"></span></div><label>حد بالا روزانه <b>{{fa(r.maximum)}}</b></label><div class="track high"><span :style="{width:scale(r.unit,r.maximum)}"></span></div><small>{{fa(r.historyDays)}} روز کاری ثبت‌شده در سه ماه قبل؛ ظرفیت مشاهده‌شده، نه تضمین تولید.</small></div><p v-else class="muted">دادهٔ تاریخی کافی برای محاسبهٔ بازه نیست.</p>
+      </div>
+     </div>
+    </article>
+   </div>
+  </template>
  </section>
 </template>
 <style scoped>
-.capacity-overview{--ink:#163a4a;--border:#dce8e7;background:#f8fbfa;color:var(--ink);border:1px solid var(--border);border-radius:18px;padding:clamp(12px,2vw,24px);margin:18px 0}.capacity-top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.capacity-top h2{margin:0;font-size:clamp(18px,2.4vw,25px)}.capacity-top p,.period{color:#496d76;font-size:13px;margin:6px 0;line-height:1.9}.capacity-top form{display:flex;align-items:flex-end;gap:7px;flex-wrap:wrap}.capacity-top label{display:grid;gap:4px;font-size:13px}.capacity-top input{max-width:130px;min-height:44px;font:inherit;border:1px solid #c6d9d8;border-radius:9px;padding:6px 9px}.capacity-top button{min-height:44px;background:#087b75;color:#fff;border:0;border-radius:9px;padding:9px 16px}.workshop-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.workshop-card{border:1px solid var(--border);border-radius:15px;padding:14px;background:white;min-width:0}.workshop-card h3{margin:0 0 12px}.unit-card{border-top:1px solid var(--border);padding:10px 0}.unit-card h4{margin:5px 0;color:#315b62}.kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.kpis>div{background:#edf6f3;border-radius:10px;padding:10px;display:grid;gap:3px;min-width:0}.kpis strong{font-size:clamp(18px,2vw,24px);overflow-wrap:anywhere}.kpis small,.range small,.muted{font-size:12px;color:#496d76}.range label,.progress-label{display:flex;justify-content:space-between;gap:5px;font-size:12px;padding-top:10px;flex-wrap:wrap}.track{height:12px;background:#dcebea;border-radius:10px;overflow:hidden;margin:5px 0}.track span{display:block;height:100%;background:#76b8b2;border-radius:10px}.track.high span,.track.progress span{background:#087b75}.warning{color:#8b4e14;font-size:12px}@media(max-width:850px){.workshop-grid{grid-template-columns:1fr}}
+.capacity-overview{--ink:#172e43;--border:#e0e7f0;--muted:#607186;color:var(--ink);background:#f5f8fc;border:1px solid var(--border);border-radius:24px;padding:clamp(12px,2vw,24px);margin:18px 0;min-width:0;font:inherit}.overview-hero{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;border-radius:20px;padding:clamp(16px,3vw,30px);color:#fff;background:radial-gradient(circle at 5% 0%,#29779b 0,transparent 55%),linear-gradient(130deg,#112c48,#194c6d 75%,#086c76);overflow:hidden}.eyebrow{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:650;margin:0 0 7px;letter-spacing:.02em;color:#d4edf1}.eyebrow.dark{color:#586e83}.live-dot{height:8px;width:8px;background:#67e7c2;border-radius:50%;box-shadow:0 0 0 4px #67e7c222}.overview-hero h2{margin:0;font-size:clamp(20px,3vw,31px);line-height:1.55}.overview-hero p:last-child{font-size:13px;margin:6px 0 0;color:#e3eef8;line-height:1.8}.calendar-link{color:white;background:#ffffff16;border:1px solid #ffffff58;border-radius:12px;padding:11px 15px;text-decoration:none;min-height:44px;display:inline-flex;align-items:center;gap:8px}.summary-label{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:16px 2px 10px}.summary-label strong{font-size:16px}.summary-label span{color:var(--muted);font-size:12px;direction:ltr}.overview-metrics,.compare-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr));gap:12px}.blue{--tone:#176ed0;--tone2:#58aafa;--wash:#eaf3ff}.violet{--tone:#7652cb;--tone2:#b596f7;--wash:#f3edff}.green{--tone:#128466;--tone2:#51ca9e;--wash:#e7f8f0}.hero-metric{background:linear-gradient(150deg,#fff 25%,var(--wash));border:1px solid var(--border);border-top:4px solid var(--tone);border-radius:16px;padding:14px;min-width:0;box-shadow:0 5px 16px #163a5a08}.metric-heading{display:flex;align-items:center;gap:9px;font-size:13px;font-weight:700;color:var(--tone)}.metric-symbol,.stage-icon{display:inline-grid;place-items:center;flex:none;width:36px;height:36px;border-radius:11px;background:var(--tone);color:white;font-size:20px}.metric-number{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;margin:8px 0}.metric-number strong{font-size:clamp(25px,3.8vw,39px);line-height:1.4;overflow-wrap:anywhere;letter-spacing:-.03em}.metric-number span{color:var(--muted);font-size:13px}.hero-metric small{color:var(--muted);font-size:12px}.compare-panel{margin-top:13px;padding:15px;background:#fff;border:1px solid var(--border);border-radius:17px}.compare-panel h3{margin:0 0 10px;font-size:15px}.comparison-card{min-width:0;padding:10px 12px;border-radius:12px;background:var(--wash)}.comparison-card h4{font-size:13px;margin:0 0 10px;color:var(--tone)}.comparison-card h4 small{font-weight:500}.compare-row{margin-top:7px}.compare-row>div:first-child{display:flex;justify-content:space-between;align-items:center;gap:5px;font-size:12px}.compare-track,.track{height:11px;border-radius:10px;background:#e1e9f1;overflow:hidden;margin:5px 0}.compare-track span,.track span,.daily-bar{display:block;height:100%;border-radius:10px;background:linear-gradient(90deg,var(--tone),var(--tone2))}.compare-track.unknown{background:repeating-linear-gradient(45deg,#e1e9f1,#e1e9f1 4px,#f6f8fb 4px,#f6f8fb 8px)}.month-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:11px;border-top:1px solid var(--border);padding-top:18px;margin-top:22px}.month-head h3{font-size:clamp(17px,2.4vw,23px);margin:0}.month-head form{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap}.month-head label{font-size:12px;display:grid;gap:4px;color:var(--muted)}.month-head select,.month-head button{font:inherit;min-height:44px;border-radius:11px;padding:8px 12px}.month-head select{background:#fff;border:1px solid #c8d5e5;color:var(--ink)}.month-head button{background:#17598d;border:0;color:#fff}.month-head button:disabled,.month-head select:disabled{opacity:.6}.period,.notice-line{color:var(--muted);font-size:12px;margin:9px 0 13px;line-height:1.8}.workshop-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}.workshop-card{background:white;border:1px solid var(--border);border-radius:18px;padding:clamp(12px,1.8vw,19px);min-width:0;box-shadow:0 5px 16px #163a5a08}.workshop-title{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:0 0 12px}.workshop-badge{background:#e8f1ff;color:#185c9c;border-radius:20px;padding:4px 10px;font-size:12px;font-weight:700}.workshop-title h3{font-size:18px;margin:8px 0 0}.workshop-marker{font-size:30px;color:#4078ad}.stage-card{border:1px solid var(--border);border-radius:15px;padding:12px;margin:0 0 12px;background:linear-gradient(180deg,var(--wash),white 65%);min-width:0}.stage-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px}.stage-heading>div{display:flex;align-items:center;gap:7px;color:var(--tone);font-size:13px;font-weight:700}.stage-icon{width:28px;height:28px;font-size:17px;border-radius:8px}.stage-heading strong{font-size:clamp(19px,2.7vw,28px);overflow-wrap:anywhere}.stage-heading strong small{font-size:12px;font-weight:500;color:var(--muted)}.stage-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:12px 0}.stage-kpis>div{display:grid;gap:4px;background:#ffffffc9;border:1px solid #e6edf2;border-radius:10px;padding:7px;min-width:0}.stage-kpis small,.chart-label small{color:var(--muted);font-size:10px;line-height:1.6}.stage-kpis b{font-size:15px;overflow-wrap:anywhere}.chart-label{display:flex;justify-content:space-between;gap:5px;flex-wrap:wrap;font-size:12px;margin:10px 0 4px}.daily-chart{direction:rtl;display:flex;gap:2px;height:110px;padding:6px 0 0;overflow:hidden;background:repeating-linear-gradient(to top,transparent 0,transparent 24px,#e6edf3 25px,#e6edf3 26px);border-bottom:1px solid var(--border)}.day-column{flex:1;min-width:0;display:grid;grid-template-rows:minmax(0,1fr) 17px;gap:3px}.bar-slot{display:flex;flex-direction:column;justify-content:flex-end;min-height:0}.daily-bar{background:linear-gradient(0deg,var(--tone),var(--tone2));border-radius:3px 3px 0 0;min-width:2px;max-width:100%}.daily-bar.zero{min-height:2px}.day-number{font-size:9px;text-align:center;color:#718096;overflow:visible;white-space:nowrap;direction:ltr}.daily-details{font-size:12px;color:var(--muted);padding-top:8px}.daily-details summary{cursor:pointer;color:var(--tone);font-weight:650}.days-list{display:grid;gap:4px;max-height:160px;overflow:auto;margin-top:8px}.days-list>span{display:flex;justify-content:space-between;gap:5px;border-bottom:1px solid var(--border);padding:4px 0}.capacity-block{border-top:1px solid var(--border);padding-top:9px}.capacity-block h4{font-size:15px;margin:3px 0 10px}.unit-card{border:1px solid var(--border);border-radius:13px;padding:11px;margin:8px 0}.unit-card h5{font-size:13px;margin:0 0 8px;color:var(--tone)}.kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.kpis>div{background:var(--wash);border-radius:10px;padding:9px;display:grid;gap:3px;min-width:0}.kpis strong{font-size:clamp(18px,2.5vw,25px);overflow-wrap:anywhere}.kpis small,.range small,.muted,.target-progress small{font-size:11px;color:var(--muted);line-height:1.8}.range label,.target-progress label{display:flex;justify-content:space-between;gap:5px;font-size:12px;padding-top:10px;flex-wrap:wrap}.track span{background:var(--tone2)}.track.high span,.track.progress span{background:var(--tone)}.warning{color:#8f4b10;background:#fff2de;border-radius:10px;padding:9px;margin:7px 0;font-size:12px;line-height:1.8}.empty-chart{border:1px dashed #cbd9e6;border-radius:12px;padding:15px;color:var(--muted);font-size:13px;line-height:1.8;margin-bottom:12px}.capacity-overview button:focus-visible,.capacity-overview select:focus-visible,.capacity-overview a:focus-visible,.capacity-overview summary:focus-visible{outline:2px solid #176ed0;outline-offset:3px}@media(max-width:850px){.workshop-grid{grid-template-columns:1fr}}@media(max-width:420px){.stage-kpis{gap:4px}.stage-kpis>div{padding:5px}.day-number{font-size:8px}.daily-chart{gap:1px}.month-head form{width:100%}.month-head label{flex:1}.month-head select{width:100%}}
 </style>
