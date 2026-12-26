@@ -68,3 +68,12 @@ test('anonymous HTML production request uses existing manager sign in, API calle
  assert.deepEqual(await handler('text/html')(event),{path:'/dashboard?mode=owner&production_return=%2Fproduction%3Fworkshop%3D1',code:302})
  await assert.rejects(handler('application/json')(event),{statusCode:401})
 })
+
+test('both email authentication routes deny unsafe origin before reading body or invoking any delivery',async()=>{
+ for(const route of ['auth-start','auth-finish']){
+  const source=read('../server/api/customer-email/'+route+'.post.js').replace(/^import.*\n/gm,'').replace('export default','return')
+  let readAttempt=false,called=false
+  const handler=Function('defineEventHandler','setHeader','getHeader','createError','readRawBody','startCustomerEmailAuth','verifyCustomerEmailAuth',source)(x=>x,()=>{},(_e,k)=>k==='origin'?'https://example.invalid':'application/json',x=>Object.assign(Error(x.message),x),()=>{readAttempt=true},()=>{called=true},()=>{called=true})
+  await assert.rejects(handler({}),{statusCode:403});assert.equal(readAttempt,false);assert.equal(called,false)
+ }
+})
