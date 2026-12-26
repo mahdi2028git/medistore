@@ -5,40 +5,48 @@ export function sabaManagerGroups(scope){
  const admin=scope.admin===true
  return [
   {title:'تولید',items:[
-   link('سفارش‌های تولید','/dashboard/saba-source-evidence?kind=order-bom','▤'),link('تقویم کارگاه ۱','/production?workshop=1','▦'),link('تقویم کارگاه ۲','/production?workshop=2','▦'),
-   link('تعیین هدف','/dashboard/saba-product-targets','◎'),link('ظرفیت ساعتی','/dashboard/saba-hourly-capacity','◷'),link('گزارش ظرفیت ست بیمار','/dashboard/saba-set-capacity-report','▥'),link('تنظیمات برنامه','/dashboard/saba-production-settings','⚙')
+   link('سفارش‌های تولید','/production/evidence?kind=order-bom','▤'),link('تقویم کارگاه ۱','/production?workshop=1','▦'),link('تقویم کارگاه ۲','/production?workshop=2','▦'),
+   link('تعیین هدف','/production/targets','◎'),link('ظرفیت ساعتی','/production/hourly-capacity','◷'),link('گزارش ظرفیت ست بیمار','/production/set-capacity','▥'),link('تنظیمات برنامه','/production/settings','⚙')
   ]},
-  {title:'گزارش‌ها',items:[link('ثبت و بررسی گزارش','/surveys','▤'),link('مستندات کاغذی','/dashboard/saba-paper-reports','▤'),link('مستندات تولید','/dashboard/saba-source-evidence','▤'),...(admin?[link('ظرفیت و منابع','/dashboard/saba-capacity-report','▥'),link('برنامه ماهانه تفصیلی','/dashboard/saba-capacity-survey?monthly=1','▦')]:[link('عملکرد واقعی','/dashboard/saba-production-review','▥')])]},
-  {title:'هزینه و سفارش',items:[link('هزینه و زمان','/dashboard/saba-production-cost','▤'),...(admin?[link('سفارش مشتریان','/dashboard/saba-customer-production-orders','▤')]:[])]},
-  {title:'انبار و تیم',items:[link('میز کار تیمی','/dashboard/planning','▦'),...(admin?[link('تولیدیار صبا','/dashboard/saba-production-planner/','⌘'),link('برآورد مسیر ساخت','/dashboard/saba-production-planner/#estimate','↗')]:[link('گردش انبار','/dashboard/saba-flow-review','↗')])]},
-  ...(admin?[{title:'مدیریت',items:[link('دانلود اپ تولید کارگاه‌ها','/api/admin/saba-workshop-apk','↓'),link('مدیریت فروشگاه','/dashboard','▦'),link('ثبت گزارش قدیمی','/dashboard/saba-capacity-survey','▤')]}]:[])
+  {title:'گزارش‌ها',items:[link('ثبت و بررسی گزارش','/production/reports','▤'),link('مستندات کاغذی','/production/paper-reports','▤'),link('مستندات تولید','/production/evidence','▤'),...(admin?[link('ظرفیت و منابع','/production/capacity-report','▥'),link('برنامه ماهانه تفصیلی','/production/capacity-survey?monthly=1','▦')]:[link('عملکرد واقعی','/production/review','▥')])]},
+  {title:'هزینه و سفارش',items:[link('هزینه و زمان','/production/cost','▤'),...(admin?[link('سفارش مشتریان','/production/orders','▤')]:[])]},
+  {title:'انبار و تیم',items:[link('میز کار تیمی','/production/team','▦'),...(admin?[link('تولیدیار صبا','/production/calculator/','⌘'),link('برآورد مسیر ساخت','/production/calculator/#estimate','↗')]:[link('گردش انبار','/production/flow','↗')])]},
+  ...(admin?[{title:'مدیریت',items:[link('دانلود اپ تولید کارگاه‌ها','/api/admin/saba-workshop-apk','↓'),link('ثبت گزارش قدیمی','/production/capacity-survey','▤')]}]:[])
  ]
 }
-export const sabaDashboardLink=link('داشبورد صبا','/dashboard/saba-management','▥')
-export const sabaQuickLinks=Object.freeze([sabaDashboardLink,link('اهداف','/dashboard/saba-product-targets'),link('ظرفیت','/dashboard/saba-hourly-capacity'),link('گزارش‌ها','/surveys')])
+export const sabaDashboardLink=link('داشبورد صبا','/production/management','▥')
+export const sabaQuickLinks=Object.freeze([sabaDashboardLink,link('اهداف','/production/targets'),link('ظرفیت','/production/hourly-capacity'),link('گزارش‌ها','/production/reports')])
 
 // Compact menus for the server-verified production scope.
 export function sabaProductionMenus(scope){
  if(scope?.manager===true){
   const all=sabaManagerGroups(scope).flatMap(g=>g.items),pick=paths=>paths.flatMap(href=>all.filter(x=>x.href===href))
+  const calendar='/production?workshop='+(['1','2'].includes(scope.workshop)?scope.workshop:'1')
   return [
-   {title:'برنامه تولید',items:[sabaDashboardLink,...pick(['/production?workshop=1','/production?workshop=2','/dashboard/saba-source-evidence?kind=order-bom','/dashboard/saba-customer-production-orders','/dashboard/saba-capacity-survey?monthly=1'])]},
-   {title:'ثبت و گزارش',items:pick(['/surveys','/dashboard/saba-paper-reports','/dashboard/saba-source-evidence','/dashboard/saba-production-review','/dashboard/saba-capacity-survey'])},
-   {title:'هدف و ظرفیت',items:pick(['/dashboard/saba-product-targets','/dashboard/saba-hourly-capacity','/dashboard/saba-set-capacity-report','/dashboard/saba-capacity-report','/dashboard/saba-production-settings','/dashboard/saba-production-cost'])},
-   {title:'ابزارها',items:[link('محاسبه مواد تولید','/workshop-daily-report?mode=calculator'),...pick(['/dashboard/planning','/dashboard/saba-flow-review','/dashboard/saba-production-planner/','/dashboard/saba-production-planner/#estimate','/api/admin/saba-workshop-apk','/dashboard'])]}
-  ].filter(g=>g.items.length)
+   {title:'تقویم',href:calendar,items:pick(['/production?workshop=1','/production?workshop=2'])},
+   {title:'گزارش‌ها',href:'/production/reports',items:[...pick(['/production/reports','/production/paper-reports','/production/evidence','/production/capacity-survey']),link('ثبت گزارش تولید','/production/workshop-report'),link('بررسی گزارش تولید','/production/report-review')]},
+   {title:'تعیین اهداف',href:'/production/targets',items:pick(['/production/targets','/production/settings','/production/evidence?kind=order-bom','/production/orders','/production/capacity-survey?monthly=1'])},
+   {title:'داشبورد',href:'/production/management',items:[sabaDashboardLink,...pick(['/production/hourly-capacity','/production/set-capacity','/production/capacity-report','/production/cost','/production/review','/production/flow'])]}
+  ]
  }
- const allowed=(scope?.allowed??[]).filter(w=>['1','2'].includes(w))
- if(!allowed.length)return []
- const shops=[...new Set(allowed)]
+ const shops=[...new Set((scope?.allowed??[]).filter(w=>['1','2'].includes(w)))]
+ if(!shops.length)return []
+ const current=shops.includes(scope.workshop)?scope.workshop:shops[0]
  return [
-  {title:'برنامه تولید',items:shops.map(w=>link('تقویم کارگاه '+(w==='1'?'۱':'۲'),'/production?workshop='+w))},
-  {title:'ثبت و گزارش',items:[link('گزارش‌ها','/surveys'),...shops.map(w=>link('ثبت گزارش کارگاه '+(w==='1'?'۱':'۲'),'/workshop-daily-report?workshop='+w))]},
-  {title:'ابزارها',items:shops.map(w=>link('محاسبه مواد کارگاه '+(w==='1'?'۱':'۲'),'/workshop-daily-report?mode=calculator&workshop='+w))}
+  {title:'تقویم',href:'/production?workshop='+current,items:shops.map(w=>link('تقویم کارگاه '+(w==='1'?'۱':'۲'),'/production?workshop='+w))},
+  {title:'گزارش‌ها',href:'/production/reports',items:[link('گزارش‌ها','/production/reports'),...shops.map(w=>link('ثبت گزارش کارگاه '+(w==='1'?'۱':'۲'),'/production/workshop-report?workshop='+w))]}
  ]
 }
+export function sabaProductionTools(scope){
+ if(scope?.manager===true){
+  const all=sabaManagerGroups(scope).flatMap(g=>g.items),pick=paths=>paths.flatMap(href=>all.filter(x=>x.href===href))
+  return [link('محاسبه مواد تولید','/production/workshop-report?mode=calculator'),...pick(['/production/team','/production/calculator/','/production/calculator/#estimate','/api/admin/saba-workshop-apk'])]
+ }
+ return [...new Set((scope?.allowed??[]).filter(w=>['1','2'].includes(w)))].map(w=>link('محاسبه مواد کارگاه '+(w==='1'?'۱':'۲'),'/production/workshop-report?mode=calculator&workshop='+w))
+}
 export function sabaMenuCurrent(href,route,scope,groups=[]){
- const canonical=p=>{const x=p.endsWith('/')?p.slice(0,-1):p;return x==='/dashboard/production'?'/production':x}
+ const aliases={"/dashboard/saba-product-targets":"/production/targets","/dashboard/saba-hourly-capacity":"/production/hourly-capacity","/dashboard/saba-set-capacity-report":"/production/set-capacity","/dashboard/saba-production-settings":"/production/settings","/dashboard/saba-production-cost":"/production/cost","/dashboard/saba-paper-reports":"/production/paper-reports","/dashboard/saba-source-evidence":"/production/evidence","/dashboard/saba-management":"/production/management","/dashboard/saba-capacity-report":"/production/capacity-report","/dashboard/saba-capacity-survey":"/production/capacity-survey","/dashboard/saba-production-review":"/production/review","/dashboard/saba-customer-production-orders":"/production/orders","/dashboard/saba-flow-review":"/production/flow","/dashboard/saba-daily-report":"/production/daily-report","/dashboard/saba-cutting-daily":"/production/daily-report","/dashboard/saba-cut-formulas":"/production/cut-formulas","/dashboard/saba-operator-report-review":"/production/report-review","/dashboard/planning-legacy":"/production/team-archive","/dashboard/planning":"/production/team","/surveys":"/production/reports","/workshop-daily-report":"/production/workshop-report","/dashboard/saba-production-planner":"/production/calculator","/dashboard/production":"/production"}
+ const canonical=p=>{const x=p.endsWith('/')?p.slice(0,-1):p;return aliases[x]??x}
  const url=new URL(href,'https://meditoos.ir'),path=canonical(url.pathname),current=canonical(route.path??'')
  if(path!==current)return false
  if(url.hash)return route.hash===url.hash

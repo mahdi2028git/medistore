@@ -30,7 +30,7 @@ test('Saba calculator and scoped manifest',async()=>{
 })
 
 test('internal Saba calendar and surveys deny anonymous access without data',async()=>{
- for(const path of ['/production','/surveys','/surveys?workshop=1','/surveys?workshop=2','/api/planning/saba-internal-calendar','/api/planning/saba-report-history','/api/planning/saba-report-history?workshop=2','/dashboard/saba-product-targets','/api/planning/saba-product-targets?workshop=1&month=1405%2F10']){
+ for(const path of ['/production','/surveys','/surveys?workshop=1','/surveys?workshop=2','/production/reports','/production/targets','/production/hourly-capacity','/production/set-capacity','/production/settings','/production/calculator/','/api/planning/saba-internal-calendar','/api/planning/saba-report-history','/api/planning/saba-report-history?workshop=2','/dashboard/saba-product-targets','/api/planning/saba-product-targets?workshop=1&month=1405%2F10']){
   const response=await get(base+path)
   assert.ok([401,403].includes(response.status),path)
   const html=await response.text()
@@ -85,7 +85,7 @@ test('optional live BGE-M3 product search obeys lexical and exact constraints',{
 
 test('native report and login reachability and recovery diagnostics',async()=>{
  const checks=[]
- for(const path of ['/workshop-daily-report?workshop=1&date=1405%2F10%2F05','/login']){
+ for(const path of ['/workshop-daily-report?workshop=1&date=1405%2F10%2F05','/production/workshop-report?workshop=1&date=1405%2F10%2F05','/login']){
   const r=await get(base+path),html=await r.text()
   checks.push({path,status:r.status,cache:r.headers.get('cache-control'),title:path.startsWith('/workshop')?html.includes('گزارش روزانه تولید'):html.includes('ورود'),recovery:html.includes('meditoos-connection-recovery')})
  }

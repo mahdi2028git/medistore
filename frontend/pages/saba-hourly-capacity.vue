@@ -1,13 +1,10 @@
 <script setup>
 import SabaSearchCombobox from '../components/SabaSearchCombobox.vue'
 import {rankProducts} from '../shared/product-name-search.mjs'
-import SabaManagerNav from '../components/SabaManagerNav.vue'
-import {useSabaManagerNavigationScope} from '../composables/useSabaManagerNavigationScope.js'
-const navScope=useSabaManagerNavigationScope()
 import {computed,ref,onMounted,watch} from 'vue'
 import {tehranToday} from '../shared/saba-survey.mjs'
 import {hypotheticalHours,parallelTiming} from '../shared/saba-hourly-capacity.mjs'
-definePageMeta({path:'/dashboard/saba-hourly-capacity'})
+definePageMeta({layout:'production',path:'/production/hourly-capacity',alias:['/dashboard/saba-hourly-capacity']})
 useHead({title:'ظرفیت ساعتی تولید صبا',meta:[{name:'robots',content:'noindex,nofollow'}]})
 const route=useRoute(),shop=ref(route.query.workshop==='2'?'2':'1'),month=ref(typeof route.query.month==='string'?route.query.month:tehranToday().slice(0,7)),code=ref(typeof route.query.code==='string'?route.query.code:''),unit=ref(['ست','عدد','قطعه','برش'].includes(route.query.unit)?route.query.unit:'ست'),stage=ref('finished')
 const state=ref('checking'),goods=ref([]),busy=ref(false),error=ref(''),data=ref(null),qty=ref(''),assumedMinutes=ref(''),edit=ref({})
@@ -63,7 +60,7 @@ function saveScenario(){if(!timing.value||!scenarioConfirmed.value)return;load({
 </script>
 <template>
  <main dir="rtl" class="hourly-page">
-  <SabaManagerNav :scope="navScope"/>
+  
   <h1>ظرفیت واقعی و اسمی ساعتی</h1>
   <p v-if="state==='checking'">بررسی دسترسی…</p><p v-else-if="state==='error'">اطلاعات دریافت نشد. <button @click="initialize">تلاش دوباره</button></p><p v-else-if="state!=='ready'">دسترسی مدیر تولید لازم است.</p>
   <template v-else>
@@ -86,7 +83,7 @@ function saveScenario(){if(!timing.value||!scenarioConfirmed.value)return;load({
     </section>
    </template>
   </template>
- <SabaManagerNav :scope="navScope" mode="footer"/>
+ 
  </main>
 </template>
 <style scoped>

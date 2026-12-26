@@ -6,7 +6,7 @@ import {rankProducts} from '../shared/product-name-search.mjs'
 import SabaSearchCombobox from '../components/SabaSearchCombobox.vue'
 import {restoredReportStep} from '../shared/saba-operator-steps.mjs'
 import {reportNumber,expectedQuantity,wholeMaterialUnit,selectedReportDay} from '../shared/saba-operator-report.mjs'
-definePageMeta({path:'/workshop-daily-report'})
+definePageMeta({layout:'production',path:'/production/workshop-report',alias:['/workshop-daily-report']})
 useHead({title:'گزارش روزانه تولید | صبا',meta:[{name:'robots',content:'noindex,nofollow'},{name:'referrer',content:'no-referrer'}]})
 const route=useRoute(),screen=ref(route.query.mode==='calculator'?'calculator':'report'),calcShop=ref(''),calcCode=ref(''),calcChoice=ref(''),calcVariant=ref(''),calcQty=ref('')
 const calcProducts=computed(()=>config.value?.products?.filter(p=>p.choices.some(c=>config.value.stations.some(s=>s.workshop===calcShop.value&&s.code===c.station)))||[])

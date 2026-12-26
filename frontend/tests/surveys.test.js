@@ -5,14 +5,14 @@ const read=file=>readFileSync(new URL('../'+file,import.meta.url),'utf8')
 test('survey hub shows report history and separate native form links',()=>{
  const page=read('pages/surveys.vue')
  for(const q of ['workshop=1','workshop=2','monthly=1'])
-  assert.ok(read('server/middleware/saba-survey.js').includes('/dashboard/saba-capacity-survey?'+q))
- assert.match(read('pages/dashboard.vue'),/sabaManagerGroups/)
+  assert.ok(read('server/middleware/saba-survey.js').includes('/production/capacity-survey?'+q))
+ assert.doesNotMatch(read('pages/dashboard.vue'),/sabaManagerGroups/);assert.match(read('pages/dashboard.vue'),/href="\/production"/)
  for(const file of ['shared/saba-manager-navigation.mjs','public/saba-planner-goods.mjs']){
   const menu=read(file)
-  assert.ok(menu.includes('/surveys')&&menu.includes('/dashboard/saba-capacity-survey?monthly=1'))
+  assert.ok(menu.includes('/production/reports')&&menu.includes('/production/capacity-survey?monthly=1'))
  }
  assert.ok(page.includes('context.surveyLinks')&&page.includes('shownWorkshops')&&page.includes('/api/planning/saba-report-history')&&page.includes('گزارش‌های ثبت‌شده'))
- assert.ok(page.includes("'/workshop-daily-report?workshop='+shop"))
+ assert.ok(page.includes("'/production/workshop-report?workshop='+shop"))
  assert.doesNotMatch(page,/shownGoogleLinks|publicWorkshopLinks|فرم گوگل/)
  assert.doesNotMatch(page,/ثبت گزارش روزانه در مدیتوس|SabaDailySend|ورود به پنل|دریافت برنامهٔ ماهانه|monthly=|saba-capacity-survey|saba-production-planner|script\.google|docs\.google/)
  assert.doesNotMatch(page,/localStorage|sessionStorage|<form|SabaWorkshopSummary/)

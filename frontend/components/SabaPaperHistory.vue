@@ -27,7 +27,7 @@ onMounted(load)
  <article v-for="r in g.reports" :key="r.id" class="entry"><div class="heading"><b>{{stages[r.stage]??'مرحله نامشخص'}} · {{fa(r.rows.length)}} قلم</b><span :class="['status',r.status]">{{r.status==='checked'?'بررسی‌شده':'در انتظار بررسی'}}</span></div>
  <p>صفحه {{fa(r.page)}}<span v-if="r.uncertain"> · نیازمند بررسی</span></p>
  <details><summary>کالاها و مصرف مواد</summary><div v-for="(x,i) in r.rows" :key="i" class="row"><strong>{{x.name??'نام نامشخص'}} · {{fa(x.quantity)}} {{x.unit??''}}</strong><small v-if="x.code">کد {{x.code}}</small><ul><li v-for="(m,j) in x.materials" :key="j">{{m.name??'ماده نامشخص'}}: مصرف {{fa(m.net)}} {{m.unit??''}} · ضایعات {{fa(m.waste)}}</li></ul></div></details>
- <NuxtLink v-if="manager&&r.sourceSha256" :to="{path:'/dashboard/saba-paper-reports',query:{source:r.sourceSha256,page:String(r.page)}}">دیدن اصل مستند و بررسی</NuxtLink>
+ <NuxtLink v-if="manager&&r.sourceSha256" :to="{path:'/production/paper-reports',query:{source:r.sourceSha256,page:String(r.page)}}">دیدن اصل مستند و بررسی</NuxtLink>
  </article></details>
  </section>
 </template>

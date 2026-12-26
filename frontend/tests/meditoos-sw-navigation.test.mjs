@@ -26,7 +26,7 @@ test('actual offline home can still open the cached public fallback',async()=>{
 })
 test('offline worker does not intercept admin, authentication, customer data or survey writes',()=>{
   const send=sandbox(false)
-  for(const path of ['/dashboard','/dashboard/imed-manager','/login','/api/orders','/surveys?workshop=1'])assert.equal(send(path),undefined)
+  for(const path of ['/dashboard','/dashboard/imed-manager','/login','/api/orders','/surveys?workshop=1','/production','/production/targets','/production/workshop-report?workshop=1','/production/calculator/'])assert.equal(send(path),undefined)
   assert.equal(send('/api/saba-daily-inbox','cors','POST'),undefined)
   assert.equal(send('https://example.test/'),undefined)
 })
