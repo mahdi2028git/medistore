@@ -4,6 +4,7 @@ import {workshopLoginHref} from '../shared/saba-workshop-login.mjs'
 import {operatorDraftKey,lastDraftKey,sealOperatorDraft,openOperatorDraft,readReportTabs,saveReportTab,validReportTab} from '../shared/saba-operator-draft.mjs'
 import {rankProducts} from '../shared/product-name-search.mjs'
 import SabaSearchCombobox from '../components/SabaSearchCombobox.vue'
+import SabaLocalReportPhoto from '../components/SabaLocalReportPhoto.vue'
 import {restoredReportStep} from '../shared/saba-operator-steps.mjs'
 import {reportNumber,expectedQuantity,wholeMaterialUnit,selectedReportDay} from '../shared/saba-operator-report.mjs'
 definePageMeta({layout:'production',path:'/production/workshop-report',alias:['/workshop-daily-report']})
@@ -34,6 +35,7 @@ const selectedDate=computed(()=>selectedReportDay(route.query.date)?.date??null)
 const fixedContext=computed(()=>config.value?.workshops?.length===1)
 const shownDay=computed(()=>{const date=config.value?.date||selectedDate.value;if(!date)return '';const months=['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور','مهر','آبان','آذر','دی','بهمن','اسفند'];return fa(Number(date.slice(-2)))+' '+months[Number(date.slice(5,7))-1]})
 const headerShop=computed(()=>shop.value||(['1','2'].includes(route.query.workshop)?route.query.workshop:''))
+const photoEpoch=ref(0)
 const stepNumber=computed(()=>step.value),stepTotal=3,stepLabels=['ثبت تولید','مقادیر مصرفی','مرور و ارسال']
 const workshop=computed(()=>config.value?.workshops?.find(x=>x.shop===shop.value))
 const stations=computed(()=>config.value?.stations?.filter(x=>x.workshop===shop.value)??[])
@@ -117,7 +119,7 @@ async function restoreDraft(w){
  }catch{draftState.value='unavailable'}
 }
 async function recoverReceipt(){if(!pending.value)return 'unknown';try{const id=pending.value.id,x=await $fetch(endpoint,{query:{receipt:id,date:config.value.date,workshop:shop.value},headers:authHeaders(),retry:0,cache:'no-store'});if(x?.ok&&x.found&&x.receipt===id&&['pending','approved','rejected','voided'].includes(x.status)){receipt.value=x;pending.value=null;clearDraft();return 'found'}if(x?.ok&&x.found===false)return 'missing'}catch{/* Unknown receipt: keep exact UUID and retry, never create another. */}return 'unknown'}
-function resetDraft(){if(!confirm(pending.value?'وضعیت آخرین ارسال هنوز قطعی نیست. با پاک‌کردن پیش‌نویس، ممکن است گزارش قبلاً در سرور ذخیره شده باشد. پاک شود؟':'پیش‌نویس همین کارگاه و روز پاک شود؟'))return;restoring=true;clearDraft();pending.value=null;rows.value=[blank()];power.value='';step.value=1;draftNotice.value='';error.value='';restoring=false}
+function resetDraft(){if(!confirm(pending.value?'وضعیت آخرین ارسال هنوز قطعی نیست. با پاک‌کردن پیش‌نویس، ممکن است گزارش قبلاً در سرور ذخیره شده باشد. پاک شود؟':'پیش‌نویس همین کارگاه و روز پاک شود؟'))return;photoEpoch.value++;restoring=true;clearDraft();pending.value=null;rows.value=[blank()];power.value='';step.value=1;draftNotice.value='';error.value='';restoring=false}
 watch([rows,power,step,pending],()=>{void persistDraft()},{deep:true,flush:'sync'})
 
 async function submit(){if(busy.value||receipt.value||step.value!==3)return;if(!pending.value){const msg=validateScope()||validateRows();if(msg){error.value=msg;return}if(!globalThis.crypto?.randomUUID){error.value='مرورگر برای ثبت امن گزارش آماده نیست.';return}pending.value=makePayload()}
@@ -156,6 +158,7 @@ onBeforeUnmount(()=>{mounted=false;draftEpoch++})
   <div v-else-if="receipt" class="card done" role="status"><h2>{{receipt.status==='voided'?'گزارش باطل شده':'گزارش ثبت شد ✓'}}</h2><p>{{receipt.status==='pending'?'برای بررسی مسئول کارگاه ذخیره شد.':receipt.status==='approved'?'این گزارش قبلاً تأیید شده است.':receipt.status==='voided'?'این گزارش قبلاً باطل شده است؛ دوباره ثبت نشده.':'این گزارش قبلاً ثبت و رد شده است.'}}</p><p>شماره پیگیری: <bdi dir="ltr">{{receipt.receipt}}</bdi></p><button type="button" class="secondary" @click="newReport">ثبت گزارش دیگری</button></div>
   <form v-else novalidate @submit.prevent="step===3?submit():next()">
    <nav aria-label="مراحل گزارش" class="step-label"><ol><li v-for="(label,i) in stepLabels" :key="label" :aria-current="step===i+1?'step':undefined" :class="{active:step===i+1,done:step>i+1}">{{fa(i+1)}}. {{label}}</li></ol><progress :aria-label="'مرحله '+fa(stepNumber)+' از '+fa(stepTotal)" :value="stepNumber" :max="stepTotal"></progress></nav><div class="draft-bar"><small role="status">{{draftState==='unavailable'?'ذخیره پیش‌نویس در مرورگر در دسترس نیست.':draftNotice|| (draftState==='saved'?'پیش‌نویس همین روز ذخیره شد.':'پیش‌نویس به‌صورت خصوصی در همین تب ذخیره می‌شود.')}}</small><button type="button" class="remove" :disabled="busy" @click="resetDraft">پاک کردن پیش‌نویس</button></div>
+   <SabaLocalReportPhoto v-if="step<3&&shop"  :key="config.date+'|'+shop+'|'+photoEpoch"/>
    <template v-if="step===1"><section v-if="!fixedContext" class="card"><h2>کارگاه <span class="star">*</span></h2><label v-for="w in config.workshops" :key="w.shop" class="radio"><input v-model="shop" type="radio" :value="w.shop" @change="changeShop" required> کارگاه {{fa(w.shop)}} <small v-if="!w.working">(تعطیل)</small></label><p v-if="!workshop?.canSubmit" class="notice">امروز برای این کارگاه تعطیل است یا تقویم آن تأیید نشده؛ ثبت گزارش فعال نیست.</p></section>
    <template v-if="workshop?.canSubmit"><section v-for="(r,i) in rows" :key="r.key" class="card"><div class="row-title"><h2>محصول {{fa(i+1)}}</h2><button v-if="rows.length>1" type="button" class="remove" @click="remove(r)">حذف</button></div>
     <label>ایستگاه کاری <span class="star">*</span><select v-model="r.station" @change="stationChange(r)" required><option value="">انتخاب ایستگاه</option><option v-for="s in stations" :key="s.code" :value="s.code">{{s.name}}</option></select></label>
