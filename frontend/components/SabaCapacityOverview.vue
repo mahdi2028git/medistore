@@ -1,6 +1,7 @@
 <script setup>
 import {tehranToday} from '../shared/saba-survey.mjs'
 import {monthDays} from '../shared/saba-period.mjs'
+import SabaDashboardTrends from './SabaDashboardTrends.vue'
 const props=defineProps({initial:{type:Object,default:null}})
 const today=tehranToday(),month=ref(props.initial?.month??today.slice(0,7)),state=ref(props.initial),busy=ref(false),error=ref('')
 const names=['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور','مهر','آبان','آذر','دی','بهمن','اسفند']
@@ -146,6 +147,7 @@ function daySlots(s){
      </article>
    </div></div>
   </div>
+  <SabaDashboardTrends v-if="state&&!busy&&!error" :state="state"/>
  </section>
 </template>
 <style scoped>
