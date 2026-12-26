@@ -2,12 +2,7 @@
 import {computed,ref,onMounted} from 'vue'
 const rows=ref([]),total=ref(null),page=ref(1),pageSize=ref(25),query=ref(''),busy=ref(false),error=ref('')
 let request=0
-const roleDraft=ref(null),roleBusy=ref(false),roleMessage=ref(''),copyMessage=ref('')
-async function copyRegister(){
- try{await navigator.clipboard.writeText(registrationLink.value);copyMessage.value='لینک ثبت‌نام کپی شد.'}
- catch{copyMessage.value='لینک ثبت‌نام را از کادر بالا انتخاب و کپی کنید.'}
-}
-const registrationLink=ref('/production/register')
+const roleDraft=ref(null),roleBusy=ref(false),roleMessage=ref('')
 const verified=r=>r.phoneVerified||r.emailVerified||r.googleLinked
 const editable=r=>r.accountRole==='customer'
 const expected=r=>({state:r.staffState,role:r.staffRole,affiliation:r.staffAffiliation})
@@ -57,12 +52,10 @@ async function saveRole(){
   roleMessage.value=(e?.statusCode??e?.response?.status)===409?'وضعیت یا تأیید حساب تغییر کرده؛ دوباره کاربر را انتخاب کنید.':'تغییر دسترسی ذخیره نشد.'
  }finally{roleBusy.value=false}
 }
-onMounted(()=>{registrationLink.value=new URL('/production/register',window.location.origin).href;load()})
+onMounted(()=>load())
 </script>
 <template>
  <section class="account-directory" dir="rtl" aria-label="فهرست حساب‌های ثبت‌شده">
-  <header><div><h2>همه حساب‌های ثبت‌شده</h2><p>همه کاربران سایت را ببینید و نقش کارکنان را همین‌جا تعیین کنید. ثبت‌نام مشتری به‌تنهایی دسترسی کارکنان ایجاد نمی‌کند.</p></div><button type="button" class="secondary" :disabled="busy||roleBusy" @click="roleDraft=null;load(page)">به‌روزرسانی</button></header>
-  <div class="directory-register"><label>لینک ثبت‌نام کارگاه‌ها<input readonly dir="ltr" :value="registrationLink" @focus="$event.target.select()"></label><button type="button" class="secondary" @click="copyRegister">کپی لینک ثبت‌نام</button><small v-if="copyMessage" role="status">{{copyMessage}}</small></div>
   <form class="directory-search" @submit.prevent="roleDraft=null;load(1)">
    <label>جستجوی حساب<input v-model.trim="query" type="search" maxlength="160" placeholder="نام، کد، ایمیل یا شماره همراه" autocomplete="off"></label>
    <button type="submit" :disabled="busy">جستجو</button>
@@ -103,7 +96,6 @@ onMounted(()=>{registrationLink.value=new URL('/production/register',window.loca
  </section>
 </template>
 <style scoped>
-.account-directory{border:1px solid #d5e6e5;background:#fff;border-radius:16px;padding:clamp(12px,2vw,20px);margin:14px 0;color:#183748;min-width:0}.account-directory header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}.account-directory h2{margin:0}.account-directory p{color:#486570;font-size:13px;line-height:1.75}.directory-search{display:flex;align-items:end;gap:8px;flex-wrap:wrap}.directory-search label{display:grid;gap:5px;font-size:13px;flex:1;min-width:min(100%,180px)}.directory-search input,.directory-search select{width:100%;min-height:44px;font:inherit;border:1px solid #c5d7db;border-radius:9px;padding:8px;box-sizing:border-box}.account-directory button{min-height:44px;border-radius:9px}.directory-table{overflow:auto}.directory-table table{width:100%;border-collapse:collapse;min-width:440px}.directory-table th,.directory-table td{text-align:start;padding:10px 8px;border-block-end:1px solid #e1ecec;vertical-align:top;overflow-wrap:anywhere}.directory-table th{color:#3f626d;background:#f3f8f8;font-size:12px}.directory-table small{display:block;color:#4f6972;font-size:12px;margin-top:5px}.directory-pages{display:flex;justify-content:center;align-items:center;gap:12px;margin-top:14px;flex-wrap:wrap}@media(max-width:600px){.directory-table table{min-width:0}.directory-table thead{display:none}.directory-table tr{display:grid;border:1px solid #dce8e7;border-radius:10px;margin:9px 0;padding:4px}.directory-table td{padding:8px;border-block-end:0}.directory-table td+td{border-block-start:1px solid #edf2f2}.directory-search button{width:100%}}
+.account-directory{border:1px solid #d5e6e5;background:#fff;border-radius:16px;padding:clamp(12px,2vw,20px);margin:14px 0;color:#183748;min-width:0}.account-directory header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}.account-directory p{color:#486570;font-size:13px;line-height:1.75}.directory-search{display:flex;align-items:end;gap:8px;flex-wrap:wrap}.directory-search label{display:grid;gap:5px;font-size:13px;flex:1;min-width:min(100%,180px)}.directory-search input,.directory-search select{width:100%;min-height:44px;font:inherit;border:1px solid #c5d7db;border-radius:9px;padding:8px;box-sizing:border-box}.account-directory button{min-height:44px;border-radius:9px}.directory-table{overflow:auto}.directory-table table{width:100%;border-collapse:collapse;min-width:440px}.directory-table th,.directory-table td{text-align:start;padding:10px 8px;border-block-end:1px solid #e1ecec;vertical-align:top;overflow-wrap:anywhere}.directory-table th{color:#3f626d;background:#f3f8f8;font-size:12px}.directory-table small{display:block;color:#4f6972;font-size:12px;margin-top:5px}.directory-pages{display:flex;justify-content:center;align-items:center;gap:12px;margin-top:14px;flex-wrap:wrap}@media(max-width:600px){.directory-table table{min-width:0}.directory-table thead{display:none}.directory-table tr{display:grid;border:1px solid #dce8e7;border-radius:10px;margin:9px 0;padding:4px}.directory-table td{padding:8px;border-block-end:0}.directory-table td+td{border-block-start:1px solid #edf2f2}.directory-search button{width:100%}}
 .directory-role-actions{display:grid;gap:6px;margin-top:8px;align-items:start}.directory-role-actions button{width:fit-content;padding:6px 10px}.directory-role-actions .role-revoke{color:#8e3f36;background:white;border:1px solid #d5b9b5}.directory-role-actions .unverified{color:#9e4c20}.directory-role-overlay{position:fixed;inset:0;background:#163b47a3;display:grid;place-items:center;z-index:100;padding:15px;box-sizing:border-box}.directory-role-dialog{display:grid;gap:12px;background:white;border-radius:16px;padding:18px;width:min(100%,440px);max-height:90vh;overflow:auto;box-sizing:border-box;box-shadow:0 12px 45px #163b4745}.directory-role-dialog h3{margin:0}.directory-role-dialog label{display:grid;gap:6px}.directory-role-dialog select{width:100%;min-height:44px;font:inherit;border:1px solid #bfd4d5;border-radius:9px;padding:8px;box-sizing:border-box}.directory-role-dialog .role-confirm{display:flex;align-items:center;gap:8px;font-size:13px}.role-confirm input{width:20px;height:20px;flex-shrink:0}.role-message{padding:10px;border-radius:8px;background:#edf8f3}.directory-role-dialog button{padding:8px 12px}
-.directory-register{display:flex;align-items:end;gap:8px;flex-wrap:wrap;margin:8px 0 16px;padding:12px;border:1px solid #d5e6e5;background:#f4faf9;border-radius:10px}.directory-register label{display:grid;gap:5px;font-size:13px;flex:1;min-width:min(100%,210px)}.directory-register input{width:100%;min-height:44px;font:inherit;border:1px solid #c5d7db;border-radius:9px;padding:8px;box-sizing:border-box}.directory-register small{width:100%;color:#155f5c}
 </style>
