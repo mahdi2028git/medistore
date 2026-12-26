@@ -7,7 +7,7 @@ const calendar=computed(()=>['/production','/dashboard/production'].includes(rou
 const scope=useState('saba-production-layout-scope',()=>empty())
 function setScope(value){
  const allowed=Array.isArray(value?.allowed)?value.allowed.filter(w=>['1','2'].includes(w)):[]
- scope.value={manager:value?.manager===true,admin:value?.admin===true,allowed,workshop:allowed.includes(route.query.workshop)?route.query.workshop:allowed.includes(value?.workshop)?value.workshop:allowed[0]}
+ scope.value={manager:value?.manager===true,admin:value?.admin===true,staffRoleManager:value?.staffRoleManager===true,staffReadOnly:value?.staffReadOnly===true,staffManagerRole:value?.staffManagerRole??null,allowed,workshop:allowed.includes(route.query.workshop)?route.query.workshop:allowed.includes(value?.workshop)?value.workshop:allowed[0]}
 }
 // Use the already-authorized SSR scope. Do not redispatch an internal HTTP
 // request or run a second role lookup in the same Worker request.
