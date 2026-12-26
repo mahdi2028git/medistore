@@ -104,7 +104,7 @@ jobs:
       - name: Verify production owner sign-in return is offered without exposing data
         run: |
           for attempt in $(seq 1 8); do
-            status="$(curl --max-time 25 -sS 'https://meditoos.ir/production?workshop=1&month=1405%2F10' -o /tmp/saba-owner-return.html -w '%{http_code}')"
+            status="$(curl --max-time 25 -sS -H 'Accept: text/html' 'https://meditoos.ir/production?workshop=1&month=1405%2F10' -o /tmp/saba-owner-return.html -w '%{http_code}')"
             caption=no; return_query=no; grep -q 'ورود مدیر اصلی صبا' /tmp/saba-owner-return.html && caption=yes || true; grep -q 'production_return=%2Fproduction%3Fworkshop%3D1' /tmp/saba-owner-return.html && return_query=yes || true
             echo "owner gate status=$status caption=$caption return_query=$return_query"
             if { [ "$status" = 401 ] || [ "$status" = 403 ]; } && [ "$caption" = yes ] && [ "$return_query" = yes ]; then exit 0; fi

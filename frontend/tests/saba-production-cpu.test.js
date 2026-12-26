@@ -28,3 +28,11 @@ test('denied UI passes sanitized original production route to independently comp
  await assert.rejects(handler({context:{}}),e=>e.statusCode===401&&e.data.productionReturn==='/production?workshop=1&month=1405%2F10')
  assert.match(read('error.vue'),/props.error\?\.data\?\.productionReturn/)
 })
+
+test('HTML production denial is private and offers encoded exact owner return, no production data',async()=>{
+ const src=read('server/middleware/saba-survey.js').replace(/^import.*\n/gm,'').replace('export default','return')
+ const make=accept=>new Function('defineEventHandler','getRequestURL','requireInternalProduction','createError','getRequestHeader',src)(f=>f,()=>({pathname:'/production',search:'?workshop=1&month=1405%2F10&key=secret&next=https://evil.invalid'}),async()=>{throw Object.assign(Error('denied'),{statusCode:401})},x=>Object.assign(Error(x.statusMessage),x),()=>accept)
+ const response=await make('text/html,application/xhtml+xml')({context:{}}),html=await response.text()
+ assert.equal(response.status,401);assert.equal(response.headers.get('cache-control'),'private, no-store');assert.match(html,/ورود مدیر اصلی صبا/);assert.match(html,/production_return=%2Fproduction%3Fworkshop%3D1%26month%3D1405%252F10/);assert.doesNotMatch(html,/secret|evil\.invalid|public-calendar|actualTotals/)
+ await assert.rejects(make('application/json')({context:{}}),{statusCode:401})
+})
