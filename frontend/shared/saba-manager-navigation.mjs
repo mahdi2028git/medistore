@@ -6,7 +6,7 @@ export function sabaManagerGroups(scope){
  return [
   {title:'تولید',items:[
    link('سفارش‌های تولید','/dashboard/saba-source-evidence?kind=order-bom','▤'),link('تقویم کارگاه ۱','/production?workshop=1','▦'),link('تقویم کارگاه ۲','/production?workshop=2','▦'),
-   link('تعیین هدف','/dashboard/saba-product-targets','◎'),link('ظرفیت ساعتی','/dashboard/saba-hourly-capacity','◷'),link('تنظیمات برنامه','/dashboard/saba-production-settings','⚙')
+   link('تعیین هدف','/dashboard/saba-product-targets','◎'),link('ظرفیت ساعتی','/dashboard/saba-hourly-capacity','◷'),link('گزارش ظرفیت ست بیمار','/dashboard/saba-set-capacity-report','▥'),link('تنظیمات برنامه','/dashboard/saba-production-settings','⚙')
   ]},
   {title:'گزارش‌ها',items:[link('ثبت و بررسی گزارش','/surveys','▤'),link('مستندات کاغذی','/dashboard/saba-paper-reports','▤'),link('مستندات تولید','/dashboard/saba-source-evidence','▤'),...(admin?[link('ظرفیت و منابع','/dashboard/saba-capacity-report','▥'),link('برنامه ماهانه تفصیلی','/dashboard/saba-capacity-survey?monthly=1','▦')]:[link('عملکرد واقعی','/dashboard/saba-production-review','▥')])]},
   {title:'هزینه و سفارش',items:[link('هزینه و زمان','/dashboard/saba-production-cost','▤'),...(admin?[link('سفارش مشتریان','/dashboard/saba-customer-production-orders','▤')]:[])]},
