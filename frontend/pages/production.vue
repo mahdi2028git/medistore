@@ -20,12 +20,12 @@ onMounted(loadPlanner)
 </script>
 <template>
  <main class="prod wide" dir="rtl">
-  <SabaManagerNav v-if="access.manager" :scope="access"/><nav v-else class="tabs" aria-label="گزارش کارگاه"><a href="/surveys">گزارش‌ها</a></nav>
+  <SabaManagerNav :scope="access" compact/>
   <section v-if="plannerState==='ready'">
    <SabaMonthly :catalog="plannerGoods" :snapshot="{jobs:[]}" :account="plannerAccount" :allowed-shops="access.allowed" :initial-shop="workshop" :initial-month="initialMonth" :standalone="true" @back="view='planner'"/>
   </section>
   <SabaMonthly v-else :catalog="[]" :snapshot="{jobs:[]}" :account="null" :initial-shop="workshop" :initial-month="initialMonth" :standalone="true" :allowed-shops="access.allowed" :public-snapshot="access.snapshot"/>
- <SabaManagerNav v-if="access.manager" :scope="access" mode="footer"/>
+ <SabaManagerNav :scope="access" mode="footer" compact/>
  </main>
 </template>
 <style scoped>

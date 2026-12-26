@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {parse,compileTemplate} from 'vue/compiler-sfc'
-import {sabaManagerGroups,sabaQuickLinks} from '../shared/saba-manager-navigation.mjs'
+import {sabaManagerGroups,sabaQuickLinks,sabaProductionMenus,sabaMenuCurrent} from '../shared/saba-manager-navigation.mjs'
 const read=p=>readFileSync(new URL(p,import.meta.url),'utf8')
 test('manager tree is role-aware, short and scoped to genuine panel destinations',()=>{
  assert.deepEqual(sabaManagerGroups(null),[])
@@ -27,7 +27,7 @@ test('navigation compiles and only renders after a manager scope is verified',()
  assert.match(read('../composables/useSabaManagerNavigationScope.js'),/result\?\.manager===true/)
  assert.match(read('../pages/dashboard.vue'),/SabaManagerNav v-if="!demoMode"/)
  assert.match(read('../pages/planning-workbench.vue'),/SabaManagerNav v-if="active&&dashboardManager"/)
- assert.match(read('../pages/production.vue'),/SabaManagerNav v-if="access.manager"/)
+ assert.match(read('../pages/production.vue'),/SabaManagerNav :scope="access" compact/)
 })
 
 test('manager dashboard protected before SSR: manager and legacy admin pass; ordinary role denied',async()=>{
@@ -40,4 +40,30 @@ test('manager dashboard protected before SSR: manager and legacy admin pass; ord
   if(scope.manager)await assert.doesNotReject(()=>handler(event))
   else await assert.rejects(()=>handler(event),e=>e.statusCode===403)
  }
+})
+
+test('production compact menus retain exactly manager destinations and no unauthorized controls',()=>{
+ for(const scope of [{manager:true,admin:true},{manager:true,admin:false}]){
+  const groups=sabaProductionMenus(scope);assert.deepEqual(groups.map(g=>g.title),['برنامه تولید','ثبت و گزارش','هدف و ظرفیت','ابزارها'])
+  const expected=[...sabaManagerGroups(scope).flatMap(g=>g.items.map(x=>x.href)),'/dashboard/saba-management','/workshop-daily-report?mode=calculator'].sort()
+  assert.deepEqual(groups.flatMap(g=>g.items.map(x=>x.href)).sort(),expected)
+ }
+ assert.deepEqual(sabaProductionMenus(null),[]);assert.deepEqual(sabaProductionMenus({manager:false,allowed:[]}),[])
+ for(const shop of ['1','2']){
+  const groups=sabaProductionMenus({manager:false,allowed:[shop]})
+  assert.deepEqual(groups.flatMap(g=>g.items.map(x=>x.href)),['/production?workshop='+shop,'/surveys','/workshop-daily-report?workshop='+shop,'/workshop-daily-report?mode=calculator&workshop='+shop])
+  assert.ok(!groups.some(g=>g.title==='هدف و ظرفیت'))
+ }
+})
+test('active route handles dashboard production alias, default scope and exact shop',()=>{
+ const groups=sabaProductionMenus({manager:true}),scope={workshop:'1',allowed:['1','2']}
+ assert.ok(sabaMenuCurrent('/production?workshop=1',{path:'/dashboard/production',query:{}},scope,groups))
+ assert.ok(!sabaMenuCurrent('/production?workshop=2',{path:'/dashboard/production',query:{}},scope,groups))
+ assert.ok(sabaMenuCurrent('/production?workshop=2',{path:'/production',query:{workshop:'2'}},scope,groups))
+ assert.ok(!sabaMenuCurrent('/dashboard/saba-source-evidence',{path:'/dashboard/saba-source-evidence',query:{kind:'order-bom'}},scope,groups))
+ assert.ok(sabaMenuCurrent('/dashboard/saba-source-evidence?kind=order-bom',{path:'/dashboard/saba-source-evidence',query:{kind:'order-bom'}},scope,groups))
+ const lead=sabaProductionMenus({manager:false,allowed:['1']});assert.ok(!sabaMenuCurrent('/workshop-daily-report?workshop=1',{path:'/workshop-daily-report',query:{workshop:'1',mode:'calculator'}},{},lead))
+ assert.ok(sabaMenuCurrent('/workshop-daily-report?mode=calculator&workshop=1',{path:'/workshop-daily-report',query:{workshop:'1',mode:'calculator'}},{},lead))
+ assert.match(read('../pages/production.vue'),/mode="footer" compact/)
+ assert.ok(read('../pages/production.vue').includes("alias:['/dashboard/production']"))
 })
