@@ -1,3 +1,4 @@
+import {getRequestHeader} from 'h3'
 import {requireInternalProduction} from '../utils/saba-internal-access.js'
 import {scopedWorkshop} from '../../shared/saba-internal-access.mjs'
 import {currentImedAdmin} from '../utils/imed-integration'
@@ -47,6 +48,17 @@ export default defineEventHandler(async event=>{
   const allowed=new Set(['workshop','month','date','source','kind','code','unit','stage','monthly','page','mode','view','model'])
   const q=new URLSearchParams()
   for(const [k,v] of new URLSearchParams(requestURL.search??''))if(allowed.has(k)&&v.length<=160&&!q.has(k))q.set(k,v)
-  throw createError({statusCode:Number(error.statusCode),statusMessage:error.statusMessage,data:{productionReturn:path+(q.size?'?'+q.toString():'')}})
+  const productionReturn=path+(q.size?'?'+q.toString():'')
+  const status=Number(error.statusCode)
+  // Browser page only: provide a minimal, non-cached sign-in choice without
+  // invoking the independent Nuxt error renderer under the Worker CPU cap.
+  // Non-HTML callers retain the same fail-closed structured error.
+  const accept=typeof getRequestHeader==='function'?getRequestHeader(event,'accept')??'':''
+  if(accept.toLowerCase().includes('text/html')){
+   const ownerHref=('/dashboard?mode=owner&production_return='+encodeURIComponent(productionReturn)).replaceAll('&','&amp;')
+   const body='<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ورود به تولید صبا</title><body style="font:16px/1.8 Tahoma,Arial,sans-serif;color:#254238"><main style="max-width:560px;margin:12vh auto;padding:24px"><h1>ورود به تولید</h1><p>برای مشاهده اطلاعات تولید، با حساب مجاز وارد شوید.</p><p><a style="display:inline-block;background:#17665b;color:white;padding:12px 16px;border-radius:8px;text-decoration:none" href="'+ownerHref+'">ورود مدیر اصلی صبا</a> · <a href="/login">ورود حساب کارگاه</a></p><p><a href="/production">تلاش دوباره</a></p></main></body></html>'
+   return new Response(body,{status,headers:{'content-type':'text/html; charset=utf-8','cache-control':'private, no-store','referrer-policy':'no-referrer','x-content-type-options':'nosniff'}})
+  }
+  throw createError({statusCode:status,statusMessage:error.statusMessage,data:{productionReturn}})
  }
 })
