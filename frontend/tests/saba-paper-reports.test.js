@@ -20,9 +20,9 @@ test('paper history is private manager-only and never mutates operational report
  assert.match(api,/await requireSabaPlanningManager\(event,method==='POST'\)/);assert.match(api,/productionEffect:false/);assert.doesNotMatch(api,/INSERT INTO (saba_daily_inbox|goods_master|orders)|UPDATE (saba_daily_inbox|goods_master|orders)/);assert.match(middleware,/\/dashboard\/saba-paper-reports/)
 })
 
-test('paper calendar evidence is separate from operational actuals and scoped by selected day and workshop',()=>{
+test('paper archive stays separate from operational actuals and is not mounted in calendar',()=>{
  const api=readFileSync(new URL('../server/api/planning/saba-paper-reports.js',import.meta.url),'utf8'),calendar=readFileSync(new URL('../components/SabaOrderPlan.vue',import.meta.url),'utf8'),component=readFileSync(new URL('../components/SabaPaperEvidence.vue',import.meta.url),'utf8')
- assert.match(api,/q.summary==='1'/);assert.match(api,/json_extract\(COALESCE\(checked_payload,original_payload\)/);assert.match(calendar,/<SabaPaperEvidence v-if="!publicSnapshot/);assert.match(component,/workshop:props.shop,date:props.date/);assert.match(component,/هنوز به تولید ثبت‌شده اضافه نشده‌اند/)
+ assert.match(api,/q.summary==='1'/);assert.match(api,/json_extract\(COALESCE\(checked_payload,original_payload\)/);assert.doesNotMatch(calendar,/<SabaPaperEvidence/);assert.match(component,/workshop:props.shop,date:props.date/);assert.match(component,/هنوز به تولید ثبت‌شده اضافه نشده‌اند/)
 })
 
 test('manager review revisions preserve originals and reject stale edit',async()=>{
@@ -34,3 +34,9 @@ test('manager review revisions preserve originals and reject stale edit',async()
 })
 
 test('month-only buckets displayed independently from measured daily evidence',()=>{const api=readFileSync(new URL('../server/api/planning/saba-paper-reports.js',import.meta.url),'utf8'),component=readFileSync(new URL('../components/SabaPaperEvidence.vue',import.meta.url),'utf8');assert.match(api,/monthOnly/);assert.match(api,/json_extract\(COALESCE\(i.checked_payload,i.original_payload\),'\$.date'\) IS NULL/);assert.match(component,/روز نامشخص/);assert.match(component,/precision=month/)})
+
+test('legacy paper review route redirects in both server and client after existing role guard',()=>{
+ const page=readFileSync(new URL('../pages/saba-paper-reports.vue',import.meta.url),'utf8'),middleware=readFileSync(new URL('../server/middleware/saba-survey.js',import.meta.url),'utf8')
+ assert.match(page,/middleware:\(\)=>navigateTo\('\/production\/reports'/)
+ assert.match(middleware,/if\(!scope.manager\)throw createError[\s\S]*?if\(\['\/production\/paper-reports','\/dashboard\/saba-paper-reports'\]\.includes\(path\)\)return sendRedirect\(event,'\/production\/reports',302\)/)
+})

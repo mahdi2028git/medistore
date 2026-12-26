@@ -35,9 +35,10 @@ test('staff sees own workshop only, checked assignment authoritative, no manager
  await assert.rejects(handler(event(scope,{workshop:'1'})),{statusCode:403});await assert.rejects(handler(event(null)),{statusCode:403})
  sql.close()
 })
-test('actual survey hub includes paper in normal report list; native approvals stay separate',()=>{
- const page=readFileSync(new URL('../pages/surveys.vue',import.meta.url),'utf8'),paper=readFileSync(new URL('../components/SabaPaperHistory.vue',import.meta.url),'utf8')
- assert.match(page,/r.source==='paper'/);assert.match(page,/r.canApprove/);assert.match(page,/initial.manager&&r.source==='paper'&&r.sourceSha256/);assert.match(page,/همه تاریخ‌ها/)
+test('actual survey hub renders all sources identically and preserves native permissions',()=>{
+ const page=readFileSync(new URL('../pages/surveys.vue',import.meta.url),'utf8')
+ assert.match(page,/day.reports/);assert.match(page,/r.canApprove/);assert.match(page,/r.canVoid/);assert.match(page,/همه تاریخ‌ها/);assert.match(page,/فقط ماه مشخص است/)
+ assert.doesNotMatch(page,/کاغذی|الکترونیکی|بررسی مستند|saba-paper-reports|sourceSha256/)
  assert.doesNotMatch(page,/SabaPaperHistory|report-tabs|item\.image|item\.photo/)
 })
 

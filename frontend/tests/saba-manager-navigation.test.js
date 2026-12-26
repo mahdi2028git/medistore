@@ -69,3 +69,11 @@ test('active route handles dashboard production alias, default scope and exact s
 })
 
 test('gear is scoped, admin-only app download never exposed to workshop or planning manager',()=>{assert.ok(sabaProductionTools({manager:true,admin:true}).some(x=>x.href==='/api/admin/saba-workshop-apk'));assert.ok(!sabaProductionTools({manager:true,admin:false}).some(x=>x.href==='/api/admin/saba-workshop-apk'));assert.deepEqual(sabaProductionTools({allowed:[]}),[]);assert.match(read('../components/SabaManagerNav.vue'),/aria-label="ابزارها"/)})
+
+test('production report menu has no separate paper review link',()=>{
+ for(const scope of [{manager:true,admin:true},{manager:true,admin:false},{manager:false,allowed:['2']}]){
+  const menu=sabaProductionMenus(scope)
+  assert.ok(menu.some(g=>g.href==='/production/reports'))
+  assert.ok(menu.flatMap(g=>g.items).every(x=>!x.href.includes('paper-reports')&&!x.text.includes('کاغذی')))
+ }
+})
