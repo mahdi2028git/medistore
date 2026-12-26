@@ -20,5 +20,12 @@ export function safeCustomerHome(profile){
 export function postCustomerAuth(next){
  if(next==='production-register')return '/production/register'
  if(typeof next==='string'&&['cart','orders','account'].includes(next))return '/'+next
- return '/account?home=1'
+ return account
 }
+// Panel entry is a distinct, explicit intent. Ordinary customer sign-in never
+// implies enrollment; the server decides the post-enrollment destination.
+export function customerAuthNext(next,panelMode=false){
+ if(panelMode)return 'production-register'
+ return typeof next==='string'&&['cart','orders','account','production-register'].includes(next)?next:'account'
+}
+

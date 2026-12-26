@@ -55,7 +55,7 @@ test('default email code UI, legacy password fallback, staff gateway only after 
  const s=read('../components/Storefront.vue');assert.match(s,/EmailOtpEntry v-if="identifierKind==='email'&&emailOtpEnabled&&!emailPasswordMode"/)
  assert.match(s,/emailOtpChecked&&\(!emailOtpEnabled\|\|emailPasswordMode\)/)
  assert.match(s,/roleProfile\?\.state==='active'&&assignedHome!==\x27\/account\x27/)
- const component=read('../components/EmailOtpEntry.vue');assert.match(component,/postCustomerAuth\(route.query.next\)/)
+ const component=read('../components/EmailOtpEntry.vue');assert.match(component,/postCustomerAuth\(customerAuthNext\(route.query.next,props.panelMode\)\)/)
  const {parse,compileScript,compileTemplate}=await import('@vue/compiler-sfc'),{descriptor,errors}=parse(component,{filename:'EmailOtpEntry.vue'});assert.deepEqual(errors,[]);const script=compileScript(descriptor,{id:'email-entry'});assert.deepEqual(compileTemplate({source:descriptor.template.content,filename:'EmailOtpEntry.vue',id:'email-entry',compilerOptions:{bindingMetadata:script.bindings}}).errors,[])
  assert.match(read('../server/utils/customer-email-auth.js'),/getHeader\(event,'origin'\)!=='https:\/\/meditoos.ir'/)
  assert.match(read('../server/utils/customer-email-auth.js'),/httpOnly:true,secure:true,sameSite:'lax'/)
@@ -65,7 +65,7 @@ test('anonymous HTML production request uses existing manager sign in, API calle
  const make=Function('defineEventHandler','getRequestURL','getRequestHeader','requireInternalProduction','setHeader','sendRedirect','createError',source)
  const event={context:{}},error=Object.assign(new Error('Sign in'),{statusCode:401}),createError=e=>Object.assign(new Error(e.statusMessage),e)
  const handler=accept=>make(x=>x,()=>({pathname:'/production',search:'?workshop=1&token=secret'}),()=>accept,async()=>{throw error},()=>{},(_e,path,code)=>({path,code}),createError)
- assert.deepEqual(await handler('text/html')(event),{path:'/dashboard?mode=owner&production_return=%2Fproduction%3Fworkshop%3D1',code:302})
+ assert.deepEqual(await handler('text/html')(event),{path:'/panel-login?production_return=%2Fproduction%3Fworkshop%3D1',code:302})
  await assert.rejects(handler('application/json')(event),{statusCode:401})
 })
 

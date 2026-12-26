@@ -23,6 +23,6 @@ test('actual verified legacy admin identity shape keeps full manager access, cus
 })
 test('production 401/403 page has proper owner sign-in and dashboard only returns after verified admin session',()=>{
  const err=read('error.vue'),{descriptor,errors}=parse(err);assert.deepEqual(errors,[]);assert.deepEqual(compileTemplate({source:descriptor.template.content,filename:'error.vue',id:'saba-owner-return'}).errors,[])
- assert.match(err,/ورود مدیر اصلی صبا/);assert.match(err,/productionOwnerLoginHref\(productionReturn\)/)
+ assert.match(err,/ورود به پنل/);assert.match(err,/productionPanelLoginHref\(productionReturn\)/)
  const dashboard=read('pages/dashboard.vue');assert.match(dashboard,/account.value\?\.role==='admin'\)await navigateTo\(productionReturn/);assert.match(dashboard,/if\(verified\?\.role!=='admin'\)throw Error/);assert.match(dashboard,/window.location.replace\(productionReturn\?\?/);assert.doesNotMatch(dashboard,/role\s*=\s*['"]admin['"]/)
 })

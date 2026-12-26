@@ -1,7 +1,7 @@
 <script setup>
-import {postCustomerAuth} from '../shared/customer-landing.mjs'
+import {postCustomerAuth,customerAuthNext} from '../shared/customer-landing.mjs'
 import {workshopLoginReturn} from '../shared/saba-workshop-login.mjs'
-const props=defineProps({email:{type:String,required:true},online:{type:Boolean,default:true}})
+const props=defineProps({email:{type:String,required:true},online:{type:Boolean,default:true},panelMode:Boolean})
 const emit=defineEmits(['busy-change','use-password'])
 const route=useRoute(),challenge=ref(''),code=ref(''),busy=ref(false),notice=ref(''),error=ref(''),retryAt=ref(0),expiresAt=ref(0),now=ref(Date.now())
 const seconds=computed(()=>Math.max(0,Math.ceil((retryAt.value-now.value)/1000)))
@@ -27,7 +27,7 @@ async function verify(){
   const result=await $fetch('/api/customer-email/auth-finish',{method:'POST',body:{email:props.email,challengeId:challenge.value,code:code.value},retry:0})
   const me=await $fetch('/api/me',{cache:'no-store',retry:0})
   if(!result?.user||me?.id!==result.user.id)throw Error('session not confirmed')
-  code.value='';window.location.assign(workshopLoginReturn(route.query)||postCustomerAuth(route.query.next))
+  code.value='';window.location.assign(workshopLoginReturn(route.query)||postCustomerAuth(customerAuthNext(route.query.next,props.panelMode)))
  }catch(err){const status=err?.statusCode??err?.response?.status;error.value=status===409?'با روش قبلی حساب وارد شوید و سپس ایمیل را تأیید کنید.':status===400?'کد تأیید نامعتبر یا منقضی است.':'ورود انجام نشد. دوباره تلاش کنید.'}
  finally{busy.value=false}
 }

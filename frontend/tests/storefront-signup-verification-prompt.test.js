@@ -1,10 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
+import {postCustomerAuth,customerAuthNext} from '../shared/customer-landing.mjs'
 const code=readFileSync(new URL('../components/Storefront.vue',import.meta.url),'utf8')
 const handler=code.slice(code.indexOf('async function authenticate()'),code.indexOf('async function logout()'))
 const run=(registerFlag,enabled,next='cart',role='customer',workshopTarget=null)=>{
- const vars={workshopLogin:{value:workshopTarget},register:{value:registerFlag},emailAccessPublic:{value:enabled},signupVerifyNext:{value:''},authBusy:{value:false},authMessage:{value:''},online:{value:true},email:{value:'dummy@example.test'},password:{value:registerFlag?'test-1234':'mock'},confirmPassword:{value:registerFlag?'test-1234':'mock'},name:{value:'Dummy'},user:{value:null},route:{query:{next}}}
+ const vars={postCustomerAuth,authNext:{value:customerAuthNext(next)},smsResetReady:{value:false},workshopLogin:{value:workshopTarget},register:{value:registerFlag},emailAccessPublic:{value:enabled},signupVerifyNext:{value:''},authBusy:{value:false},authMessage:{value:''},online:{value:true},email:{value:'dummy@example.test'},password:{value:registerFlag?'test-1234':'mock'},confirmPassword:{value:registerFlag?'test-1234':'mock'},name:{value:'Dummy'},user:{value:null},route:{query:{next}}}
  const req=[],paths=[]
  vars.$fetch=async path=>{req.push(path);return path==='/api/me'?{role,email:'dummy@example.test'}:{user:{id:123}}}
  vars.window={location:{assign:path=>paths.push(path)}}

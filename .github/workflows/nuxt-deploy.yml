@@ -109,14 +109,19 @@ jobs:
           for attempt in $(seq 1 8); do
             result="$(curl --max-time 25 -sS -H 'Accept: text/html' "$url" -o /dev/null -w '%{http_code} %{redirect_url}')"
             echo "owner gate $result"
-            case "$result" in "302 $base/dashboard?mode=owner&production_return=%2Fproduction%3Fworkshop%3D1"*) break ;; esac
+            case "$result" in "302 $base/panel-login?production_return=%2Fproduction%3Fworkshop%3D1"*) break ;; esac
             sleep 4
           done
-          case "$result" in "302 $base/dashboard?mode=owner&production_return=%2Fproduction%3Fworkshop%3D1"*) ;; *) exit 1 ;; esac
+          case "$result" in "302 $base/panel-login?production_return=%2Fproduction%3Fworkshop%3D1"*) ;; *) exit 1 ;; esac
           target="${result#* }"
           curl --fail --max-time 25 -sS "$target" -o /tmp/owner-signin.html
-          grep -q 'ورود به مدیریت مدیتوس' /tmp/owner-signin.html
-          grep -q 'ورود کارکنان با ایمیل یا شماره تلفن' /tmp/owner-signin.html
+          grep -q 'ورود به پنل' /tmp/owner-signin.html
+          grep -q 'اگر حساب ندارید' /tmp/owner-signin.html
+          if grep -q 'ورود کارکنان' /tmp/owner-signin.html; then exit 1; fi
+          curl --fail --max-time 25 -sS "$base/login" -o /tmp/customer-signin.html
+          grep -q 'ورود به مدیتوس' /tmp/customer-signin.html
+          curl --fail --max-time 25 -sS "$base/dashboard?mode=owner" -o /tmp/owner-password-signin.html
+          grep -q 'ورود مدیر اصلی با رمز عبور' /tmp/owner-password-signin.html
       - name: Verify email authentication rejects unsafe origin and invalid body without sending email
         run: |
           set -eu
@@ -357,7 +362,7 @@ jobs:
           set -eux
           base=https://meditoos.ir
           curl --retry 5 --retry-all-errors --fail --max-time 25 -sS "$base/production/register?release_probe=${GITHUB_SHA}" -o /tmp/workshop-registration.html
-          grep -q 'ثبت‌نام کارکنان و کارگاه‌ها' /tmp/workshop-registration.html
+          grep -q 'تکمیل ثبت‌نام پنل' /tmp/workshop-registration.html
           if grep -q 'تابلوی کارها' /tmp/workshop-registration.html; then exit 1; fi
           for p in /production/team /dashboard/planning; do
             target="$(curl -sS --max-time 25 -o /dev/null -w '%{redirect_url}' "$base$p?release_probe=${GITHUB_SHA}")"

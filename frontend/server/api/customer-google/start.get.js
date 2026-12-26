@@ -2,11 +2,13 @@ import {authorizationUrl,challenge,cookie,cookieOptions,googleConfig,origin,priv
 import {currentUser} from '../../utils/db.js'
 export default defineEventHandler(async event=>{
  privateHeaders(event)
+ const next=getQuery(event).next
+ const failure=next==='production-register'?'/panel-login?google=unavailable':'/login?google=unavailable'
  const config=googleConfig(event.context.cloudflare?.env)
- if(!config||getRequestURL(event).origin!==origin)return sendRedirect(event,'/login?google=unavailable',303)
+ if(!config||getRequestURL(event).origin!==origin)return sendRedirect(event,failure,303)
  const signed=await currentUser(event)
- if(signed&&signed.role!=='customer')return sendRedirect(event,'/login?google=unavailable',303)
- const record=challenge(getQuery(event).next)
+ if(signed&&signed.role!=='customer')return sendRedirect(event,failure,303)
+ const record=challenge(next)
  setCookie(event,cookie,JSON.stringify(record),cookieOptions)
  return sendRedirect(event,authorizationUrl(config,record),302)
 })

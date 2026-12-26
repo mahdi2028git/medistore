@@ -8,7 +8,8 @@ export default defineEventHandler(async event=>{
  try{record=JSON.parse(getCookie(event,cookie)||'null')}catch{}
  deleteCookie(event,cookie,cookieOptions)
  const q=getQuery(event)
- if(!config||getRequestURL(event).origin!==origin||!validChallenge(record,q.state)||q.error)return sendRedirect(event,'/login?google=failed',303)
+ const failure=record?.next==='production-register'?'/panel-login?google=failed':'/login?google=failed'
+ if(!config||getRequestURL(event).origin!==origin||!validChallenge(record,q.state)||q.error)return sendRedirect(event,failure,303)
  try{
   const signed=await currentUser(event)
   if(signed&&signed.role!=='customer')throw Error('Customer account required')
@@ -17,5 +18,5 @@ export default defineEventHandler(async event=>{
   const user=await accountForGoogle(getDB(event),identity)
   await createSession(event,user)
   return sendRedirect(event,postCustomerAuth(record.auto?undefined:destination(record.next)),303)
- }catch{return sendRedirect(event,'/login?google=failed',303)}
+ }catch{return sendRedirect(event,failure,303)}
 })
