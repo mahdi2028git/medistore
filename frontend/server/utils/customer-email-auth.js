@@ -1,4 +1,4 @@
-import {emailTransportConfig,emailQuota,emailPrivate,recordEmailDelivery} from './customer-email-pilot.js'
+import {emailTransportConfig,quota as emailQuota,emailPrivate,recordEmailDelivery} from './customer-email-pilot.js'
 import {validEmailPepper,emailCodeHtml} from './email-otp.mjs'
 import {beginEmailAuthChallenge,finishEmailAuthChallenge} from './customer-email-auth-core.mjs'
 import {getDB,publicUser} from './db.js'

@@ -38,7 +38,7 @@ function requireSameOrigin(event){
   throw createError({statusCode:403,statusMessage:'Request origin or content type not allowed'})
  }
 }
-export async function emailQuota(db,key,limit,seconds=3600){
+export async function quota(db,key,limit,seconds=3600){
  const t=now(), window=Math.floor(t/seconds), bucket=digest(seconds+':'+window+':'+key)
  await db.prepare('DELETE FROM customer_email_rate WHERE expires_at<=?').bind(t).run()
  const r=await db.prepare('INSERT INTO customer_email_rate(bucket,expires_at,hits) VALUES(?,?,1) ON CONFLICT(bucket) DO UPDATE SET hits=hits+1 WHERE hits<? RETURNING hits').bind(bucket,(window+1)*seconds,limit).first()
@@ -69,7 +69,7 @@ export async function beginEmail(event,body){
  if(purpose!=='verify'&&purpose!=='reset')throw invalid()
  const db=getDB(event)
  const ip=getHeader(event,'CF-Connecting-IP')||'shared'
- if(!(await emailQuota(db,'ip:'+ip,15)))return accepted
+ if(!(await quota(db,'ip:'+ip,15)))return accepted
  let user
  if(purpose==='verify'){
    user=await currentUser(event)
@@ -79,9 +79,9 @@ export async function beginEmail(event,body){
    if(!reachable(email,transport))return accepted
    user=await db.prepare("SELECT u.id,u.email,u.role FROM users u JOIN customer_email_verified v ON v.user_id=u.id AND v.email=u.email WHERE u.email=? AND u.role='customer'").bind(email).first()
  }
- if(!user||!reachable(user.email,transport)||!(await emailQuota(db,'customer:'+user.id,4)))return accepted
+ if(!user||!reachable(user.email,transport)||!(await quota(db,'customer:'+user.id,4)))return accepted
  // Leave space under the provider's 100/day free limit for owner and operational tests.
- if(transport.publicAccess&&!(await emailQuota(db,'public-resend',70,86400)))return accepted
+ if(transport.publicAccess&&!(await quota(db,'public-resend',70,86400)))return accepted
  const issue=async()=>{
   const pepper=event.context.cloudflare?.env?.SMSIR_OTP_PEPPER,useShort=validEmailPepper(pepper)
   const table=useShort?'customer_email_codes':'customer_email_challenges'
@@ -132,7 +132,7 @@ export async function finishEmail(event,body){
  let h,signed=null
  if(short){
   const pepper=event.context.cloudflare?.env?.SMSIR_OTP_PEPPER
-  if(!validEmailPepper(pepper)||!(await emailQuota(db,'otp-finish-ip:'+(getHeader(event,'CF-Connecting-IP')||'shared'),30)))throw invalid()
+  if(!validEmailPepper(pepper)||!(await quota(db,'otp-finish-ip:'+(getHeader(event,'CF-Connecting-IP')||'shared'),30)))throw invalid()
   let target
   if(purpose==='verify'){
    signed=await currentUser(event)
@@ -185,8 +185,8 @@ export async function beginProfileEmail(event,body){
  const email=normalizeProfileEmail(body?.email)
  if(!reachable(email,transport))throw unavailable()
  const ip=getHeader(event,'CF-Connecting-IP')||'shared'
- if(!(await emailQuota(db,'ip:'+ip,15))||!(await emailQuota(db,'customer:'+user.id,4))||!(await emailQuota(db,'profile-email:'+email,4)))throw createError({statusCode:429,message:'کمی بعد دوباره تلاش کنید.'})
- if(transport.publicAccess&&!(await emailQuota(db,'public-resend',70,86400)))throw unavailable()
+ if(!(await quota(db,'ip:'+ip,15))||!(await quota(db,'customer:'+user.id,4))||!(await quota(db,'profile-email:'+email,4)))throw createError({statusCode:429,message:'کمی بعد دوباره تلاش کنید.'})
+ if(transport.publicAccess&&!(await quota(db,'public-resend',70,86400)))throw unavailable()
  const credential=await profileChangeCredential(db,user,body?.currentPassword)
  const pepper=event.context.cloudflare?.env?.SMSIR_OTP_PEPPER||''
  const {token,digest:h,version}=await issueProfileEmail(db,user,email,{credential,pepper})
@@ -208,7 +208,7 @@ export async function completeProfileEmail(event,body){
  const db=getDB(event),user=await currentUser(event)
  if(!user||user.role!=='customer')throw createError({statusCode:401,statusMessage:'Sign in required'})
  if(!user.email.endsWith('@sms.meditoos.invalid')){
-  if(!(await emailQuota(db,'profile-finish-ip:'+(getHeader(event,'CF-Connecting-IP')||'shared'),15))||!(await emailQuota(db,'profile-finish-user:'+user.id,8)))throw createError({statusCode:429,message:'کمی بعد دوباره تلاش کنید.'})
+  if(!(await quota(db,'profile-finish-ip:'+(getHeader(event,'CF-Connecting-IP')||'shared'),15))||!(await quota(db,'profile-finish-user:'+user.id,8)))throw createError({statusCode:429,message:'کمی بعد دوباره تلاش کنید.'})
   const credential=await profileChangeCredential(db,user,body?.currentPassword)
   return finishProfileEmail(db,user,body?.token,{credential,sessionToken:getCookie(event,'medisession'),pepper:event.context.cloudflare?.env?.SMSIR_OTP_PEPPER})
  }
