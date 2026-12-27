@@ -2,8 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {parse,compileScript,compileTemplate} from '@vue/compiler-sfc'
-import {selectedDayProduction} from '../shared/saba-selected-day-production.mjs'
+import {selectedDayProduction,paperPendingRows} from '../shared/saba-selected-day-production.mjs'
 import {unifiedProductionReports} from '../server/utils/saba-unified-production-reports.js'
+import {solar} from '../shared/saba-survey.mjs'
 import {receivedWorkshopReports} from '../server/utils/saba-received-reports.js'
 const date='1405/10/01',shop='1',base={date,workshop:shop,code:'3040005',name:'شان نمونه',unit:'عدد',stage:'finished',businessStage:'finished'}
 test('selected day lists all verified products and stages with receipts preferred, pending separate, no re-count',()=>{
@@ -28,4 +29,10 @@ test('one scoped selected-date component on both private calendar modes, all-wor
  assert.match(read('../components/SabaTargetCalendarBoard.vue'),/<SabaSelectedDayProduction v-if="activeDay"/)
  assert.match(read('../components/SabaOrderPlan.vue'),/<SabaSelectedDayProduction v-if="!settingsMode&&day&&allowedShops\?\.length"/)
  const api=read('../server/api/planning/saba-selected-day-production.get.js');assert.match(api,/await requireInternalProduction\(event\)/);assert.match(api,/shop==='all'&&shops.length!==2/);assert.match(api,/receipt_date=\?/);assert.doesNotMatch(read('../components/SabaPublicReportCalendars.vue'),/SabaSelectedDayProduction/)
+})
+
+test('paper effective checked transcription stays advisory, normalizes exact date, no raw text/materials leakage',()=>{
+ const rows=paperPendingRows([{id:'a',status:'pending',date:'1405-10-01',shop:'1',stage:'pack',rows:JSON.stringify([{nameRaw:'ست فرضی',code:'4010001',quantity:50,unit:'ست',materials:[{nameRaw:'خصوصی'}],rawText:'متن'}])},{id:'b',status:'checked',date,shop:'1',stage:'cut',rows:[{name:'نام اصلاح‌شده',quantity:null,quantityRaw:'ناخوانا',unit:'عدد'}]},{id:'c',status:'pending',date,shop:'2',stage:'cut',rows:[{quantity:99}]}],date,shop,solar)
+ assert.equal(rows.pending.length,2);assert.equal(rows.pending[0].status,'paperPending');assert.equal(rows.pending[0].quantity,50);assert.equal(rows.pending[1].status,'paperChecked');assert.equal(rows.pending[1].quantity,null);assert.ok(!JSON.stringify(rows).includes('خصوصی'))
+ const api=readFileSync(new URL('../server/api/planning/saba-selected-day-production.get.js',import.meta.url),'utf8');assert.match(api,/COALESCE\(o.display_payload,i.checked_payload,i.original_payload\)/);assert.match(api,/COALESCE\(o.state,'active'\)='active'/);assert.match(api,/replace\(json_extract\(p,'\$\.date'\),'-','\/'\)=\?/);assert.match(api,/saba_paper_report_inbox_v1/)
 })

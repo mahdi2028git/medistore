@@ -6,7 +6,7 @@ const filter=ref(props.shop),data=ref(null),busy=ref(false),error=ref(false)
 let seq=0,controller=null
 const fa=n=>n==null?'نیازمند بررسی':new Intl.NumberFormat('fa-IR',{maximumFractionDigits:3}).format(n)
 const stages={cut:'برش',intermediate:'دوخت / مرحله میانی',packing:'دوخت / بسته‌بندی',finished:'محصول نهایی',other:'سایر مراحل'}
-const labels={pending:'در انتظار تأیید',registered:'ثبت‌شده؛ نیازمند تأیید',unknown:'نیازمند بررسی'}
+const labels={pending:'در انتظار تأیید',registered:'ثبت‌شده؛ نیازمند تأیید',unknown:'نیازمند بررسی',paperPending:'گزارش واردشده؛ در انتظار تأیید',paperChecked:'بازخوانی‌شده؛ خارج از آمار قطعی'}
 watch(()=>props.shop,v=>filter.value=v)
 async function load(){
  if(import.meta.server)return
@@ -29,7 +29,7 @@ onBeforeUnmount(()=>{seq++;controller?.abort()})
     <p v-if="data.partial" class="caution">بخشی از گزارش‌ها نیازمند بررسی است.</p>
     <p v-if="!data.actual.length">تولید قطعی برای این روز ثبت نشده است.</p>
     <div v-else class="actual-list"><article v-for="(r,i) in data.actual" :key="i" class="actual-row"><div><strong>{{r.name}}</strong><small>{{r.code}} · {{stages[r.stage]||stages.other}} · کارگاه {{fa(Number(r.shop))}}</small></div><b>{{fa(r.quantity)}} <span v-if="r.quantity!=null">{{r.unit}}</span></b></article></div>
-    <div v-if="data.pending.length" class="pending-list"><h4>گزارش ثبت‌شده / در انتظار تأیید</h4><article v-for="(r,i) in data.pending" :key="i" class="actual-row"><div><strong>{{r.name}}</strong><small>{{r.code}} · {{stages[r.stage]||stages.other}} · کارگاه {{fa(Number(r.shop))}} · {{labels[r.status]}}</small></div><b>{{fa(r.quantity)}} {{r.unit}}</b></article><small>در مقدار تولید قطعی بالا محاسبه نشده است.</small></div>
+    <div v-if="data.pending.length" class="pending-list"><h4>گزارش ثبت‌شده / در انتظار تأیید</h4><article v-for="(r,i) in data.pending" :key="i" class="actual-row"><div><strong>{{r.name}}</strong><small>{{r.code}} · {{stages[r.stage]||stages.other}} · کارگاه {{fa(Number(r.shop))}} · {{labels[r.status]}}</small></div><b>{{fa(r.quantity)}} <span v-if="r.quantity!=null">{{r.unit}}</span></b></article><small>در مقدار تولید قطعی بالا محاسبه نشده است.</small></div>
    </template>
   </template>
  </section>

@@ -22,3 +22,20 @@ export function selectedDayProduction(rows,date,shop){
  const compare=(a,b)=>a.stage.localeCompare(b.stage)||a.name.localeCompare(b.name,'fa')||a.code.localeCompare(b.code)
  return {actual:actual.sort(compare),pending:pending.sort(compare),partial}
 }
+
+// Paper imports are evidence only, even after transcription is checked. The
+// effective transcription/owner edit may correct a date or quantity; raw text,
+// image references, and materials never leave this selected-day endpoint.
+export function paperPendingRows(records,date,shop,normalizeDate){
+ const pending=[],ids=new Set();let partial=false
+ for(const r of records??[]){
+  if(normalizeDate(r.date)!==date||String(r.shop)!==shop)continue
+  if(!r.id||ids.has(r.id)||!['checked','pending'].includes(r.status)){partial=true;continue}ids.add(r.id)
+  let rows;try{rows=typeof r.rows==='string'?JSON.parse(r.rows):r.rows;if(!Array.isArray(rows)||rows.length>40)throw Error()}catch{partial=true;continue}
+  for(const x of rows){const stage=x.stage??r.stage,quantity=typeof x.quantity==='number'&&Number.isFinite(x.quantity)&&x.quantity>=0?x.quantity:null
+   const name=String(x.name??x.nameRaw??x.code??'کالا نامشخص').slice(0,250),code=String(x.code??x.codeRaw??'').slice(0,32),unit=String(x.unit??x.unitRaw??'').slice(0,30)
+   pending.push({name,code,quantity,unit,shop,stage:stage==='cut'?'cut':stage==='work'?'intermediate':stage==='pack'?'packing':'other',status:r.status==='checked'?'paperChecked':'paperPending'})
+  }
+ }
+ return {pending,partial}
+}
