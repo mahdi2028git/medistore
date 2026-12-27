@@ -1,0 +1,49 @@
+name: Production logout live check
+on:
+  workflow_run:
+    workflows: ['Nuxt build and Cloudflare deploy']
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - name: Synthetic owner and workshop logout on real production shell, anonymous has no logout
+        run: |
+          set -eu
+          npm install --prefix "$RUNNER_TEMP/production-logout" --no-save --package-lock=false playwright-core
+          export PLAYWRIGHT_MODULE="$RUNNER_TEMP/production-logout/node_modules/playwright-core/index.mjs"
+          export CHROME_PATH="$(command -v google-chrome || command -v chromium || true)"
+          if [ -z "$CHROME_PATH" ]; then "$RUNNER_TEMP/production-logout/node_modules/.bin/playwright-core" install chromium; fi
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict'
+          const {chromium}=await import(process.env.PLAYWRIGHT_MODULE),b=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined,args:['--no-sandbox']})
+          const base='https://meditoos.ir',month='1405/10',today='1405/10/06'
+          try{for(const width of [375,1366])for(const owner of [true,false]){
+            const ctx=await b.newContext({viewport:{width,height:900},serviceWorkers:'block'}),p=await ctx.newPage(),calls=[];let signed=true
+            await p.route('**/api/**',route=>{
+              const u=new URL(route.request().url()),path=u.pathname,method=route.request().method()
+              const reply=(status,data)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(data)})
+              if(path==='/api/logout'&&method==='POST'){calls.push(path);if(!owner)signed=false;return reply(200,{ok:true})}
+              if(path==='/dashboard/imed-manager/api/logout'&&method==='POST'){assert.ok(owner);calls.push(path);signed=false;return reply(200,{ok:true})}
+              if(path==='/api/planning/saba-internal-calendar')return signed?reply(200,{allowed:owner?['1','2']:['1'],manager:owner,admin:owner,workshop:'1',snapshot:{rows:[],months:[]}}):reply(401,{})
+              if(path==='/api/admin/saba-planner-goods')return reply(200,{rows:[]})
+              if(path==='/api/planning/saba-target-calendar')return reply(200,{month,shop:'1',today,closed:[],canManage:owner,revision:0,targetRevision:0,closureRevision:0,targets:[],actualEvents:[],rows:[]})
+              if(path==='/api/planning/saba-public-operator-report')return reply(200,{today,workshops:[{shop:'1',working:true},{shop:'2',working:true}]})
+              return reply(403,{message:'Synthetic blocked'})
+            })
+            // IMED owner route is distinct from /api/** and explicitly intercepted.
+            await p.route('**/dashboard/imed-manager/api/logout',route=>{assert.equal(route.request().method(),'POST');assert.ok(owner);calls.push('/dashboard/imed-manager/api/logout');signed=false;return route.fulfill({status:200,contentType:'application/json',body:'{"ok":true}'})})
+            await p.goto(base+'/production?workshop=1&month=1405%2F10',{waitUntil:'domcontentloaded'})
+            const exit=p.getByRole('button',{name:'خروج از حساب',exact:true});await exit.waitFor();assert.ok(await exit.isVisible())
+            await Promise.all([p.waitForURL(base+'/production'),exit.click()])
+            await exit.waitFor({state:'detached'});assert.deepEqual(calls,owner?['/api/logout','/dashboard/imed-manager/api/logout']:['/api/logout'])
+            await p.reload({waitUntil:'domcontentloaded'});assert.equal(await exit.count(),0)
+            await ctx.close();console.log('Verified synthetic logout '+(owner?'owner':'workshop')+' '+width)
+          }}finally{await b.close()}
+          JS

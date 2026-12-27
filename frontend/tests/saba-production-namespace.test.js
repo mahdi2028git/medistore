@@ -13,7 +13,7 @@ test('all production views use one shared tab layout and legacy bookmarks remain
  }
  for(const p of pages){const source=read(p);assert.match(source,/definePageMeta\(\{layout:'production'/,p);assert.doesNotMatch(source,/<SabaManagerNav/,p)}
  const source=read('layouts/production.vue'),{descriptor,errors}=parse(source);assert.deepEqual(errors,[]);assert.deepEqual(compileTemplate({source:descriptor.template.content,filename:'production.vue',id:'production-layout'}).errors,[])
- assert.match(source,/access:'1'/);assert.match(source,/<SabaManagerNav :scope="scope" compact\/>/);assert.match(source,/<SabaManagerNav :scope="scope" compact mode="footer"\/>/)
+ assert.match(source,/access:'1'/);assert.match(source,/<SabaManagerNav v-if="!legacyApp" :scope="scope" compact\/>/);assert.match(source,/<SabaManagerNav :scope="scope" compact mode="footer"\/>/)
  assert.match(read('app.vue'),/<NuxtLayout><NuxtPage \/><\/NuxtLayout>/)
  const store=read('pages/dashboard.vue');assert.doesNotMatch(store,/SabaManagerNav|SabaCapacityOverview|sabaManagerGroups/);assert.equal((store.match(/href="\/production"/g)||[]).length,1)
 })
