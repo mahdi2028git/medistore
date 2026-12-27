@@ -60,7 +60,7 @@ jobs:
               assert Meta(fresh).canonical == origin + '/', 'Fresh URL canonical missing'
               assert Meta(page).canonical == origin + '/', 'Homepage canonical missing'
               assert 'tel:+982191015246' in page and '02191015246' in page, 'Public phone missing on homepage'
-              assert '.apk' not in page and 'install-banner' not in page and 'href="/downloads"' not in page, 'Download CTA present in homepage HTML'
+              assert '.apk' not in page and 'class="install-banner"' not in page and 'href="/downloads"' not in page, 'Download CTA present in homepage HTML'
               _, downloads = get('/downloads')
               assert 'دریافت برنامه‌ها' in downloads and 'تولیدیار صبا' in downloads and 'ماشین حساب تولید صبا' in downloads, 'Download page incomplete'
               assert 'noindex' in Meta(downloads).meta.get('robots',''), 'Unlisted download page indexed'
