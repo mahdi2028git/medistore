@@ -30,7 +30,10 @@ export async function createSession(event,user,verifiedCredential){
  if(verifiedCredential){
   // A concurrent reset must either delete this session in its own transaction
   // or make this conditional insert affect zero rows.
-  const result=await db.prepare("INSERT INTO sessions(token,user_id,expires_at) SELECT ?,id,datetime('now','+7 days') FROM users WHERE id=? AND email=? AND role=? AND password_hash=? AND salt=?").bind(token,user.id,user.email,user.role,verifiedCredential.hash,verifiedCredential.salt).run()
+  const mobile=verifiedCredential.mobile
+  const phoneClause=mobile?" AND EXISTS (SELECT 1 FROM sms_customer_phones WHERE user_id=users.id AND mobile=?)":""
+  const bindings=[token,user.id,user.email,user.role,verifiedCredential.hash,verifiedCredential.salt,...(mobile?[mobile]:[])]
+  const result=await db.prepare("INSERT INTO sessions(token,user_id,expires_at) SELECT ?,id,datetime('now','+7 days') FROM users WHERE id=? AND email=? AND role=? AND password_hash=? AND salt=?"+phoneClause).bind(...bindings).run()
   if(result.meta.changes!==1)throw createError({statusCode:401,statusMessage:'ایمیل یا رمز اشتباه است'})
  }else{
   await db.prepare("INSERT INTO sessions(token,user_id,expires_at) VALUES(?,?,datetime('now','+7 days'))").bind(token,user.id).run()

@@ -10,28 +10,12 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
-      - name: Register and login
+      - name: Check public signup cannot bypass verification
         run: |
-          base=https://medistore-nuxt.mahdigithub28.workers.dev
-          email="smoke-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}@example.invalid"
-          password=$(openssl rand -hex 24)
-          echo "::add-mask::$password"
-          payload=$(jq -nc --arg email "$email" --arg password "$password" '{name:"Automated test",email:$email,password:$password}')
-          code=$(curl -sS -o response.json -w '%{http_code}' -c cookies -H 'Content-Type: application/json' -d "$payload" "$base/api/register")
-          echo "Registration HTTP $code"
-          jq -e '.user.role == "customer"' response.json >/dev/null
-          test "$code" = 201
-          curl -fsS -b cookies "$base/api/me" | jq -e '.role == "customer"' >/dev/null
-          curl -fsS -c cookies -H 'Content-Type: application/json' -d "$payload" "$base/api/login" | jq -e '.user.role == "customer"' >/dev/null
-          curl -fsS -b cookies "$base/api/me" | jq -e '.role == "customer"' >/dev/null
-          echo "Registration, sign-in and session checks passed"
-          curl -fsS "$base/dashboard" | grep -q 'ورود به مدیریت مدیتوس'
-          echo 'Manager dashboard sign-in page available'
-      - name: Remove test account
-        if: always()
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: 6b69469c755b76ca66f2e7bb9fec45dd
-        run: |
-          email="smoke-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}@example.invalid"
-          npx --yes wrangler d1 execute 489a419b-1377-4664-9ef8-892052621d8f --remote --command "DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE email='$email'); DELETE FROM users WHERE email='$email';"
+          set -eu
+          base=https://meditoos.ir
+          code=$(curl -sS -o response.json -w '%{http_code}' -H 'Content-Type: application/json' -d '{"name":"Synthetic signup","email":"unused@example.invalid","password":"synthetic-not-an-account"}' "$base/api/register")
+          test "$code" = 403
+          curl -fsS "$base/panel-login" | grep -q 'ورود به پنل'
+          curl -fsS "$base/login" | grep -q 'ورود به مدیتوس'
+          echo 'Unverified registration refused; login pages available. No account or OTP created.'
