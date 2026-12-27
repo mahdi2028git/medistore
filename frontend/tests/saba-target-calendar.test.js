@@ -103,9 +103,9 @@ test('date selection has precedence over previous assignment date and mobile day
  const read=p=>readFileSync(new URL(p,import.meta.url),'utf8')
  const src=read('../components/SabaTargetCalendarBoard.vue')
  assert.match(src,/const activeDay=computed\(\(\)=>expanded.value\|\|date.value\)/)
- assert.match(src,/function selectDay\(d\)\{expanded.value=d.date;if\(canManage.value\)date.value=d.open\?d.date:''\}/)
+ assert.match(src,/expanded.value=d.date;if\(canManage.value\)date.value=d.open\?d.date:''/)
  const selectSource=src.match(/function selectDay\(d\)\{[^}]+\}/)[0],expanded={value:''},date={value:today},canManage={value:true}
- const select=Function('expanded','date','canManage',selectSource+';return selectDay')(expanded,date,canManage)
+ const select=Function('expanded','date','canManage','specialBusy','activeDay','specialEditing','resetSpecial',selectSource+';return selectDay')(expanded,date,canManage,{value:false},{value:today},{value:null},()=>{})
  select({date:month+'/01',open:false});assert.equal(expanded.value,month+'/01');assert.equal(date.value,'')
  select({date:month+'/07',open:true});assert.equal(expanded.value,month+'/07');assert.equal(date.value,month+'/07')
  assert.match(src,/selectedDayProducts/);assert.match(src,/محصولات تولیدی روز/);assert.match(src,/day-product-row/)

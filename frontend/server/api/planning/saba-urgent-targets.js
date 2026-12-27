@@ -2,8 +2,7 @@ import {readUrgentMonth} from '../../utils/saba-urgent-targets.js'
 import {requireInternalProduction} from '../../utils/saba-internal-access.js'
 import {scopedWorkshop} from '../../../shared/saba-internal-access.mjs'
 import {solar,tehranToday,monthDates} from '../../../shared/saba-survey.mjs'
-import {manualTargetCatalog,partitionManualTargets} from '../../../shared/saba-product-targets.mjs'
-import {urgentDayEditable,normalizeUrgentTargets,urgentDaySummary,specialMonthTotals} from '../../../shared/saba-urgent-target.mjs'
+import {urgentDayEditable,normalizeUrgentTargets,urgentDaySummary,specialMonthTotals,dailySpecialCatalog,partitionDailySpecialTargets} from '../../../shared/saba-urgent-target.mjs'
 import {commercialPlanStatus} from '../../../shared/saba-commercial-capacity.mjs'
 import {readManualProductionTargets} from '../../utils/saba-product-targets.js'
 import {savedProductionPlan} from '../../utils/saba-production-settings.js'
@@ -19,21 +18,26 @@ export default defineEventHandler(async event=>{
  const method=getMethod(event),scope=await requireInternalProduction(event),q=getQuery(event),shop=scopedWorkshop(scope,q.workshop),date=q.date
  if(!['GET','PUT'].includes(method))fail(405,'درخواست نامعتبر')
  if(!shop||typeof date!=='string'||solar(date)!==date)fail(400,'روز یا کارگاه نامعتبر')
- if(method==='PUT'&&(!scope.manager||getRequestHeader(event,'origin')!==getRequestURL(event).origin))fail(403,'دسترسی مدیر تولید لازم است')
+ const canManage=scope.manager===true&&scope.staffReadOnly!==true
+ if(method==='PUT'&&(!canManage||getRequestHeader(event,'origin')!==getRequestURL(event).origin))fail(403,'دسترسی مدیر تولید لازم است')
  const db=event.context.cloudflare?.env?.DB;if(!db)fail(503,'اطلاعات در دسترس نیست')
- const today=tehranToday(),month=date.slice(0,7),closed=(await savedProductionPlan(db,month,shop))?.plan?.closed??[]
- const stored=await read(db,shop,date),editable=scope.manager&&urgentDayEditable(date,today,closed)
+ const today=tehranToday(),month=date.slice(0,7),closure=await savedProductionPlan(db,month,shop),closed=closure?.plan?.closed??[]
+ const stored=await read(db,shop,date),editable=canManage&&urgentDayEditable(date,today,closed)
  let goods=[],valid=stored.rows,held=[]
- if(scope.manager||stored.rows.length){const raw=await readPlannerGoods(db);if(!raw?.length)fail(503,'فهرست کالا در دسترس نیست');goods=plannerCatalog(raw,sabaGoods,registrationSeed);({valid,held}=partitionManualTargets(stored.rows,goods,shop))}
+ if(canManage||stored.rows.length){const raw=await readPlannerGoods(db);if(!raw?.length)fail(503,'فهرست کالا در دسترس نیست');goods=plannerCatalog(raw,sabaGoods,registrationSeed);({valid,held}=partitionDailySpecialTargets(stored.rows,goods,shop))}
  if(method==='PUT'){
   if(!editable)fail(400,'فقط روز کاری جاری یا آینده با تقویم تأییدشده قابل ویرایش است')
   const body=await readBody(event)
   if(!body||JSON.stringify(body).length>100000||body.expectedRevision!==stored.revision)fail(409,'نسخه هدف تغییر کرده؛ دوباره بارگیری کنید')
   let rows;try{rows=normalizeUrgentTargets(body.rows,goods,shop,date,today,closed)}catch(e){fail(400,e.message)}
   await db.prepare('CREATE TABLE IF NOT EXISTS '+table+' (shop TEXT NOT NULL,date TEXT NOT NULL,revision INTEGER NOT NULL,rows_json TEXT NOT NULL,updated_at TEXT NOT NULL,PRIMARY KEY(shop,date))').run()
-  const result=await db.prepare('INSERT INTO '+table+' (shop,date,revision,rows_json,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(shop,date) DO UPDATE SET revision=excluded.revision,rows_json=excluded.rows_json,updated_at=excluded.updated_at WHERE '+table+'.revision=?').bind(shop,date,stored.revision+1,JSON.stringify([...rows,...held]),new Date().toISOString(),stored.revision).run()
+  const closureTable=await exists(db,'saba_production_plan_settings'),closureRevision=closure?.revision??0
+  if(!closureTable&&closureRevision!==0)fail(409,'تقویم تغییر کرده است')
+  const guard=closureTable?'COALESCE((SELECT revision FROM saba_production_plan_settings WHERE month=? AND workshop=?),0)=?':'1=1'
+  const args=closureTable?[month,shop,closureRevision]:[]
+  const result=await db.prepare('INSERT INTO '+table+' (shop,date,revision,rows_json,updated_at) SELECT ?,?,?,?,? WHERE '+guard+' ON CONFLICT(shop,date) DO UPDATE SET revision=excluded.revision,rows_json=excluded.rows_json,updated_at=excluded.updated_at WHERE '+table+'.revision=?').bind(shop,date,stored.revision+1,JSON.stringify([...rows,...held]),new Date().toISOString(),...args,stored.revision).run()
   if(result.meta?.changes!==1)fail(409,'نسخه هدف تغییر کرده؛ دوباره بارگیری کنید')
-  return {saved:true,revision:stored.revision+1}
+  return {saved:true,date,shop,revision:stored.revision+1,targets:[...rows,...held.map(r=>({...r,held:true}))]}
  }
  let orders=[],known=false,assignments=[],current=false
  if(await exists(db,'saba_commercial_demand_v1')){
@@ -46,7 +50,7 @@ export default defineEventHandler(async event=>{
  }
  const base=(await readManualProductionTargets(db,shop,month)).rows
  const monthRows=await readUrgentMonth(db,shop,month)
- const eligibleRows=goods.length?partitionManualTargets(monthRows,goods,shop).valid:monthRows
+ const eligibleRows=goods.length?partitionDailySpecialTargets(monthRows,goods,shop).valid:monthRows
  const monthSpecial=specialMonthTotals(eligibleRows).map(r=>{const baseline=base.find(b=>b.code===r.code&&b.unit===r.unit)?.quantity??null;return {...r,baseline,basePlusNet:baseline===null?null:baseline+r.net}})
- return {shop,date,revision:stored.revision,canManage:scope.manager,editable,known,current,rows:urgentDaySummary(valid,orders,assignments,date,current),targets:valid,monthSpecial,...(scope.manager?{catalog:manualTargetCatalog(goods,shop),heldCount:held.length}:{})}
+ return {shop,date,revision:stored.revision,canManage,editable,known,current,rows:urgentDaySummary(valid,orders,assignments,date,current),targets:valid,monthSpecial,...(canManage?{catalog:dailySpecialCatalog(goods,shop),heldCount:held.length}:{})}
 })
