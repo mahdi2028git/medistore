@@ -8,7 +8,7 @@ const localQuery=ref(''),group=ref('')
 const routeFor=p=>'/production-catalog?model='+encodeURIComponent(p.slug)
 const selected=computed(()=>additionalProductBySlug(props.detailSlug))
 const results=computed(()=>{const q=props.compact?props.query:localQuery.value;return q.trim()?storefrontSearchResults([],q,{group:group.value||'همه محصولات'}).map(r=>r.product):additionalProductionProducts.filter(p=>!group.value||p.group===group.value)})
-const visible=results
+const visible=computed(()=>props.compact&&!props.query.trim()?[...results.value].sort((a,b)=>Number(b.slug.endsWith('-mri'))-Number(a.slug.endsWith('-mri'))):results.value)
 const count=n=>new Intl.NumberFormat('fa-IR').format(n)
 function printSheet(){if(import.meta.client)window.print()}
 </script>
