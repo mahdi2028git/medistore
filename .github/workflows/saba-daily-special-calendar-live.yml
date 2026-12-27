@@ -1,0 +1,88 @@
+name: Daily special calendar live check
+on:
+  workflow_run:
+    workflows: ['Nuxt build and Cloudflare deploy']
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - name: Confirm anonymous requests cannot read or change private daily targets
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict'
+          const base='https://meditoos.ir'
+          for(const method of ['GET','PUT'])for(const path of ['/api/planning/saba-urgent-targets?workshop=1&date=1405%2F10%2F06','/api/planning/saba-target-calendar?workshop=1&month=1405%2F10']){
+            const r=await fetch(base+path,{method,headers:{Origin:base},...(method==='PUT'?{body:'{}'}:{})})
+            assert.ok([401,403].includes(r.status));const j=await r.json();assert.ok(!j.specialRows&&!j.specialCatalog&&!j.catalog&&!j.targets)
+          }
+          console.log('Anonymous target read/write denied; no production writes.')
+          JS
+      - name: Synthetic manager add edit reload delete on actual production URL; workshop readonly
+        run: |
+          set -eu
+          npm install --prefix "$RUNNER_TEMP/special-board" --no-save --package-lock=false playwright-core
+          export PLAYWRIGHT_MODULE="$RUNNER_TEMP/special-board/node_modules/playwright-core/index.mjs"
+          export CHROME_PATH="$(command -v google-chrome || command -v chromium || true)"
+          if [ -z "$CHROME_PATH" ]; then "$RUNNER_TEMP/special-board/node_modules/.bin/playwright-core" install chromium; fi
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict'
+          const {chromium}=await import(process.env.PLAYWRIGHT_MODULE),b=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined,args:['--no-sandbox']})
+          const base='https://meditoos.ir',month='1405/10',today='1405/10/06',shop='1'
+          const component={code:'3020014',name:'شلوار بیمار MRI آبی نفتی 25 گرم',basis:'عدد',stage:'intermediate',shop:1,active:true,kind:'محصول تولیدی'}
+          const final={code:'4010027',name:'ست گان کلاه شلوار M R I آبی نفتی 25 گرم',basis:'ست',stage:'finished',shop:1,active:true,kind:'محصول تولیدی'}
+          const target={code:'4010001',name:'هدف ثابت فرضی',unit:'ست',quantity:100,actual:null}
+          async function context(width,manager){
+            const ctx=await b.newContext({viewport:{width,height:900},serviceWorkers:'block'}),p=await ctx.newPage(),writes=[]
+            let specialRows=manager?[]:[{code:component.code,name:component.name,unit:'عدد',quantity:200,category:'custom',priority:'normal',covered:null,stage:'intermediate',date:today}],revision=manager?0:1
+            await p.route('**/api/**',async route=>{
+              const u=new URL(route.request().url()),path=u.pathname,method=route.request().method()
+              const reply=(status,data)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(data)})
+              if(path==='/api/planning/saba-internal-calendar')return reply(200,{allowed:manager?['1','2']:['1'],manager,admin:manager,workshop:shop,snapshot:{rows:[],months:[]}})
+              if(path==='/api/admin/saba-planner-goods')return reply(200,{rows:[component,final,{...target,basis:'ست',shop:1}]})
+              if(path==='/api/planning/saba-target-calendar'&&method==='GET')return reply(200,{month,shop,today,closed:[],canManage:manager,revision:0,targetRevision:1,closureRevision:0,targets:[target],actualEvents:[],rows:[],specialRows,specialRevisions:{[today]:revision},specialIssue:false,...(manager?{specialCatalog:[component,final]}:{})})
+              if(path==='/api/planning/saba-urgent-targets'&&method==='PUT'){
+                assert.ok(manager);const body=route.request().postDataJSON();assert.equal(body.expectedRevision,revision);assert.equal(u.searchParams.get('date'),today);assert.equal(u.searchParams.get('workshop'),shop)
+                writes.push(body);specialRows=body.rows.map(r=>({...r,date:today}));revision++;return reply(200,{saved:true,shop,date:today,revision,targets:body.rows})
+              }
+              if(path==='/api/planning/saba-public-operator-report')return reply(200,{today,workshops:[{shop:'1',working:true},{shop:'2',working:true}]})
+              // Never send real writes or actual manager credentials.
+              return reply(403,{message:'Synthetic blocked'})
+            })
+            await p.goto(base+'/production?workshop=1&month=1405%2F10',{waitUntil:'domcontentloaded'})
+            if(!manager){await p.getByRole('button',{name:'برنامه‌ریزی',exact:true}).click()}
+            await p.locator('.target-board .calendar-grid').waitFor()
+            return {ctx,p,writes}
+          }
+          try{
+            for(const width of [375,1366]){
+              const {ctx,p,writes}=await context(width,true)
+              const search=p.getByRole('combobox',{name:/جستجوی کالای تولیدی/})
+              await search.fill('ام‌آر‌آی');await p.getByRole('option',{name:/شلوار بیمار MRI/}).click()
+              await p.getByLabel('تعداد برنامه اختصاصی').fill('200');await p.getByRole('button',{name:'افزودن و ذخیره در روز',exact:true}).click()
+              await p.locator('.day-special-list .special-row').waitFor()
+              assert.equal(writes.length,1);assert.equal(writes[0].rows[0].code,'3020014');assert.equal(writes[0].rows[0].stage,'intermediate');assert.equal(writes[0].rows[0].quantity,200)
+              assert.ok((await p.locator('.target-card').first().innerText()).includes('۱۰۰'))
+              await p.reload({waitUntil:'domcontentloaded'});await p.locator('.day-special-list .special-row').waitFor()
+              await p.getByRole('button',{name:'ویرایش برنامه ویژه'}).click();await p.getByLabel('تعداد برنامه اختصاصی').fill('250');await p.getByRole('button',{name:'ذخیره ویرایش روز'}).click()
+              await p.waitForFunction(()=>document.querySelector('.day-special-list')?.innerText.includes('۲۵۰'))
+              assert.equal(writes.length,2);assert.equal(writes[1].rows[0].quantity,250)
+              p.once('dialog',d=>d.accept());await p.getByRole('button',{name:'حذف برنامه ویژه'}).click();await p.locator('.day-special-list').waitFor({state:'detached'})
+              assert.equal(writes.length,3);assert.deepEqual(writes[2].rows,[])
+              const dims=await p.evaluate(()=>[document.documentElement.clientWidth,document.documentElement.scrollWidth]);assert.ok(dims[1]<=dims[0]+1)
+              await ctx.close();console.log('Verified synthetic manager special CRUD at '+width)
+            }
+            const {ctx,p,writes}=await context(375,false);await p.locator('.day-special-list .special-row').waitFor()
+            assert.equal(await p.getByRole('combobox',{name:/جستجوی کالای تولیدی/}).count(),0)
+            assert.equal(await p.getByRole('button',{name:'ویرایش برنامه ویژه'}).count(),0)
+            assert.equal(await p.getByRole('button',{name:'حذف برنامه ویژه'}).count(),0)
+            assert.equal(writes.length,0);await ctx.close()
+            console.log('Verified workshop readonly saved day plan')
+          }finally{await b.close()}
+          JS

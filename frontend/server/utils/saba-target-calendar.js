@@ -1,3 +1,5 @@
+import {readUrgentMonthState} from './saba-urgent-targets.js'
+import {dailySpecialCatalog,partitionDailySpecialTargets} from '../../shared/saba-urgent-target.mjs'
 import {readManualProductionTargets} from './saba-product-targets.js'
 import {savedProductionPlan} from './saba-production-settings.js'
 import {receiptActuals,validateTargetAssignments,targetCalendarDays,targetKey} from '../../shared/saba-target-calendar.mjs'
@@ -27,12 +29,15 @@ export async function readTargetCalendarAssignments(db,shop,month,knownTable=fal
 export async function readTargetCalendar(db,shop,month,today,canManage){
  const [manual,closure,stored]=await Promise.all([readManualProductionTargets(db,shop,month),savedProductionPlan(db,month,shop),readTargetCalendarAssignments(db,shop,month)])
  const closed=targetCalendarDays(month,closure?.plan?.closed??[],today).closed
- let receipts=[],truncated=false,catalogIssue=false,heldKeys=new Set()
+ let receipts=[],truncated=false,catalogIssue=false,heldKeys=new Set(),fullCatalog=null,specialCatalog=[],specialRows=[],specialRevisions={},specialIssue=false
+ try{const entry=await readUrgentMonthState(db,shop,month,2000);specialRows=entry.rows;specialRevisions=entry.revisions}catch{specialIssue=true}
+ if(canManage)try{const master=await readPlannerGoods(db);if(!master?.length)throw Error('catalog');fullCatalog=plannerCatalog(master,sabaGoods,registrationSeed);specialCatalog=dailySpecialCatalog(fullCatalog,shop);const partition=partitionDailySpecialTargets(specialRows,fullCatalog,shop);specialRows=[...partition.valid,...partition.held.map(r=>({...r,held:true}))]}catch{specialIssue=true}
  const codes=[...new Set(manual.rows.map(r=>r.code))]
  if(codes.length)try{
+  if(fullCatalog){heldKeys=new Set(partitionManualTargets(manual.rows,fullCatalog,shop).held.map(targetKey))}else{
   const master=[]
   for(let i=0;i<codes.length;i+=65){const chunk=codes.slice(i,i+65),{results}=await db.prepare('SELECT code,name,group_name,unit,active,saleable FROM goods_master WHERE code IN ('+chunk.map(()=>'?').join(',')+')').bind(...chunk).all();master.push(...results)}
-  heldKeys=new Set(partitionManualTargets(manual.rows,plannerCatalog(master,sabaGoods,registrationSeed),shop).held.map(targetKey))
+  heldKeys=new Set(partitionManualTargets(manual.rows,plannerCatalog(master,sabaGoods,registrationSeed),shop).held.map(targetKey))}
  }catch{catalogIssue=true;heldKeys=new Set(manual.rows.map(targetKey))}
  if(manual.rows.length&&month<=today.slice(0,7)){
   try{
@@ -62,11 +67,11 @@ export async function readTargetCalendar(db,shop,month,today,canManage){
   if(results.length<=1500){const observed=observedDailyCapacity(results,prior,shop);if(!observed.invalid)drapeEvidence=drapeGroupEvidence(observed.ranges,month,today)}
  }catch{}
  if(manual.revision===0)try{
-  const master=await readPlannerGoods(db),catalog=manualTargetCatalog(plannerCatalog(master,sabaGoods,registrationSeed),shop),{results}=await db.prepare('SELECT month,workshop,product_code,unit,ordered_quantity,source_as_of FROM saba_production_order_history WHERE workshop=? AND month<? ORDER BY month DESC LIMIT 1000').bind(shop,month).all()
+  const catalog=manualTargetCatalog(fullCatalog??plannerCatalog(await readPlannerGoods(db),sabaGoods,registrationSeed),shop),{results}=await db.prepare('SELECT month,workshop,product_code,unit,ordered_quantity,source_as_of FROM saba_production_order_history WHERE workshop=? AND month<? ORDER BY month DESC LIMIT 1000').bind(shop,month).all()
   proposedTargets=outsideRecurringForecasts(catalog,[],shop,month,today,results).map(r=>({...r,month,actual:null,planningOnly:false,provisional:true}))
  }catch{}
  const targetRevision=manual.revision,closureRevision=closure?.revision??0
- return {month,shop,today,closed,canManage,targets:progress.targets,actualEvents,proposedTargets,drapeEvidence,receiptIssue:progress.receiptIssue||acceptedIssue,catalogIssue,actualPartial:true,...stored,targetRevision,closureRevision,stale:stored.revision>0&&(stored.savedTargetRevision!==targetRevision||stored.savedClosureRevision!==closureRevision)}
+ return {month,shop,today,closed,canManage,specialRows,specialRevisions,specialIssue,...(canManage?{specialCatalog}:{}),targets:progress.targets,actualEvents,proposedTargets,drapeEvidence,receiptIssue:progress.receiptIssue||acceptedIssue,catalogIssue,actualPartial:true,...stored,targetRevision,closureRevision,stale:stored.revision>0&&(stored.savedTargetRevision!==targetRevision||stored.savedClosureRevision!==closureRevision)}
 }
 export async function saveTargetCalendar(db,shop,month,today,body,current){
  if(!body||!Number.isSafeInteger(body.revision)||body.revision<0||body.revision!==current.revision||body.targetRevision!==current.targetRevision||body.closureRevision!==current.closureRevision)return {conflict:true}
