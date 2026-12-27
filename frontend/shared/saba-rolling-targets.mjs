@@ -6,12 +6,12 @@ export function rollingProgress(row,dates,today,events,partial=false){
  const actualEvents=(events??[]).filter(e=>String(e.code)===String(row.code)&&e.unit===row.unit&&e.date<=today&&Number.isSafeInteger(e.quantity)&&e.quantity>=0)
  const reportedDays=[...new Set(actualEvents.map(e=>e.date))].sort()
  const actual=actualEvents.length?actualEvents.reduce((n,e)=>n+e.quantity,0):null
- const calendarKnown=Array.isArray(dates),elapsed=(dates??[]).filter(d=>d<=today),future=(dates??[]).filter(d=>d>today)
+ const calendarKnown=Array.isArray(dates),elapsed=(dates??[]).filter(d=>d<today),future=(dates??[]).filter(d=>d>=today)
  const missingDays=elapsed.filter(d=>!reportedDays.includes(d))
- const elapsedGoal=Array.isArray(row.byDay)?row.byDay.filter(d=>d.date<=today).reduce((n,d)=>n+d.qty,0):null
- const remaining=actual===null?null:Math.max(0,row.quantity-actual)
+ const elapsedGoal=Array.isArray(row.byDay)?row.byDay.filter(d=>d.date<today).reduce((n,d)=>n+d.qty,0):null
+ const remaining=Math.max(0,row.quantity-(actual??0)) // upper bound based only on known receipts, not an actual-zero assertion
  const backlog=actual===null||elapsedGoal===null?null:Math.max(0,elapsedGoal-actual)
- return {actual,elapsedGoal,reportedDays,missingDays,remaining,backlog,partial:partial||!calendarKnown||missingDays.length>0,daysRemaining:calendarKnown?future.length:null,catchup:remaining===null||!calendarKnown?null:spread(remaining,future)}
+ return {actual,elapsedGoal,reportedDays,missingDays,remaining,backlog,partial:partial||actual===null||!calendarKnown||missingDays.length>0,daysRemaining:calendarKnown?future.length:null,catchup:remaining===null||!calendarKnown?null:spread(remaining,future)}
 }
 export function nextRecurringForecast(row,shop,month,today,history){
  const next=nextTargetMonth(month),allowed=new Set(previousCapacityMonths(month)),seen=new Set()
