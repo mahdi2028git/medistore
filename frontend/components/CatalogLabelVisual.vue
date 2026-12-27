@@ -14,7 +14,7 @@ function photoFailed(){if(infoPhoto.value)failed.value=[...failed.value,infoPhot
  <div class="model-visual" :class="{'model-visual-compact':compact}" dir="rtl">
   <figure v-if="infoPhoto" class="model-photo">
    <img :src="infoPhoto.url" :alt="infoPhoto.caption" width="600" height="450" loading="lazy" decoding="async" @error="photoFailed">
-   <figcaption>عکس واقعی یک گونه: {{infoPhoto.caption}}</figcaption>
+   <figcaption>{{infoPhoto.edited?'تصویر ویرایش‌شده':'عکس واقعی یک گونه'}}: {{infoPhoto.caption}}</figcaption>
   </figure>
   <div v-else class="sample-label" :aria-label="'تصویر نمونه برچسب '+product.name">
    <div class="sample-brand"><img v-if="original" src="/meditoos-icon.png" width="32" height="32" alt="" loading="lazy" decoding="async"><span>{{original?'مدی‌طوس':'توسعه تجهیز صبا'}}</span></div>
