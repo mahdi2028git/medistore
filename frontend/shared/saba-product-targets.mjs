@@ -101,19 +101,19 @@ const heldPeers={
  '3030004':{shop:'1',unit:'عدد',codes:['4010006'],label:'کلاه بیمار صورتی ۳۸ گرم، جزء ست',component:true}
 }
 export function heldProgramCapacityCodes(row,shop){const p=heldPeers[row.code];return p?.shop===String(shop)&&p.unit===row.unit?p.codes:[]}
-export function heldProgramCapacityEvidence(row,shop,month,today,ranges){
+export function heldProgramCapacityEvidence(row,shop,month,today,ranges,recordedRanges=[]){
  const p=heldPeers[row.code];if(p?.shop!==String(shop)||p.unit!==row.unit)return {kind:'unknown',daily:null}
- const read=code=>{
+ const read=(code,input,offPlan=false)=>{
   const unit=p.component?'ست':row.unit,stages=p.component?['set']:String(shop)==='1'?['intermediate','finished']:['finished'],days=new Map()
-  for(const r of ranges??[])if(r.code===code&&r.unit===unit&&stages.includes(r.stage))for(const d of r.days??[])if(d.date<month+'/01'&&d.date<=today)days.set(d.date,(days.get(d.date)??0)+d.quantity)
+  for(const r of input??[])if(r.code===code&&r.unit===unit&&stages.includes(r.stage))for(const d of r.days??[])if(d.date<month+'/01'&&d.date<=today)days.set(d.date,(days.get(d.date)??0)+d.quantity)
   const ds=[...days].map(([date,quantity])=>({date,quantity})),cap=observedCapacityAt({days:ds},month+'/01',today)
-  return {code,observations:ds.length,daily:cap?.minimum!=null?Math.floor(cap.minimum):ds.length===1?Math.floor(ds[0].quantity):null}
+  return {code,offPlan,observations:ds.length,daily:cap?.minimum!=null?Math.floor(cap.minimum):ds.length===1?Math.floor(ds[0].quantity):null}
  }
- const observed=p.codes.map(read).filter(r=>r.daily!==null);if(!observed.length)return {kind:'unknown',daily:null,reason:p.label}
+ let observed=p.codes.map(code=>read(code,ranges)).filter(r=>r.daily!==null);if(!observed.length)observed=p.codes.map(code=>read(code,recordedRanges,true)).filter(r=>r.daily!==null);if(!observed.length)return {kind:'unknown',daily:null,reason:p.label}
  const low=Math.min(...observed.map(r=>r.daily)),observations=observed.reduce((n,r)=>n+r.observations,0),sourceCodes=observed.map(r=>r.code)
  // Formula snapshot 1405/10/02: 4010006 whole-product batch100 uses100
  // cap cut 2070004. A completed set therefore contains one equivalent cap;
  // it does not evidence standalone cap manufacturing throughput.
  if(p.component)return {kind:'component-equivalent',daily:null,componentEquivalent:low,sourceCodes,observations,reason:p.label,source:'فرمول ساخت ۱۴۰۵/۱۰/۰۲، یک برش کلاه در هر ست و رسید نهایی ست'}
- return {kind:'similar',daily:low,sourceCodes,observations,reason:p.label,source:'حد پایین میانگین نیمه پایین سوابق مدل مشابه؛ تک مشاهده اگر فقط یک روز ثبت شده'}
+ return {kind:'similar',daily:low,sourceCodes,observations,reason:p.label,source:observed.some(r=>r.offPlan)?'تنها سابقه موجود در روز غیرکاری؛ شاهد محدود و غیرقطعی':'حد پایین میانگین نیمه پایین سوابق مدل مشابه؛ تک مشاهده اگر فقط یک روز ثبت شده'}
 }

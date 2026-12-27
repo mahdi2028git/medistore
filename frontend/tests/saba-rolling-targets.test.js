@@ -43,3 +43,9 @@ test('held user-approved plan has integer period shares and safe peers only, no 
  assert.equal(heldProgramCapacityEvidence(row,'1','1405/10','1405/10/06',ranges).daily,40);assert.deepEqual(heldProgramCapacityCodes(row,'2'),[])
  const cap=heldProgramCapacityEvidence({code:'3030004',unit:'عدد'},'1','1405/10','1405/10/06',ranges);assert.equal(cap.componentEquivalent,500);assert.equal(cap.daily,null);assert.equal(cap.kind,'component-equivalent');assert.equal(heldProgramCapacityEvidence({code:'4100014',unit:'عدد'},'2','1405/10','1405/10/06',ranges).daily,60)
 })
+
+test('held off-plan single peer evidence remains explicitly limited and full plan totals include held',()=>{
+ const row={code:'4100014',unit:'عدد',quantity:200},recorded=[{code:'4100008',unit:'عدد',stage:'finished',days:[{date:'1405/09/06',quantity:60}]}];const x=heldProgramCapacityEvidence(row,'2','1405/10','1405/10/06',[],recorded);assert.equal(x.daily,60);assert.match(x.source,/غیرکاری/)
+ const s=manualTargetSchedule([row,{code:'4110001',unit:'عدد',quantity:400}],'1405/10',[]);assert.equal(s.rows.map(r=>targetPeriods(r,'1405/10','1405/10/06',true).monthly).reduce((a,b)=>a+b),600);const p=rollingProgress(s.rows[0],s.days,'1405/10/06',[],true);assert.equal(p.actual,null);assert.equal(p.remaining,200);assert.equal(p.catchup.reduce((a,b)=>a+b.qty,0),200)
+ const g={code:'4010001',name:'ست',basis:'ست',shop:1,eligible:true},h=['1405/08','1405/09','1405/10'].map(month=>({workshop:1,product_code:g.code,unit:g.basis,month,ordered_quantity:100,source_as_of:'1405/09/29'}));const r=outsideRecurringForecasts([g],[],'1','1405/11','1405/10/06',h);assert.equal(r.length,1);assert.deepEqual(r[0].months,['1405/08','1405/09'])
+})

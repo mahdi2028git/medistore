@@ -37,26 +37,29 @@ export default defineEventHandler(async event=>{
   const effective=await effectiveManualProductionTargets(db,shop,month,{...stored,rows:valid})
   if(q.periodCapacity!=='1')return {...initial,effective}
   // Scoped target SKUs + curated peers only, no unrelated catalog or customer information.
-  const selected=manualTargetCatalog(goods,shop).filter(g=>valid.some(r=>r.code===g.code&&r.unit===g.basis))
+  const targetCatalog=manualTargetCatalog(goods,shop)
   const today=tehranToday(),nextMonthForecasts=[];let recurringOutsideTargets=[];
-  try{const h=(await db.prepare('SELECT month,workshop,product_code,unit,ordered_quantity,source_as_of FROM saba_production_order_history WHERE workshop=? AND month<? ORDER BY month DESC LIMIT 1000').bind(shop,month).all()).results;for(const r of valid)nextMonthForecasts.push({code:r.code,unit:r.unit,...nextRecurringForecast({...r,manual:r.quantity},shop,month,today,h)});recurringOutsideTargets=outsideRecurringForecasts(manualTargetCatalog(goods,shop),stored.rows,shop,month,today,h)}catch{for(const r of valid)nextMonthForecasts.push({code:r.code,unit:r.unit,...nextRecurringForecast({...r,manual:r.quantity},shop,month,today,[])})}
+  try{const h=(await db.prepare('SELECT month,workshop,product_code,unit,ordered_quantity,source_as_of FROM saba_production_order_history WHERE workshop=? AND month<? ORDER BY month DESC LIMIT 1000').bind(shop,month).all()).results;for(const r of valid)nextMonthForecasts.push({code:r.code,unit:r.unit,...nextRecurringForecast({...r,manual:r.quantity},shop,month,today,h)});recurringOutsideTargets=outsideRecurringForecasts(targetCatalog,stored.rows,shop,month,today,h)}catch{for(const r of valid)nextMonthForecasts.push({code:r.code,unit:r.unit,...nextRecurringForecast({...r,manual:r.quantity},shop,month,today,[])})}
+  const proposedBaseline=!stored.rows.length?recurringOutsideTargets.map(r=>({...r,month,provisional:true})):[],planRows=valid.length?valid:proposedBaseline
+  const selected=targetCatalog.filter(g=>planRows.some(r=>r.code===g.code&&r.unit===g.basis))
   if(q.cutBuffer==='1'){
    if(shop!=='1')return {...initial,effective,nextMonthForecasts,recurringOutsideTargets,cutBuffer:[]}
    try{const bom=await readOperatorBom(db);return {...initial,effective,nextMonthForecasts,recurringOutsideTargets,cutBuffer:[...valid.map(r=>({code:r.code,unit:r.unit,...proposedCutBuffer(r,nextMonthForecasts.find(f=>f.code===r.code&&f.unit===r.unit),bom)})),...recurringOutsideTargets.map(r=>({code:r.code,unit:r.unit,...proposedCutBuffer(r,r,bom)}))]}}catch{return {...initial,effective,nextMonthForecasts,recurringOutsideTargets,cutBuffer:[],cutBufferUnavailable:true}}
   }
-  if(!valid.length&&!held.length)return {...initial,effective,nextMonthForecasts,recurringOutsideTargets,capacityEvidence:[],progressEvents:[]}
+  if(!planRows.length&&!held.length)return {...initial,effective,nextMonthForecasts,recurringOutsideTargets,proposedBaseline,capacityEvidence:[],progressEvents:[]}
   const codes=[...new Set([...selected.flatMap(g=>[g.code,...capacityPeerCodes(g,shop)]),...held.flatMap(r=>heldProgramCapacityCodes(r,shop))])]
   if(!codes.length||codes.length>90)return {...initial,effective,nextMonthForecasts,recurringOutsideTargets,capacityEvidence:[],capacityPartial:true,progressPartial:true}
   try{
    const receipts=(await db.prepare("SELECT event_id,workshop,receipt_date,source_as_of,product_code,center_code,final_equivalent,source_unit,display_unit,receipt_quantity FROM saba_sepidar_daily_receipts WHERE workshop=? AND receipt_date>=? AND receipt_date<=? AND receipt_date<=? AND final_equivalent=1 AND product_code IN ("+codes.map(()=>'?').join(',')+") ORDER BY receipt_date,event_id LIMIT 5001").bind(shop,previousCapacityMonths(month)[0]+'/01',month+'/31',today,...codes).all()).results
    const capacity=receipts.length>5000?{truncated:true,ranges:[]}:observedDailyCapacity(receipts,[...new Set(receipts.map(r=>r.receipt_date.slice(0,7)))],shop)
+   const recorded=capacity.truncated||!held.length?{ranges:[]}:observedDailyCapacity(receipts,[...new Set(receipts.map(r=>r.receipt_date.slice(0,7)))],shop,{includeClosedDays:true})
    const current=receipts.length>5000?[]:receipts.filter(r=>r.receipt_date?.slice(0,7)===month&&r.receipt_date<=today&&solar(r.receipt_date)===r.receipt_date&&solar(r.source_as_of)===r.source_as_of&&r.source_as_of>=r.receipt_date&&String(r.workshop)===shop)
    let received={reports:[],truncated:false,invalid:false},progressPartial=capacity.truncated||capacity.invalid
    if(month<=today.slice(0,7))try{const names=new Set((await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('saba_cutting_daily','saba_daily_inbox','saba_google_approved','saba_operator_report_review_audit')").all()).results.map(r=>r.name));received=await receivedWorkshopReports(db,names,month,shop,today)}catch{progressPartial=true}
    const unified=unifiedProductionReports({receipts:current},received,month,shop)
-   const reconciled=reconciledRollingEvents(unified.rows.filter(e=>valid.some(r=>r.code===e.code&&r.unit===e.unit)),shop,month,today)
+   const reconciled=reconciledRollingEvents(unified.rows.filter(e=>planRows.some(r=>r.code===e.code&&r.unit===e.unit)),shop,month,today)
    const progressEvents=reconciled.events
-   return {...initial,effective,nextMonthForecasts,recurringOutsideTargets,progressEvents,progressPartial:progressPartial||unified.truncated||unified.invalid||reconciled.partial,heldCapacityEvidence:capacity.truncated?[]:held.map(r=>({code:r.code,unit:r.unit,...heldProgramCapacityEvidence(r,shop,month,today,capacity.ranges)})),capacityEvidence:capacity.truncated?[]:selected.map(g=>({code:g.code,unit:g.basis,...productCapacityEvidence(g,shop,month,today,capacity.ranges)})),capacityPartial:capacity.truncated||capacity.invalid}
+   return {...initial,effective,nextMonthForecasts,recurringOutsideTargets,proposedBaseline,progressEvents,progressPartial:progressPartial||unified.truncated||unified.invalid||reconciled.partial,heldCapacityEvidence:capacity.truncated?[]:held.map(r=>({code:r.code,unit:r.unit,...heldProgramCapacityEvidence(r,shop,month,today,capacity.ranges,recorded.ranges)})),capacityEvidence:capacity.truncated?[]:selected.map(g=>({code:g.code,unit:g.basis,...productCapacityEvidence(g,shop,month,today,capacity.ranges)})),capacityPartial:capacity.truncated||capacity.invalid}
   }catch{return {...initial,effective,nextMonthForecasts,recurringOutsideTargets,capacityEvidence:[],capacityPartial:true,progressPartial:true}}
  }
  if(method==='GET'){

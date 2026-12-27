@@ -15,7 +15,7 @@ export function rollingProgress(row,dates,today,events,partial=false){
 }
 export function nextRecurringForecast(row,shop,month,today,history){
  const next=nextTargetMonth(month),allowed=new Set(previousCapacityMonths(month)),seen=new Set()
- const matches=(history??[]).filter(h=>String(h.workshop)===String(shop)&&String(h.product_code)===String(row.code)&&h.unit===row.unit&&allowed.has(h.month)&&solar(h.source_as_of)===h.source_as_of&&h.source_as_of<=today&&Number.isSafeInteger(h.ordered_quantity)&&h.ordered_quantity>=0&&!seen.has(h.month)&&seen.add(h.month))
+ const matches=(history??[]).filter(h=>String(h.workshop)===String(shop)&&String(h.product_code)===String(row.code)&&h.unit===row.unit&&allowed.has(h.month)&&h.month<today.slice(0,7)&&solar(h.source_as_of)===h.source_as_of&&h.source_as_of<=today&&Number.isSafeInteger(h.ordered_quantity)&&h.ordered_quantity>=0&&!seen.has(h.month)&&seen.add(h.month))
  if(matches.length)return {month:next,quantity:Math.round(matches.reduce((n,h)=>n+h.ordered_quantity,0)/matches.length),source:'historical-orders',months:matches.map(h=>h.month).sort(),asOf:matches.map(h=>h.source_as_of).sort().at(-1)}
  return {month:next,quantity:Number.isSafeInteger(row.manual)&&row.manual>=0?row.manual:null,source:'recurring-scenario',months:[]}
 }
