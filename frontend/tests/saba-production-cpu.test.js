@@ -9,7 +9,7 @@ test('production SSR renders lightweight gated shell, calendar loads client-side
  const guard=read('server/middleware/saba-survey.js');assert.match(guard,/await requireInternalProduction\(event\)/);assert.match(guard,/scopedWorkshop\(scope,getQuery\(event\).workshop\)/)
 })
 test('layout reuses already verified SSR scope, no internal navigation HTTP from SSR',()=>{
- const s=read('layouts/production.vue');assert.doesNotMatch(s,/await useAsyncData|await useRequestFetch/);assert.match(s,/event\?\.context\?\.internalProductionScope/);assert.match(s,/if\(calendar.value\|\|scope.value.allowed.length\)return/);assert.match(s,/onMounted\(loadScope\)/)
+ const s=read('layouts/production.vue');assert.doesNotMatch(s,/await useAsyncData|await useRequestFetch/);assert.match(s,/event\?\.context\?\.internalProductionScope/);assert.match(s,/if\(calendar.value\|\|scope.value.allowed.length\)return/);assert.match(s,/onMounted\(\(\)=>\{loadScope\(\)/)
 })
 test('read-only identity does not execute schema DDL, admin permission and legacy default retained',async()=>{
  const src=read('server/utils/planning-team.js').replace(/^import.*\n/gm,'').replace(/^export \{.*\n/gm,'').replace('export async function identity','return async function identity')
