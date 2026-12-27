@@ -22,6 +22,7 @@ export function readNativeReport(raw,today=tehranToday()){
  if(!p||p.version!==reportVersion||typeof p.date!=='string'||solar(p.date)!==p.date||p.date>today||![1,2].includes(p.shop)||!Array.isArray(p.rows)||!p.rows.length||p.rows.length>12||!/^([a-f0-9]{64})$/.test(p.formulaSource??''))return null
  if(p.submittedVia==='account'){if(!Number.isSafeInteger(p.submittedBy)||p.submittedBy<=0||p.submitterScope!=='account-'+p.submittedBy)return null}
  else if(p.submittedVia==='workshop-link'){if(p.submittedBy!==null||p.submitterScope!=='workshop-link-'+p.shop)return null}
+ else if(p.submittedVia==='public-form'){if(p.submittedBy!==null||p.submitterScope!=='public-workshop-'+p.shop)return null}
  else return null
  const seen=new Set()
  for(const r of p.rows){if(!r||!/^\d{7}$/.test(r.productCode??'')||typeof r.productName!=='string'||!r.productName.trim()||r.productName.length>250||!qty(r.good)||!['عدد','ست'].includes(r.unit)||!knownStage(r.station,r.stage)||!Array.isArray(r.materials)||r.materials.length>60||r.consumables!==undefined&&(!Array.isArray(r.consumables)||r.consumables.length>12))return null;const k=[r.station,r.stage,r.productCode].join('|');if(seen.has(k))return null;seen.add(k)}
@@ -45,7 +46,7 @@ export function verifyNativeForApproval(raw,snapshot,today=tehranToday()){
 export function decisionReplay(raw,decision){return nativeReviewStatus(raw)===decision.decision&&raw.reviewed_reason===decision.reason}
 export function nativeReportForReview(raw,today=tehranToday()){
  const p=readNativeReport(raw,today);if(!p)return null
- return {id:raw.request_id,date:p.date,shop:String(p.shop),status:nativeReviewStatus(raw),received:raw.received,reviewed:raw.reviewed??null,reason:raw.reviewed_reason??null,power:p.power,formulaSource:p.formulaSource,rows:p.rows.map(r=>({station:r.station,stage:r.stage,code:r.productCode,name:r.productName,quantity:r.good,unit:r.unit,formula:r.formula,materials:r.materials,consumables:r.consumables??[],cutLengthMeters:r.cutLengthMeters??null,cutLengths:r.cutLengths??null,rollCount:r.rollCount??null,rollLengthMeters:r.rollLengthMeters??null,rollTotalMeters:r.rollTotalMeters??null,netMeters:r.netFabricMeters??null,wasteMeters:r.wasteMeters??null}))}
+ return {id:raw.request_id,date:p.date,shop:String(p.shop),status:nativeReviewStatus(raw),unverifiedForm:p.submittedVia==='public-form',received:raw.received,reviewed:raw.reviewed??null,reason:raw.reviewed_reason??null,power:p.power,formulaSource:p.formulaSource,rows:p.rows.map(r=>({station:r.station,stage:r.stage,code:r.productCode,name:r.productName,quantity:r.good,unit:r.unit,formula:r.formula,materials:r.materials,consumables:r.consumables??[],cutLengthMeters:r.cutLengthMeters??null,cutLengths:r.cutLengths??null,rollCount:r.rollCount??null,rollLengthMeters:r.rollLengthMeters??null,rollTotalMeters:r.rollTotalMeters??null,netMeters:r.netFabricMeters??null,wasteMeters:r.wasteMeters??null}))}
 }
 export function nativeActualRow(r,requestId,index){
  if(!r||!knownStage(r.station,r.stage)||!qty(r.good)||!uuid(requestId))return null

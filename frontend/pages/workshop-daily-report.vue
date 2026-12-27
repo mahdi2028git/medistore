@@ -140,7 +140,7 @@ async function load(){loading.value=true;error.value='';authError.value=false;dr
  rows.value=[blank()];pending.value=null;receipt.value=null;power.value='';step.value=1;activeDraftShop=shop.value
  if(!data.readOnly&&shop.value)await restoreDraft(shop.value)
  draftReady=true;if(!data.draftContext)draftState.value='unavailable'
- }catch(e){authError.value=[401,403].includes(e.statusCode??e.response?.status);error.value=authError.value?'برای ثبت گزارش، لینک اختصاصی معتبر کارگاه یا حساب فعال لازم است.':'فهرست کالا و فرم موقتاً قابل دریافت نیست. لطفاً دوباره تلاش کنید.'}finally{restoring=false;loading.value=false}}
+ }catch(e){authError.value=[401,403].includes(e.statusCode??e.response?.status);if(authError.value&&screen.value==='report'&&!privateHeaders){window.location.replace('/production/report-entry');return}error.value=authError.value?'برای ثبت گزارش، لینک اختصاصی معتبر کارگاه یا حساب فعال لازم است.':'فهرست کالا و فرم موقتاً قابل دریافت نیست. لطفاً دوباره تلاش کنید.'}finally{restoring=false;loading.value=false}}
 onMounted(()=>{const q=new URLSearchParams(location.hash.slice(1)),s=q.get('workshop'),k=q.get('key');let tabs={};try{tabs=readReportTabs(sessionStorage)}catch{};if(s||k){const nonce=tabs[s]??(globalThis.crypto?.randomUUID?.()??'');privateHeaders={'x-saba-workshop':s??'', 'x-saba-report-key':k??'', 'x-saba-report-tab':nonce};history.replaceState(null,'',location.pathname+location.search)}else{const w=route.query.workshop??tabs.active;if(['1','2'].includes(w)&&validReportTab(tabs[w]))privateHeaders={'x-saba-workshop':w,'x-saba-report-tab':tabs[w]}}load()})
 onBeforeUnmount(()=>{mounted=false;draftEpoch++})
 </script>

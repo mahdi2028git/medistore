@@ -42,7 +42,7 @@ export async function receivedWorkshopReports(db,names,month,workshop,today=tehr
     const native=readNativeReport(raw,today);if(!native){invalid=true;continue}
     const rows=native.rows.map((r,i)=>nativeActualRow(r,raw.request_id,i));if(rows.some(r=>!r)){invalid=true;continue}
     const reviewed=nativeReviewStatus(raw);if(reviewed==='unknown')invalid=true
-    reports.push({recordId:raw.request_id,date:native.date,source:'inbox',native:true,kind:'survey',status:reviewed,received:raw.received,shift:safeText(native.shift,16),rows})
+    reports.push({recordId:raw.request_id,date:native.date,source:'inbox',native:true,unverifiedForm:native.submittedVia==='public-form',kind:'survey',status:reviewed,received:raw.received,shift:safeText(native.shift,16),rows})
     continue
    }
    const rows=p.rows.slice(0,12).filter(x=>x&&typeof x==='object').map(x=>({...rowOf(x,x.good),wasteQuantity:safeCount(x.waste),reworkQuantity:safeCount(x.rework)}))

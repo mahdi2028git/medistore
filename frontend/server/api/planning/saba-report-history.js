@@ -24,7 +24,7 @@ export default defineEventHandler(async event=>{
   const shops=q.workshop?[q.workshop]:scope.allowed,reports=[];let truncated=false,invalid=false
   for(const shop of shops){
    const data=await receivedWorkshopReports(db,names,month==='all'?null:month,shop,today);truncated||=data.truncated;invalid||=data.invalid
-   for(const r of data.reports)reports.push({id:r.recordId,shop,date:r.date,status:r.status,received:r.received,source:r.source,native:r.native===true,canVoid:canVoid(scope,r),canApprove:scope.manager===true&&r.native===true&&r.status==='pending',rows:r.rows.map(x=>({code:x.code,name:x.name,quantity:x.quantity,unit:x.unit,station:x.station,stage:x.stage??null,rollCount:x.rollCount??null,rollLengthMeters:x.rollLengthMeters??null,rollTotalMeters:x.rollTotalMeters??null}))})
+   for(const r of data.reports)reports.push({id:r.recordId,shop,date:r.date,status:r.status,received:r.received,source:r.source,native:r.native===true,unverifiedForm:r.unverifiedForm===true,canVoid:canVoid(scope,r),canApprove:scope.manager===true&&r.native===true&&r.status==='pending',rows:r.rows.map(x=>({code:x.code,name:x.name,quantity:x.quantity,unit:x.unit,station:x.station,stage:x.stage??null,rollCount:x.rollCount??null,rollLengthMeters:x.rollLengthMeters??null,rollTotalMeters:x.rollTotalMeters??null}))})
   }
   const paper=await readPaperHistory(db,scope,{...(q.workshop?{workshop:q.workshop}:{})}).catch(()=>({reports:[],invalid:true,truncated:false}))
   truncated||=paper.truncated;invalid||=paper.invalid
