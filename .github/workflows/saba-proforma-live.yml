@@ -1,0 +1,70 @@
+name: Proforma import live check
+on:
+  workflow_run:
+    workflows: ['Nuxt build and Cloudflare deploy']
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - name: Confirm anonymous proforma import is denied
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict'
+          const base='https://meditoos.ir',r=await fetch(base+'/api/planning/saba-proforma-target?workshop=1&month=1405%2F10',{method:'POST',headers:{Origin:base,'Content-Type':'application/json'},body:'{}'})
+          assert.ok([401,403].includes(r.status));console.log('Anonymous import denied.')
+          JS
+      - name: Simulate PDF review and additive save in browser; no live writes
+        run: |
+          set -eu
+          npm install --prefix "$RUNNER_TEMP/proforma" --no-save --package-lock=false playwright-core
+          export PLAYWRIGHT_MODULE="$RUNNER_TEMP/proforma/node_modules/playwright-core/index.mjs"
+          export CHROME_PATH="$(command -v google-chrome || command -v chromium || true)"
+          if [ -z "$CHROME_PATH" ]; then "$RUNNER_TEMP/proforma/node_modules/.bin/playwright-core" install chromium; fi
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict'
+          const {chromium}=await import(process.env.PLAYWRIGHT_MODULE),b=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined,args:['--no-sandbox']})
+          const base='https://meditoos.ir',month='1405/10',good={code:'3040005',name:'Drape sample',eligible:true,shop:'1',basis:'عدد',kind:'محصول تولیدی',group:'شان'}
+          // A real, text-bearing synthetic PDF. No user/private invoice data.
+          const commands=[['Code',400,700],['Description',275,700],['Quantity',165,700],['Unit',105,700],['Price',25,700],['3040005',400,680],['Drape sample',275,680],['200',165,680],['pcs',105,680],['999999',25,680]].map(([t,x,y])=>'BT /F1 9 Tf 1 0 0 1 '+x+' '+y+' Tm ('+t+') Tj ET').join('\n')
+          const objects=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R] /Count 1 >>','<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>','<< /Length '+Buffer.byteLength(commands)+' >>\nstream\n'+commands+'\nendstream']
+          let pdf='%PDF-1.4\n',offsets=[0];for(let i=0;i<objects.length;i++){offsets.push(Buffer.byteLength(pdf));pdf+=(i+1)+' 0 obj\n'+objects[i]+'\nendobj\n'}
+          const offset=Buffer.byteLength(pdf);pdf+='xref\n0 '+offsets.length+'\n0000000000 65535 f \n'+offsets.slice(1).map(n=>String(n).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size '+offsets.length+' /Root 1 0 R >>\nstartxref\n'+offset+'\n%%EOF'
+          try{for(const width of [375,1366]){
+            const ctx=await b.newContext({viewport:{width,height:900},serviceWorkers:'block'}),p=await ctx.newPage(),writes=[]
+            let value=100,revision=1
+            await p.route('**/api/**',route=>{
+              const u=new URL(route.request().url()),path=u.pathname,method=route.request().method(),shop=u.searchParams.get('workshop')
+              const reply=(status,data)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(data)})
+              if(path==='/api/planning/saba-product-targets'&&method==='GET')return reply(200,{month,shop,canManage:true,revision:shop==='1'?revision:0,rows:shop==='1'?[{code:good.code,name:good.name,quantity:value,unit:good.basis}]:[],catalog:shop==='1'?[good]:[],dailyCapacity:{records:[]}})
+              if(path==='/api/planning/saba-internal-calendar')return reply(200,{allowed:['1','2'],manager:true,admin:true,workshop:'1',snapshot:{rows:[],months:[]}})
+              if(path==='/api/planning/saba-urgent-targets'&&method==='GET')return reply(200,{month,shop,revision:0,targets:[],catalog:[]})
+              if(path==='/api/planning/saba-proforma-target'&&method==='POST'){
+                const data=route.request().postDataJSON();assert.equal(shop,'1');assert.equal(data.expectedRevision,revision);assert.equal(data.number,'62');assert.equal(data.rows[0].code,good.code);assert.equal(data.rows[0].quantity,200);assert.equal(data.rows[0].unit,'عدد');writes.push(data);value+=200;revision++;return reply(200,{month,shop,status:'saved',revision})
+              }
+              return reply(403,{message:'Synthetic blocked'})
+            })
+            await p.goto(base+'/production?workshop=1&month=1405%2F10',{waitUntil:'domcontentloaded'})
+            // Client-side navigation avoids anonymous server-page redirect; the real manager UI uses only mocked API data.
+            await p.waitForFunction(()=>!!document.querySelector('#__nuxt')?.__vue_app__?.config.globalProperties.$router)
+            await p.evaluate(()=>document.querySelector('#__nuxt').__vue_app__.config.globalProperties.$router.push('/production/targets?month=1405%2F10'))
+            const panel=p.locator('.proforma');await panel.locator('summary').first().click()
+            await panel.getByLabel('شماره پیش‌فاکتور').fill('61');await panel.getByLabel('تاریخ شمسی سند').fill('1405/10/01')
+            await panel.getByText('پیش‌فاکتور ۶۱ مورخ', {exact:false}).waitFor();assert.equal(writes.length,0)
+            await panel.getByLabel('شماره پیش‌فاکتور').fill('62')
+            await panel.getByLabel('فایل پیش‌فاکتور').setInputFiles({name:'synthetic.pdf',mimeType:'application/pdf',buffer:Buffer.from(pdf)})
+            await panel.locator('.preview tbody tr').waitFor({timeout:30000})
+            assert.ok((await panel.locator('.preview tbody tr').innerText()).includes('۳۰۰'))
+            await panel.getByRole('checkbox').check();p.once('dialog',d=>d.accept());await panel.getByRole('button',{name:'افزودن قطعی به هدف ماه'}).click()
+            await panel.getByText('اضافه شد.',{exact:false}).waitFor();assert.equal(writes.length,1)
+            await p.waitForFunction(()=>document.querySelector('.target-cell')?.innerText.includes('۳۰۰'))
+            const dims=await p.evaluate(()=>[document.documentElement.clientWidth,document.documentElement.scrollWidth]);assert.ok(dims[1]<=dims[0]+1)
+            await ctx.close();console.log('Synthetic PDF import checked at '+width)
+          }}finally{await b.close()}
+          JS
