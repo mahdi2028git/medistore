@@ -1,5 +1,6 @@
-import {observedPeriodCapacityAt} from './saba-observed-daily-capacity.mjs'
+import {observedPeriodCapacityAt,observedCapacityAt} from './saba-observed-daily-capacity.mjs'
 import {finalPlannerGoods,validPlanScope} from './saba-production-settings.mjs'
+import {sabaWeekday} from './saba-period.mjs'
 import {quantity,monthCalendar,spread} from './saba-order-plan.mjs'
 // A target is a finished production-plan SKU, not a purchased input or an
 // arbitrary count-based catalog item. Cut/component stock is managed by BOM/stages.
@@ -56,4 +57,37 @@ export function combineManualProgramTargets(manualRows,confirmedRows,storefront)
  if(storefront?.known)for(const r of storefront.combined??[]){const x=put(r);x.confirmed=r.confirmed;x.storefront=r.storefront}
  for(const r of manualRows??[])if(Number.isSafeInteger(r.quantity)&&r.quantity>=0)put(r).manual=r.quantity
  return [...map.values()].map(r=>{const demand=r.confirmed+r.storefront;const choice=manualTargetDecision(r.manual,demand);return {...r,quantity:choice.target,risk:choice.risk,demandComplete:storefront?.known===true&&!storefront.unmatched,capacityVerified:false}}).sort((a,b)=>a.code.localeCompare(b.code))
+}
+
+// Derive every period from the same integer daily allocation. Week is Saturday–Friday,
+// clipped to the selected month; a closed date has no scheduled quantity.
+export function targetPeriods(row,month,day,calendarKnown){
+ const wd=sabaWeekday(month.replace('/','-'),Number(day?.slice(-2))),index=Number(day?.slice(-2));
+ const sameMonth=day?.slice(0,7)===month&&wd!==null;
+ const weekStart=sameMonth?index-(wd+1)%7:null;
+ const sum=(from,to)=>calendarKnown&&Array.isArray(row.byDay)?row.byDay.filter(d=>{const n=Number(d.date.slice(-2));return d.date.slice(0,7)===month&&n>=from&&n<=to}).reduce((n,d)=>n+d.qty,0):null;
+ return {monthly:row.quantity,week:sameMonth?sum(weekStart,weekStart+6):null,decades:[sum(1,10),sum(11,20),sum(21,31)],day:sameMonth?sum(index,index):null};
+}
+export function heldTargetRows(rows){return rows.map(({code,name,unit,quantity})=>({code,name,unit,quantity,reason:'کد کالا در فهرست فعال و قابل‌تولید این کارگاه تأیید نشده است'}))}
+
+// Curated model equivalence from private formula snapshot 1405/10/02 and
+// catalog review. Different sizes/customer variants are only approximate;
+// no transfer between families, units, workshops, or materially different recipes.
+const peerGroups=[
+ {shop:'2',unit:'عدد',codes:['4100006','4100007','4100008','4100009','4100012','4110007','4110008','4110011','4110012','4110013','4110015','4110016'],label:'لباس مردانه فیروزه، فرمول هم‌خانواده'},
+ {shop:'2',unit:'عدد',codes:['4100002','4100003','4100004','4100005','4100013','4110002','4110003','4110004','4110005','4110014'],label:'لباس زنانه بهاره، فرمول هم‌خانواده'},
+ {shop:'2',unit:'عدد',codes:['4100001','4110001'],label:'لباس شیردهی هم‌مدل'},
+ {shop:'1',unit:'عدد',codes:['3010026','3010002'],label:'گان بیمار ۳۸ گرم، رنگ متفاوت'},
+ {shop:'1',unit:'ست',codes:['4010025','4010002'],label:'ست گان و کلاه با ترکیب مشابه'}
+];
+export function capacityPeerCodes(g,shop){return peerGroups.find(x=>x.shop===String(shop)&&x.unit===g.basis&&x.codes.includes(String(g.code)))?.codes??[]}
+export function productCapacityEvidence(g,shop,month,today,ranges){
+ const stages=g.basis==='ست'?['set']:String(shop)==='1'?['intermediate','finished']:['finished'];
+ const rangeFor=code=>{const days=new Map();for(const r of ranges??[])if(r.code===code&&r.unit===g.basis&&stages.includes(r.stage))for(const d of r.days??[])if(d.date<month+'/01'&&d.date<=today)days.set(d.date,(days.get(d.date)??0)+d.quantity);return {days:[...days].map(([date,quantity])=>({date,quantity}))}};
+ const own=rangeFor(String(g.code)),exact=observedCapacityAt(own,month+'/01',today),eligible=peerGroups.find(x=>x.shop===String(shop)&&x.unit===g.basis&&x.codes.includes(String(g.code)));
+ const peers=(eligible?.codes??[]).filter(code=>code!==String(g.code)).map(code=>({code,days:rangeFor(code).days})).filter(x=>x.days.length);
+ // Do not sum simultaneous peer outputs or claim shared capacity. Lowest
+ // observed peer day is the conservative provisional estimate, not a guarantee.
+ const sample=peers.flatMap(p=>p.days.map(d=>d.quantity)),peer=sample.length?{daily:Math.floor(Math.min(...sample)),sourceCodes:peers.map(p=>p.code),observations:sample.length,reason:eligible.label,source:'فرمول ساخت ۱۴۰۵/۱۰/۰۲ و رسید تولید مدل مشابه'}:null;
+ return {kind:exact?.minimum!=null?'observed':peer?'similar':own.days.length?'single':'unknown', daily:exact?.minimum!=null?Math.floor(exact.minimum):peer?.daily??null,exactObservations:own.days.length,exactSingle:own.days.length===1?own.days[0].quantity:null,peer,minimum:exact?.minimum??null,maximum:exact?.maximum??null};
 }

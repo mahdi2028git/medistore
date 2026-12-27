@@ -330,7 +330,7 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
   </section>
   <SabaProductionTimeline v-if="!settingsMode&&!publicSnapshot&&!selectedCell?.closure" :timeline="timeline" :month="month" :shop="shop" :day="day" :busy="timelineBusy" :error="timelineError"/>
   <SabaDailyUrgentTargets v-if="!settingsMode&&!selectedCell?.closure&&day" :month="month" :shop="shop" :day="day"/>
-  <SabaScopedProductTargets v-if="publicSnapshot" :month="month" :shop="shop" :day="day"/>
+  <SabaScopedProductTargets :month="month" :shop="shop" :day="day"/>
   <SabaForecastPlan v-if="!publicSnapshot&&loaded&&!error" :historical="historicalDay" :month="month" :shop="shop" :day="day" :history="history" :receipt-history="receiptHistory" :goods="items.filter(g=>!manualTargets.some(t=>t.code===String(g.code)&&t.unit===g.basis))" :closed="plan.closed"/>
   <SabaCommercialPlan v-if="!publicSnapshot&&(settingsMode||!selectedCell?.closure)" :month="month" :shop="shop" :day="day" :settings-mode="settingsMode" :actual-rows="timeline?.productionReports?.rows??[]"/>
   <div v-if="!settingsMode" class="kpis">

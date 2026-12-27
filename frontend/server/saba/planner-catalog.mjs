@@ -29,11 +29,12 @@ function classify(code,name,group,active,saleable){
  if(/^(50\d|801)$/.test(prefix))return ['ملزومات و اموال',null]
  if(prefix==='601')return ['ضایعات',null]
  const rule=families.find(([p,g,re])=>prefix===p&&g===group&&re.test(name))
- if(!rule||!/^\d{7}$/.test(code)||/1240\*120/.test(name))return ['نیازمند بررسی',null]
+ const exactRoll=code==='3100002'&&group==='رول ملحفه'&&name==='رول ملحفه 16 گرم عرض 80 طول 20'
+ if((!rule&&!exactRoll)||!/^\d{7}$/.test(code)||/1240\*120/.test(name))return ['نیازمند بررسی',null]
  if(!active)return ['غیرفعال',null]
  // Large patient trousers are explicitly in the shop 1 BOM despite the sales flag.
  if(!saleable&&code!=='3020013')return ['نیازمند بررسی',null]
- return ['محصول تولیدی',rule[3]]
+ return ['محصول تولیدی',exactRoll?2:rule[3]]
 }
 export function plannerCatalog(master,previous,approved){
  const records=new Map(), prior=new Map(previous.map(x=>[x.code,x]))
@@ -44,7 +45,7 @@ export function plannerCatalog(master,previous,approved){
   const [kind,shop]=classify(code,name,group,r.active,r.saleable)
   const model=gtins.get(links.get(code))
   const old=normalize(prior.get(code)?.name)
-  records.set(code,{code,name,group,kind,shop,source,active:!!r.active,unit:normalize(r.unit),
+  records.set(code,{code,name,group,kind,shop,source,active:!!r.active,saleable:!!r.saleable,unit:normalize(r.unit),
    basis:shop?(/^ست /.test(name)?'ست':'عدد'):null,
    alternate:source==='master'&&old&&old!==name?old:null,
    model:model?.name??null,gtin:model?.gtin??null})

@@ -1,7 +1,7 @@
 import {solar,tehranToday,monthDates} from './saba-survey.mjs'
 import {quantity} from './saba-order-plan.mjs'
 export const isSetComponent=(shop,code)=>String(shop)==='1'&&(/^302\d{4}$/.test(String(code))||String(code)==='3030003')
-export const finalPlannerGoods=(catalog,shop)=>catalog.filter(g=>String(g.shop)===String(shop)&&['عدد','ست'].includes(g.basis)&&!isSetComponent(shop,g.code))
+export const finalPlannerGoods=(catalog,shop)=>catalog.filter(g=>String(g.shop)===String(shop)&&['عدد','ست'].includes(g.basis)&&(!isSetComponent(shop,g.code)||(['3020005','3030003'].includes(String(g.code))&&g.active===true&&g.saleable===true&&!!g.model&&g.kind==='محصول تولیدی')))
 export function validPlanScope(month,shop){
  return typeof month==='string'&&/^14\d{2}\/\d{2}$/.test(month)&&solar(month+'/01')===month+'/01'&&['1','2'].includes(shop)
 }
