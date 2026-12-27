@@ -20,7 +20,7 @@ onBeforeUnmount(()=>{seq++;controller?.abort()})
 </script>
 <template>
  <section class="day-production" aria-label="تولیدشده‌های روز">
-  <header><div><h3>تولیدشده‌های روز</h3><span dir="ltr">{{date}}</span></div><div><label v-if="shops.length===2">کارگاه<select v-model="filter"><option value="all">همه کارگاه‌ها</option><option v-for="w in shops" :key="w" :value="w">کارگاه {{fa(Number(w))}}</option></select></label><button type="button" class="refresh" :disabled="busy" @click="load">به‌روزرسانی</button></div></header>
+  <header><div><h3>تولیدشده‌های روز</h3><span dir="ltr">{{date}}</span></div><div><label v-if="shops.length===2">کارگاه<select v-model="filter" aria-label="کارگاه"><option value="all">همه کارگاه‌ها</option><option v-for="w in shops" :key="w" :value="w">کارگاه {{fa(Number(w))}}</option></select></label><button type="button" class="refresh" :disabled="busy" @click="load">به‌روزرسانی</button></div></header>
   <p v-if="busy" role="status">در حال دریافت تولید روز…</p>
   <p v-else-if="error" role="alert">گزارش‌ها دریافت نشد؛ دوباره تلاش کنید.</p>
   <template v-else-if="data">
