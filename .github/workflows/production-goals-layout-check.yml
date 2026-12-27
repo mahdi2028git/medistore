@@ -1,0 +1,31 @@
+name: Production goal layout check
+on:
+  pull_request:
+    paths:
+      - frontend/components/SabaTargetCalendarBoard.vue
+      - frontend/tests/production-goals-layout-fixture.mjs
+      - .github/workflows/production-goals-layout-check.yml
+permissions:
+  contents: read
+jobs:
+  layout:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --prefix "$RUNNER_TEMP/goal-layout" --no-save --package-lock=false playwright-core
+      - name: Render synthetic goal rows at phone and desktop widths
+        run: |
+          set -eu
+          export PLAYWRIGHT_MODULE="$RUNNER_TEMP/goal-layout/node_modules/playwright-core/index.mjs"
+          export CHROME_PATH="$(command -v google-chrome || command -v chromium || true)"
+          if [ -z "$CHROME_PATH" ]; then "$RUNNER_TEMP/goal-layout/node_modules/.bin/playwright-core" install chromium; fi
+          cd frontend
+          node tests/production-goals-layout-fixture.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: production-goals-layout
+          path: frontend/layout-artifacts/
