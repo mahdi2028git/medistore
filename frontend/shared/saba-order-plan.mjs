@@ -55,6 +55,7 @@ function baseOrderTarget(row,history=[],days){
  // Draft or partial commercial entry cannot be silently ignored in favour of
  // history. A confirmed zero in each field is a legitimate demand of zero.
  if(present(row.regular)||present(row.special))return {prior,target:null,source:'با‌زرگانی تأیید نشده',reason:'اعداد بازرگانی را تأیید کنید یا هر دو را خالی بگذارید.'}
+ if(row.manualBaseline===true)return {prior,target:null,source:'خارج از هدف تعیین‌شده',reason:'سابقه فقط برای بررسی ظرفیت محفوظ است؛ هدف مستمر جدید ایجاد نمی‌شود.'}
  return prior?{prior,source:prior.source,target:prior.value,netConfirmed:false,reason:'برنامه موقت از ماه‌های دارای سفارش تولید؛ ماه بدون داده صفر فرض نشده و سفارش مشتری قطعی نیست.'}:{prior:null,source:'بدون داده',target:null,reason:'سفارش بازرگانی و سفارش تولید ماه قبل موجود نیست.'}
 }
 export function orderTarget(row,history=[],days){
@@ -64,7 +65,7 @@ export function orderTarget(row,history=[],days){
  // or gross commercial requirement is never reduced; historical forecasts yield.
  const recorded=row.submitted===true&&base.target!==null?base.target:null,program=quantity(row.programDemand,Number.MAX_SAFE_INTEGER)
  const demand=recorded===null?program:program===null?recorded:Math.max(recorded,program)
- return {...base,netConfirmed:program===null?base.netConfirmed:false,manualTarget:manual,commercialTarget:demand,target:demand===null?manual:Math.max(manual,demand),manualRisk:demand!==null&&manual<demand,source:'هدف تولید تعیین‌شده',reason:demand!==null&&manual<demand?'هدف مدیر کمتر از نیاز سفارش تأییدشده است؛ نیاز سفارش حفظ شد.':row.submitted===true&&base.target===null?'اطلاعات بازرگانی ناقص است؛ هدف مدیر ثبت شده ولی تعهد تحویل معلوم نیست.':'هدف تولید مدیر؛ سفارش مشتری محسوب نمی‌شود.'}
+ return {...base,netConfirmed:program===null?base.netConfirmed:false,manualTarget:manual,commercialTarget:demand,target:row.manualBaseline===true?manual:demand===null?manual:Math.max(manual,demand),manualRisk:demand!==null&&manual<demand,source:'هدف تولید تعیین‌شده',reason:demand!==null&&manual<demand?(row.manualBaseline===true?'هدف پایه ثابت است؛ نیاز سفارش مازاد جداگانه بررسی می‌شود.':'هدف مدیر کمتر از نیاز سفارش تأییدشده است؛ نیاز سفارش حفظ شد.'):row.submitted===true&&base.target===null?'اطلاعات بازرگانی ناقص است؛ هدف مدیر ثبت شده ولی تعهد تحویل معلوم نیست.':'هدف تولید مدیر؛ سفارش مشتری محسوب نمی‌شود.'}
 }
 export function bufferTarget(row,target,days){
  const daily=target===null||!days?null:target/days
@@ -97,7 +98,7 @@ export function computeOrderPlan(plan,start,history=[],receipts=[]){
   const code=String(row.code||''),unit=row.unit
   if(!code||seen.has(code)||!['عدد','ست'].includes(unit))continue
   seen.add(code)
-  const demand=orderTarget(row,history,days.length),buffer=bufferTarget(row,demand.target,days.length)
+  const demand=orderTarget({...row,manualBaseline:plan.manualBaseline===true||row.manualBaseline===true},history,days.length),buffer=bufferTarget(row,demand.target,days.length)
   const opening=quantity(row.openingCut)
   // Cut stock is measured in ready-to-sew equivalent finished units; do not
   // derive set equivalents from individual components or count WIP twice.
