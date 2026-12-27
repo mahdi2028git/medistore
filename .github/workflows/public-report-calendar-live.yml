@@ -1,0 +1,92 @@
+name: Public report calendar live checks
+on:
+  workflow_run:
+    workflows: ['Nuxt build and Cloudflare deploy']
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify public calendar scope and no private data (read only)
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict'
+          const base='https://meditoos.ir',path='/api/planning/saba-public-operator-report'
+          const r=await fetch(base+path);assert.equal(r.status,200);const cal=await r.json()
+          assert.deepEqual(Object.keys(cal).sort(),['today','workshops'])
+          assert.deepEqual(cal.workshops.map(x=>x.shop).sort(),['1','2'])
+          assert.ok(cal.workshops.every(x=>typeof x.working==='boolean'&&Object.keys(x).sort().join(',')==='shop,working'))
+          for(const w of cal.workshops.filter(x=>x.working)){
+            const r=await fetch(base+path+'?workshop='+w.shop);assert.equal(r.status,200)
+            const c=await r.json();assert.equal(c.shop,w.shop);assert.ok(c.products.length)
+            assert.ok(c.products.every(p=>p.choices.every(c=>c.variants.every(v=>Object.keys(v).sort().join(',')==='key,label,materials'&&v.materials.every(m=>Object.keys(m).sort().join(',')==='code,name,unit')))))
+            assert.doesNotMatch(JSON.stringify(c),/"(?:sourceSha256|sourceDate|formulaSource|outputQuantity|expected|price|stock|actualTotals|reports|targets|submittedBy)"\s*:/)
+          }
+          const privatePlan=await fetch(base+'/api/planning/saba-internal-calendar',{redirect:'manual'});assert.ok([401,403].includes(privatePlan.status))
+          console.log('Public calendar returned only necessary form data; production plan remains protected.')
+          JS
+      - name: Test synthetic calendar and pending report flow at mobile and desktop widths
+        run: |
+          set -eu
+          npm install --prefix "$RUNNER_TEMP/public-report" --no-save --package-lock=false playwright-core
+          export PLAYWRIGHT_MODULE="$RUNNER_TEMP/public-report/node_modules/playwright-core/index.mjs"
+          export CHROME_PATH="$(command -v google-chrome || command -v chromium || true)"
+          if [ -z "$CHROME_PATH" ]; then "$RUNNER_TEMP/public-report/node_modules/.bin/playwright-core" install chromium; fi
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict'
+          const {chromium}=await import(process.env.PLAYWRIGHT_MODULE)
+          const b=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined,args:['--no-sandbox']})
+          const today='1405/10/06',base='https://meditoos.ir'
+          try{
+            for(const [w,width] of [['1',375],['2',1366]]){
+              const context=await b.newContext({viewport:{width,height:900},serviceWorkers:'block'}),p=await context.newPage()
+              const submitted=[]
+              await p.route('**/api/**',async route=>{
+                const u=new URL(route.request().url()),path=u.pathname
+                const reply=(status,data)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(data)})
+                if(path==='/api/planning/saba-operator-report')return reply(403,{})
+                if(path==='/api/planning/saba-internal-calendar')return reply(403,{})
+                if(path==='/api/planning/saba-public-operator-report'){
+                  if(route.request().method()==='POST'){
+                    const body=route.request().postDataJSON();submitted.push(body)
+                    return reply(202,{ok:true,receipt:body.report.id,status:'pending'})
+                  }
+                  const shop=u.searchParams.get('workshop')
+                  if(!shop)return reply(200,{today,workshops:[{shop:'1',working:true},{shop:'2',working:true}]})
+                  const station=shop==='1'?'11':'21'
+                  return reply(200,{today,shop,working:true,token:'synthetic-token',stations:[{code:station,name:'برش نمونه',rollOnly:false}],products:[{code:'2049999',name:'محصول فرضی',choices:[{station,stage:'',mode:'cut',unit:'عدد',variants:[]}]}],consumables:[]})
+                }
+                if(route.request().method()!=='GET')return reply(403,{})
+                return route.continue()
+              })
+              // The old ordinary report link must land on the two anonymous calendars.
+              await p.goto(base+'/production/workshop-report',{waitUntil:'domcontentloaded'})
+              await p.waitForURL('**/production/report-entry')
+              await p.locator('.calendar-card').first().waitFor()
+              assert.equal(await p.locator('.calendar-card').count(),2)
+              const dims=await p.evaluate(()=>[document.documentElement.clientWidth,document.documentElement.scrollWidth])
+              assert.ok(dims[1]<=dims[0]+1)
+              const cards=p.locator('.calendar-card');await cards.nth(Number(w)-1).locator('button.day:not([disabled])').click()
+              await p.getByLabel('مرحله تولید').selectOption(w==='1'?'11':'21')
+              await p.getByRole('combobox',{name:/محصول/}).fill('محصول فرضی')
+              await p.getByRole('option',{name:/محصول فرضی/}).click()
+              await p.getByLabel(/تعداد واقعی/).fill('5')
+              await p.getByRole('button',{name:'ادامه',exact:true}).click()
+              assert.equal(await p.getByLabel(/قد طاقه/).count(),w==='1'?1:0)
+              await p.getByLabel(/مصرف خالص پارچه/).fill('10')
+              await p.getByRole('button',{name:'ادامه',exact:true}).click()
+              await p.getByRole('button',{name:'ارسال گزارش',exact:true}).click()
+              await p.getByRole('heading',{name:'گزارش دریافت شد'}).waitFor()
+              assert.equal(submitted.length,1);const row=submitted[0].report.rows[0]
+              assert.equal(submitted[0].report.shop,w);assert.equal(row.quantity,5);assert.equal(row.cutUnknownWasteMeters,0);assert.equal(Object.hasOwn(row,'rollCount'),w==='1')
+              console.log('Verified synthetic pending report workshop '+w+' width '+width)
+              await context.close()
+            }
+          }finally{await b.close()}
+          JS
