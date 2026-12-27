@@ -33,7 +33,7 @@ export function paperPendingRows(records,date,shop,normalizeDate){
   if(!r.id||ids.has(r.id)||!['checked','pending'].includes(r.status)){partial=true;continue}ids.add(r.id)
   let rows;try{rows=typeof r.rows==='string'?JSON.parse(r.rows):r.rows;if(!Array.isArray(rows)||rows.length>40)throw Error()}catch{partial=true;continue}
   for(const x of rows){const stage=x.stage??r.stage,quantity=typeof x.quantity==='number'&&Number.isFinite(x.quantity)&&x.quantity>=0?x.quantity:null
-   const name=String(x.name??x.nameRaw??x.code??'کالا نامشخص').slice(0,250),code=String(x.code??x.codeRaw??'').slice(0,32),unit=String(x.unit??x.unitRaw??'').slice(0,30)
+   const name=String(x.name||x.nameRaw||x.code||'کالا نامشخص').slice(0,250),code=String(x.code??x.codeRaw??'').slice(0,32),unit=String(x.unit??x.unitRaw??'').slice(0,30)
    pending.push({name,code,quantity,unit,shop,stage:stage==='cut'?'cut':stage==='work'?'intermediate':stage==='pack'?'packing':'other',status:r.status==='checked'?'paperChecked':'paperPending'})
   }
  }

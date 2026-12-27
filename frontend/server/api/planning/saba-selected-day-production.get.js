@@ -21,7 +21,7 @@ export default defineEventHandler(async event=>{
   const view=selectedDayProduction(unified.rows,date,w);actual.push(...view.actual);pending.push(...view.pending);partial=partial||view.partial||unified.invalid||unified.truncated
   if(names.has('saba_paper_report_inbox_v1'))try{
    const owner=names.has('saba_report_owner_state_v1'),payload=owner?"COALESCE(o.display_payload,i.checked_payload,i.original_payload)":"COALESCE(i.checked_payload,i.original_payload)",join=owner?" LEFT JOIN saba_report_owner_state_v1 o ON o.record_key=('paper:'||i.source_sha||':'||i.page) WHERE COALESCE(o.state,'active')='active'":" WHERE 1=1"
-   const sql="WITH source AS (SELECT i.source_sha||':'||i.page AS id,i.status,"+payload+" AS p FROM saba_paper_report_inbox_v1 i"+join+") SELECT id,status,json_extract(p,'$.date') AS date,json_extract(p,'$.shop') AS shop,json_extract(p,'$.stage') AS stage,json_extract(p,'$.rows') AS rows FROM source WHERE json_valid(p) AND CAST(json_extract(p,'$.shop') AS TEXT)=? AND replace(json_extract(p,'$.date'),'-','/')=? LIMIT 1001"
+   const sql="WITH source AS (SELECT i.source_sha||':'||i.page AS id,i.status,"+payload+" AS p FROM saba_paper_report_inbox_v1 i"+join+") SELECT id,status,json_extract(p,'$.date') AS date,json_extract(p,'$.shop') AS shop,json_extract(p,'$.stage') AS stage,json_extract(p,'$.rows') AS rows FROM source WHERE json_valid(p) AND CAST(json_extract(p,'$.shop') AS TEXT)=? AND replace(json_extract(p,'$.date'),'-','/')=? AND COALESCE(json_extract(p,'$.precision'),'day')='day' ORDER BY id LIMIT 1001"
    const {results}=await db.prepare(sql).bind(w,date).all(),paper=paperPendingRows(results.slice(0,1000),date,w,solar)
    pending.push(...paper.pending);partial=partial||paper.partial||results.length>1000
   }catch{partial=true}
