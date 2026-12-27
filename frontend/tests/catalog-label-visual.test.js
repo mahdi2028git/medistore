@@ -23,7 +23,7 @@ test('sample product label is native responsive markup with model title, no fabr
 test('all additional manufactured product sheets accessible without raising orderability',()=>{
  const component=read('../components/AdditionalProductionCatalog.vue')
  const store=read('../components/Storefront.vue')
- assert.match(component,/const visible=results/)
+ assert.match(component,/const visible=computed\(\(\)=>props.compact&&!props.query.trim\(\)\?\[\.\.\.results.value\]\.sort/)
  assert.match(component,/CatalogLabelVisual :product="p" compact/)
  assert.match(component,/CatalogLabelVisual v-else :product="selected"/)
  assert.doesNotMatch(component,/results.value.slice/)

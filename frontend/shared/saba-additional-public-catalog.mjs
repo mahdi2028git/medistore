@@ -1,3 +1,4 @@
+import {normalizeProductName} from './product-name-search.mjs'
 // Public, informational product sheets only. Exact model facts are derived from
 // Saba finished-goods titles with final production receipts or whole-product
 // manufacturing formulas. No client names, internal codes, financial data,
@@ -14,8 +15,8 @@ export const additionalProductionProducts=Object.freeze([
  {slug:'toilet-cover',name:'کاور توالت فرنگی',group:other,variants:['خودرنگ · گرماژ ۲۵'],summary:'کاور توالت فرنگی خودرنگ؛ ابعاد و جزئیات بسته‌بندی هنوز در برگه معرفی تکمیل نشده‌اند.'},
  {slug:'patient-trousers',name:'شلوار بیمار (اجزای پوشاک)',group:worn,variants:['مدل بیمار · آبی نفتی · گرماژ ۳۸','مدل MRI · آبی نفتی · گرماژ ۲۵'],summary:'مدل‌های شلوار ثبت‌شده در تولید؛ این بخش معرفی اجزای پوشاک است، نه عرضه تکی. عنوان MRI به‌تنهایی تأیید سازگاری با محیط MRI نیست.'},
  {slug:'gown-cap-set-120',name:'ست گان و کلاه بیمار مدل ۱۲۰',group:worn,variants:['آبی نفتی · گرماژ ۳۸ · مدل ۱۲۰'],summary:'ست شامل گان و کلاه بیمار با شناسه مدل ۱۲۰ در عنوان ثبت‌شده. عدد ۱۲۰ به‌عنوان نام مدل نمایش داده شده، نه اندازه یا تعداد بسته.'},
- {slug:'gown-cap-trousers-mri',name:'ست گان، کلاه و شلوار مدل MRI',group:worn,variants:['آبی نفتی · گرماژ ۳۸','آبی نفتی · گرماژهای ۲۵ و ۳۸'],summary:'دو ترکیب ثبت‌شده در تولید؛ نام MRI تأیید خاصیت یا سازگاری بالینی با محیط MRI نیست.'},
- {slug:'gown-trousers-mri',name:'ست گان و شلوار مدل MRI',group:worn,variants:['آبی نفتی · گرماژهای ۲۵ و ۳۸'],summary:'ست گان و شلوار، بدون انتساب اجزای اضافه. نام MRI به‌تنهایی تأیید سازگاری بالینی نیست.'},
+ {slug:'gown-cap-trousers-mri',name:'ست گان، کلاه و شلوار مدل MRI',group:worn,variants:['آبی نفتی · گرماژ ۳۸','آبی نفتی · گرماژهای ۲۵ و ۳۸'],summary:'دو ترکیب دارای سابقه تولید؛ نام MRI تأیید خاصیت یا سازگاری بالینی با محیط MRI نیست.'},
+ {slug:'gown-trousers-mri',name:'ست گان و شلوار مدل MRI',group:worn,variants:['آبی نفتی · گرماژهای ۲۵ و ۳۸'],summary:'ست گان و شلوار، بدون انتساب اجزای اضافه؛ شلوار MRI آبی نفتی ۲۵ گرم به‌عنوان جزء ست ثبت شده است و عرضه تکی ندارد. نام MRI تأیید سازگاری بالینی نیست.'},
  {slug:'patient-set-other-variants',name:'گونه‌های دیگر ست گان، کلاه و شلوار بیمار',group:worn,variants:['صورتی · گرماژ ۳۸','آبی نفتی · گرماژ ۳۸ · مدل 2XI'],summary:'دو گونه تکمیلی در فهرست تولید؛ عبارت 2XI مطابق عنوان ثبت‌شده است و اندازه واقعی آن نیازمند تأیید.',relatedOriginal:2078834},
  {slug:'cloth-nursing-shirt',name:'پیراهن شیردهی پارچه‌ای',group:textile,variants:['چهارخانه صورتی · اندازه نامشخص','چهارخانه صورتی · L','چهارخانه صورتی · XL'],summary:'پیراهن شیردهی طرح چهارخانه صورتی؛ اندازه‌های L و XL نیز در فهرست تولید ثبت شده‌اند.'},
  {slug:'cloth-women-patient',name:'لباس پارچه‌ای بیمار زنانه مدل بهاره',group:textile,variants:sizeVariants.map(s=>'اندازه '+s),summary:'مدل بهاره زنانه با اندازه‌های درج‌شده M، L، XL، XXL و ۸۵. ابعاد دقیق هر سایز و رنگ نهایی نیازمند تأیید است.'},
@@ -26,7 +27,7 @@ export const additionalProductionProducts=Object.freeze([
 ].map(p=>Object.freeze({...p,variants:Object.freeze(p.variants),informationalOnly:true})))
 export const additionalProductGroups=Object.freeze([...new Set(additionalProductionProducts.map(p=>p.group))])
 export function additionalProductBySlug(slug){return typeof slug==='string'?additionalProductionProducts.find(p=>p.slug===slug)||null:null}
-const normalize=x=>String(x??'').normalize('NFKC').toLowerCase().replace(/ي/g,'ی').replace(/ك/g,'ک').replace(/[۰-۹٠-٩]/g,d=>String(d.charCodeAt(0)&15)).replace(/٫/g,'.').replace(/[‌ـ]/g,' ').replace(/[^\p{L}\p{N}.]+/gu,' ').trim()
+const normalize=x=>normalizeProductName(x).replace(/×/g,' ').replace(/\s+/g,' ').trim()
 export function searchAdditionalProducts(query='',group=''){
  const terms=normalize(query).split(/\s+/).filter(Boolean).slice(0,20)
  return additionalProductionProducts.filter(p=>(!group||p.group===group)&&(!terms.length||p.variants.some(v=>{

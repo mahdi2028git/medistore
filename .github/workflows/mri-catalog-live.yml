@@ -1,0 +1,54 @@
+name: MRI catalogue and search live check
+on:
+  workflow_run:
+    workflows: ['Nuxt build and Cloudflare deploy']
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Validate published catalogue and report product search
+        run: |
+          set -eu
+          npm install --prefix "$RUNNER_TEMP/mri-browser" --no-save --package-lock=false playwright-core
+          export PLAYWRIGHT_MODULE="$RUNNER_TEMP/mri-browser/node_modules/playwright-core/index.mjs"
+          export CHROME_PATH="$(command -v google-chrome || command -v chromium || true)"
+          if [ -z "$CHROME_PATH" ]; then "$RUNNER_TEMP/mri-browser/node_modules/.bin/playwright-core" install chromium; fi
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict'
+          const base='https://meditoos.ir',api='/api/planning/saba-public-operator-report'
+          const {chromium}=await import(process.env.PLAYWRIGHT_MODULE)
+          const b=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined,args:['--no-sandbox']})
+          try{
+            const context=await b.newContext({viewport:{width:375,height:900},serviceWorkers:'block'}),p=await context.newPage()
+            // Never submit real production reports, login attempts, or OTP requests.
+            await p.route('**/*',route=>route.request().method()==='POST'?route.fulfill({status:403,body:'blocked synthetic write'}):route.continue())
+            await p.goto(base+'/',{waitUntil:'domcontentloaded'})
+            await p.getByRole('button',{name:'مدل‌های MRI',exact:true}).click()
+            await p.locator('.informational-search-card').first().waitFor()
+            assert.equal(await p.locator('.informational-search-card').count(),2)
+            for(const q of ['M R I','ام‌آر‌آی','امآرآی']){
+              await p.getByRole('searchbox',{name:'جستجوی محصول',exact:true}).fill(q)
+              await p.waitForFunction(()=>document.querySelectorAll('.informational-search-card').length===2)
+            }
+            const hrefs=await p.locator('.informational-search-card h3 a').evaluateAll(nodes=>nodes.map(a=>a.getAttribute('href')).sort())
+            assert.deepEqual(hrefs,['/production-catalog?model=gown-cap-trousers-mri','/production-catalog?model=gown-trousers-mri'])
+            await p.goto(base+hrefs[0],{waitUntil:'domcontentloaded'})
+            assert.ok(await p.getByText('آبی نفتی · گرماژهای ۲۵ و ۳۸',{exact:true}).count())
+            assert.equal(await p.locator('.info-sheet button').filter({hasText:'افزودن به سبد'}).count(),0)
+            const a=await fetch(base+api);assert.equal(a.status,200);const cal=await a.json()
+            if(cal.workshops.find(w=>w.shop==='1')?.working){
+              const data=await fetch(base+api+'?workshop=1').then(r=>r.json())
+              assert.ok(data.products.some(p=>p.code==='3020014'&&p.choices.some(c=>c.station==='12'||c.station==='13')))
+              assert.ok(data.products.some(p=>p.code==='4010003'))
+            }
+            console.log('MRI catalog aliases and actual scoped product data verified.')
+            await context.close()
+          }finally{await b.close()}
+          JS
