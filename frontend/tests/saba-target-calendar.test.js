@@ -1,0 +1,82 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {parse,compileTemplate,compileStyle,compileScript} from 'vue/compiler-sfc'
+import {targetGrid,targetBalance,changeTargetAssignment,validateTargetAssignments,receiptActuals,assignmentAwareSchedule,totalsByUnit} from '../shared/saba-target-calendar.mjs'
+import {saveTargetCalendar} from '../server/utils/saba-target-calendar.js'
+const month='1405/10',shop='1',today=month+'/06',closed=[]
+const drape={code:'3040005',name:'شان دولایه',unit:'عدد',quantity:19400,actual:2800}
+const held={code:'3040021',name:'شان ویژه',unit:'عدد',quantity:500,actual:null,planningOnly:true}
+const set={code:'4010001',name:'ست بیمار',unit:'ست',quantity:1000,actual:null}
+const target=[drape,held,set]
+const to=(x,date)=>({code:x.code,unit:x.unit,date})
+test('real drape upper bound, saved assignment, move, remove, no duplicates or overscheduling',()=>{
+ const day=month+'/06'
+ assert.equal(targetBalance(drape,[],today).ceiling,16600)
+ let rows=changeTargetAssignment([],{to:to(drape,day),quantity:2760},target,month,closed,today)
+ assert.equal(targetBalance(drape,rows,today).unallocated,13840)
+ assert.deepEqual(totalsByUnit(rows),[{unit:'عدد',quantity:2760}])
+ assert.throws(()=>changeTargetAssignment(rows,{to:to(drape,day),quantity:1},target,month,closed,today),/همین روز/)
+ assert.throws(()=>changeTargetAssignment(rows,{to:to(drape,month+'/07'),quantity:13841},target,month,closed,today),/مانده هدف/)
+ const old=rows[0];rows=changeTargetAssignment(rows,{from:old,to:to(drape,month+'/07'),quantity:2760},target,month,closed,today)
+ assert.equal(rows[0].date,month+'/07');assert.equal(targetBalance(drape,rows,today).unallocated,13840)
+ rows=changeTargetAssignment(rows,{from:rows[0],to:to(drape,month+'/07'),quantity:1500},target,month,closed,today)
+ assert.equal(targetBalance(drape,rows,today).unallocated,15100)
+ rows=changeTargetAssignment(rows,{from:rows[0]},target,month,closed,today)
+ assert.equal(rows.length,0);assert.equal(targetBalance(drape,rows,today).unallocated,16600)
+})
+test('reject Thursday/Friday, closure, past, other workshop/unknown code, quantity decimals and duplicate SKU/day',()=>{
+ const grid=targetGrid(month,[month+'/07'],today)
+ assert.equal(grid.find(x=>x.date===month+'/06').open,true)
+ assert.equal(grid.find(x=>x.date===month+'/10').open,false)
+ assert.equal(grid.find(x=>x.date===month+'/11').open,false)
+ for(const date of [month+'/01',month+'/05',month+'/07',month+'/10',month+'/11','1405/11/01','1405/10/99'])assert.throws(()=>validateTargetAssignments([{...to(drape,date),quantity:1}],[],target,month,[month+'/07'],today))
+ for(const quantity of [0,1.5,-1,16601,'1'])assert.throws(()=>validateTargetAssignments([{...to(drape,today),quantity}],[],target,month,closed,today))
+ assert.throws(()=>validateTargetAssignments([{code:'4100014',unit:'عدد',date:today,quantity:1}],[],target,month,closed,today))
+ assert.throws(()=>validateTargetAssignments([{...to(drape,today),quantity:1},{...to(drape,today),quantity:1}],[],target,month,closed,today))
+ const past={...to(drape,month+'/05'),quantity:1}
+ assert.deepEqual(validateTargetAssignments([past],[past],target,month,closed,today),[past])
+ assert.throws(()=>validateTargetAssignments([],[past],target,month,closed,today),/گذشته/)
+})
+test('exact receipt only, duplicate event deduped, unknown actual not zero, planning-only preserved',()=>{
+ const row={event_id:'receipt-1',workshop:shop,receipt_date:month+'/01',source_as_of:month+'/02',product_code:drape.code,final_equivalent:1,display_unit:'عدد',receipt_quantity:2800}
+ const progress=receiptActuals([row,row,{...row,product_code:'other'}],target,shop,month,today,false,new Set(['3040021|عدد']))
+ assert.equal(progress.targets[0].actual,2800)
+ assert.equal(progress.targets[1].actual,null);assert.equal(progress.targets[1].planningOnly,true)
+ assert.equal(progress.targets[2].actual,null)
+ assert.equal(receiptActuals([row],target,shop,month,today,true).targets[0].actual,null)
+ assert.equal(targetBalance(progress.targets[2],[],today).actualKnown,false)
+ const scheduled=validateTargetAssignments([{...to(held,today),quantity:100},{...to(set,today),quantity:10}],[],target,month,closed,today)
+ assert.deepEqual(totalsByUnit(scheduled),[{unit:'عدد',quantity:100},{unit:'ست',quantity:10}])
+})
+test('assignment overrides suggestion and distributes only leftover quantity; old rows not counted twice',()=>{
+ const dates=targetGrid(month,closed,today).filter(x=>x.working).map(x=>x.date)
+ const rows=[{...to(drape,month+'/05'),quantity:1000},{...to(drape,today),quantity:2760}]
+ const plan=assignmentAwareSchedule(drape,dates,today,rows)
+ assert.equal(plan.byDay.find(d=>d.date===today).qty,2760)
+ assert.equal(plan.byDay.find(d=>d.date===today).assigned,true)
+ assert.equal(plan.byDay.reduce((n,r)=>n+r.qty,0),16600)
+ assert.equal(plan.unallocated,13840)
+ assert.equal(plan.pastAssigned,1000)
+})
+test('stale future assignments can be removed independently, full save requires coherent target revisions and totals',async()=>{
+ const rows=[{...to(drape,today),quantity:17000},{...to(held,month+'/07'),quantity:600}]
+ const fixed=changeTargetAssignment(rows,{from:rows[0]},target,month,closed,today)
+ assert.equal(fixed.length,1);assert.throws(()=>validateTargetAssignments(fixed,rows,target,month,closed,today))
+ const current={revision:3,targetRevision:5,closureRevision:1,rows:[],targets:target,closed}
+ assert.deepEqual(await saveTargetCalendar(null,shop,month,today,{revision:2,targetRevision:5,closureRevision:1,rows:[]},current),{conflict:true})
+ assert.deepEqual(await saveTargetCalendar(null,shop,month,today,{revision:3,targetRevision:4,closureRevision:1,rows:[]},current),{conflict:true})
+ const calls=[];const db={prepare:sql=>({bind(...args){calls.push([sql,args]);return this},first:async()=>({name:'exists'}),run:async()=>({meta:{changes:0}})})}
+ assert.deepEqual(await saveTargetCalendar(db,shop,month,today,{revision:3,targetRevision:5,closureRevision:1,rows:[{...to(drape,today),quantity:2760}]},current),{conflict:true})
+ assert.ok(calls.some(([sql])=>sql.includes('saba_manual_production_targets_v1')&&sql.includes('saba_production_plan_settings')&&sql.includes('WHERE saba_target_calendar_assignments_v1.revision=?')))
+})
+test('board Vue template/script/style compile; same controls support drag/drop and mobile keyboard entry',()=>{
+ const read=p=>readFileSync(new URL(p,import.meta.url),'utf8')
+ const src=read('../components/SabaTargetCalendarBoard.vue'),{descriptor,errors}=parse(src)
+ assert.deepEqual(errors,[]);assert.ok(compileScript(descriptor,{id:'board'}))
+ assert.deepEqual(compileTemplate({source:descriptor.template.content,filename:'SabaTargetCalendarBoard.vue',id:'board'}).errors,[])
+ assert.deepEqual(compileStyle({source:descriptor.styles[0].content,filename:'SabaTargetCalendarBoard.vue',id:'board',scoped:true}).errors,[])
+ assert.match(src,/@dragstart="dragStart/);assert.match(src,/@drop="drop/);assert.match(src,/v-model.number="quantity"/);assert.match(src,/v-model="date"/);assert.match(src,/قرار دادن در تقویم/);assert.match(src,/v-if="canManage/);assert.match(src,/revision:state.value.revision/)
+ const api=read('../server/api/planning/saba-target-calendar.js');assert.match(api,/requireInternalProduction/);assert.match(api,/scopedWorkshop/);assert.match(api,/scope.manager===true/);assert.match(api,/getRequestHeader\(event,'origin'\)/)
+ const monthly=read('../components/SabaMonthly.vue');assert.match(monthly,/SabaTargetCalendarBoard/);assert.match(monthly,/target-assignments="targetAssignments"/);assert.match(monthly,/چیدن برنامه/);assert.match(monthly,/نمایش تولید/)
+})
