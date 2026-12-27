@@ -2,7 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {parse,compileTemplate,compileStyle,compileScript} from 'vue/compiler-sfc'
-import {targetGrid,targetBalance,changeTargetAssignment,validateTargetAssignments,receiptActuals,assignmentAwareSchedule,totalsByUnit} from '../shared/saba-target-calendar.mjs'
+import {targetGrid,targetBalance,changeTargetAssignment,validateTargetAssignments,receiptActuals,assignmentAwareSchedule,totalsByUnit,selectedTargetDay} from '../shared/saba-target-calendar.mjs'
+import {advisoryTargetSchedule} from '../shared/saba-drape-priority.mjs'
 import {saveTargetCalendar} from '../server/utils/saba-target-calendar.js'
 const month='1405/10',shop='1',today=month+'/06',closed=[]
 const drape={code:'3040005',name:'شان دولایه',unit:'عدد',quantity:19400,actual:2800}
@@ -79,4 +80,49 @@ test('board Vue template/script/style compile; same controls support drag/drop a
  assert.match(src,/@dragstart="dragStart/);assert.match(src,/@drop="drop/);assert.match(src,/v-model.number="quantity"/);assert.match(src,/v-model="date"/);assert.match(src,/قرار دادن در تقویم/);assert.match(src,/v-if="canManage/);assert.match(src,/revision:state.value.revision/)
  const api=read('../server/api/planning/saba-target-calendar.js');assert.match(api,/requireInternalProduction/);assert.match(api,/scopedWorkshop/);assert.match(api,/scope.manager===true/);assert.match(api,/getRequestHeader\(event,'origin'\)/)
  const monthly=read('../components/SabaMonthly.vue');assert.match(monthly,/SabaTargetCalendarBoard/);assert.match(monthly,/target-assignments="targetAssignments"/);assert.match(monthly,/برنامه‌ریزی/);assert.doesNotMatch(src,/<h2>چیدن/);assert.match(monthly,/نمایش تولید/)
+})
+
+test('selected day lists product quantities once: manual wins, drape proposal and known actual separate',()=>{
+ const dates=targetGrid(month,closed,today).filter(x=>x.working).map(x=>x.date)
+ const rows=[{...to(drape,today),quantity:2760}],actual=[{...to(drape,month+'/01'),quantity:2800}]
+ const plan=advisoryTargetSchedule({rows:target,days:dates,today,month,shop,evidence:{daily:2760,days:7,month:'1405/09'},assignedRows:rows})
+ const proposals=d=>plan.rows.flatMap(r=>{const x=r.byDay.find(v=>v.date===d);return x?.qty>0&&!x.assigned?[{...r,quantity:x.qty}]:[]})
+ const current=selectedTargetDay(today,today,rows,proposals(today),actual,target,rows)
+ assert.equal(current.filter(x=>x.code===drape.code).length,1)
+ assert.equal(current.find(x=>x.code===drape.code).plan,2760);assert.equal(current.find(x=>x.code===drape.code).kind,'saved')
+ assert.ok(current.some(x=>x.code===set.code&&x.kind==='suggested'))
+ const next=selectedTargetDay(month+'/07',today,rows,proposals(month+'/07'),actual,target,rows)
+ assert.ok(next.some(x=>x.code===drape.code&&x.kind==='suggested'&&x.plan>0))
+ const historic=selectedTargetDay(month+'/01',today,rows,proposals(today),actual,target,rows)
+ assert.equal(historic.length,1);assert.equal(historic[0].actual,2800);assert.equal(historic[0].plan,null)
+ assert.deepEqual(selectedTargetDay(month+'/10',today,rows,proposals(month+'/10'),actual,target,rows),[])
+ const draft=selectedTargetDay(today,today,rows,[{...drape,quantity:1}],[],target,[])
+ assert.equal(draft.length,1);assert.equal(draft[0].kind,'draft');assert.equal(draft[0].plan,2760)
+})
+test('date selection has precedence over previous assignment date and mobile day list remains responsive',()=>{
+ const read=p=>readFileSync(new URL(p,import.meta.url),'utf8')
+ const src=read('../components/SabaTargetCalendarBoard.vue')
+ assert.match(src,/const activeDay=computed\(\(\)=>expanded.value\|\|date.value\)/)
+ assert.match(src,/function selectDay\(d\)\{expanded.value=d.date;if\(canManage.value\)date.value=d.open\?d.date:''\}/)
+ const selectSource=src.match(/function selectDay\(d\)\{[^}]+\}/)[0],expanded={value:''},date={value:today},canManage={value:true}
+ const select=Function('expanded','date','canManage',selectSource+';return selectDay')(expanded,date,canManage)
+ select({date:month+'/01',open:false});assert.equal(expanded.value,month+'/01');assert.equal(date.value,'')
+ select({date:month+'/07',open:true});assert.equal(expanded.value,month+'/07');assert.equal(date.value,month+'/07')
+ assert.match(src,/selectedDayProducts/);assert.match(src,/محصولات تولیدی روز/);assert.match(src,/day-product-row/)
+ assert.match(src,/@media\(max-width:700px\)/);assert.match(src,/grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/)
+ assert.match(read('../pages/production.vue'),/\.prod.wide\{width:100%;max-width:1680px/)
+})
+
+test('drag events carry explicit payload, reject a closed day, then place on a working day',()=>{
+ const src=readFileSync(new URL('../components/SabaTargetCalendarBoard.vue',import.meta.url),'utf8')
+ const block=src.slice(src.indexOf('function dragStart('),src.indexOf('async function save()'))
+ const drag={value:null},hover={value:''},expanded={value:''},date={value:''},calls=[]
+ const targetKey=r=>r.code+'|'+r.unit
+ const {dragStart,dragOver,drop}=Function('canManage','saving','drag','hover','selected','validQuantity','editing','quantity','targetKey','error','change','expanded','date',block+';return {dragStart,dragOver,drop}')({value:true},{value:false},drag,hover,{value:targetKey(drape)},{value:true},{value:null},{value:2760},targetKey,{value:''},(from,to,n)=>{calls.push({from,to,n});return true},expanded,date)
+ const transfers=[],event={preventDefault(){},dataTransfer:{setData:(k,v)=>transfers.push([k,v])}}
+ dragStart(event,drape);assert.deepEqual(transfers,[['text/plain','saba-target-assignment']])
+ drop(event,{date:month+'/10',open:false});assert.equal(calls.length,0)
+ dragOver(event,{date:today,open:true});assert.equal(hover.value,today)
+ drop(event,{date:today,open:true});assert.deepEqual(calls,[{from:null,to:to(drape,today),n:2760}]);assert.equal(date.value,today);assert.equal(drag.value,null)
+ assert.match(src,/حذف تخصیص روز/);assert.match(src,/هدف ماه تغییر نکرد/);assert.match(src,/لغو انتخاب/)
 })

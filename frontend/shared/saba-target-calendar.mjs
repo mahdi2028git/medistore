@@ -32,9 +32,9 @@ export function receiptActuals(receipts,targets,shop,month,today,truncated=false
   if(prior&&JSON.stringify(prior)!==JSON.stringify(x)){badIds.add(k);partial=true}
   else ids.set(k,x)
  }
- const totals=new Map()
- for(const [id,r] of ids){if(badIds.has(id))continue;const key=targetKey(r);totals.set(key,(totals.get(key)??0)+r.quantity)}
- return {targets:targets.filter(validTarget).map(r=>({...r,actual:totals.get(targetKey(r))??null,planningOnly:heldKeys.has(targetKey(r))})),partial:true,receiptIssue:partial}
+ const totals=new Map(),daily=new Map()
+ for(const [id,r] of ids){if(badIds.has(id))continue;const key=targetKey(r);totals.set(key,(totals.get(key)??0)+r.quantity);const k=assignmentKey(r),prior=daily.get(k);daily.set(k,{...r,quantity:(prior?.quantity??0)+r.quantity})}
+ return {targets:targets.filter(validTarget).map(r=>({...r,actual:totals.get(targetKey(r))??null,planningOnly:heldKeys.has(targetKey(r))})),actualEvents:[...daily.values()],partial:true,receiptIssue:partial}
 }
 export function targetBalance(target,rows,today){
  const match=rows.filter(r=>targetKey(r)===targetKey(target))
@@ -87,4 +87,16 @@ export function assignmentAwareSchedule(target,dates,today,rows){
  const vacant=dates.filter(d=>d>=today&&!fixed.has(d)),suggested=spread(bal.unallocated,vacant)??[]
  const fill=new Map(suggested.map(d=>[d.date,d.qty]))
  return {byDay:dates.filter(d=>d>=today).map(date=>({date,qty:fixed.get(date)??fill.get(date)??0,assigned:fixed.has(date)})),...bal,notPlaced:vacant.length?0:bal.unallocated}
+}
+
+// One row per product/unit on the selected date. A saved/draft allocation
+// replaces the automatic suggestion; recorded actual is a separate measure.
+export function selectedTargetDay(date,today,assigned,suggested,actual,targets,saved){
+ if(!date||solar(date)!==date)return []
+ const map=new Map(),names=new Map((targets??[]).map(r=>[targetKey(r),r]))
+ const get=r=>{const key=targetKey(r);if(!map.has(key)){const t=names.get(key);map.set(key,{code:r.code,unit:r.unit,name:t?.name??r.name??r.code,planningOnly:t?.planningOnly??r.planningOnly??false,plan:null,actual:null,kind:null,assignment:null,proposal:null})}return map.get(key)}
+ for(const r of assigned??[])if(r.date===date){const x=get(r);x.plan=r.quantity;x.assignment=r;x.kind=(saved??[]).some(a=>assignmentKey(a)===assignmentKey(r)&&a.quantity===r.quantity)?'saved':'draft'}
+ if(date>=today)for(const r of suggested??[]){const x=get(r);if(x.plan===null){x.plan=r.quantity;x.kind='suggested';x.proposal=r}}
+ if(date<=today)for(const r of actual??[])if(r.date===date&&Number.isSafeInteger(r.quantity)&&r.quantity>=0){const x=get(r);x.actual=(x.actual??0)+r.quantity}
+ return [...map.values()].sort((a,b)=>a.name.localeCompare(b.name,'fa')||a.code.localeCompare(b.code))
 }
