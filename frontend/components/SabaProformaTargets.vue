@@ -1,6 +1,6 @@
 <script setup>
 import {computed,ref,watch} from 'vue'
-import {documentIdentity,priorProforma,proformaPreview} from '../shared/saba-proforma-target.mjs'
+import {documentIdentity,priorProforma,proformaPreview,proformaIdentityFromRows} from '../shared/saba-proforma-target.mjs'
 import {csvOrSheetPaste} from '../shared/saba-commercial-manager-inputs.mjs'
 const props=defineProps({month:String,shops:Array,catalog:Array,rows:Array,byShop:Object,disabled:Boolean})
 const emit=defineEmits(['busy','saved'])
@@ -11,22 +11,25 @@ const duplicate=computed(()=>doc.value&&priorProforma(doc.value))
 const current=r=>props.rows.find(x=>x.shop===r.shop&&x.code===r.code)?.quantity??0
 const over=computed(()=>preview.value?.rows.some(r=>current(r)+r.quantity>1000000))
 const scope=computed(()=>props.month+'|'+props.shops.join(','))
-watch([scope,number,date],()=>{preview.value=null;checked.value=false;message.value=''})
+watch(scope,()=>{preview.value=null;checked.value=false;message.value=''})
+watch([number,date],()=>{checked.value=false;message.value=''})
 function begin(){busy.value=true;emit('busy',true);message.value='';preview.value=null;checked.value=false}
 function finish(){busy.value=false;emit('busy',false)}
 async function readFile(event){file.value=event.target.files?.[0]??null;await read()}
 async function read(){
- if(!file.value||props.disabled||!doc.value||duplicate.value)return
+ if(!file.value||props.disabled||duplicate.value)return
  begin()
  try{const f=file.value;if(f.size>5000000)throw Error('حداکثر حجم فایل ۵ مگابایت است.')
- let rows;if(/\.pdf$/i.test(f.name)&&import.meta.client){const {readProformaPdf}=await import('../shared/saba-proforma-pdf.mjs');rows=await readProformaPdf(f)}
+ let rows,identity=null;if(/\.pdf$/i.test(f.name)&&import.meta.client){const {readProformaPdf}=await import('../shared/saba-proforma-pdf.mjs');const doc=await readProformaPdf(f);rows=doc.rows;identity=doc.identity}
  else if(/\.xlsx$/i.test(f.name)){const mod=await import('read-excel-file/browser');rows=await mod.default(f)}
  else if(/\.(csv|tsv|txt)$/i.test(f.name))rows=csvOrSheetPaste(await f.text())
  else throw Error('PDF متنی یا Excel جدید (xlsx) انتخاب کنید.')
+ identity ||= proformaIdentityFromRows(rows)
+ if(identity){if(!number.value)number.value=identity.number;if(!date.value)date.value=identity.date}
  preview.value=proformaPreview(rows,props.catalog,props.shops)
  }catch(e){message.value=e?.message||'فایل خوانده نشد؛ نسخه خوانا یا اکسل را امتحان کنید.'}finally{finish()}
 }
-function readPaste(){if(!doc.value||duplicate.value)return;preview.value=proformaPreview(csvOrSheetPaste(paste.value),props.catalog,props.shops);checked.value=false}
+function readPaste(){if(duplicate.value)return;preview.value=proformaPreview(csvOrSheetPaste(paste.value),props.catalog,props.shops);checked.value=false}
 const applicable=computed(()=>doc.value&&!duplicate.value&&preview.value?.rows.length&&!preview.value.errors.length&&!over.value&&checked.value&&!busy.value&&!props.disabled)
 async function apply(){
  if(!applicable.value)return
@@ -49,10 +52,10 @@ async function apply(){
   <div class="fields"><label>شماره پیش‌فاکتور<input v-model="number" inputmode="numeric" :disabled="busy||disabled" placeholder="شماره سند"></label><label>تاریخ شمسی سند<input v-model="date" dir="ltr" :disabled="busy||disabled" placeholder="۱۴۰۵/۱۰/۰۱"></label><label>ماه و کارگاه انتخاب‌شده<strong>{{month}} · {{shops.map(s=>'کارگاه '+fa(Number(s))).join('، ')}}</strong></label></div>
   <p v-if="duplicate" class="warning" role="status">پیش‌فاکتور ۶۱ مورخ ۱۴۰۵/۱۰/۰۱ قبلاً در اهداف هر دو کارگاه ثبت شده است و دوباره اضافه نمی‌شود.</p>
   <template v-else>
-  <input type="file" accept=".pdf,.xlsx,.csv,.tsv" aria-label="فایل پیش‌فاکتور" :disabled="!doc||busy||disabled" @change="readFile">
-  <button type="button" v-if="file&&!preview" :disabled="!doc||busy||disabled" @click="read">خواندن فایل</button>
-  <details><summary>کپی جدول از Excel</summary><textarea v-model="paste" :disabled="busy||disabled" rows="4" placeholder="کد کالا، نام محصول، تعداد، واحد"/><button type="button" :disabled="!doc||!paste.trim()||busy||disabled" @click="readPaste">پیش‌نمایش جدول</button></details>
-  <p v-if="!doc">شماره و تاریخ سند را وارد کنید.</p>
+  <input type="file" accept=".pdf,.xlsx,.csv,.tsv" aria-label="فایل پیش‌فاکتور" :disabled="busy||disabled" @change="readFile">
+  <button type="button" v-if="file&&!preview" :disabled="busy||disabled" @click="read">خواندن فایل</button>
+  <details><summary>کپی جدول از Excel</summary><textarea v-model="paste" :disabled="busy||disabled" rows="4" placeholder="کد کالا، نام محصول، تعداد، واحد"/><button type="button" :disabled="!paste.trim()||busy||disabled" @click="readPaste">پیش‌نمایش جدول</button></details>
+  <p v-if="!doc">اگر شماره و تاریخ سند خودکار خوانده نشد، آن‌ها را وارد کنید.</p>
   <p v-if="busy" role="status">در حال بررسی…</p>
   <template v-if="preview">
    <ul class="warning" v-if="preview.errors.length"><li v-for="e in preview.errors" :key="e">{{e}}</li></ul>

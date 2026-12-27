@@ -38,3 +38,14 @@ export function mergeProformaTargets(existing,addition){
  return [...map.values()].sort((a,b)=>a.code.localeCompare(b.code))
 }
 export function proformaCanonical(rows){return JSON.stringify(rows.map(r=>[r.code,r.unit,r.quantity]).sort((a,b)=>a[0].localeCompare(b[0])))}
+
+// Metadata is proposed only when explicit heading/value pairs yield one unambiguous date and serial.
+export function proformaIdentityFromRows(rows){
+ const nums=new Set(),dates=new Set(),serial=/^(شماره (سریال|پیش فاکتور|پیش‌فاکتور|سند)|invoice no|invoice number|serial number)$/i,dateLabel=/^(تاریخ|تاریخ سند|تاریخ پیش فاکتور|invoice date|date)$/i
+ for(const row of (rows??[]).slice(0,40)){const cells=(row??[]).map(v=>norm(v)).filter(Boolean);for(let i=0;i<cells.length;i++){
+  const value=cells[i],parts=value.split(/\s*[:：]\s*/),label=parts[0],adj=[parts[1],cells[i+1],cells[i-1]].filter(Boolean)
+  if(serial.test(label))for(const x of adj)if(/^\d{1,15}$/.test(x))nums.add(x.replace(/^0+(?=\d)/,''))
+  if(dateLabel.test(label))for(const x of adj){const d=solar(x);if(d)dates.add(d)}
+ }}
+ return nums.size===1&&dates.size===1?{number:[...nums][0],date:[...dates][0]}:null
+}

@@ -1,4 +1,5 @@
 // Only positioned PDF text is used. Never interpret arbitrary invoice prices as quantities.
+import {proformaIdentityFromRows} from './saba-proforma-target.mjs'
 const clean=s=>String(s??'').normalize('NFKC').replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/[\u200e\u200f\u202a-\u202e\u200c]/g,'').trim()
 const matches=(s,arr)=>arr.some(x=>clean(s).replace(/\s/g,'').toLowerCase()===x)
 export function positionedProformaSheet(pages){
@@ -39,6 +40,9 @@ export async function readProformaPdf(file){
  pdfjs.GlobalWorkerOptions.workerSrc=worker.default
  const task=pdfjs.getDocument({data:new Uint8Array(await file.arrayBuffer()),isEvalSupported:false,useSystemFonts:false,disableFontFace:true,enableXfa:false})
  try{const doc=await task.promise;if(doc.numPages>30)throw Error('حداکثر ۳۰ صفحه در هر سند.')
- const pages=[];for(let i=1;i<=doc.numPages;i++){const p=await doc.getPage(i);const t=await p.getTextContent();pages.push(t.items);p.cleanup()}return positionedProformaSheet(pages)
+ const pages=[];for(let i=1;i<=doc.numPages;i++){const p=await doc.getPage(i);const t=await p.getTextContent();pages.push(t.items);p.cleanup()}
+ const metadata=[];for(const item of pages[0]??[]){if(!item.str?.trim()||!Array.isArray(item.transform))continue;const y=item.transform[5];let l=metadata.find(r=>Math.abs(r.y-y)<=2.5);if(!l){l={y,items:[]};metadata.push(l)}l.items.push({x:item.transform[4],s:clean(item.str)})}
+ const identity=proformaIdentityFromRows(metadata.sort((a,b)=>b.y-a.y).map(l=>l.items.sort((a,b)=>b.x-a.x).map(i=>i.s)))
+ return {rows:positionedProformaSheet(pages),identity}
  }finally{await task.destroy()}
 }

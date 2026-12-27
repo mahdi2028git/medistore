@@ -3,12 +3,13 @@ import assert from 'node:assert/strict'
 import {DatabaseSync} from 'node:sqlite'
 import {readFileSync} from 'node:fs'
 import {parse,compileScript,compileTemplate} from '@vue/compiler-sfc'
-import {documentIdentity,priorProforma,proformaPreview,mergeProformaTargets,proformaCanonical} from '../shared/saba-proforma-target.mjs'
+import {documentIdentity,priorProforma,proformaPreview,mergeProformaTargets,proformaCanonical,proformaIdentityFromRows} from '../shared/saba-proforma-target.mjs'
 import {positionedProformaSheet} from '../shared/saba-proforma-pdf.mjs'
 import {saveProformaTargets} from '../server/utils/saba-proforma-target.js'
 const month='1405/10',shop='1',row={code:'3040005',name:'شان نمونه',unit:'عدد',quantity:200},catalog=[{...row,eligible:true,basis:'عدد',shop:'1'},{code:'4010003',name:'ست نمونه MRI',eligible:true,basis:'ست',shop:'1'},{code:'4100001',name:'لباس نمونه',eligible:true,basis:'عدد',shop:'2'}]
 test('proforma strict document and original 61 guard',()=>{
  assert.deepEqual(documentIdentity('۰۶۱','۱۴۰۵/۱۰/۰۱'),{number:'61',date:'1405/10/01'})
+ assert.deepEqual(proformaIdentityFromRows([['شماره سریال','۶۲'],['تاریخ','۱۴۰۵/۱۰/۰۲']]),{number:'62',date:'1405/10/02'})
  assert.ok(priorProforma(documentIdentity('61','1405/10/01')));assert.throws(()=>documentIdentity('','1405/10/01'));assert.throws(()=>documentIdentity('61','not date'))
 })
 test('Excel preview uses exact code/name/unit, sums duplicates, scope restrictions and rejects raw',()=>{
