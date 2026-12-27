@@ -117,6 +117,7 @@ jobs:
           curl --fail --max-time 25 -sS "$target" -o /tmp/owner-signin.html
           grep -q 'ورود به پنل' /tmp/owner-signin.html
           grep -q 'اگر حساب ندارید' /tmp/owner-signin.html
+          if grep -q 'ورود مدیر اصلی با رمز عبور' /tmp/owner-signin.html; then exit 1; fi
           if grep -q 'ورود کارکنان' /tmp/owner-signin.html; then exit 1; fi
           curl --fail --max-time 25 -sS "$base/login" -o /tmp/customer-signin.html
           grep -q 'ورود به مدیتوس' /tmp/customer-signin.html

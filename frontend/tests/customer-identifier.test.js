@@ -25,11 +25,11 @@ function component(path){
  assert.deepEqual(compiled.errors,[])
  return descriptor
 }
-test('identifier-first screen defaults to verified email, preserves password and Google, embeds SMS',()=>{
+test('identifier-first screen offers password first, preserves email code and Google, embeds SMS',()=>{
  const {template,scriptSetup}=component('Storefront.vue')
  assert.match(template.content,/ایمیل یا شماره تلفن<input v-model.trim="identifier"/)
  assert.match(template.content,/v-if="!identifierKind" class="identifier-form"/)
- assert.match(template.content,/v-if="identifierKind==='email'&&emailOtpChecked&&\(!emailOtpEnabled\|\|emailPasswordMode\)" @submit.prevent="authenticate"/)
+ assert.match(template.content,/v-if="identifierKind==='email'&&\(emailPasswordMode\|\|emailOtpChecked&&!emailOtpEnabled\)" @submit.prevent="authenticate"/)
  assert.match(template.content,/embedded :embedded-phone="identifierPhone"/)
  assert.match(template.content,/@click="toggleRegistration"/)
  assert.match(template.content,/v-if="googleEnabled" class="page-link" :href="'\/api\/customer-google\/start\?next='\+googleNext">ادامه با گوگل/)
