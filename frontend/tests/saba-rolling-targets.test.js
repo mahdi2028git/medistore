@@ -5,7 +5,7 @@ import {manualTargetSchedule} from '../shared/saba-product-targets.mjs'
 test('remaining based on known actual, missing report not zero; exact integer catchup',()=>{
  const s=manualTargetSchedule([{code:'4010001',unit:'ست',quantity:10000}],'1405/10',[]),r=s.rows[0]
  const p=rollingProgress(r,s.days,'1405/10/06',[{code:r.code,unit:r.unit,date:'1405/10/01',quantity:3200}])
- assert.equal(p.actual,3200);assert.equal(p.remaining,6800);assert.ok(p.missingDays.includes('1405/10/05'));assert.equal(p.partial,true);assert.equal(p.catchup.reduce((n,d)=>n+d.qty,0),6800);assert.ok(p.catchup.every(d=>d.date>='1405/10/06'))
+ assert.equal(p.actual,3200);assert.equal(p.daysRemaining,18);assert.equal(p.remaining,6800);assert.ok(p.missingDays.includes('1405/10/05'));assert.equal(p.partial,true);assert.equal(p.catchup.reduce((n,d)=>n+d.qty,0),6800);assert.ok(p.catchup.every(d=>d.date>='1405/10/06'))
  assert.equal(rollingProgress(r,s.days,'1405/10/06',[]).remaining,r.quantity);assert.equal(rollingProgress(r,s.days,'1405/10/06',[]).actual,null);assert.ok(p.catchup.some(d=>d.date==='1405/10/06'))
  assert.equal(rollingProgress(r,null,'1405/10/05',[]).daysRemaining,null)
 })
