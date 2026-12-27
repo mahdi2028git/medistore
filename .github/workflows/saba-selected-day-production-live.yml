@@ -43,7 +43,7 @@ jobs:
               if(path==='/api/planning/saba-target-calendar')return reply(200,{month,shop:'1',today,closed:[],canManage:manager,revision:0,targetRevision:0,closureRevision:0,targets:[],actualEvents:[],rows:[],specialRows:[],specialCatalog:[]})
               if(path==='/api/planning/saba-selected-day-production'&&method==='GET'){
                 assert.ok(manager||shop==='1');requests.push([date,shop])
-                return reply(200,{date,shop,actual:date===reportDate?[{code:'3040005',name:'شان فرضی',stage:'finished',unit:'عدد',quantity:2800,shop:'1'},...(shop==='all'?[{code:'4100001',name:'لباس فرضی',stage:'finished',unit:'عدد',quantity:150,shop:'2'}]:[])]:[],pending:date===reportDate?[{code:'2070001',name:'برش فرضی',stage:'cut',unit:'عدد',quantity:75,shop:'1',status:'pending'}]:[],partial:false,future:false})
+                return reply(200,{date,shop,actual:date===reportDate?[{code:'3040005',name:'شان فرضی',stage:'finished',unit:'عدد',quantity:2800,shop:'1'},...(shop==='all'?[{code:'4100001',name:'لباس فرضی',stage:'finished',unit:'عدد',quantity:150,shop:'2'}]:[])]:[],pending:date===reportDate?[{code:'2070001',name:'برش فرضی',stage:'cut',unit:'عدد',quantity:75,shop:'1',status:'paperPending'}]:[],partial:false,future:false})
               }
               return reply(403,{message:'Synthetic blocked'})
             })
@@ -58,6 +58,8 @@ jobs:
             await p.locator('.target-board .day-number').filter({hasText:'۲'}).first().click()
             await panel.getByText('تولید قطعی برای این روز ثبت نشده است.').waitFor()
             assert.ok(requests.some(r=>r[0]===reportDate));assert.ok(requests.some(r=>r[0]==='1405/10/02'))
+            await p.getByRole('button',{name:'نمایش تولید',exact:true}).click();await p.locator('.order-plan [data-day="1405/10/01"]').click()
+            const actualMode=p.locator('.order-plan .day-production');await actualMode.getByText('شان فرضی',{exact:true}).waitFor();await actualMode.getByText('برش فرضی',{exact:true}).waitFor()
             const dims=await p.evaluate(()=>[document.documentElement.clientWidth,document.documentElement.scrollWidth]);assert.ok(dims[1]<=dims[0]+1)
             await ctx.close();console.log('Selected day list verified '+width+' '+manager)
           }}finally{await b.close()}
