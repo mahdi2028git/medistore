@@ -147,6 +147,15 @@ jobs:
           done
           status="$(curl -sS --max-time 25 -o /dev/null -w '%{http_code}' 'https://meditoos.ir/api/admin/saba-production-timeline?month=1405%2F09&workshop=1')"
           case "$status" in 401|403) ;; *) exit 1 ;; esac
+      - name: Verify scoped target calendar read and write deny anonymous visitors
+        run: |
+          set -eu
+          base='https://meditoos.ir/api/planning/saba-target-calendar?month=1405%2F10&workshop=1'
+          for method in GET PUT; do
+            status="$(curl -sS --max-time 25 -o /dev/null -w '%{http_code}' -X "$method" -H 'Origin: https://meditoos.ir' "$base")"
+            case "$status" in 401|403) ;; *) exit 1 ;; esac
+          done
+          echo 'Scoped target calendar read/write protections verified without assignments or writes.'
       - name: Verify manager navigation denies anonymous visitors
         run: |
           set -eu

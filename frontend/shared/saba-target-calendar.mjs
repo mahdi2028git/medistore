@@ -2,10 +2,8 @@ import {monthCalendar,spread} from './saba-order-plan.mjs'
 import {solar} from './saba-survey.mjs'
 import {sabaWeekday} from './saba-period.mjs'
 const units=['عدد','ست']
-const held={'1':['3040021','3030004'],'2':['4100014','4100015']}
 export const assignmentKey=r=>[r.code,r.unit,r.date].join('|')
 export const targetKey=r=>[r.code,r.unit].join('|')
-export const planningOnly=(shop,code)=>!!held[shop]?.includes(code)
 const validQuantity=n=>Number.isSafeInteger(n)&&n>0&&n<=1000000
 const validTarget=r=>r&&typeof r.code==='string'&&/^[34]\d{6}$/.test(r.code)&&units.includes(r.unit)&&typeof r.name==='string'&&Number.isSafeInteger(r.quantity)&&r.quantity>=0&&r.quantity<=1000000
 export function targetCalendarDays(month,closed,today){
@@ -23,7 +21,7 @@ export function targetGrid(month,closed,today){
 }
 // Only exact, final-equivalent Sepidar receipt rows. Unknown or invalid is not zero.
 // A reused event identity with inconsistent contents is withheld.
-export function receiptActuals(receipts,targets,shop,month,today,truncated=false){
+export function receiptActuals(receipts,targets,shop,month,today,truncated=false,heldKeys=new Set()){
  const lookup=new Map(targets.map(r=>[targetKey(r),r])),ids=new Map(),badIds=new Set()
  let partial=truncated
  if(!truncated)for(const r of receipts??[]){
@@ -36,7 +34,7 @@ export function receiptActuals(receipts,targets,shop,month,today,truncated=false
  }
  const totals=new Map()
  for(const [id,r] of ids){if(badIds.has(id))continue;const key=targetKey(r);totals.set(key,(totals.get(key)??0)+r.quantity)}
- return {targets:targets.filter(validTarget).map(r=>({...r,actual:totals.get(targetKey(r))??null,planningOnly:planningOnly(shop,r.code)})),partial:true,receiptIssue:partial}
+ return {targets:targets.filter(validTarget).map(r=>({...r,actual:totals.get(targetKey(r))??null,planningOnly:heldKeys.has(targetKey(r))})),partial:true,receiptIssue:partial}
 }
 export function targetBalance(target,rows,today){
  const match=rows.filter(r=>targetKey(r)===targetKey(target))

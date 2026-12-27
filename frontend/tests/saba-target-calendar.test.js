@@ -40,7 +40,7 @@ test('reject Thursday/Friday, closure, past, other workshop/unknown code, quanti
 })
 test('exact receipt only, duplicate event deduped, unknown actual not zero, planning-only preserved',()=>{
  const row={event_id:'receipt-1',workshop:shop,receipt_date:month+'/01',source_as_of:month+'/02',product_code:drape.code,final_equivalent:1,display_unit:'عدد',receipt_quantity:2800}
- const progress=receiptActuals([row,row,{...row,product_code:'other'}],target,shop,month,today)
+ const progress=receiptActuals([row,row,{...row,product_code:'other'}],target,shop,month,today,false,new Set(['3040021|عدد']))
  assert.equal(progress.targets[0].actual,2800)
  assert.equal(progress.targets[1].actual,null);assert.equal(progress.targets[1].planningOnly,true)
  assert.equal(progress.targets[2].actual,null)

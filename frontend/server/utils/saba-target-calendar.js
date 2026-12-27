@@ -1,6 +1,10 @@
 import {readManualProductionTargets} from './saba-product-targets.js'
 import {savedProductionPlan} from './saba-production-settings.js'
-import {receiptActuals,validateTargetAssignments,targetCalendarDays} from '../../shared/saba-target-calendar.mjs'
+import {receiptActuals,validateTargetAssignments,targetCalendarDays,targetKey} from '../../shared/saba-target-calendar.mjs'
+import {partitionManualTargets} from '../../shared/saba-product-targets.mjs'
+import {plannerCatalog} from '../saba/planner-catalog.mjs'
+import {sabaGoods} from './saba-goods.js'
+import {registrationSeed} from './registration-seed.js'
 const table='saba_target_calendar_assignments_v1'
 const schema="CREATE TABLE IF NOT EXISTS "+table+" (month TEXT NOT NULL,workshop TEXT NOT NULL,revision INTEGER NOT NULL,target_revision INTEGER NOT NULL,closure_revision INTEGER NOT NULL,rows_json TEXT NOT NULL,updated_at TEXT NOT NULL,PRIMARY KEY(month,workshop))"
 const exists=async(db,name)=>!!await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name=?").bind(name).first()
@@ -15,12 +19,17 @@ export async function readTargetCalendarAssignments(db,shop,month,knownTable=fal
 export async function readTargetCalendar(db,shop,month,today,canManage){
  const [manual,closure,stored]=await Promise.all([readManualProductionTargets(db,shop,month),savedProductionPlan(db,month,shop),readTargetCalendarAssignments(db,shop,month)])
  const closed=targetCalendarDays(month,closure?.plan?.closed??[],today).closed
- let receipts=[],truncated=false
+ let receipts=[],truncated=false,catalogIssue=false,heldKeys=new Set()
+ const codes=[...new Set(manual.rows.map(r=>r.code))]
+ if(codes.length)try{
+  const master=[]
+  for(let i=0;i<codes.length;i+=65){const chunk=codes.slice(i,i+65),{results}=await db.prepare('SELECT code,name,group_name,unit,active,saleable FROM goods_master WHERE code IN ('+chunk.map(()=>'?').join(',')+')').bind(...chunk).all();master.push(...results)}
+  heldKeys=new Set(partitionManualTargets(manual.rows,plannerCatalog(master,sabaGoods,registrationSeed),shop).held.map(targetKey))
+ }catch{catalogIssue=true;heldKeys=new Set(manual.rows.map(targetKey))}
  if(manual.rows.length&&month<=today.slice(0,7)){
   try{
    if(!await exists(db,'saba_sepidar_daily_receipts'))truncated=true
    else{
-    const codes=[...new Set(manual.rows.map(r=>r.code))]
     for(let i=0;i<codes.length;i+=65){
      const chunk=codes.slice(i,i+65)
      const {results}=await db.prepare("SELECT event_id,workshop,receipt_date,source_as_of,product_code,final_equivalent,source_unit,display_unit,receipt_quantity FROM saba_sepidar_daily_receipts WHERE workshop=? AND receipt_date>=? AND receipt_date<=? AND receipt_date<=? AND final_equivalent=1 AND product_code IN ("+chunk.map(()=>'?').join(',')+") ORDER BY receipt_date,event_id LIMIT 1501").bind(shop,month+'/01',month+'/31',today,...chunk).all()
@@ -29,9 +38,9 @@ export async function readTargetCalendar(db,shop,month,today,canManage){
    }
   }catch{truncated=true}
  }
- const progress=receiptActuals(receipts,manual.rows,shop,month,today,truncated)
+ const progress=receiptActuals(receipts,manual.rows,shop,month,today,truncated,heldKeys)
  const targetRevision=manual.revision,closureRevision=closure?.revision??0
- return {month,shop,today,closed,canManage,targets:progress.targets,receiptIssue:progress.receiptIssue,actualPartial:true,...stored,targetRevision,closureRevision,stale:stored.revision>0&&(stored.savedTargetRevision!==targetRevision||stored.savedClosureRevision!==closureRevision)}
+ return {month,shop,today,closed,canManage,targets:progress.targets,receiptIssue:progress.receiptIssue,catalogIssue,actualPartial:true,...stored,targetRevision,closureRevision,stale:stored.revision>0&&(stored.savedTargetRevision!==targetRevision||stored.savedClosureRevision!==closureRevision)}
 }
 export async function saveTargetCalendar(db,shop,month,today,body,current){
  if(!body||!Number.isSafeInteger(body.revision)||body.revision<0||body.revision!==current.revision||body.targetRevision!==current.targetRevision||body.closureRevision!==current.closureRevision)return {conflict:true}

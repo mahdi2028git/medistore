@@ -90,6 +90,7 @@ async function save(){
   <template v-if="state&&!busy">
    <p v-if="!canManage" class="notice">برنامه ذخیره‌شده کارگاه؛ فقط مشاهده.</p>
    <p v-if="state.stale||invalidUpcoming.length||stats.some(s=>s.over)" class="alert">هدف یا روزهای کاری تغییر کرده‌اند؛ قبل از ذخیره، تخصیص‌های ناسازگار را اصلاح کنید. چیزی خودکار حذف نشده است.</p>
+   <p v-if="state.catalogIssue" class="notice">وضعیت فعال کالاها در دسترس نیست؛ تخصیص‌ها فقط برنامه‌ای هستند.</p>
    <p v-if="!targets.length" class="notice">هنوز هدف ماهانه‌ای برای این کارگاه ذخیره نشده است.</p>
    <div class="board-kpis"><article v-for="s in stats" :key="s.unit"><div class="kpi-top"><b>{{s.unit}}</b><span>هدف {{fa(s.goal)}}</span></div><div class="kpi-track" aria-hidden="true"><i :style="{width:Math.min(100,(s.assigned+(s.actual??0))*100/Math.max(1,s.goal))+'%'}"></i></div><div class="kpi-values"><span>تولید ثبت‌شده <b>{{s.actual===null?'نامشخص':fa(s.actual)}}</b></span><span>تخصیص <b>{{fa(s.assigned)}}</b></span><span>مانده قابل تخصیص <b>{{fa(s.remaining)}}</b></span></div></article></div>
    <p class="small-note">مانده، سقف تقریبی بر اساس رسیدهای نهایی موجود است؛ نبود گزارش به معنی تولید صفر نیست. ظرفیت مشترک کارگاه تأیید نشده است.</p>

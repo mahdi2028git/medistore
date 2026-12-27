@@ -18,7 +18,7 @@ const props=defineProps(['catalog','snapshot','account','initialShop','initialMo
 const emit=defineEmits(['back'])
 const steps=['ماه و تقویم','کالا و هدف','ظرفیت و منابع','اجزا و برش','ترتیب و هم‌زمانی','مرور و چاپ']
 const step=ref(0),selected=ref(0),shop=ref(props.initialShop||''),month=ref(monthStart(typeof props.initialMonth==='string'?props.initialMonth:'')?.slice(0,7)||tehranToday().slice(0,7)),note=ref(''),pass=ref(''),busy=ref(false),editing=ref(false),saving=ref(''),anchor=ref(null)
-const planView=ref('assign'),targetAssignments=ref([]),targetAssignmentRevision=ref(0),boardDirty=ref(false)
+const planView=ref(props.publicSnapshot?'actual':'assign'),targetAssignments=ref([]),targetAssignmentRevision=ref(null),boardDirty=ref(false)
 function onBoardLoaded(state){targetAssignments.value=state.rows;targetAssignmentRevision.value=state.revision}
 const autoMode=ref(false),advanced=ref(false),readOnly=computed(()=>!!props.standalone&&!props.settingsMode)
 function restart(){if(!dirty||confirm('تغییرات ذخیره نشده است. ادامه می‌دهید؟'))reset()}
@@ -52,7 +52,7 @@ async function switchScope(){
  if(!selectScope.value||busy.value)return
  if(editing.value&&selectScope.value===scope.value)return
  if(boardDirty.value&&!confirm('تغییرات برنامه ذخیره نشده است. ماه یا کارگاه را عوض کنیم؟')){selectShop.value=shop.value;selectMonth.value=month.value;return}
- targetAssignments.value=[];targetAssignmentRevision.value=0;boardDirty.value=false
+ targetAssignments.value=[];targetAssignmentRevision.value=null;boardDirty.value=false
  rememberSession();reset();shop.value=selectShop.value;month.value=monthStart(selectMonth.value).slice(0,7);selectMonth.value=month.value
  await begin()
 }
@@ -77,7 +77,7 @@ onMounted(async()=>{
  if(!props.standalone)try{const url=new URL('/saba-cut.mjs',location.origin).href;profile.value=await import(/* @vite-ignore */ url)}catch{note.value='محاسبهٔ برش بارگیری نشد. اتصال را بررسی کنید.'}
  window.addEventListener('beforeunload',protect)
 })
-function protect(e){if(dirty){e.preventDefault();e.returnValue=''}}
+function protect(e){if(dirty||boardDirty.value){e.preventDefault();e.returnValue=''}}
 async function onPlanSaved(){await nextTick();dirty=false;saving.value='تنظیمات برنامه ذخیره شد.'}
 onBeforeUnmount(()=>{window.removeEventListener('beforeunload',protect);clearTimeout(timer);handle?.close()})
 function reset(){autoMode.value=false;advanced.value=false;clearTimeout(timer);seq++;handle?.close();handle=null;editing.value=false;data.value=initial();step.value=selected.value=0;dirty=false;pass.value='';saving.value=''}
