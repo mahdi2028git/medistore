@@ -1,13 +1,13 @@
 // Only positioned PDF text is used. Never interpret arbitrary invoice prices as quantities.
 const clean=s=>String(s??'').normalize('NFKC').replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/[\u200e\u200f\u202a-\u202e\u200c]/g,'').trim()
-const matches=(s,arr)=>arr.some(x=>clean(s).replace(/\s/g,'')===x)
+const matches=(s,arr)=>arr.some(x=>clean(s).replace(/\s/g,'').toLowerCase()===x)
 export function positionedProformaSheet(pages){
  const sheet=[['کد کالا','شرح کالا','تعداد','واحد']]
  for(const items of pages){
   const lines=[]
   for(const item of items){if(!item.str?.trim()||!Array.isArray(item.transform))continue;const x=item.transform[4]+(item.width??0)/2,y=item.transform[5];let l=lines.find(r=>Math.abs(r.y-y)<=2.5);if(!l){l={y,items:[]};lines.push(l)}l.items.push({x,s:clean(item.str)})}
   lines.sort((a,b)=>b.y-a.y)
-  const headers=[['کدکالا','کدکالا/خدمت','کد'],['شرحکالا','شرحکالا/خدمت','نامکالا','ناممحصول'],['تعداد','مقدار','تعداد/مقدار'],['واحد','واحداندازهگیری']]
+  const headers=[['کدکالا','کدکالا/خدمت','کد','code','productcode'],['شرحکالا','شرحکالا/خدمت','نامکالا','ناممحصول','description','name'],['تعداد','مقدار','تعداد/مقدار','quantity','qty'],['واحد','واحداندازهگیری','unit']]
   let header=null,hi=-1
   for(let i=0;i<lines.length;i++){
    const candidates=lines.slice(i,i+2).flatMap(l=>l.items),found=headers.map(h=>candidates.find(t=>matches(t.s,h)))
