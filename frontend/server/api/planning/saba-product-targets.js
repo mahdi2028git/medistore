@@ -1,6 +1,6 @@
 import {previousCapacityMonths} from '../../../shared/saba-observed-daily-capacity.mjs'
-import {finalProductionEvents} from '../../../shared/saba-production-period-summary.mjs'
-import {nextRecurringForecast,proposedCutBuffer} from '../../../shared/saba-rolling-targets.mjs'
+import {unifiedProductionReports} from '../../utils/saba-unified-production-reports.js'
+import {nextRecurringForecast,proposedCutBuffer,reconciledRollingEvents} from '../../../shared/saba-rolling-targets.mjs'
 import {readOperatorBom} from '../../utils/saba-operator-bom.js'
 import {receivedWorkshopReports} from '../../utils/saba-received-reports.js'
 import {readTargetDailyCapacity} from '../../utils/saba-workshop-capacity-summary.js'
@@ -52,10 +52,10 @@ export default defineEventHandler(async event=>{
    const current=receipts.length>5000?[]:receipts.filter(r=>r.receipt_date?.slice(0,7)===month&&r.receipt_date<=today&&solar(r.receipt_date)===r.receipt_date&&solar(r.source_as_of)===r.source_as_of&&r.source_as_of>=r.receipt_date&&String(r.workshop)===shop)
    let received={reports:[],truncated:false,invalid:false},progressPartial=capacity.truncated||capacity.invalid
    if(month<=today.slice(0,7))try{const names=new Set((await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('saba_cutting_daily','saba_daily_inbox','saba_google_approved','saba_operator_report_review_audit')").all()).results.map(r=>r.name));received=await receivedWorkshopReports(db,names,month,shop,today)}catch{progressPartial=true}
-   const web=received.reports.filter(r=>r.source==='website'&&r.kind==='packing'&&r.status==='approved').flatMap(r=>r.rows.map(x=>({...x,date:r.date,recordType:'packing-approval'})))
-   const accepted=finalProductionEvents(current,web,received.reports).filter(e=>e.date?.slice(0,7)===month&&e.date<=today&&valid.some(r=>r.code===e.code&&r.unit===e.unit))
-   const progressEvents=accepted.map(({code,unit,date,quantity})=>({code,unit,date,quantity}))
-   return {...initial,effective,nextMonthForecasts,progressEvents,progressPartial:progressPartial||received.truncated||received.invalid,capacityEvidence:capacity.truncated?[]:selected.map(g=>({code:g.code,unit:g.basis,...productCapacityEvidence(g,shop,month,today,capacity.ranges)})),capacityPartial:capacity.truncated||capacity.invalid}
+   const unified=unifiedProductionReports({receipts:current},received,month,shop)
+   const reconciled=reconciledRollingEvents(unified.rows.filter(e=>valid.some(r=>r.code===e.code&&r.unit===e.unit)),shop,month,today)
+   const progressEvents=reconciled.events
+   return {...initial,effective,nextMonthForecasts,progressEvents,progressPartial:progressPartial||unified.truncated||unified.invalid||reconciled.partial,capacityEvidence:capacity.truncated?[]:selected.map(g=>({code:g.code,unit:g.basis,...productCapacityEvidence(g,shop,month,today,capacity.ranges)})),capacityPartial:capacity.truncated||capacity.invalid}
   }catch{return {...initial,effective,nextMonthForecasts,capacityEvidence:[],capacityPartial:true,progressPartial:true}}
  }
  if(method==='GET'){

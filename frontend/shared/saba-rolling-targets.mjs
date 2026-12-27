@@ -41,3 +41,25 @@ export function proposedCutBuffer(row,forecast,snapshot){
  const days=Math.min(3,cal.days.length),finishedEquivalent=Math.ceil(forecast.quantity/cal.days.length*days)
  return {status:'proposed',days,finishedEquivalent,sourceDate:snapshot.sourceDate,components:rates[0].map(({rate,...c})=>({...c,quantity:Math.ceil(rate*finishedEquivalent)})),stockKnown:false}
 }
+
+// Source-separated projection: trust exact final receipts first; when they are
+// absent, multiple approved report sources on the same day require review.
+export function reconciledRollingEvents(rows,shop,month,today){
+ const groups=new Map(),ids=new Map(),invalidIds=new Set();let partial=false
+ for(const r of rows??[]){
+  if(String(r.workshop)!==shop||r.stage!=='finished'||!['عدد','ست'].includes(r.unit)||r.date?.slice(0,7)!==month||r.date>today)continue
+  if(r.source==='history'?r.status!=='recorded':!['website','inbox','google'].includes(r.source)||r.status!=='approved')continue
+  if(!r.id||!/^\d{7}$/.test(String(r.code))||solar(r.date)!==r.date||!Number.isSafeInteger(r.quantity)||r.quantity<0){partial=true;continue}
+  if(ids.has(r.id)){const x=ids.get(r.id);if(['code','unit','date','source','quantity'].some(k=>x[k]!==r[k])){invalidIds.add(r.id);partial=true}continue}ids.set(r.id,r)
+ }
+ for(const r of ids.values()){
+  if(invalidIds.has(r.id))continue
+  const key=[r.code,r.unit,r.date].join('|');if(!groups.has(key))groups.set(key,{code:r.code,unit:r.unit,date:r.date,sources:new Map()})
+  const g=groups.get(key);g.sources.set(r.source,(g.sources.get(r.source)??0)+r.quantity)
+ }
+ const events=[];for(const {sources,...g} of groups.values()){
+  const source=sources.has('history')?'history':sources.size===1?sources.keys().next().value:null
+  if(!source){partial=true;continue}events.push({...g,quantity:sources.get(source)})
+ }
+ return {events,partial}
+}

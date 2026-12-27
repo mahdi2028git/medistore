@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {rollingProgress,nextRecurringForecast,proposedCutBuffer} from '../shared/saba-rolling-targets.mjs'
+import {rollingProgress,nextRecurringForecast,proposedCutBuffer,reconciledRollingEvents} from '../shared/saba-rolling-targets.mjs'
 import {manualTargetSchedule} from '../shared/saba-product-targets.mjs'
 test('remaining based on known actual, missing report not zero; exact integer catchup',()=>{
  const s=manualTargetSchedule([{code:'4010001',unit:'ست',quantity:10000}],'1405/10',[]),r=s.rows[0]
@@ -21,4 +21,9 @@ test('cut buffer only exact shared direct cut coefficients; unknown stock not ze
  assert.equal(b.status,'proposed');assert.equal(b.stockKnown,false);assert.equal(b.components[1].quantity,b.components[0].quantity*2)
  assert.equal(proposedCutBuffer(row,forecast,{variants:[variant,{...variant,materials:[{...variant.materials[0],quantity:'20'}]}]}).status,'unknown')
  assert.equal(proposedCutBuffer(row,forecast,{variants:[]}).status,'unknown')
+})
+
+test('rolling uses off-plan final receipts once, excludes pending and ambiguous sources',()=>{
+ const base={workshop:'1',date:'1405/10/01',code:'4010001',unit:'ست',stage:'finished',quantity:3200};const pending={...base,id:'p',date:'1405/10/05',source:'inbox',status:'pending'};const a={...base,id:'h',source:'history',status:'recorded'};const b={...base,id:'w',source:'website',status:'approved'};const x={...base,id:'x',date:'1405/10/05',source:'website',status:'approved'},y={...x,id:'y',source:'google'};
+ const result=reconciledRollingEvents([a,a,b,pending,x,y],'1','1405/10','1405/10/06');assert.equal(result.events.length,1);assert.equal(result.events[0].quantity,3200);assert.equal(result.partial,true)
 })
