@@ -51,9 +51,9 @@ test('bounded attempts, destination binding, expiry, provider failure and cooldo
  await assert.rejects(beginEmailAuthChallenge({db:x.db,pepper:x.pepper,email:'failure@example.test',rate:x.rate,time:x.time,send:async()=>{throw Error('delivery unavailable')}}),{statusCode:503})
  assert.equal(x.sql.prepare("SELECT COUNT(*) n FROM customer_email_auth_codes WHERE email='failure@example.test'").get().n,0)
 })
-test('default email code UI, legacy password fallback, staff gateway only after role proof; routes remain same-origin',async()=>{
+test('explicit email code UI, default password choice, staff gateway only after role proof; routes remain same-origin',async()=>{
  const s=read('../components/Storefront.vue');assert.match(s,/EmailOtpEntry v-if="identifierKind==='email'&&emailOtpEnabled&&!emailPasswordMode"/)
- assert.match(s,/emailOtpChecked&&\(!emailOtpEnabled\|\|emailPasswordMode\)/)
+ assert.match(s,/\(emailPasswordMode\|\|emailOtpChecked&&!emailOtpEnabled\)/)
  assert.match(s,/roleProfile\?\.state==='active'&&assignedHome!==\x27\/account\x27/)
  const component=read('../components/EmailOtpEntry.vue');assert.match(component,/postCustomerAuth\(customerAuthNext\(route.query.next,props.panelMode\)\)/)
  const {parse,compileScript,compileTemplate}=await import('@vue/compiler-sfc'),{descriptor,errors}=parse(component,{filename:'EmailOtpEntry.vue'});assert.deepEqual(errors,[]);const script=compileScript(descriptor,{id:'email-entry'});assert.deepEqual(compileTemplate({source:descriptor.template.content,filename:'EmailOtpEntry.vue',id:'email-entry',compilerOptions:{bindingMetadata:script.bindings}}).errors,[])
