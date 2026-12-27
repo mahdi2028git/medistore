@@ -1,0 +1,39 @@
+<script setup>
+import {computed,ref,watch,onBeforeUnmount} from 'vue'
+const props=defineProps({date:String,shop:String,allowedShops:Array,enabled:{type:Boolean,default:true}})
+const shops=computed(()=>props.allowedShops?.length?props.allowedShops:[props.shop])
+const filter=ref(props.shop),data=ref(null),busy=ref(false),error=ref(false)
+let seq=0,controller=null
+const fa=n=>n==null?'نیازمند بررسی':new Intl.NumberFormat('fa-IR',{maximumFractionDigits:3}).format(n)
+const stages={cut:'برش',intermediate:'دوخت / مرحله میانی',packing:'دوخت / بسته‌بندی',finished:'محصول نهایی',other:'سایر مراحل'}
+const labels={pending:'در انتظار تأیید',registered:'ثبت‌شده؛ نیازمند تأیید',unknown:'نیازمند بررسی',paperPending:'گزارش واردشده؛ در انتظار تأیید',paperChecked:'بازخوانی‌شده؛ خارج از آمار قطعی'}
+watch(()=>props.shop,v=>filter.value=v)
+async function load(){
+ if(import.meta.server)return
+ const id=++seq;controller?.abort();data.value=null;error.value=false;busy.value=false
+ if(!props.enabled||!props.date||!shops.value.includes(filter.value)&&!(filter.value==='all'&&shops.value.length===2))return
+ controller=new AbortController();busy.value=true
+ try{const x=await $fetch('/api/planning/saba-selected-day-production',{query:{date:props.date,workshop:filter.value},signal:controller.signal,cache:'no-store',retry:0});if(id!==seq)return;if(x.date!==props.date||x.shop!==filter.value||!Array.isArray(x.actual)||!Array.isArray(x.pending))throw Error();data.value=x}catch{if(id===seq)error.value=true}finally{if(id===seq)busy.value=false}
+}
+watch(()=>[props.date,filter.value,props.enabled],load,{immediate:true})
+onBeforeUnmount(()=>{seq++;controller?.abort()})
+</script>
+<template>
+ <section class="day-production" aria-label="تولیدشده‌های روز">
+  <header><div><h3>تولیدشده‌های روز</h3><span dir="ltr">{{date}}</span></div><div><label v-if="shops.length===2">کارگاه<select v-model="filter"><option value="all">همه کارگاه‌ها</option><option v-for="w in shops" :key="w" :value="w">کارگاه {{fa(Number(w))}}</option></select></label><button type="button" class="refresh" :disabled="busy" @click="load">به‌روزرسانی</button></div></header>
+  <p v-if="busy" role="status">در حال دریافت تولید روز…</p>
+  <p v-else-if="error" role="alert">گزارش‌ها دریافت نشد؛ دوباره تلاش کنید.</p>
+  <template v-else-if="data">
+   <p v-if="data.future">این تاریخ هنوز نرسیده است.</p>
+   <template v-else>
+    <p v-if="data.partial" class="caution">بخشی از گزارش‌ها نیازمند بررسی است.</p>
+    <p v-if="!data.actual.length">تولید قطعی برای این روز ثبت نشده است.</p>
+    <div v-else class="actual-list"><article v-for="(r,i) in data.actual" :key="i" class="actual-row"><div><strong>{{r.name}}</strong><small>{{r.code}} · {{stages[r.stage]||stages.other}} · کارگاه {{fa(Number(r.shop))}}</small></div><b>{{fa(r.quantity)}} <span v-if="r.quantity!=null">{{r.unit}}</span></b></article></div>
+    <div v-if="data.pending.length" class="pending-list"><h4>گزارش ثبت‌شده / در انتظار تأیید</h4><article v-for="(r,i) in data.pending" :key="i" class="actual-row"><div><strong>{{r.name}}</strong><small>{{r.code}} · {{stages[r.stage]||stages.other}} · کارگاه {{fa(Number(r.shop))}} · {{labels[r.status]}}</small></div><b>{{fa(r.quantity)}} <span v-if="r.quantity!=null">{{r.unit}}</span></b></article><small>در مقدار تولید قطعی بالا محاسبه نشده است.</small></div>
+   </template>
+  </template>
+ </section>
+</template>
+<style scoped>
+.day-production{margin:14px 0;padding:16px;border:1px solid #d5e8e1;border-radius:16px;background:#fcfffd;color:#16473f;min-width:0}.day-production header,.day-production header>div{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:space-between}.day-production h3,.day-production h4{margin:0;font:inherit;font-weight:800}.day-production header span,.actual-row small,.pending-list>small{font-size:.77rem;color:#557267}.day-production label{font-size:.8rem;display:flex;align-items:center;gap:6px}.day-production select,.refresh{font:inherit;padding:8px;border:1px solid #cfe0d9;border-radius:8px;background:#fff;color:#16473f;min-height:44px}.refresh{cursor:pointer}.actual-list,.pending-list{display:grid;gap:8px;margin-top:12px}.actual-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px;border:1px solid #e0eee6;border-radius:10px;background:#fff;min-width:0}.actual-row>div{min-width:0;overflow-wrap:anywhere}.actual-row small{display:block;line-height:1.6}.actual-row b{text-align:end;white-space:nowrap;font-size:.95rem;color:#177453}.pending-list{padding:10px;background:#fffbef;border:1px solid #f1e4be;border-radius:10px}.pending-list .actual-row b,.caution{color:#94641b}@media(max-width:480px){.day-production{padding:10px}.actual-row{gap:7px}.actual-row b{white-space:normal;min-width:72px}}
+</style>

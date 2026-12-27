@@ -8,10 +8,11 @@ const dateOK=(date,month,today)=>typeof date==='string'&&solar(date)===date&&(mo
 const status=v=>['pending','approved','rejected'].includes(v)?v:'unknown'
 const rowOf=(p,qty)=>({code:safeText(p.productCode??p.code,32),name:safeText(p.productName),station:safeText(p.station,16),unit:safeText(p.unit,16),quantity:safeCount(qty),netMeters:safeMeters(p.netFabricMeters),wasteMeters:safeMeters(p.wasteMeters),cutLengthMeters:safeMeters(p.cutLengthMeters),cutLengths:safeCount(p.cutLengths),rollCount:safeCount(p.rollCount)})
 const reference=(date,p)=>[date,p.workshop,p.station,p.productCode,p.unit,p.reportReference].join('|')
-export async function receivedWorkshopReports(db,names,month,workshop,today=tehranToday()){
+export async function receivedWorkshopReports(db,names,month,workshop,today=tehranToday(),day=null){
+ if(day!==null&&(solar(day)!==day||day.slice(0,7)!==month||day>today))throw Error('Invalid report date')
  const reports=[];let truncated=false,invalid=false
- const dateFilter=field=>month===null?' AND '+field+'<=?':' AND substr('+field+',1,7)=?'
- const dateArg=month===null?today:month
+ const dateFilter=field=>day!==null?' AND '+field+'=?':month===null?' AND '+field+'<=?':' AND substr('+field+',1,7)=?'
+ const dateArg=day??(month===null?today:month)
  const safeLimit=list=>{if(list.length>1000)truncated=true;return list.slice(0,1000)}
  if(names.has('saba_cutting_daily')){
   const {results}=await db.prepare("SELECT rowid AS stable_id,day AS date,payload,created_at AS received FROM saba_cutting_daily WHERE json_valid(payload) AND CAST(json_extract(payload,'$.workshop') AS TEXT)=?"+dateFilter('day')+" ORDER BY day DESC,created_at DESC LIMIT 1001").bind(workshop,dateArg).all()
