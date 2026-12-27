@@ -47,7 +47,7 @@ test('submission nonce is signed, short-lived, and bound to shop and date; rate 
  assert.match(writes[0][0],/hits<\? RETURNING hits/);assert.match(writes[0][1][0],/^[a-f0-9]{64}$/);assert.equal(writes[0][1][2],8)
 })
 test('public route compiles, displays two calendars and has explicit pending-only secure entry',()=>{
- const s=read('pages/saba-public-report-entry.vue'),{descriptor,errors}=parse(s)
+ const s=read('components/SabaPublicReportCalendars.vue'),{descriptor,errors}=parse(s)
  assert.deepEqual(errors,[]);const compiled=compileScript(descriptor,{id:'public-report'})
  assert.deepEqual(compileTemplate({source:descriptor.template.content,filename:'public-report.vue',id:'public-report',compilerOptions:{bindingMetadata:compiled.bindings}}).errors,[])
  assert.match(s,/v-for="w in calendar.workshops"/);assert.match(s,/!d.today\|\|!w.working/);assert.match(s,/ثبت تولید','مقادیر مصرفی','مرور و ارسال/)

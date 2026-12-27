@@ -23,7 +23,13 @@ import {readFileSync} from 'node:fs'
 test('actual hub middleware fails closed and leaves public order page alone',async()=>{
  const raw=readFileSync(new URL('../server/middleware/saba-survey.js',import.meta.url),'utf8')
  const run=new Function('defineEventHandler','getRequestURL','currentImedAdmin','setHeader','sendRedirect','requireInternalProduction','scopedWorkshop','getQuery','createError',raw.replace(/^import .*$/gm,'').replace('export default','return'))(f=>f,e=>e,e=>e.admin,()=>{},()=>{},async e=>{if(!e.scope)throw Object.assign(Error('denied'),{statusCode:403});return e.scope},scopedWorkshop,e=>e.query??{},e=>Object.assign(Error('denied'),e))
- for(const path of ['/production','/dashboard/production','/surveys','/production/reports','/production/calculator','/production/daily-report']){
+ for(const path of ['/production','/dashboard/production']){
+  const anon={pathname:path,context:{}};assert.equal(await run(anon),undefined);assert.equal(anon.context.productionPublicView,true);assert.equal(anon.context.internalProductionScope,undefined)
+  const scope=internalProductionScope(active,'workshop_lead','workshop1')
+  const denied={pathname:path,scope,query:{workshop:'2'},context:{}};assert.equal(await run(denied),undefined);assert.equal(denied.context.productionPublicView,true);assert.equal(denied.context.internalProductionScope,undefined)
+  const allowed={pathname:path,scope,query:{workshop:'1'},context:{}};assert.equal(await run(allowed),undefined);assert.equal(allowed.context.productionPublicView,false);assert.equal(allowed.context.internalProductionScope,scope)
+ }
+ for(const path of ['/surveys','/production/reports','/production/calculator','/production/daily-report']){
   await assert.rejects(run({pathname:path}),{statusCode:403})
   const scope=internalProductionScope(active,'workshop_lead','workshop1')
   await assert.rejects(run({pathname:path,scope,query:{workshop:'2'}}),{statusCode:403})

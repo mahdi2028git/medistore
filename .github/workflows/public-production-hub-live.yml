@@ -1,0 +1,57 @@
+name: Public production hub live check
+on:
+  workflow_run:
+    workflows: ['Nuxt build and Cloudflare deploy']
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Confirm public hub and protected internal APIs
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict'
+          const base='https://meditoos.ir'
+          for(const path of ['/production','/dashboard/production','/production/report-entry']){
+            const r=await fetch(base+path,{redirect:'manual',headers:{Accept:'text/html'}});assert.equal(r.status,200,path)
+            const html=await r.text();assert.match(html,/ثبت گزارش تولید روزانه/);assert.doesNotMatch(html,/"actualTotals"|"targetRevision"|"targetAssignments"/)
+          }
+          for(const path of ['/api/planning/saba-internal-calendar','/api/planning/saba-report-history','/api/planning/saba-target-calendar?workshop=1&month=1405%2F10','/production/targets','/production/report-review']){
+            const r=await fetch(base+path,{redirect:'manual'});assert.ok([401,403].includes(r.status),path)
+          }
+          console.log('Anonymous hub serves only report entry; all internal scope APIs remain denied.')
+          JS
+      - name: Public calendars on the exact production URL at phone and desktop widths
+        run: |
+          set -eu
+          npm install --prefix "$RUNNER_TEMP/public-hub" --no-save --package-lock=false playwright-core
+          export PLAYWRIGHT_MODULE="$RUNNER_TEMP/public-hub/node_modules/playwright-core/index.mjs"
+          export CHROME_PATH="$(command -v google-chrome || command -v chromium || true)"
+          if [ -z "$CHROME_PATH" ]; then "$RUNNER_TEMP/public-hub/node_modules/.bin/playwright-core" install chromium; fi
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict'
+          const {chromium}=await import(process.env.PLAYWRIGHT_MODULE)
+          const b=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined,args:['--no-sandbox']})
+          try{
+            for(const width of [375,1366]){
+              const context=await b.newContext({viewport:{width,height:900},serviceWorkers:'block'}),p=await context.newPage()
+              await p.route('**/*',route=>route.request().method()==='POST'?route.fulfill({status:403,body:'blocked synthetic write'}):route.continue())
+              await p.goto('https://meditoos.ir/production',{waitUntil:'domcontentloaded'})
+              await p.locator('.calendar-card').first().waitFor()
+              assert.equal(new URL(p.url()).pathname,'/production')
+              assert.equal(await p.locator('.calendar-card').count(),2)
+              assert.equal(await p.getByRole('link',{name:'ورود به پنل',exact:true}).count(),1)
+              assert.equal(await p.getByText('هدف‌های ماه',{exact:true}).count(),0)
+              const dims=await p.evaluate(()=>[document.documentElement.clientWidth,document.documentElement.scrollWidth])
+              assert.ok(dims[1]<=dims[0]+1)
+              console.log('Verified public /production width '+width)
+              await context.close()
+            }
+          }finally{await b.close()}
+          JS
