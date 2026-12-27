@@ -1,10 +1,15 @@
+import {previousCapacityMonths} from '../../../shared/saba-observed-daily-capacity.mjs'
+import {unifiedProductionReports} from '../../utils/saba-unified-production-reports.js'
+import {nextRecurringForecast,proposedCutBuffer,reconciledRollingEvents} from '../../../shared/saba-rolling-targets.mjs'
+import {readOperatorBom} from '../../utils/saba-operator-bom.js'
+import {receivedWorkshopReports} from '../../utils/saba-received-reports.js'
 import {readTargetDailyCapacity} from '../../utils/saba-workshop-capacity-summary.js'
 import {observedDailyCapacity} from '../../utils/saba-observed-daily-capacity.js'
 import {requireInternalProduction} from '../../utils/saba-internal-access.js'
 import {scopedWorkshop} from '../../../shared/saba-internal-access.mjs'
 import {validPlanScope} from '../../../shared/saba-production-settings.mjs'
 import {manualTargetCatalog,normalizeManualTargets,observedMonthlyTarget,partitionManualTargets,heldTargetRows,capacityPeerCodes,productCapacityEvidence} from '../../../shared/saba-product-targets.mjs'
-import {tehranToday} from '../../../shared/saba-survey.mjs'
+import {solar,tehranToday} from '../../../shared/saba-survey.mjs'
 import {readManualProductionTargets,saveManualProductionTargets,effectiveManualProductionTargets} from '../../utils/saba-product-targets.js'
 import {savedProductionPlan} from '../../utils/saba-production-settings.js'
 import {readPlannerGoods} from '../../utils/saba-planner-goods.js'
@@ -33,13 +38,25 @@ export default defineEventHandler(async event=>{
   if(q.periodCapacity!=='1'||!valid.length)return {...initial,effective}
   // Scoped target SKUs + curated peers only, no unrelated catalog or customer information.
   const selected=manualTargetCatalog(goods,shop).filter(g=>valid.some(r=>r.code===g.code&&r.unit===g.basis))
+  const today=tehranToday(),nextMonthForecasts=[];
+  try{const h=(await db.prepare('SELECT month,workshop,product_code,unit,ordered_quantity,source_as_of FROM saba_production_order_history WHERE workshop=? AND month<? ORDER BY month DESC LIMIT 1000').bind(shop,month).all()).results;for(const r of valid)nextMonthForecasts.push({code:r.code,unit:r.unit,...nextRecurringForecast({...r,manual:r.quantity},shop,month,today,h)})}catch{for(const r of valid)nextMonthForecasts.push({code:r.code,unit:r.unit,...nextRecurringForecast({...r,manual:r.quantity},shop,month,today,[])})}
+  if(q.cutBuffer==='1'){
+   if(shop!=='1')return {...initial,effective,nextMonthForecasts,cutBuffer:[]}
+   try{const bom=await readOperatorBom(db);return {...initial,effective,nextMonthForecasts,cutBuffer:valid.map(r=>({code:r.code,unit:r.unit,...proposedCutBuffer(r,nextMonthForecasts.find(f=>f.code===r.code&&f.unit===r.unit),bom)}))}}catch{return {...initial,effective,nextMonthForecasts,cutBuffer:[],cutBufferUnavailable:true}}
+  }
   const codes=[...new Set(selected.flatMap(g=>[g.code,...capacityPeerCodes(g,shop)]))]
-  if(codes.length>90)return {...initial,effective,capacityEvidence:[],capacityPartial:true}
+  if(codes.length>90)return {...initial,effective,nextMonthForecasts,capacityEvidence:[],capacityPartial:true,progressPartial:true}
   try{
-   const receipts=(await db.prepare("SELECT event_id,workshop,receipt_date,source_as_of,product_code,center_code,final_equivalent,source_unit,display_unit,receipt_quantity FROM saba_sepidar_daily_receipts WHERE workshop=? AND receipt_date<? AND receipt_date<=? AND final_equivalent=1 AND product_code IN ("+codes.map(()=>'?').join(',')+") ORDER BY receipt_date,event_id LIMIT 5001").bind(shop,month+'/01',tehranToday(),...codes).all()).results
+   const receipts=(await db.prepare("SELECT event_id,workshop,receipt_date,source_as_of,product_code,center_code,final_equivalent,source_unit,display_unit,receipt_quantity FROM saba_sepidar_daily_receipts WHERE workshop=? AND receipt_date>=? AND receipt_date<=? AND receipt_date<=? AND final_equivalent=1 AND product_code IN ("+codes.map(()=>'?').join(',')+") ORDER BY receipt_date,event_id LIMIT 5001").bind(shop,previousCapacityMonths(month)[0]+'/01',month+'/31',today,...codes).all()).results
    const capacity=receipts.length>5000?{truncated:true,ranges:[]}:observedDailyCapacity(receipts,[...new Set(receipts.map(r=>r.receipt_date.slice(0,7)))],shop)
-   return {...initial,effective,capacityEvidence:capacity.truncated?[]:selected.map(g=>({code:g.code,unit:g.basis,...productCapacityEvidence(g,shop,month,tehranToday(),capacity.ranges)})),capacityPartial:capacity.truncated||capacity.invalid}
-  }catch{return {...initial,effective,capacityEvidence:[],capacityPartial:true}}
+   const current=receipts.length>5000?[]:receipts.filter(r=>r.receipt_date?.slice(0,7)===month&&r.receipt_date<=today&&solar(r.receipt_date)===r.receipt_date&&solar(r.source_as_of)===r.source_as_of&&r.source_as_of>=r.receipt_date&&String(r.workshop)===shop)
+   let received={reports:[],truncated:false,invalid:false},progressPartial=capacity.truncated||capacity.invalid
+   if(month<=today.slice(0,7))try{const names=new Set((await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('saba_cutting_daily','saba_daily_inbox','saba_google_approved','saba_operator_report_review_audit')").all()).results.map(r=>r.name));received=await receivedWorkshopReports(db,names,month,shop,today)}catch{progressPartial=true}
+   const unified=unifiedProductionReports({receipts:current},received,month,shop)
+   const reconciled=reconciledRollingEvents(unified.rows.filter(e=>valid.some(r=>r.code===e.code&&r.unit===e.unit)),shop,month,today)
+   const progressEvents=reconciled.events
+   return {...initial,effective,nextMonthForecasts,progressEvents,progressPartial:progressPartial||unified.truncated||unified.invalid||reconciled.partial,capacityEvidence:capacity.truncated?[]:selected.map(g=>({code:g.code,unit:g.basis,...productCapacityEvidence(g,shop,month,today,capacity.ranges)})),capacityPartial:capacity.truncated||capacity.invalid}
+  }catch{return {...initial,effective,nextMonthForecasts,capacityEvidence:[],capacityPartial:true,progressPartial:true}}
  }
  if(method==='GET'){
   const {results}=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('saba_sepidar_daily_receipts','saba_commercial_demand_v1')").all(),names=new Set(results.map(r=>r.name))
