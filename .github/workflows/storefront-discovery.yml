@@ -120,3 +120,33 @@ jobs:
                       raise
                   time.sleep(10)
           PY
+      - name: Check downloads on phone and desktop
+        shell: bash
+        run: |
+          set -eu
+          npm install --prefix "$RUNNER_TEMP/download-layout" --no-save --package-lock=false playwright-core
+          export PLAYWRIGHT_MODULE="$RUNNER_TEMP/download-layout/node_modules/playwright-core/index.mjs"
+          export CHROME_PATH="$(command -v google-chrome || command -v chromium || true)"
+          if [ -z "$CHROME_PATH" ]; then "$RUNNER_TEMP/download-layout/node_modules/.bin/playwright-core" install chromium; fi
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict'
+          const {chromium}=await import(process.env.PLAYWRIGHT_MODULE)
+          const b=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined,args:['--no-sandbox']})
+          try{
+            for(const width of [375,1366]){
+              const page=await b.newPage({viewport:{width,height:900}})
+              await page.goto('https://meditoos.ir/downloads',{waitUntil:'domcontentloaded'})
+              await page.locator('.download-card').first().waitFor()
+              assert.equal(await page.locator('.download-card').count(),4)
+              const layout=await page.evaluate(()=>({w:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth,cols:getComputedStyle(document.querySelector('.download-grid')).gridTemplateColumns.split(' ').length,cards:[...document.querySelectorAll('.download-card')].map(e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right,width:r.width}})}))
+              assert.ok(layout.scroll<=layout.w+1,'Page overflow: '+JSON.stringify(layout))
+              assert.equal(layout.cols,width<620?1:2)
+              assert.ok(layout.cards.every(r=>r.left>=0&&r.right<=width+1&&r.width>0))
+              assert.equal(await page.locator('a[href="/api/admin/saba-workshop-apk"],a[href="/api/admin/android-test-apps"]').count(),0)
+              await page.goto('https://meditoos.ir/',{waitUntil:'domcontentloaded'})
+              assert.equal(await page.locator('.install-banner, a[href="/downloads"]').count(),0)
+              await page.close()
+              console.log('Verified viewport '+width)
+            }
+          }finally{await b.close()}
+          JS
