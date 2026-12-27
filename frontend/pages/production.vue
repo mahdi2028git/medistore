@@ -32,9 +32,9 @@ onMounted(loadPlanner)
   <p v-if="plannerState==='checking'" role="status">در حال دریافت تقویم تولید…</p>
   <div v-else-if="!access" role="alert"><p>{{plannerState==='denied'?'ورود به حساب مجاز تولید لازم است.':'دریافت تقویم ممکن نشد؛ دوباره تلاش کنید.'}}</p><a v-if="plannerState==='denied'" :href="productionOwnerLoginHref(route.fullPath)">ورود مدیر اصلی صبا</a><button type="button" @click="loadPlanner">تلاش مجدد</button></div>
   <section v-else-if="plannerState==='ready'">
-   <SabaMonthly :catalog="plannerGoods" :snapshot="{jobs:[]}" :account="plannerAccount" :allowed-shops="access.allowed" :initial-shop="workshop" :initial-month="initialMonth" :standalone="true" @back="view='planner'"/>
+   <SabaMonthly :catalog="plannerGoods" :snapshot="{jobs:[]}" :account="plannerAccount" :allowed-shops="access.allowed" :status-snapshot="access.snapshot" :initial-shop="workshop" :initial-month="initialMonth" :standalone="true" @back="view='planner'"/>
   </section>
-  <SabaMonthly v-else :catalog="[]" :snapshot="{jobs:[]}" :account="null" :initial-shop="workshop" :initial-month="initialMonth" :standalone="true" :allowed-shops="access.allowed" :public-snapshot="access.snapshot"/>
+  <SabaMonthly v-else :catalog="[]" :snapshot="{jobs:[]}" :account="null" :initial-shop="workshop" :initial-month="initialMonth" :standalone="true" :allowed-shops="access.allowed" :status-snapshot="access.snapshot" :public-snapshot="access.snapshot"/>
  </main>
 </template>
 <style scoped>
