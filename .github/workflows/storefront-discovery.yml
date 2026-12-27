@@ -8,6 +8,7 @@ on:
       - 'frontend/components/Storefront.vue'
       - 'frontend/server/api/admin/android-test-apps.get.js'
       - 'frontend/pages/dashboard.vue'
+      - 'frontend/pages/downloads.vue'
       - 'frontend/components/PublicStoreInfo.vue'
       - 'frontend/pages/about.vue'
       - 'frontend/pages/services.vue'
@@ -59,7 +60,11 @@ jobs:
               assert Meta(fresh).canonical == origin + '/', 'Fresh URL canonical missing'
               assert Meta(page).canonical == origin + '/', 'Homepage canonical missing'
               assert 'tel:+982191015246' in page and '02191015246' in page, 'Public phone missing on homepage'
-              assert '.apk' not in page, 'APK reference present in homepage HTML'
+              assert '.apk' not in page and 'install-banner' not in page and 'href="/downloads"' not in page, 'Download CTA present in homepage HTML'
+              _, downloads = get('/downloads')
+              assert 'دریافت برنامه‌ها' in downloads and 'تولیدیار صبا' in downloads and 'ماشین حساب تولید صبا' in downloads, 'Download page incomplete'
+              assert 'noindex' in Meta(downloads).meta.get('robots',''), 'Unlisted download page indexed'
+              assert 'href="/api/admin/saba-workshop-apk"' not in downloads and 'href="/api/admin/android-test-apps"' not in downloads, 'Protected download exposed to anonymous visitor'
               _, robots = get('/robots.txt')
               assert 'Sitemap: ' + origin + '/sitemap.xml' in robots, 'Sitemap reference missing'
               content_type, xml = get('/sitemap.xml')

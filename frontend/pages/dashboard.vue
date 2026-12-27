@@ -197,7 +197,7 @@ onBeforeUnmount(()=>{mobileViewport?.removeEventListener('change',onMenuResize);
    <a class="side-link" href="/contact"><span class="side-icon" aria-hidden="true">?</span><span class="side-text">تماس با پشتیبانی</span></a>
    <a class="side-link" href="/dashboard/imed-manager"><span class="side-icon" aria-hidden="true">▧</span><span class="side-text">مدیریت آیمد میهن</span></a>
    <a class="side-link" href="/api/admin/android-test-apps"><span class="side-icon" aria-hidden="true">↓</span><span class="side-text">اپ‌های آزمایشی اندروید</span></a>
-   <a class="side-link" href="/downloads/saba.apk" download="Saba.apk"><span class="side-icon" aria-hidden="true">↓</span><span class="side-text">اپ تولیدیار صبا</span></a>
+   <a class="side-link" href="/downloads"><span class="side-icon" aria-hidden="true">↓</span><span class="side-text">دریافت برنامه‌ها</span></a>
   </details>
   <div v-if="demoMode" class="sidebar-group"><h2 class="nav-label">ابزار آزمایشی</h2>
    <button v-for="m in menus.filter(item=>['registrations','features'].includes(item.id))" :key="m.id" type="button" :class="['side-link',{active:tab===m.id}]" :aria-current="tab===m.id?'page':undefined" @click="choose(m.id)"><span class="side-icon" aria-hidden="true">{{m.icon}}</span><span class="side-text">{{m.name}}</span></button>
