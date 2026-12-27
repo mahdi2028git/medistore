@@ -78,5 +78,5 @@ test('board Vue template/script/style compile; same controls support drag/drop a
  assert.deepEqual(compileStyle({source:descriptor.styles[0].content,filename:'SabaTargetCalendarBoard.vue',id:'board',scoped:true}).errors,[])
  assert.match(src,/@dragstart="dragStart/);assert.match(src,/@drop="drop/);assert.match(src,/v-model.number="quantity"/);assert.match(src,/v-model="date"/);assert.match(src,/قرار دادن در تقویم/);assert.match(src,/v-if="canManage/);assert.match(src,/revision:state.value.revision/)
  const api=read('../server/api/planning/saba-target-calendar.js');assert.match(api,/requireInternalProduction/);assert.match(api,/scopedWorkshop/);assert.match(api,/scope.manager===true/);assert.match(api,/getRequestHeader\(event,'origin'\)/)
- const monthly=read('../components/SabaMonthly.vue');assert.match(monthly,/SabaTargetCalendarBoard/);assert.match(monthly,/target-assignments="targetAssignments"/);assert.match(monthly,/چیدن برنامه/);assert.match(monthly,/نمایش تولید/)
+ const monthly=read('../components/SabaMonthly.vue');assert.match(monthly,/SabaTargetCalendarBoard/);assert.match(monthly,/target-assignments="targetAssignments"/);assert.match(monthly,/برنامه‌ریزی/);assert.doesNotMatch(src,/<h2>چیدن/);assert.match(monthly,/نمایش تولید/)
 })

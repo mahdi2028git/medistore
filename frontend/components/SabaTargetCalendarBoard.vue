@@ -89,8 +89,8 @@ async function save(){
 }
 </script>
 <template>
- <section class="target-board" dir="rtl" aria-label="چیدن برنامه تولید">
-  <header class="board-title"><div><small>برنامه تولید · کارگاه {{fa(Number(shop))}}</small><h2>چیدن برنامه {{period}}</h2><p>هدف را انتخاب کنید، تعداد را وارد کنید و روی یک روز کاری بکشید یا تاریخ را انتخاب کنید.</p></div><div class="board-status"><span :class="{draft:dirty}">{{dirty?'پیش‌نویس ذخیره‌نشده':state?.revision?'برنامه ذخیره‌شده':'بدون تخصیص'}}</span><button type="button" class="quiet" :disabled="busy||saving" @click="load()">به‌روزرسانی</button></div></header>
+ <section class="target-board" dir="rtl" aria-label="تقویم برنامه تولید">
+  <header class="board-title"><div><small>کارگاه {{fa(Number(shop))}} · {{period}}</small><p>هدف را انتخاب کنید، تعداد را وارد کنید و روی یک روز کاری بکشید یا تاریخ را انتخاب کنید.</p></div><div class="board-status"><span :class="{draft:dirty}">{{dirty?'پیش‌نویس ذخیره‌نشده':state?.revision?'برنامه ذخیره‌شده':'بدون تخصیص'}}</span><button type="button" class="quiet" :disabled="busy||saving" @click="load()">به‌روزرسانی</button></div></header>
   <p v-if="busy" role="status">در حال دریافت هدف‌ها…</p>
   <p v-if="error" class="alert" role="alert">{{error}}</p><p v-if="notice" class="notice" role="status">{{notice}}</p>
   <template v-if="state&&!busy">
