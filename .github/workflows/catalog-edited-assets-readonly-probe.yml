@@ -1,0 +1,51 @@
+name: Live edited catalog asset read-only verification
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/catalog-edited-assets-readonly-probe.yml'
+permissions:
+  contents: read
+jobs:
+  verify-live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Confirm exact deployed WebP assets and honest displayed captions
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict'
+          import {createHash} from 'node:crypto'
+          const base='https://meditoos.ir'
+          async function get(path,predicate){
+            let reason='not ready'
+            for(let attempt=0;attempt<15;attempt++){
+              try{
+                const r=await fetch(base+path,{cache:'no-store',signal:AbortSignal.timeout(15000)})
+                if(r.ok){const bytes=Buffer.from(await r.arrayBuffer());if(predicate(r,bytes))return bytes;reason='HTTP 200 but expected new content not yet visible'}
+                else reason='HTTP '+r.status
+              }catch(e){reason=e.message}
+              await new Promise(resolve=>setTimeout(resolve,5000))
+            }
+            throw new Error(path+': '+reason)
+          }
+          const checks=[
+            ['2078107-drape-edited.webp','bcb33d0f67e331bd862cf0b216667ba05d5a7928','/products/2078107','تصویر ویرایش‌شده','2078107-drape-navy.webp'],
+            ['2078915-sheet-set-edited.webp','fb40361b4ee19ce6676e0fd2e599acb41d8a8be8','/products/2078915','تصویر ویرایش‌شده','2078915-sheet-set-white.webp'],
+            ['patient-bag-beige-edited.webp','225ddfdfca5d149ba4ab81158faf2ebd30f799be','/production-catalog?model=leather-style-patient-bag','تصویر ویرایش‌شده','قابل سفارش آنلاین نیست']
+          ]
+          await Promise.all(checks.map(async ([name,sha,page,caption,other])=>{
+            const asset='/media/products/'+name
+            const bytes=await get(asset,(r,b)=>r.headers.get('content-type')?.includes('image/webp')&&b.subarray(0,4).toString()==='RIFF'&&b.subarray(8,12).toString()==='WEBP')
+            const gitHash=createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex')
+            assert.equal(gitHash,sha,'Deployed bytes differ from reviewed asset')
+            const html=(await get(page,(_,b)=>{let h=b.toString();return h.includes(asset)&&h.includes(caption)&&h.includes(other)})).toString()
+            assert(html.includes(asset)&&html.includes(caption)&&html.includes(other))
+            console.log(name+': exact deployed WebP bytes and labelled detail verified')
+          }))
+          const landing=(await get('/?catalog=all',(_,b)=>b.toString().includes('patient-bag-beige-edited.webp')&&b.toString().includes('تصویر ویرایش‌شده'))).toString()
+          assert(landing.includes('patient-bag-beige-edited.webp'))
+          console.log('All three reviewed images and bag preview verified via anonymous GET. No mutation, account, or order.')
+          JS
