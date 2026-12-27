@@ -1,0 +1,64 @@
+name: Selected day production list live check
+on:
+  workflow_run:
+    workflows: ['Nuxt build and Cloudflare deploy']
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - name: Anonymous actual or pending data never exposed
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict'
+          for(const shop of ['1','2','all']){
+            const r=await fetch('https://meditoos.ir/api/planning/saba-selected-day-production?date=1405%2F10%2F01&workshop='+shop)
+            assert.ok([401,403].includes(r.status));const j=await r.json();assert.ok(!j.actual&&!j.pending)
+          }
+          JS
+      - name: Synthetic read-only workshop and manager actual list, date and filter in browser
+        run: |
+          set -eu
+          npm install --prefix "$RUNNER_TEMP/actual" --no-save --package-lock=false playwright-core
+          export PLAYWRIGHT_MODULE="$RUNNER_TEMP/actual/node_modules/playwright-core/index.mjs"
+          export CHROME_PATH="$(command -v google-chrome || command -v chromium || true)"
+          if [ -z "$CHROME_PATH" ]; then "$RUNNER_TEMP/actual/node_modules/.bin/playwright-core" install chromium; fi
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict'
+          const {chromium}=await import(process.env.PLAYWRIGHT_MODULE),b=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined,args:['--no-sandbox']})
+          const base='https://meditoos.ir',month='1405/10',today='1405/10/06',reportDate='1405/10/01'
+          try{for(const width of [375,1366])for(const manager of [true,false]){
+            const ctx=await b.newContext({viewport:{width,height:900},serviceWorkers:'block'}),p=await ctx.newPage(),requests=[]
+            await p.route('**/api/**',route=>{
+              const u=new URL(route.request().url()),path=u.pathname,method=route.request().method(),shop=u.searchParams.get('workshop'),date=u.searchParams.get('date')
+              const reply=(status,data)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(data)})
+              if(path==='/api/planning/saba-internal-calendar')return reply(200,{allowed:manager?['1','2']:['1'],manager,admin:manager,workshop:'1',snapshot:{rows:[],months:[]}})
+              if(path==='/api/admin/saba-planner-goods')return reply(200,{rows:[{code:'3040005',name:'شان فرضی',basis:'عدد',shop:1}]})
+              if(path==='/api/planning/saba-target-calendar')return reply(200,{month,shop:'1',today,closed:[],canManage:manager,revision:0,targetRevision:0,closureRevision:0,targets:[],actualEvents:[],rows:[],specialRows:[],specialCatalog:[]})
+              if(path==='/api/planning/saba-selected-day-production'&&method==='GET'){
+                assert.ok(manager||shop==='1');requests.push([date,shop])
+                return reply(200,{date,shop,actual:date===reportDate?[{code:'3040005',name:'شان فرضی',stage:'finished',unit:'عدد',quantity:2800,shop:'1'},...(shop==='all'?[{code:'4100001',name:'لباس فرضی',stage:'finished',unit:'عدد',quantity:150,shop:'2'}]:[])]:[],pending:date===reportDate?[{code:'2070001',name:'برش فرضی',stage:'cut',unit:'عدد',quantity:75,shop:'1',status:'pending'}]:[],partial:false,future:false})
+              }
+              return reply(403,{message:'Synthetic blocked'})
+            })
+            await p.goto(base+'/production?workshop=1&month=1405%2F10',{waitUntil:'domcontentloaded'})
+            if(!manager)await p.getByRole('button',{name:'برنامه‌ریزی',exact:true}).click()
+            await p.locator('.target-board .calendar-grid').waitFor()
+            await p.locator('.target-board .day-number').filter({hasText:'۱'}).first().click()
+            const panel=p.locator('.target-board .day-production')
+            await panel.getByText('شان فرضی',{exact:true}).waitFor();await panel.getByText('برش فرضی',{exact:true}).waitFor()
+            assert.ok((await panel.locator('.actual-list').innerText()).includes('۲٬۸۰۰'));assert.ok(!(await panel.locator('.actual-list').innerText()).includes('برش فرضی'))
+            if(manager){await panel.getByLabel('کارگاه',{exact:true}).selectOption('all');await panel.getByText('لباس فرضی',{exact:true}).waitFor()}else assert.equal(await panel.locator('select').count(),0)
+            await p.locator('.target-board .day-number').filter({hasText:'۲'}).first().click()
+            await panel.getByText('تولید قطعی برای این روز ثبت نشده است.').waitFor()
+            assert.ok(requests.some(r=>r[0]===reportDate));assert.ok(requests.some(r=>r[0]==='1405/10/02'))
+            const dims=await p.evaluate(()=>[document.documentElement.clientWidth,document.documentElement.scrollWidth]);assert.ok(dims[1]<=dims[0]+1)
+            await ctx.close();console.log('Selected day list verified '+width+' '+manager)
+          }}finally{await b.close()}
+          JS

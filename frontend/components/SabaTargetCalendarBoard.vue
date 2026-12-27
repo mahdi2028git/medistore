@@ -4,7 +4,8 @@ import {advisoryTargetSchedule} from '../shared/saba-drape-priority.mjs'
 import {targetGrid,targetBalance,targetKey,assignmentKey,totalsByUnit,changeTargetAssignment,selectedTargetDay} from '../shared/saba-target-calendar.mjs'
 import {normalizeProductName,rankProducts} from '../shared/product-name-search.mjs'
 import SabaSearchCombobox from './SabaSearchCombobox.vue'
-const props=defineProps({month:String,shop:String})
+import SabaSelectedDayProduction from './SabaSelectedDayProduction.vue'
+const props=defineProps({month:String,shop:String,allowedShops:Array,visible:{type:Boolean,default:true}})
 const emit=defineEmits(['loaded','dirty'])
 const state=ref(null),rows=ref([]),busy=ref(false),saving=ref(false),error=ref(''),notice=ref(''),query=ref(''),selected=ref(''),quantity=ref(null),date=ref(''),editing=ref(null),drag=ref(null),hover=ref(''),expanded=ref('')
 const specialQuery=ref(''),specialCode=ref(''),specialQuantity=ref(null),specialCategory=ref('custom'),specialCovered=ref(''),specialEditing=ref(null),specialBusy=ref(false),specialMessage=ref('')
@@ -213,6 +214,7 @@ async function save(){
        <small v-if="canManage&&selectedDayProducts.some(r=>r.kind==='suggested')" class="small-note">پیشنهادها هنوز ذخیره نشده‌اند. برای تغییرشان روز و تعداد را انتخاب کنید.</small>
        <small v-if="canManage&&selectedDayProducts.some(r=>r.assignment)" class="small-note">حذف فقط تخصیص همان روز را برمی‌دارد؛ هدف ماه باقی می‌ماند.</small>
       </section>
+      <SabaSelectedDayProduction v-if="activeDay" :date="activeDay" :shop="shop" :allowed-shops="allowedShops" :enabled="visible"/>
       <p v-if="!openDays.length" class="small-note">روز کاری قابل تخصیص در این ماه باقی نمانده یا تقویم تأیید نشده است.</p>
     </div>
    </div>

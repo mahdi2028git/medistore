@@ -16,6 +16,7 @@ import {capacityBusinessStage,observedCapacityAt,aggregateObservedCapacity,obser
 import {finalPlannerGoods,isSetComponent} from '../shared/saba-production-settings.mjs'
 import {stagePeriodMetrics,periodBounds,finalProductionEvents,finalProductionEventMap,eventKey,intermediatePeriodMetrics,periodProductProgress,actualOnlyStageMetrics,actualOnlyStageProducts} from '../shared/saba-production-period-summary.mjs'
 import SabaProductionTimeline from './SabaProductionTimeline.vue'
+import SabaSelectedDayProduction from './SabaSelectedDayProduction.vue'
 
 const productPickerId='order-plan-product-'+useId()
 const props=defineProps({data:{type:Object,required:true},catalog:{type:Array,required:true},shop:{type:String,required:true},publicSnapshot:Object,statusSnapshot:Object,statusBoard:Object,allowedShops:Array,readOnly:Boolean,settingsMode:Boolean,targetAssignments:Array,targetAssignmentRevision:Number})
@@ -315,6 +316,7 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
    </div>
    <p v-if="publicSnapshot" class="calendar-hint public-calendar">سوابق عمومی تا {{f(publicSnapshot.asOf)}}؛ گزارش‌های جدید هنوز دریافت نشده‌اند.</p><p v-else-if="month<today.slice(0,7)&&timeline?.historical?.receiptsAsOf" class="calendar-hint">سوابق ثبت‌شده تا {{f(timeline.historical.receiptsAsOf)}}</p>
   </section>
+  <SabaSelectedDayProduction v-if="!settingsMode&&day&&allowedShops?.length" :date="day" :shop="shop" :allowed-shops="allowedShops"/>
   <section v-if="!settingsMode&&selectedCell?.closure" class="selected-day" aria-live="polite"><strong>تعطیل</strong></section>
   <section v-else-if="!settingsMode" class="selected-day" aria-live="polite">
    <div class="selected-head"><div><span>روز انتخابی</span><h3><bdi dir="ltr">{{f(day)}}</bdi> <small v-if="selectedCell?.closure">{{selectedCell.closure}}</small></h3></div><span class="selection-badge">{{historicalDay?(selectedCell?.closure||'روز کاری'):selectedCell?.scheduled?'روز برنامه':selectedCell?.closure||'خارج از برنامه'}}</span></div>
