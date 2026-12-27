@@ -14,5 +14,5 @@ test('verified owner revokes both sessions, workshop revokes own, visitor cannot
 test('production shared heading shows sign-out only after verified scope, replaces private route and reloads bfcache',()=>{
  const src=readFileSync(new URL('../layouts/production.vue',import.meta.url),'utf8'),{descriptor,errors}=parse(src);assert.deepEqual(errors,[])
  const script=compileScript(descriptor,{id:'logout'});assert.deepEqual(compileTemplate({source:descriptor.template.content,filename:'production.vue',id:'logout',compilerOptions:{bindingMetadata:script.bindings}}).errors,[])
- assert.match(src,/<header v-if="scope\?\.allowed\?\.length\|\|scope\?\.manager"/);assert.match(src,/خروج از حساب/);assert.match(src,/clearOperatorDrafts\(\)/);assert.match(src,/navigateTo\(legacyApp.value\?'\/workshop-daily-report':'\/production',\{external:true,replace:true\}\)/);assert.match(src,/event.persisted\)window.location.reload\(\)/)
+ assert.match(src,/<header v-if="scope\?\.allowed\?\.length\|\|scope\?\.manager"/);assert.match(src,/خروج از حساب/);assert.match(src,/clearOperatorDrafts\(\)/);assert.match(src,/<slot v-if="!signedOut"\/>/);assert.match(src,/navigateTo\(legacyApp.value\?'\/workshop-daily-report':'\/production',\{external:true,replace:true\}\)/);assert.match(src,/event.persisted\)window.location.reload\(\)/)
 })
