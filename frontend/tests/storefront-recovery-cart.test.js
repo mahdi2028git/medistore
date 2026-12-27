@@ -22,7 +22,8 @@ test('pilot recovery and customer verification have explicit entry links',()=>{
  assert.match(store,/بازیابی آزمایشی با ایمیل/)
  assert.match(store,/emailAccessEnabled && user.email && user.role==='customer'/)
  assert.match(email,/فقط برای حساب آزمایشی مجاز/)
- assert.match(store,/if\(newSignup&&emailAccessPublic.value/)
+ assert.doesNotMatch(store,/if\(newSignup&&emailAccessPublic.value/)
+ assert.match(store,/EmailOtpEntry v-if="identifierKind==='email'&&emailOtpEnabled&&!emailPasswordMode"/)
 })
 test('email completion preserves safe return path and strips fragment without losing query',async()=>{
  const script=email.slice(email.indexOf('const route=useRoute()'),email.indexOf('</script>'))
