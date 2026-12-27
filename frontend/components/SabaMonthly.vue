@@ -4,6 +4,7 @@ import {rankProducts} from '../shared/product-name-search.mjs'
 import {ref,computed,watch,onMounted,onBeforeUnmount,nextTick,useId} from 'vue'
 import SabaFields from './SabaFields.vue'
 import SabaOrderPlan from './SabaOrderPlan.vue'
+import SabaTargetCalendarBoard from './SabaTargetCalendarBoard.vue'
 import {officialCalendarKnown} from '../shared/saba-period.mjs'
 import {digits,solar,tehranToday,monthDates} from '../shared/saba-survey.mjs'
 import {isPlanningHoliday as isSabaHoliday} from '../shared/saba-order-plan.mjs'
@@ -17,6 +18,8 @@ const props=defineProps(['catalog','snapshot','account','initialShop','initialMo
 const emit=defineEmits(['back'])
 const steps=['ماه و تقویم','کالا و هدف','ظرفیت و منابع','اجزا و برش','ترتیب و هم‌زمانی','مرور و چاپ']
 const step=ref(0),selected=ref(0),shop=ref(props.initialShop||''),month=ref(monthStart(typeof props.initialMonth==='string'?props.initialMonth:'')?.slice(0,7)||tehranToday().slice(0,7)),note=ref(''),pass=ref(''),busy=ref(false),editing=ref(false),saving=ref(''),anchor=ref(null)
+const planView=ref('assign'),targetAssignments=ref([]),targetAssignmentRevision=ref(0),boardDirty=ref(false)
+function onBoardLoaded(state){targetAssignments.value=state.rows;targetAssignmentRevision.value=state.revision}
 const autoMode=ref(false),advanced=ref(false),readOnly=computed(()=>!!props.standalone&&!props.settingsMode)
 function restart(){if(!dirty||confirm('تغییرات ذخیره نشده است. ادامه می‌دهید؟'))reset()}
 function editTarget(event){
@@ -48,6 +51,8 @@ function rememberSession(){if(props.settingsMode&&editing.value&&scope.value)ses
 async function switchScope(){
  if(!selectScope.value||busy.value)return
  if(editing.value&&selectScope.value===scope.value)return
+ if(boardDirty.value&&!confirm('تغییرات برنامه ذخیره نشده است. ماه یا کارگاه را عوض کنیم؟')){selectShop.value=shop.value;selectMonth.value=month.value;return}
+ targetAssignments.value=[];targetAssignmentRevision.value=0;boardDirty.value=false
  rememberSession();reset();shop.value=selectShop.value;month.value=monthStart(selectMonth.value).slice(0,7);selectMonth.value=month.value
  await begin()
 }
@@ -221,7 +226,11 @@ function printPlan(){window.print()}
    </div>
    <template v-if="editing">
     <button v-if="!standalone" type="button" class="back" @click="advanced=!advanced">{{advanced?'بازگشت به نمای برنامه و پیشرفت':'محاسبه تفصیلی ظرفیت و فرمول‌ها'}}</button>
-    <SabaOrderPlan v-if="standalone||!advanced" :key="scope" :data="data" :catalog="catalog" :shop="String(shop)" :public-snapshot="publicSnapshot" :read-only="readOnly" :settings-mode="settingsMode" @saved="onPlanSaved"/>
+    <template v-if="standalone||!advanced">
+     <div v-if="standalone&&!settingsMode" class="calendar-mode" role="group" aria-label="نمایش تقویم تولید"><button type="button" :class="{active:planView==='assign'}" :aria-pressed="planView==='assign'" @click="planView='assign'">چیدن برنامه</button><button type="button" :class="{active:planView==='actual'}" :aria-pressed="planView==='actual'" @click="planView='actual'">نمایش تولید</button></div>
+     <SabaTargetCalendarBoard v-if="standalone&&!settingsMode" v-show="planView==='assign'" :key="'board-'+scope" :shop="String(shop)" :month="month" @loaded="onBoardLoaded" @dirty="boardDirty=$event"/>
+     <SabaOrderPlan v-if="!standalone||settingsMode||planView==='actual'" :key="scope" :data="data" :catalog="catalog" :shop="String(shop)" :public-snapshot="publicSnapshot" :read-only="readOnly" :settings-mode="settingsMode" :target-assignments="targetAssignments" :target-assignment-revision="targetAssignmentRevision" @saved="onPlanSaved"/>
+    </template>
     <template v-else>
     <p>کارگاه {{fa(shop)}} · {{fa(month)}} · {{fa(data.days.length)}} روز کار</p>
     <SabaSearchCombobox v-if="step===1" :id="productPickerId" :query="productQuery" :options="productOptions.map(g=>({code:String(g.code),name:g.name,unit:g.basis}))" label="افزودن مدل تولیدی" placeholder="نام، کد یا مدل کالا" @query="productQuery=$event" @select="g=>{add(g.code);productQuery=''}" @clear="productQuery=''"/>
@@ -338,4 +347,4 @@ summary{cursor:pointer;color:#155a52;padding:8px;font-weight:bold}
 .standalone-selectors{background:#edf6f3;border:1px solid #d5e7e2;border-radius:15px;padding:12px;align-items:end;grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:14px}.standalone-selectors label{font-weight:700;color:#25564f;margin:0}.standalone-selectors .buttons{margin:0}.standalone-selectors input,.standalone-selectors select{border:1px solid #bdd6ce;border-radius:9px;padding:8px;min-height:44px;background:white}.standalone-selectors button{min-height:44px;margin:0;border-radius:9px}@media(max-width:600px){.standalone-selectors{grid-template-columns:1fr 1fr;padding:8px}.standalone-selectors .buttons{grid-column:1/-1}}
 
 .standalone-selectors label,.standalone-selectors input,.standalone-selectors select{min-width:0;box-sizing:border-box}.standalone-selectors input[dir=ltr]{text-align:center;direction:ltr;unicode-bidi:isolate}.standalone-selectors small{font-size:.72rem;color:#90651c;font-weight:500;overflow-wrap:anywhere}@media(max-width:600px){.standalone-selectors{grid-template-columns:repeat(2,minmax(0,1fr))}}
-</style>
+.calendar-mode{display:flex;gap:6px;padding:6px;background:#e8f3f0;border-radius:12px;width:fit-content;max-width:100%;margin-bottom:10px}.calendar-mode button{min-height:44px;margin:0;padding:7px 16px;border:0;border-radius:9px;background:transparent;color:#225c57;font-weight:700;font:inherit}.calendar-mode button.active{background:#176e64;color:#fff;box-shadow:0 2px 6px #235b4c30}</style>
