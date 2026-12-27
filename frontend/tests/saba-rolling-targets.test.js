@@ -1,0 +1,24 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {rollingProgress,nextRecurringForecast,proposedCutBuffer} from '../shared/saba-rolling-targets.mjs'
+import {manualTargetSchedule} from '../shared/saba-product-targets.mjs'
+test('remaining based on known actual, missing report not zero; exact integer catchup',()=>{
+ const s=manualTargetSchedule([{code:'4010001',unit:'ست',quantity:10000}],'1405/10',[]),r=s.rows[0]
+ const p=rollingProgress(r,s.days,'1405/10/05',[{code:r.code,unit:r.unit,date:'1405/10/01',quantity:3200}])
+ assert.equal(p.actual,3200);assert.equal(p.remaining,6800);assert.ok(p.missingDays.includes('1405/10/05'));assert.equal(p.partial,true);assert.equal(p.catchup.reduce((n,d)=>n+d.qty,0),6800);assert.ok(p.catchup.every(d=>d.date>'1405/10/05'))
+ assert.equal(rollingProgress(r,s.days,'1405/10/05',[]).remaining,null)
+ assert.equal(rollingProgress(r,null,'1405/10/05',[]).daysRemaining,null)
+})
+test('next month forecast from previous complete order months only, same code/unit/shop',()=>{
+ const r={code:'4010001',unit:'ست',manual:5000},h=[{workshop:'1',product_code:r.code,unit:r.unit,month:'1405/09',ordered_quantity:100,source_as_of:'1405/10/01'},{workshop:'1',product_code:r.code,unit:r.unit,month:'1405/08',ordered_quantity:200,source_as_of:'1405/10/01'},{workshop:'1',product_code:r.code,unit:r.unit,month:'1405/10',ordered_quantity:1,source_as_of:'1405/10/01'}]
+ assert.equal(nextRecurringForecast(r,'1','1405/10','1405/10/05',h).quantity,150)
+ assert.equal(nextRecurringForecast(r,'2','1405/10','1405/10/05',h).source,'recurring-scenario')
+})
+test('cut buffer only exact shared direct cut coefficients; unknown stock not zero',()=>{
+ const row={code:'4010001',unit:'ست'},forecast={month:'1405/11',quantity:190}
+ const variant={productCode:row.code,scope:'whole-product',outputQuantity:'10',materials:[{code:'2040001',name:'برش گان',unit:'عدد',quantity:'10'},{code:'2050001',name:'برش شلوار',unit:'عدد',quantity:'20'}]}
+ const b=proposedCutBuffer(row,forecast,{variants:[variant],sourceDate:'1405/10/02'})
+ assert.equal(b.status,'proposed');assert.equal(b.stockKnown,false);assert.equal(b.components[1].quantity,b.components[0].quantity*2)
+ assert.equal(proposedCutBuffer(row,forecast,{variants:[variant,{...variant,materials:[{...variant.materials[0],quantity:'20'}]}]}).status,'unknown')
+ assert.equal(proposedCutBuffer(row,forecast,{variants:[]}).status,'unknown')
+})
