@@ -15,7 +15,7 @@ export function rollingProgress(row,dates,today,events,partial=false){
 }
 export function nextRecurringForecast(row,shop,month,today,history){
  const next=nextTargetMonth(month),allowed=new Set(previousCapacityMonths(month)),seen=new Set()
- const matches=(history??[]).filter(h=>String(h.workshop)===String(shop)&&String(h.product_code)===String(row.code)&&h.unit===row.unit&&allowed.has(h.month)&&solar(h.source_as_of)===h.source_as_of&&h.source_as_of<=today&&Number.isSafeInteger(h.ordered_quantity)&&h.ordered_quantity>=0&&!seen.has(h.month)&&seen.add(h.month))
+ const matches=(history??[]).filter(h=>String(h.workshop)===String(shop)&&String(h.product_code)===String(row.code)&&h.unit===row.unit&&allowed.has(h.month)&&h.month<today.slice(0,7)&&solar(h.source_as_of)===h.source_as_of&&h.source_as_of<=today&&Number.isSafeInteger(h.ordered_quantity)&&h.ordered_quantity>=0&&!seen.has(h.month)&&seen.add(h.month))
  if(matches.length)return {month:next,quantity:Math.round(matches.reduce((n,h)=>n+h.ordered_quantity,0)/matches.length),source:'historical-orders',months:matches.map(h=>h.month).sort(),asOf:matches.map(h=>h.source_as_of).sort().at(-1)}
  return {month:next,quantity:Number.isSafeInteger(row.manual)&&row.manual>=0?row.manual:null,source:'recurring-scenario',months:[]}
 }
@@ -62,4 +62,16 @@ export function reconciledRollingEvents(rows,shop,month,today){
   if(!source){partial=true;continue}events.push({...g,quantity:sources.get(source)})
  }
  return {events,partial}
+}
+
+// Recurring candidates outside the current baseline: exact eligible products
+// only, at least two distinct completed production-order months; not commitments.
+export function outsideRecurringForecasts(catalog,stored,shop,month,today,history){
+ const taken=new Set((stored??[]).map(r=>String(r.code)+'|'+r.unit)),out=[]
+ for(const g of catalog??[]){
+  if(!g.eligible||String(g.shop)!==String(shop)||!['عدد','ست'].includes(g.basis)||taken.has(String(g.code)+'|'+g.basis))continue
+  const r={code:String(g.code),name:g.name,unit:g.basis},forecast=nextRecurringForecast(r,shop,month,today,history)
+  if(forecast.source==='historical-orders'&&forecast.months.length>=2&&forecast.quantity>0)out.push({...r,...forecast})
+ }
+ return out.sort((a,b)=>a.code.localeCompare(b.code))
 }
