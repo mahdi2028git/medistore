@@ -11,6 +11,8 @@ test('explicit month baseline suppresses legacy regular historical forecast but 
  assert.equal(p.result[0].demand.target,null);assert.ok(p.result[0].demand.prior);assert.ok(p.result[0].byDay.every(d=>d.finish===null))
  assert.equal(orderTarget({...r,manualBaseline:true,submitted:true,regular:20,special:5,freeFinished:0},history,19).target,25)
  assert.equal(orderTarget({...r,manualBaseline:true,manualTarget:100},history,19).target,100)
+ const exact=orderTarget({...r,manualBaseline:true,manualTarget:100,programDemand:125},history,19);assert.equal(exact.target,100);assert.equal(exact.commercialTarget,125);assert.equal(exact.manualRisk,true)
+ assert.equal(orderTarget({...r,manualTarget:100,programDemand:125},history,19).target,125)
  assert.ok(orderTarget(r,history,19).target>0)
 })
 test('baseline export only saved active and planning rows, ignoring historical/demand overlay; all periods sum exactly',()=>{

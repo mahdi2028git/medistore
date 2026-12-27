@@ -65,7 +65,7 @@ export function orderTarget(row,history=[],days){
  // or gross commercial requirement is never reduced; historical forecasts yield.
  const recorded=row.submitted===true&&base.target!==null?base.target:null,program=quantity(row.programDemand,Number.MAX_SAFE_INTEGER)
  const demand=recorded===null?program:program===null?recorded:Math.max(recorded,program)
- return {...base,netConfirmed:program===null?base.netConfirmed:false,manualTarget:manual,commercialTarget:demand,target:demand===null?manual:Math.max(manual,demand),manualRisk:demand!==null&&manual<demand,source:'هدف تولید تعیین‌شده',reason:demand!==null&&manual<demand?'هدف مدیر کمتر از نیاز سفارش تأییدشده است؛ نیاز سفارش حفظ شد.':row.submitted===true&&base.target===null?'اطلاعات بازرگانی ناقص است؛ هدف مدیر ثبت شده ولی تعهد تحویل معلوم نیست.':'هدف تولید مدیر؛ سفارش مشتری محسوب نمی‌شود.'}
+ return {...base,netConfirmed:program===null?base.netConfirmed:false,manualTarget:manual,commercialTarget:demand,target:row.manualBaseline===true?manual:demand===null?manual:Math.max(manual,demand),manualRisk:demand!==null&&manual<demand,source:'هدف تولید تعیین‌شده',reason:demand!==null&&manual<demand?(row.manualBaseline===true?'هدف پایه ثابت است؛ نیاز سفارش مازاد جداگانه بررسی می‌شود.':'هدف مدیر کمتر از نیاز سفارش تأییدشده است؛ نیاز سفارش حفظ شد.'):row.submitted===true&&base.target===null?'اطلاعات بازرگانی ناقص است؛ هدف مدیر ثبت شده ولی تعهد تحویل معلوم نیست.':'هدف تولید مدیر؛ سفارش مشتری محسوب نمی‌شود.'}
 }
 export function bufferTarget(row,target,days){
  const daily=target===null||!days?null:target/days
