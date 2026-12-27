@@ -55,6 +55,7 @@ function baseOrderTarget(row,history=[],days){
  // Draft or partial commercial entry cannot be silently ignored in favour of
  // history. A confirmed zero in each field is a legitimate demand of zero.
  if(present(row.regular)||present(row.special))return {prior,target:null,source:'با‌زرگانی تأیید نشده',reason:'اعداد بازرگانی را تأیید کنید یا هر دو را خالی بگذارید.'}
+ if(row.manualBaseline===true)return {prior,target:null,source:'خارج از هدف تعیین‌شده',reason:'سابقه فقط برای بررسی ظرفیت محفوظ است؛ هدف مستمر جدید ایجاد نمی‌شود.'}
  return prior?{prior,source:prior.source,target:prior.value,netConfirmed:false,reason:'برنامه موقت از ماه‌های دارای سفارش تولید؛ ماه بدون داده صفر فرض نشده و سفارش مشتری قطعی نیست.'}:{prior:null,source:'بدون داده',target:null,reason:'سفارش بازرگانی و سفارش تولید ماه قبل موجود نیست.'}
 }
 export function orderTarget(row,history=[],days){
@@ -97,7 +98,7 @@ export function computeOrderPlan(plan,start,history=[],receipts=[]){
   const code=String(row.code||''),unit=row.unit
   if(!code||seen.has(code)||!['عدد','ست'].includes(unit))continue
   seen.add(code)
-  const demand=orderTarget(row,history,days.length),buffer=bufferTarget(row,demand.target,days.length)
+  const demand=orderTarget({...row,manualBaseline:plan.manualBaseline===true||row.manualBaseline===true},history,days.length),buffer=bufferTarget(row,demand.target,days.length)
   const opening=quantity(row.openingCut)
   // Cut stock is measured in ready-to-sew equivalent finished units; do not
   // derive set equivalents from individual components or count WIP twice.
