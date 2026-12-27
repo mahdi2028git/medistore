@@ -26,7 +26,8 @@ jobs:
           const b=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined,args:['--no-sandbox']})
           try{
             for(const [path,width,emailEnabled] of [['/login',375,true],['/panel-login',1366,false]]){
-              const page=await b.newPage({viewport:{width,height:900}})
+              const context=await b.newContext({viewport:{width,height:900},serviceWorkers:'block'})
+              const page=await context.newPage()
               const intercepted=[]
               // No real recipient, no live OTP/provider calls or login/registration writes.
               await page.route('**/api/**',async route=>{
@@ -50,7 +51,7 @@ jobs:
               const layout=await page.evaluate(()=>[document.documentElement.clientWidth,document.documentElement.scrollWidth])
               assert.ok(layout[1]<=layout[0]+1,'Page overflow: '+layout)
               assert.deepEqual(intercepted,emailEnabled?['/api/customer-sms/start','/api/customer-email/auth-start']:['/api/customer-sms/start'])
-              await page.close()
+              await context.close()
               console.log('Verified mocked fallback at '+path+' '+width)
             }
           }finally{await b.close()}

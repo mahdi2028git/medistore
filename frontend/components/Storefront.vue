@@ -149,7 +149,7 @@ function smsUnavailable(){
  if(emailOtpChecked.value&&!emailOtpEnabled.value){phonePassword();deliveryFallback.value+=' ورود ایمیلی نیز در دسترس نیست؛ با رمز قبلی حساب وارد شوید.'}
  else{identifierKind.value='phone-fallback';fallbackEmail.value=''}
 }
-watch([emailOtpChecked,emailOtpEnabled],([checked,enabled])=>{if(checked&&!enabled&&identifierKind.value==='phone-fallback'){phonePassword();deliveryFallback.value='ارسال پیامک و کد ایمیلی فعلاً ممکن نیست؛ با رمز قبلی حساب وارد شوید.'}})
+watch([emailOtpChecked,emailOtpEnabled],([checked,enabled])=>{if(!checked||enabled)return;if(identifierKind.value==='phone-fallback'){phonePassword();deliveryFallback.value='ارسال پیامک و کد ایمیلی فعلاً ممکن نیست؛ با رمز قبلی حساب وارد شوید.'}else if(identifierKind.value==='email'&&!emailPasswordMode.value)emailUnavailable()})
 function fallbackToEmail(){
  const result=classifyCustomerIdentifier(fallbackEmail.value)
  if(result?.kind!=='email'){authMessage.value='ایمیل معتبر را وارد کنید.';return}
