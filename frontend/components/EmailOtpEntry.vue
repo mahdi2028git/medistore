@@ -2,7 +2,7 @@
 import {postCustomerAuth,customerAuthNext} from '../shared/customer-landing.mjs'
 import {workshopLoginReturn} from '../shared/saba-workshop-login.mjs'
 const props=defineProps({email:{type:String,required:true},online:{type:Boolean,default:true},panelMode:Boolean})
-const emit=defineEmits(['busy-change','use-password'])
+const emit=defineEmits(['busy-change','use-password','unavailable'])
 const route=useRoute(),challenge=ref(''),code=ref(''),busy=ref(false),notice=ref(''),error=ref(''),retryAt=ref(0),expiresAt=ref(0),now=ref(Date.now())
 const seconds=computed(()=>Math.max(0,Math.ceil((retryAt.value-now.value)/1000)))
 const expired=computed(()=>!!challenge.value&&expiresAt.value<=now.value)
@@ -17,7 +17,7 @@ async function send(){
   const result=await $fetch('/api/customer-email/auth-start',{method:'POST',body:{email:props.email},retry:0})
   if(!result?.challengeId)throw Error('challenge unavailable')
   challenge.value=result.challengeId;code.value='';now.value=Date.now();expiresAt.value=now.value+result.expiresIn*1000;retryAt.value=now.value+result.retryAfter*1000;notice.value='کد تأیید به ایمیل شما ارسال شد.'
- }catch(err){const status=err?.statusCode??err?.response?.status;if(status===429){now.value=Date.now();retryAt.value=now.value+60000}error.value=status===429?'لطفاً کمی بعد دوباره تلاش کنید.':'ارسال کد ایمیلی انجام نشد. دوباره تلاش کنید یا با رمز عبور وارد شوید.'}
+ }catch(err){const status=err?.statusCode??err?.response?.status;if(status===429){now.value=Date.now();retryAt.value=now.value+60000}error.value=status===429?'لطفاً کمی بعد دوباره تلاش کنید.':'ارسال کد ایمیلی انجام نشد. دوباره تلاش کنید یا با رمز عبور وارد شوید.';if(!status||status>=500||status===403||status===429)emit('unavailable')}
  finally{busy.value=false}
 }
 async function verify(){

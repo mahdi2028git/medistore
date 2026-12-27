@@ -1,0 +1,57 @@
+name: Auth fallback browser check
+on:
+  workflow_run:
+    workflows: ['Nuxt build and Cloudflare deploy']
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Synthetic fallback journey on mobile and desktop
+        run: |
+          set -eu
+          npm install --prefix "$RUNNER_TEMP/auth-fallback" --no-save --package-lock=false playwright-core
+          export PLAYWRIGHT_MODULE="$RUNNER_TEMP/auth-fallback/node_modules/playwright-core/index.mjs"
+          export CHROME_PATH="$(command -v google-chrome || command -v chromium || true)"
+          if [ -z "$CHROME_PATH" ]; then "$RUNNER_TEMP/auth-fallback/node_modules/.bin/playwright-core" install chromium; fi
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict'
+          const {chromium}=await import(process.env.PLAYWRIGHT_MODULE)
+          const b=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined,args:['--no-sandbox']})
+          try{
+            for(const [path,width,emailEnabled] of [['/login',375,true],['/panel-login',1366,false]]){
+              const page=await b.newPage({viewport:{width,height:900}})
+              const intercepted=[]
+              // No real recipient, no live OTP/provider calls or login/registration writes.
+              await page.route('**/api/**',async route=>{
+                const u=new URL(route.request().url()),p=u.pathname
+                const respond=(status,obj)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(obj)})
+                if(p==='/api/customer-sms/status')return respond(200,{enabled:true,resetEnabled:false})
+                if(p==='/api/customer-email/status')return respond(200,{enabled:emailEnabled,publicEnabled:emailEnabled,authEnabled:emailEnabled})
+                if(p==='/api/customer-sms/start'||p==='/api/customer-email/auth-start'){intercepted.push(p);return respond(503,{message:'Synthetic delivery unavailable'})}
+                if(p==='/api/me'||p==='/api/admin/session')return respond(401,{})
+                if(route.request().method()==='POST')return respond(403,{message:'Synthetic test blocks all writes'})
+                return route.continue()
+              })
+              await page.goto('https://meditoos.ir'+path,{waitUntil:'domcontentloaded'})
+              const id=page.getByLabel('ایمیل یا شماره تلفن')
+              await id.waitFor();await id.fill('09111111111');await page.getByRole('button',{name:'ادامه',exact:true}).click()
+              if(emailEnabled){
+                const email=page.getByLabel('ایمیل حساب');await email.waitFor();await email.fill('synthetic@example.invalid');await page.getByRole('button',{name:'ادامه با کد ایمیل',exact:true}).click()
+              }
+              await page.getByRole('button',{name:'ورود با رمز',exact:true}).waitFor()
+              assert.equal(await page.locator('input[autocomplete="current-password"]').count(),1)
+              const layout=await page.evaluate(()=>[document.documentElement.clientWidth,document.documentElement.scrollWidth])
+              assert.ok(layout[1]<=layout[0]+1,'Page overflow: '+layout)
+              assert.deepEqual(intercepted,emailEnabled?['/api/customer-sms/start','/api/customer-email/auth-start']:['/api/customer-sms/start'])
+              await page.close()
+              console.log('Verified mocked fallback at '+path+' '+width)
+            }
+          }finally{await b.close()}
+          JS

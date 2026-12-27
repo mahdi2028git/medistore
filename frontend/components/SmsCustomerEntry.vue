@@ -5,7 +5,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { beginWebOtp } from '../utils/one-time-code.mjs'
 const props=defineProps({linkMode:Boolean,online:{type:Boolean,default:true},embedded:Boolean,embeddedPhone:{type:String,default:''},panelMode:Boolean})
 const route=useRoute()
-const emit=defineEmits(['availability','busy-change','use-email'])
+const emit=defineEmits(['availability','busy-change','use-email','unavailable'])
 const repeat=ref(''),providerUnavailable=ref(false)
 function recover(){
  if(!props.linkMode&&enabled.value&&resetEnabled.value&&!busy.value){
@@ -37,6 +37,7 @@ watch(()=>props.embeddedPhone, value=>{
  reset();done.value=false;recovery.value=false;phone.value=value;expanded.value=true
 },{immediate:true})
 watch(busy,value=>emit('busy-change',value))
+watch([()=>props.embeddedPhone,statusLoaded,enabled],([phone,loaded,ready])=>{if(props.embedded&&phone&&loaded&&!ready&&!recovery.value&&!props.linkMode)emit('unavailable')},{immediate:true})
 watch([()=>props.embeddedPhone,enabled],([value,ready])=>{if(props.embedded&&value&&ready&&!recovery.value&&!challenge.value&&!busy.value)void send()})
 
 function clear(){error.value='';notice.value='';providerUnavailable.value=false}
@@ -63,7 +64,7 @@ async function send(){
   cancelAutofill()
   const status=err.statusCode||err.response?.status
   if(status===429||!status||status>=500){now.value=Date.now();retryAt.value=Math.max(retryAt.value,now.value+60000)}
-  if(!status||status>=500){providerUnavailable.value=true;error.value='ارسال کد پیامکی فعلاً ممکن نیست. شماره واردشده حفظ شده است.'}
+  if(!status||status>=500||status===403||status===429){providerUnavailable.value=true;error.value='ارسال کد پیامکی فعلاً ممکن نیست. شماره واردشده حفظ شده است.';if(props.embedded&&!props.linkMode&&!recovery.value)emit('unavailable')}
   else report(err,'ارسال کد انجام نشد.')
  }finally{password.value='';busy.value=false}
 }
