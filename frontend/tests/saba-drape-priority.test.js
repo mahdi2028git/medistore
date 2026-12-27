@@ -26,6 +26,6 @@ import {readFileSync} from 'node:fs'
 test('board uses shared advisory on default calendar without creating saved assignments; scoped and export consume same helper',()=>{
  const read=p=>readFileSync(new URL(p,import.meta.url),'utf8')
  for(const p of ['../components/SabaTargetCalendarBoard.vue','../components/SabaScopedProductTargets.vue','../shared/saba-manual-baseline-export.mjs'])assert.match(read(p),/advisoryTargetSchedule/)
- const board=read('../components/SabaTargetCalendarBoard.vue');assert.match(board,/!x.assigned/);assert.match(board,/پیشنهادهای ذخیره‌نشده/);assert.match(board,/drape-bar/)
+ const board=read('../components/SabaTargetCalendarBoard.vue');assert.match(board,/!x.assigned/);assert.match(board,/پیشنهادی/);assert.match(board,/drape-bar/)
  const api=read('../server/utils/saba-target-calendar.js');assert.match(api,/receivedWorkshopReports/);assert.match(api,/reconciledRollingEvents/);assert.match(api,/unified.invalid\|\|unified.truncated/)
 })

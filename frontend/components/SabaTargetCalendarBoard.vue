@@ -1,7 +1,7 @@
 <script setup>
 import {computed,ref,onMounted,watch} from 'vue'
 import {advisoryTargetSchedule} from '../shared/saba-drape-priority.mjs'
-import {targetGrid,targetBalance,targetKey,assignmentKey,totalsByUnit,changeTargetAssignment} from '../shared/saba-target-calendar.mjs'
+import {targetGrid,targetBalance,targetKey,assignmentKey,totalsByUnit,changeTargetAssignment,selectedTargetDay} from '../shared/saba-target-calendar.mjs'
 import {normalizeProductName} from '../shared/product-name-search.mjs'
 const props=defineProps({month:String,shop:String})
 const emit=defineEmits(['loaded','dirty'])
@@ -23,13 +23,16 @@ const maxQuantity=computed(()=>chosen.value?(selectedBalance.value?.unallocated?
 const validQuantity=computed(()=>Number.isSafeInteger(quantity.value)&&quantity.value>0&&quantity.value<=maxQuantity.value)
 const days=computed(()=>state.value?targetGrid(props.month,state.value.closed,state.value.today):[])
 const openDays=computed(()=>days.value.filter(d=>d.open))
-const activeDay=computed(()=>date.value||expanded.value)
+const activeDay=computed(()=>expanded.value||date.value)
+const activeCell=computed(()=>days.value.find(d=>d.date===activeDay.value))
 const dayRows=d=>rows.value.filter(r=>r.date===d)
 const rowName=r=>targets.value.find(t=>targetKey(t)===targetKey(r))?.name||r.code+' · هدف تغییر کرده'
 const dayTotals=d=>totalsByUnit(dayRows(d))
 const advisory=computed(()=>state.value?advisoryTargetSchedule({rows:targets.value.length?targets.value:state.value.proposedTargets??[],days:days.value.filter(d=>d.working).map(d=>d.date),today:state.value.today,month:props.month,shop:props.shop,evidence:state.value.drapeEvidence,assignedRows:rows.value}):null)
 const suggestRows=d=>(advisory.value?.rows??[]).flatMap(r=>{const x=r.byDay.find(v=>v.date===d);return x?.qty>0&&!x.assigned?[{code:r.code,name:r.name,unit:r.unit,quantity:x.qty,planningOnly:r.planningOnly,priority:r.priority,provisional:r.provisional}]:[]})
 const suggestTotals=d=>totalsByUnit(suggestRows(d))
+const selectedDayProducts=computed(()=>state.value?selectedTargetDay(activeDay.value,state.value.today,rows.value,suggestRows(activeDay.value),state.value.actualEvents??[],[...targets.value,...(state.value.proposedTargets??[])],state.value.rows):[])
+const rowStatus=r=>r.kind==='saved'?'ذخیره‌شده':r.kind==='draft'?'پیش‌نویس':r.kind==='suggested'?'پیشنهادی':'—'
 const drapeDay=d=>advisory.value?.drape?.daily.find(x=>x.date===d)
 function chooseProposal(r){const t=targets.value.find(x=>targetKey(x)===targetKey(r));if(!t||!canManage.value||!activeDay.value)return;selectTarget(t);date.value=activeDay.value;quantity.value=Math.min(r.quantity,maxQuantity.value)}
 const stats=computed(()=>['عدد','ست'].map(unit=>{
@@ -46,19 +49,19 @@ async function load(force=false){
   const data=await $fetch('/api/planning/saba-target-calendar',{query:{month:props.month,workshop:props.shop},cache:'no-store',retry:0})
   if(id!==epoch)return
   if(data.month!==props.month||data.shop!==props.shop||!Array.isArray(data.rows)||!Array.isArray(data.targets))throw Error('scope')
-  state.value=data;rows.value=data.rows.map(r=>({...r}));resetSelection();emit('loaded',data)
+  state.value=data;rows.value=data.rows.map(r=>({...r}));resetSelection();expanded.value=days.value.find(d=>d.today)?.date||openDays.value[0]?.date||days.value.find(d=>d.date)?.date||'';emit('loaded',data)
  }catch{if(id===epoch)error.value='دریافت برنامه ممکن نشد. دوباره تلاش کنید.'}
  finally{if(id===epoch)busy.value=false}
 }
 onMounted(()=>load(true));watch(()=>[props.month,props.shop],()=>{state.value=null;rows.value=[];load(true)})
-function selectTarget(t){selected.value=targetKey(t);quantity.value=null;editing.value=null;notice.value='';error.value='';if(!date.value||!openDays.value.some(d=>d.date===date.value))date.value=openDays.value[0]?.date||''}
-function selectDay(d){expanded.value=d.date;if(d.open&&canManage.value)date.value=d.date}
+function selectTarget(t){if(selected.value===targetKey(t)&&!editing.value)return;selected.value=targetKey(t);quantity.value=null;editing.value=null;notice.value='';error.value='';if(!date.value||!openDays.value.some(d=>d.date===date.value))date.value=openDays.value[0]?.date||''}
+function selectDay(d){expanded.value=d.date;if(canManage.value)date.value=d.open?d.date:''}
 function change(from,to,n){
- if(!canManage.value||saving.value)return
+ if(!canManage.value||saving.value)return false
  try{
   rows.value=changeTargetAssignment(rows.value,{from,to,quantity:n},targets.value,props.month,state.value.closed,state.value.today)
-  notice.value='پیش‌نویس به‌روز شد؛ برای نگهداری، ذخیره برنامه را بزنید.';error.value='';editing.value=null;quantity.value=null
- }catch(e){error.value=e.message}
+  notice.value='پیش‌نویس به‌روز شد؛ برای نگهداری، ذخیره برنامه را بزنید.';error.value='';editing.value=null;quantity.value=null;return true
+ }catch(e){error.value=e.message;return false}
 }
 function place(d=date.value){
  if(!chosen.value||!validQuantity.value||!d){error.value='کالا، روز کاری و تعداد معتبر را انتخاب کنید.';return}
@@ -68,7 +71,7 @@ function edit(r){if(!canManage.value||r.date<state.value.today)return
  const t=targets.value.find(t=>targetKey(t)===targetKey(r));if(!t){error.value='این هدف دیگر موجود نیست؛ این برنامه را حذف کنید.';return}
  selectTarget(t);editing.value={...r};date.value=r.date;quantity.value=r.quantity;expanded.value=r.date
 }
-function remove(r){if(r.date<state.value.today)return;change(r,null,null)}
+function remove(r){if(r.date<state.value.today)return;if(change(r,null,null))notice.value='تخصیص روز حذف شد؛ هدف ماه تغییر نکرد. برای ثبت حذف، ذخیره برنامه را بزنید.'}
 function dragStart(event,t,from=null){
  if(!canManage.value||saving.value)return event.preventDefault()
  if(from){drag.value={from,code:from.code,unit:from.unit,quantity:from.quantity}}
@@ -76,7 +79,7 @@ function dragStart(event,t,from=null){
  event.dataTransfer?.setData('text/plain','saba-target-assignment');if(event.dataTransfer)event.dataTransfer.effectAllowed=from?'move':'copy'
 }
 function dragOver(event,d){if(!drag.value||!d.open||!canManage.value)return;event.preventDefault();hover.value=d.date;if(event.dataTransfer)event.dataTransfer.dropEffect=drag.value.from?'move':'copy'}
-function drop(event,d){if(!drag.value||!d.open||!canManage.value)return;event.preventDefault();const p=drag.value;change(p.from,{code:p.code,unit:p.unit,date:d.date},p.quantity);expanded.value=d.date;drag.value=null;hover.value=''}
+function drop(event,d){if(!drag.value||!d.open||!canManage.value)return;event.preventDefault();const p=drag.value;if(change(p.from,{code:p.code,unit:p.unit,date:d.date},p.quantity)){expanded.value=d.date;date.value=d.date}drag.value=null;hover.value=''}
 async function save(){
  if(!canManage.value||(!dirty.value&&!state.value?.stale)||saving.value)return
  saving.value=true;error.value='';notice.value=''
@@ -90,7 +93,7 @@ async function save(){
 </script>
 <template>
  <section class="target-board" dir="rtl" aria-label="تقویم برنامه تولید">
-  <header class="board-title"><div><small>کارگاه {{fa(Number(shop))}} · {{period}}</small><p>هدف را انتخاب کنید، تعداد را وارد کنید و روی یک روز کاری بکشید یا تاریخ را انتخاب کنید.</p></div><div class="board-status"><span :class="{draft:dirty}">{{dirty?'پیش‌نویس ذخیره‌نشده':state?.revision?'برنامه ذخیره‌شده':'بدون تخصیص'}}</span><button type="button" class="quiet" :disabled="busy||saving" @click="load()">به‌روزرسانی</button></div></header>
+  <header class="board-title"><div><small>کارگاه {{fa(Number(shop))}} · {{period}}</small><p>هدف و تعداد را انتخاب کنید. روی رایانه کارت را بکشید؛ در گوشی تاریخ را انتخاب و ثبت کنید.</p></div><div class="board-status"><span :class="{draft:dirty}">{{dirty?'پیش‌نویس ذخیره‌نشده':state?.revision?'برنامه ذخیره‌شده':'بدون تخصیص'}}</span><button type="button" class="quiet" :disabled="busy||saving" @click="load()">به‌روزرسانی</button></div></header>
   <p v-if="busy" role="status">در حال دریافت هدف‌ها…</p>
   <p v-if="error" class="alert" role="alert">{{error}}</p><p v-if="notice" class="notice" role="status">{{notice}}</p>
   <template v-if="state&&!busy">
@@ -102,17 +105,17 @@ async function save(){
    <p class="small-note">مانده، سقف تقریبی بر اساس رسیدها و گزارش‌های نهایی تأییدشده موجود است؛ نبود گزارش به معنی تولید صفر نیست. ظرفیت مشترک کارگاه تأیید نشده است.</p>
    <div class="board-layout">
     <aside v-if="canManage&&targets.length" class="target-picker">
-      <div class="picker-top"><h3>هدف‌های ماه</h3><span>{{fa(targets.length)}} قلم</span></div>
+      <div class="picker-top"><div><h3>هدف‌های ماه</h3><p>کالا را انتخاب کنید تا تعداد قابل تخصیص نمایش داده شود.</p></div><span class="picker-count">{{fa(targets.length)}} قلم</span></div>
       <input v-model="query" type="search" aria-label="جستجوی هدف ماهانه" placeholder="نام یا کد کالا">
       <div class="target-list"><button v-for="t in targetList" :key="targetKey(t)" type="button" class="target-card" :class="[tone(t.code),{chosen:targetKey(t)===selected}]" :aria-pressed="targetKey(t)===selected" :draggable="targetKey(t)===selected&&validQuantity&&!saving" @dragstart="dragStart($event,t)" @dragend="drag=null;hover=''" @click="selectTarget(t)">
-        <span>{{t.name}}</span><small>{{t.code}} · {{t.unit}}</small><small v-if="t.planningOnly" class="advisory">فقط هدف برنامه‌ای</small><span class="target-metrics"><span>هدف {{fa(t.quantity)}}</span><span>مانده {{fa(t.unallocated)}}</span></span>
+        <strong class="target-name">{{t.name}}<small v-if="targetKey(t)===selected&&validQuantity" class="drag-grip" aria-hidden="true">⠿</small></strong><span class="target-meta"><bdi>{{t.code}}</bdi><span>{{t.unit}}</span><small v-if="t.planningOnly" class="advisory">هدف برنامه‌ای</small></span><span class="target-metrics"><span>هدف ماه <b>{{fa(t.quantity)}}</b></span><span>ثبت‌شده <b>{{t.actual===null?'—':fa(t.actual)}}</b></span><span>تخصیص <b>{{fa(t.assigned)}}</b></span><span class="target-remaining">مانده <b>{{fa(t.unallocated)}}</b></span></span>
       </button><p v-if="!targetList.length">کالایی یافت نشد.</p></div>
       <div v-if="chosen" class="picker-form">
        <strong>{{editing?'ویرایش تخصیص':'تخصیص جدید'}} · {{chosen.name}}</strong>
        <small>تولید ثبت‌شده: {{chosen.actual===null?'نامشخص':fa(chosen.actual)}} · سقف قابل ورود {{fa(maxQuantity)}} {{chosen.unit}}</small>
        <label>تعداد<input v-model.number="quantity" type="number" inputmode="numeric" min="1" :max="maxQuantity" step="1"></label>
-       <label>روز کاری<select v-model="date"><option value="">انتخاب تاریخ</option><option v-for="d in openDays" :key="d.date" :value="d.date">{{fa(d.n)}} {{period}}</option></select></label>
-       <button type="button" class="primary" :disabled="!validQuantity||!date||saving" @click="place()">{{editing?'تغییر تخصیص':'قرار دادن در تقویم'}}</button>
+       <label>روز کاری<select v-model="date" @change="expanded=date"><option value="">انتخاب تاریخ</option><option v-for="d in openDays" :key="d.date" :value="d.date">{{fa(d.n)}} {{period}}</option></select></label>
+       <button type="button" class="primary" :disabled="!validQuantity||!date||saving" @click="place()">{{editing?'تغییر تخصیص':'قرار دادن در تقویم'}}</button><button v-if="!editing" type="button" class="quiet" @click="selected='';quantity=null">لغو انتخاب</button>
        <button v-if="editing" type="button" class="quiet" @click="editing=null;quantity=null">لغو ویرایش</button>
        <small v-if="validQuantity" class="drag-hint">یا کارت انتخاب‌شده را روی روز بکشید.</small>
       </div>
@@ -122,16 +125,32 @@ async function save(){
       <div class="calendar-grid">
        <template v-for="d in days" :key="d.key">
         <div v-if="d.blank" class="calendar-cell empty" aria-hidden="true"></div>
-        <div v-else class="calendar-cell" :class="{closed:!d.working,past:d.past,today:d.today,focused:activeDay===d.date,drop:hover===d.date}" @dragover="dragOver($event,d)" @dragleave="hover=''" @drop="drop($event,d)">
-         <button type="button" class="day-number" :aria-label="d.date+(d.open?' روز کاری':d.working?' روز گذشته':' تعطیل')" :aria-pressed="activeDay===d.date" @click="selectDay(d)"><b>{{fa(d.n)}}</b><small>{{d.today?'امروز':!d.working?'تعطیل':''}}</small></button>
+        <div v-else class="calendar-cell" :class="{closed:!d.working,past:d.past,today:d.today,focused:activeDay===d.date,drop:hover===d.date}" @dragover="dragOver($event,d)" @dragleave="hover=''" @drop="drop($event,d)" @click="selectDay(d)">
+         <button type="button" class="day-number" :aria-label="d.date+(d.open?' روز کاری':d.working?' روز گذشته':' تعطیل')" :aria-pressed="activeDay===d.date" @click.stop="selectDay(d)"><b>{{fa(d.n)}}</b><small>{{d.today?'امروز':!d.working?'تعطیل':''}}</small></button>
          <div v-if="dayTotals(d.date).length" class="day-totals"><span v-for="t in dayTotals(d.date)" :key="t.unit">{{fa(t.quantity)}} {{t.unit}}</span></div><div v-if="d.open&&suggestTotals(d.date).length" class="day-proposal"><small>پیشنهاد</small><span v-for="t in suggestTotals(d.date)" :key="t.unit">{{fa(t.quantity)}} {{t.unit}}</span></div><div v-if="d.open&&drapeDay(d.date)?.qty" class="drape-bar" :class="{over:drapeDay(d.date).qty>advisory.drape.evidence.daily}" :title="'شان '+fa(drapeDay(d.date).qty)+' از '+fa(advisory.drape.evidence.daily)+' عدد'"><small>شان {{fa(drapeDay(d.date).qty)}} / {{fa(advisory.drape.evidence.daily)}}</small><i><b :style="{width:Math.min(100,drapeDay(d.date).qty*100/advisory.drape.evidence.daily)+'%'}"/></i></div>
-         <div class="day-chips"><button v-for="r in dayRows(d.date).slice(0,3)" :key="assignmentKey(r)" type="button" class="assignment-chip" :class="tone(r.code)" :draggable="canManage&&!d.past&&!saving" :title="rowName(r)+' · '+fa(r.quantity)+' '+r.unit" @click="selectDay(d);edit(r)" @dragstart="dragStart($event,null,r)" @dragend="drag=null;hover=''"><span>{{rowName(r)}}</span><b>{{fa(r.quantity)}}</b></button></div>
-         <button v-if="dayRows(d.date).length>3" type="button" class="more" @click="selectDay(d)">+{{fa(dayRows(d.date).length-3)}}</button>
+         <div class="day-chips"><button v-for="r in dayRows(d.date).slice(0,3)" :key="assignmentKey(r)" type="button" class="assignment-chip" :class="tone(r.code)" :draggable="canManage&&!d.past&&!saving" :title="rowName(r)+' · '+fa(r.quantity)+' '+r.unit" @click.stop="selectDay(d);edit(r)" @dragstart="dragStart($event,null,r)" @dragend="drag=null;hover=''"><span>{{rowName(r)}}</span><b>{{fa(r.quantity)}}</b></button></div>
+         <button v-if="dayRows(d.date).length>3" type="button" class="more" @click.stop="selectDay(d)">+{{fa(dayRows(d.date).length-3)}}</button>
         </div>
        </template>
       </div>
-      <section v-if="activeDay" class="selected-day"><h3>تخصیص‌های {{activeDay.replace(/[0-9]/g,x=>'۰۱۲۳۴۵۶۷۸۹'[+x])}}</h3><p v-if="!dayRows(activeDay).length&&!suggestRows(activeDay).length">برنامه‌ای برای این روز تعیین نشده است.</p>
-       <div v-for="r in dayRows(activeDay)" :key="assignmentKey(r)" class="day-detail" :class="tone(r.code)"><span>{{rowName(r)}} <b>{{fa(r.quantity)}} {{r.unit}}</b></span><div v-if="canManage&&r.date>=state.today"><button type="button" class="quiet" @click="edit(r)">ویرایش / انتقال</button><button type="button" class="quiet danger" @click="remove(r)">حذف</button></div></div><template v-if="suggestRows(activeDay).length"><h4>پیشنهادهای ذخیره‌نشده</h4><div v-for="r in suggestRows(activeDay)" :key="targetKey(r)" class="day-detail proposal-detail"><span>{{r.name}} <b>{{fa(r.quantity)}} {{r.unit}}</b><small>{{r.planningOnly?'هدف برنامه‌ای':r.priority?'اولویت شان':'پیشنهاد'}}</small></span><button v-if="canManage&&!r.provisional" type="button" class="quiet" @click="chooseProposal(r)">انتخاب</button></div></template>
+      <section v-if="activeDay" class="selected-day" aria-live="polite">
+       <div class="selected-heading"><div><h3>محصولات تولیدی روز {{activeDay.replace(/[0-9]/g,x=>'۰۱۲۳۴۵۶۷۸۹'[+x])}}</h3><small>{{activeCell?.past?'سوابق روز گذشته':!activeCell?.working?'تعطیل':'برنامه همین روز'}}</small></div><span class="selected-count">{{fa(selectedDayProducts.length)}} قلم</span></div>
+       <p v-if="!selectedDayProducts.length" class="day-empty">{{activeCell?.past?'تولید یا برنامه ثبت‌شده‌ای برای هدف‌های این روز در دسترس نیست.':!activeCell?.working?'روز تعطیل است.':'برنامه‌ای برای این روز تعیین نشده است.'}}</p>
+       <div v-else class="day-list">
+        <div class="day-list-head" aria-hidden="true"><span>کالا</span><span>مقدار برنامه</span><span v-if="activeDay<=state.today">تولید ثبت‌شده</span><span>نوع برنامه</span><span v-if="canManage">عملیات</span></div>
+        <article v-for="r in selectedDayProducts" :key="targetKey(r)" class="day-product-row" :class="tone(r.code)">
+         <div class="day-product-name"><strong>{{r.name}}</strong><small><bdi>{{r.code}}</bdi> · {{r.unit}}<template v-if="r.planningOnly"> · هدف برنامه‌ای</template></small></div>
+         <div class="day-amount"><small>برنامه</small><b>{{r.plan===null?'—':fa(r.plan)+' '+r.unit}}</b></div>
+         <div v-if="activeDay<=state.today" class="day-amount actual"><small>ثبت‌شده</small><b>{{r.actual===null?'—':fa(r.actual)+' '+r.unit}}</b></div>
+         <div class="day-kind"><span v-if="r.kind" class="kind-chip" :class="r.kind">{{rowStatus(r)}}</span><small v-if="r.proposal?.priority">اولویت شان</small></div>
+         <div v-if="canManage" class="day-actions">
+          <template v-if="r.assignment&&activeDay>=state.today"><button type="button" class="quiet" @click="edit(r.assignment)">ویرایش / انتقال</button><button type="button" class="quiet danger delete-assignment" @click="remove(r.assignment)" :aria-label="'حذف تخصیص روز '+r.name"><span aria-hidden="true">🗑</span> حذف تخصیص روز</button></template>
+          <button v-else-if="r.proposal&&!r.proposal.provisional&&activeCell?.open" type="button" class="quiet" @click="chooseProposal(r.proposal)">تغییر روز / تعداد</button>
+         </div>
+        </article>
+       </div>
+       <small v-if="canManage&&selectedDayProducts.some(r=>r.kind==='suggested')" class="small-note">پیشنهادها هنوز ذخیره نشده‌اند. برای تغییرشان روز و تعداد را انتخاب کنید.</small>
+       <small v-if="canManage&&selectedDayProducts.some(r=>r.assignment)" class="small-note">حذف فقط تخصیص همان روز را برمی‌دارد؛ هدف ماه باقی می‌ماند.</small>
       </section>
       <p v-if="!openDays.length" class="small-note">روز کاری قابل تخصیص در این ماه باقی نمانده یا تقویم تأیید نشده است.</p>
     </div>
@@ -153,4 +172,17 @@ async function save(){
 @media(max-width:900px){.board-layout{grid-template-columns:1fr}.target-list{grid-template-columns:repeat(2,minmax(0,1fr));max-height:195px}.picker-form{grid-template-columns:1fr 1fr}.picker-form strong,.picker-form small{grid-column:1/-1}.picker-form .primary{grid-column:1/-1}.calendar-cell{min-height:84px}}
 @media(max-width:520px){.target-board{padding:8px;border-radius:12px}.calendar-head,.calendar-grid{gap:3px}.calendar-cell{padding:2px;min-height:70px;border-radius:6px}.target-board .day-number{flex-direction:column;font-size:12px;min-height:24px;line-height:1}.day-number small{font-size:8px}.day-totals{font-size:8px;line-height:1.3}.assignment-chip span{display:none}.target-board .assignment-chip{justify-content:center;min-height:15px;padding:1px}.assignment-chip b{font-size:8px}.day-chips{max-height:35px;overflow:hidden}.kpi-values{font-size:10px}.kpi-values b{font-size:13px}}
  .day-proposal{font-size:10px;display:grid;gap:1px;color:#52756c;background:#edf7f0;border:1px dashed #b6d6c1;border-radius:6px;padding:3px}.day-proposal small{font-weight:700}.drape-bar{font-size:9px;color:#24655b}.drape-bar i{display:block;height:4px;background:#dce9e4;border-radius:8px;overflow:hidden}.drape-bar b{display:block;height:100%;background:#259675}.drape-bar.over{color:#a34830}.drape-bar.over b{background:#c76643}.proposal-detail{background:#edf7f0;border-inline-start:4px dashed #7ebd9c}.selected-day h4{margin:10px 0 4px;color:#31664f;font-size:13px}@media(max-width:600px){.day-proposal{font-size:8px;padding:2px}.drape-bar small{font-size:7px}}
-</style>
+
+/* Readable wide calendar, constrained responsive cells and full selected-day list. */
+.target-board{font-family:Vazirmatn,Tahoma,system-ui,sans-serif;font-size:15px;line-height:1.75;padding:clamp(10px,1.8vw,22px)}
+.board-layout{grid-template-columns:minmax(275px,340px) minmax(0,1fr);gap:18px}.board-calendar,.target-picker{min-width:0}.target-picker{padding:14px;gap:12px}
+.picker-top{align-items:flex-start}.picker-top h3,.selected-heading h3{font-size:18px;line-height:1.45;margin:0}.picker-top p{font-size:12px;margin:5px 0;color:#526b70;line-height:1.6}.picker-count,.selected-count{display:inline-flex;white-space:nowrap;align-items:center;padding:4px 10px;background:#dceee7;color:#235e53;border-radius:20px;font-size:12px;font-weight:700}
+.target-list{gap:9px;max-height:520px;scrollbar-width:thin;padding:2px}.target-board .target-card{padding:10px;gap:7px;min-width:0;background:#fff;border:1px solid #d5e5e0;border-inline-start:5px solid var(--accent);box-shadow:0 2px 6px #173f3610}.target-board .target-card.chosen{background:var(--soft)}.target-name{font-size:14px;line-height:1.6;overflow-wrap:anywhere}.target-meta{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11px;color:#577276}.target-meta bdi{direction:ltr;unicode-bidi:isolate;color:#3b5f65}.target-meta .advisory{font-size:11px;background:#fff1d8;padding:1px 5px;border-radius:5px}
+.target-card .target-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 8px;font-size:11px;padding-top:5px;border-top:1px solid #dce7e4}.target-metrics span{display:flex;justify-content:space-between;align-items:baseline;gap:3px;white-space:nowrap}.target-metrics b{font-size:13px;color:#254f53}.target-metrics .target-remaining{color:#17665b;font-weight:700}.picker-form{font-size:14px;padding:12px;gap:10px}
+.board-title p,.small-note{font-size:13px}.board-status>span{font-size:12px}.kpi-values{font-size:13px}.kpi-values b{font-size:17px}
+.calendar-head,.calendar-grid{gap:7px}.calendar-cell{min-height:128px;padding:6px;cursor:pointer}.target-board .day-number{font-size:18px;min-height:36px}.day-number small{font-size:11px}.day-totals,.day-proposal{font-size:12px}.target-board .assignment-chip{font-size:11px;min-height:27px}.assignment-chip b{font-size:12px}.drape-bar{font-size:10px}
+.selected-day{padding:14px;margin-top:16px;border:1px solid #dbe8e4;background:#f7fbfa}.selected-heading{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}.selected-heading small{font-size:12px;color:#53716f}.day-list{display:grid;gap:5px;min-width:0}.day-list-head,.day-product-row{display:flex;align-items:center;gap:12px;min-width:0}.day-list-head{font-size:12px;color:#557176;font-weight:700;padding:0 10px}.day-list-head>span:first-child,.day-product-name{flex:2;min-width:0}.day-list-head>span:not(:first-child),.day-amount,.day-kind,.day-actions{flex:1;min-width:0}.day-product-row{background:#fff;border:1px solid #d9e7e3;border-inline-start:4px solid var(--accent);border-radius:8px;padding:10px}.day-product-name{display:grid;gap:3px}.day-product-name strong{font-size:14px;line-height:1.5;overflow-wrap:anywhere}.day-product-name small,.day-amount small,.day-kind small{font-size:11px;color:#557176}.day-amount{display:grid;gap:1px;color:#225a51}.day-amount b{font-size:16px;white-space:nowrap}.day-amount.actual{color:#2c708a}.day-kind{display:grid;align-content:center;justify-items:start;gap:3px}.kind-chip{display:inline-block;font-size:11px;font-weight:700;border-radius:6px;padding:2px 7px;background:#e4f1ec;color:#205d4b;white-space:nowrap}.kind-chip.draft{background:#fff0d6;color:#805519}.kind-chip.suggested{background:#e8eef8;color:#405b8a}.day-actions{display:flex;flex-wrap:wrap;gap:5px}.day-actions button{margin:0}.day-empty{padding:10px;margin:0;color:#547276;font-size:14px}
+@media(max-width:1100px){.board-layout{grid-template-columns:1fr}.target-list{grid-template-columns:repeat(2,minmax(0,1fr));max-height:310px}.calendar-cell{min-height:100px}}
+@media(max-width:700px){.target-board{font-family:Tahoma,system-ui,sans-serif;font-size:14px}.board-layout{gap:12px}.target-picker{padding:10px}.target-list{gap:6px;max-height:280px}.target-name{font-size:13px}.target-card .target-metrics{grid-template-columns:1fr;gap:2px}.target-metrics span{font-size:11px}.calendar-head,.calendar-grid{gap:4px}.calendar-cell{min-height:82px;padding:2px}.target-board .day-number{font-size:15px;min-height:32px}.day-number small{font-size:9px}.day-totals,.day-proposal{font-size:10px}.target-board .assignment-chip{min-height:18px;padding:1px}.assignment-chip b{font-size:10px}.drape-bar{font-size:9px}.day-list-head{display:none}.day-product-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.day-product-name,.day-actions{grid-column:1/-1}.day-product-name strong{font-size:14px}.day-amount b{font-size:15px}.day-kind{grid-column:1/-1}.selected-heading h3{font-size:16px}.selected-day{padding:10px}}
+@media(max-width:420px){.target-list{grid-template-columns:1fr}.target-card .target-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.calendar-grid{gap:3px}.calendar-cell{min-height:75px}.day-totals,.day-proposal{font-size:9px}.drape-bar small{display:none}}
+.drag-grip{float:left;font-size:19px;color:#1b7569;line-height:1}.target-board .delete-assignment{color:#a03933;border-color:#e4b9b2;background:#fff2ef;min-height:40px}.delete-assignment span{font-size:14px}</style>

@@ -47,7 +47,7 @@ export async function readTargetCalendar(db,shop,month,today,canManage){
   }catch{truncated=true}
  }
  const progress=receiptActuals(receipts,manual.rows,shop,month,today,truncated,heldKeys)
- let acceptedIssue=false,drapeEvidence=null,proposedTargets=[]
+ let acceptedIssue=false,drapeEvidence=null,proposedTargets=[],actualEvents=progress.actualEvents
  // Reuse the same approved/receipt source-separated projection as the scoped
  // target view. Keep the known receipt-only result on incomplete reads.
  if(manual.rows.length&&month<=today.slice(0,7)&&!truncated&&!progress.receiptIssue)try{
@@ -55,7 +55,7 @@ export async function readTargetCalendar(db,shop,month,today,canManage){
   const received=await receivedWorkshopReports(db,names,month,shop,today)
   const unified=unifiedProductionReports({receipts},received,month,shop)
   if(unified.invalid||unified.truncated)acceptedIssue=true
-  else{const accepted=reconciledRollingEvents(unified.rows.filter(r=>!heldKeys.has(targetKey(r))&&progress.targets.some(t=>targetKey(t)===targetKey(r))),shop,month,today);acceptedIssue=accepted.partial;for(const t of progress.targets){if(t.planningOnly)continue;const xs=accepted.events.filter(r=>targetKey(r)===targetKey(t));t.actual=xs.length?xs.reduce((n,r)=>n+r.quantity,0):null}}
+  else{const accepted=reconciledRollingEvents(unified.rows.filter(r=>!heldKeys.has(targetKey(r))&&progress.targets.some(t=>targetKey(t)===targetKey(r))),shop,month,today);acceptedIssue=accepted.partial;actualEvents=[...progress.actualEvents.filter(r=>heldKeys.has(targetKey(r))),...accepted.events];for(const t of progress.targets){if(t.planningOnly)continue;const xs=accepted.events.filter(r=>targetKey(r)===targetKey(t));t.actual=xs.length?xs.reduce((n,r)=>n+r.quantity,0):null}}
  }catch{acceptedIssue=true}
  if(shop==='1'&&manual.revision>0&&month===today.slice(0,7))try{
   const prior=previousCapacityMonths(month),{results}=await db.prepare("SELECT event_id,workshop,receipt_date,source_as_of,product_code,center_code,final_equivalent,source_unit,display_unit,receipt_quantity FROM saba_sepidar_daily_receipts WHERE workshop=? AND receipt_date>=? AND receipt_date<? AND final_equivalent=1 AND product_code LIKE '304%' ORDER BY receipt_date,event_id LIMIT 1501").bind(shop,prior[0]+'/01',month+'/01').all()
@@ -66,7 +66,7 @@ export async function readTargetCalendar(db,shop,month,today,canManage){
   proposedTargets=outsideRecurringForecasts(catalog,[],shop,month,today,results).map(r=>({...r,month,actual:null,planningOnly:false,provisional:true}))
  }catch{}
  const targetRevision=manual.revision,closureRevision=closure?.revision??0
- return {month,shop,today,closed,canManage,targets:progress.targets,proposedTargets,drapeEvidence,receiptIssue:progress.receiptIssue||acceptedIssue,catalogIssue,actualPartial:true,...stored,targetRevision,closureRevision,stale:stored.revision>0&&(stored.savedTargetRevision!==targetRevision||stored.savedClosureRevision!==closureRevision)}
+ return {month,shop,today,closed,canManage,targets:progress.targets,actualEvents,proposedTargets,drapeEvidence,receiptIssue:progress.receiptIssue||acceptedIssue,catalogIssue,actualPartial:true,...stored,targetRevision,closureRevision,stale:stored.revision>0&&(stored.savedTargetRevision!==targetRevision||stored.savedClosureRevision!==closureRevision)}
 }
 export async function saveTargetCalendar(db,shop,month,today,body,current){
  if(!body||!Number.isSafeInteger(body.revision)||body.revision<0||body.revision!==current.revision||body.targetRevision!==current.targetRevision||body.closureRevision!==current.closureRevision)return {conflict:true}
