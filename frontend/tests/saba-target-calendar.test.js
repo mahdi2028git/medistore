@@ -126,3 +126,12 @@ test('drag events carry explicit payload, reject a closed day, then place on a w
  drop(event,{date:today,open:true});assert.deepEqual(calls,[{from:null,to:to(drape,today),n:2760}]);assert.equal(date.value,today);assert.equal(drag.value,null)
  assert.match(src,/حذف تخصیص روز/);assert.match(src,/هدف ماه تغییر نکرد/);assert.match(src,/لغو انتخاب/)
 })
+
+test('monthly goals stay in readable two-column metric rows, with mobile sidebar stacking',()=>{
+ const src=readFileSync(new URL('../components/SabaTargetCalendarBoard.vue',import.meta.url),'utf8')
+ assert.match(src,/class="goal-identity"/);assert.match(src,/class="goal-metrics"/)
+ assert.match(src,/primary-figure remaining-figure/);assert.match(src,/secondary-figure/)
+ assert.match(src,/\.goal-metrics\{display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/)
+ assert.match(src,/\.board-layout\{grid-template-columns:minmax\(275px,340px\) minmax\(0,1fr\)/)
+ assert.match(src,/:draggable="targetKey\(t\)===selected&&validQuantity&&!saving"/)
+})
