@@ -50,7 +50,10 @@ jobs:
               }
               return reply(403,{message:'Synthetic blocked'})
             })
-            await p.goto(base+'/production/targets?month=1405%2F10',{waitUntil:'domcontentloaded'})
+            await p.goto(base+'/production?workshop=1&month=1405%2F10',{waitUntil:'domcontentloaded'})
+            // Client-side navigation avoids anonymous server-page redirect; the real manager UI uses only mocked API data.
+            await p.waitForFunction(()=>!!document.querySelector('#__nuxt')?.__vue_app__?.config.globalProperties.$router)
+            await p.evaluate(()=>document.querySelector('#__nuxt').__vue_app__.config.globalProperties.$router.push('/production/targets?month=1405%2F10'))
             const panel=p.locator('.proforma');await panel.locator('summary').first().click()
             await panel.getByLabel('شماره پیش‌فاکتور').fill('61');await panel.getByLabel('تاریخ شمسی سند').fill('1405/10/01')
             await panel.getByText('پیش‌فاکتور ۶۱ مورخ', {exact:false}).waitFor();assert.equal(writes.length,0)
@@ -60,7 +63,7 @@ jobs:
             assert.ok((await panel.locator('.preview tbody tr').innerText()).includes('۳۰۰'))
             await panel.getByRole('checkbox').check();p.once('dialog',d=>d.accept());await panel.getByRole('button',{name:'افزودن قطعی به هدف ماه'}).click()
             await panel.getByText('اضافه شد.',{exact:false}).waitFor();assert.equal(writes.length,1)
-            assert.ok((await p.locator('.target-cell').first().innerText()).includes('۳۰۰'))
+            await p.waitForFunction(()=>document.querySelector('.target-cell')?.innerText.includes('۳۰۰'))
             const dims=await p.evaluate(()=>[document.documentElement.clientWidth,document.documentElement.scrollWidth]);assert.ok(dims[1]<=dims[0]+1)
             await ctx.close();console.log('Synthetic PDF import checked at '+width)
           }}finally{await b.close()}
