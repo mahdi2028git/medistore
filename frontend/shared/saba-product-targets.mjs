@@ -91,3 +91,29 @@ export function productCapacityEvidence(g,shop,month,today,ranges){
  const sample=peers.flatMap(p=>p.days.map(d=>d.quantity)),peer=sample.length?{daily:Math.floor(Math.min(...sample)),sourceCodes:peers.map(p=>p.code),observations:sample.length,reason:eligible.label,source:'فرمول ساخت ۱۴۰۵/۱۰/۰۲ و رسید تولید مدل مشابه'}:null;
  return {kind:exact?.minimum!=null?'observed':peer?'similar':own.days.length?'single':'unknown', daily:exact?.minimum!=null?Math.floor(exact.minimum):peer?.daily??null,exactObservations:own.days.length,exactSingle:own.days.length===1?own.days[0].quantity:null,peer,minimum:exact?.minimum??null,maximum:exact?.maximum??null};
 }
+
+// User-approved planning-only peer definitions. These never authorize a held
+// master code for orders, actuals, edits or BOM allocation.
+const heldPeers={
+ '3040021':{shop:'1',unit:'عدد',codes:['3040005','3040006'],label:'شان دولایه ساده ۳۸ گرم، ابعاد بزرگ‌تر'},
+ '4100014':{shop:'2',unit:'عدد',codes:['4100008','4110011'],label:'لباس مردانه فیروزه، سایز XXL مشابه'},
+ '4100015':{shop:'2',unit:'عدد',codes:['4110004'],label:'لباس زنانه بهاره، سایز XXL مشابه'},
+ '3030004':{shop:'1',unit:'عدد',codes:['4010006'],label:'کلاه بیمار صورتی ۳۸ گرم، جزء ست',component:true}
+}
+export function heldProgramCapacityCodes(row,shop){const p=heldPeers[row.code];return p?.shop===String(shop)&&p.unit===row.unit?p.codes:[]}
+export function heldProgramCapacityEvidence(row,shop,month,today,ranges){
+ const p=heldPeers[row.code];if(p?.shop!==String(shop)||p.unit!==row.unit)return {kind:'unknown',daily:null}
+ const read=code=>{
+  const unit=p.component?'ست':row.unit,stages=p.component?['set']:String(shop)==='1'?['intermediate','finished']:['finished'],days=new Map()
+  for(const r of ranges??[])if(r.code===code&&r.unit===unit&&stages.includes(r.stage))for(const d of r.days??[])if(d.date<month+'/01'&&d.date<=today)days.set(d.date,(days.get(d.date)??0)+d.quantity)
+  const ds=[...days].map(([date,quantity])=>({date,quantity})),cap=observedCapacityAt({days:ds},month+'/01',today)
+  return {code,observations:ds.length,daily:cap?.minimum!=null?Math.floor(cap.minimum):ds.length===1?Math.floor(ds[0].quantity):null}
+ }
+ const observed=p.codes.map(read).filter(r=>r.daily!==null);if(!observed.length)return {kind:'unknown',daily:null,reason:p.label}
+ const low=Math.min(...observed.map(r=>r.daily)),observations=observed.reduce((n,r)=>n+r.observations,0),sourceCodes=observed.map(r=>r.code)
+ // Formula snapshot 1405/10/02: 4010006 whole-product batch100 uses100
+ // cap cut 2070004. A completed set therefore contains one equivalent cap;
+ // it does not evidence standalone cap manufacturing throughput.
+ if(p.component)return {kind:'component-equivalent',daily:null,componentEquivalent:low,sourceCodes,observations,reason:p.label,source:'فرمول ساخت ۱۴۰۵/۱۰/۰۲، یک برش کلاه در هر ست و رسید نهایی ست'}
+ return {kind:'similar',daily:low,sourceCodes,observations,reason:p.label,source:'حد پایین میانگین نیمه پایین سوابق مدل مشابه؛ تک مشاهده اگر فقط یک روز ثبت شده'}
+}

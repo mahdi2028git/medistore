@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {rollingProgress,nextRecurringForecast,proposedCutBuffer,reconciledRollingEvents} from '../shared/saba-rolling-targets.mjs'
+import {rollingProgress,nextRecurringForecast,proposedCutBuffer,reconciledRollingEvents,outsideRecurringForecasts} from '../shared/saba-rolling-targets.mjs'
 import {manualTargetSchedule} from '../shared/saba-product-targets.mjs'
 test('remaining based on known actual, missing report not zero; exact integer catchup',()=>{
  const s=manualTargetSchedule([{code:'4010001',unit:'ست',quantity:10000}],'1405/10',[]),r=s.rows[0]
@@ -26,4 +26,20 @@ test('cut buffer only exact shared direct cut coefficients; unknown stock not ze
 test('rolling uses off-plan final receipts once, excludes pending and ambiguous sources',()=>{
  const base={workshop:'1',date:'1405/10/01',code:'4010001',unit:'ست',stage:'finished',quantity:3200};const pending={...base,id:'p',date:'1405/10/05',source:'inbox',status:'pending'};const a={...base,id:'h',source:'history',status:'recorded'};const b={...base,id:'w',source:'website',status:'approved'};const x={...base,id:'x',date:'1405/10/05',source:'website',status:'approved'},y={...x,id:'y',source:'google'};
  const result=reconciledRollingEvents([a,a,b,pending,x,y],'1','1405/10','1405/10/06');assert.equal(result.events.length,1);assert.equal(result.events[0].quantity,3200);assert.equal(result.partial,true)
+})
+
+test('recurring products outside monthly baseline require two distinct valid prior months',()=>{
+ const goods=[{code:'4010001',name:'ست',basis:'ست',shop:1,eligible:true},{code:'3010002',name:'گان',basis:'عدد',shop:1,eligible:true},{code:'4010005',name:'ست',basis:'ست',shop:1,eligible:true},{code:'4100001',name:'لباس',basis:'عدد',shop:2,eligible:true},{code:'3040021',name:'نامعتبر',basis:'عدد',shop:1,eligible:false}]
+ const h=goods.flatMap(g=>['1405/08','1405/09'].map(month=>({workshop:g.shop,product_code:g.code,unit:g.basis,month,ordered_quantity:100,source_as_of:'1405/09/29'})))
+ h.splice(h.findIndex(x=>x.product_code==='4010005'),1)
+ const x=outsideRecurringForecasts(goods,[{code:'3010002',unit:'عدد'}],'1','1405/10','1405/10/06',h)
+ assert.deepEqual(x.map(r=>r.code),['4010001']);assert.equal(x[0].quantity,100);assert.equal(x[0].months.length,2)
+})
+
+import {heldProgramCapacityEvidence,heldProgramCapacityCodes,targetPeriods} from '../shared/saba-product-targets.mjs'
+test('held user-approved plan has integer period shares and safe peers only, no standalone cap capacity',()=>{
+ const row={code:'3040021',unit:'عدد',quantity:100},s=manualTargetSchedule([row],'1405/10',[]),p=targetPeriods(s.rows[0],'1405/10','1405/10/06',true);assert.equal(p.decades.reduce((a,b)=>a+b),100)
+ const ranges=[{code:'3040005',unit:'عدد',stage:'intermediate',days:[{date:'1405/08/01',quantity:100},{date:'1405/08/02',quantity:200}]},{code:'3040006',unit:'عدد',stage:'intermediate',days:[{date:'1405/09/01',quantity:40},{date:'1405/09/02',quantity:80}]},{code:'4010006',unit:'ست',stage:'set',days:[{date:'1405/09/01',quantity:500},{date:'1405/09/02',quantity:600}]},{code:'4100008',unit:'عدد',stage:'finished',days:[{date:'1405/09/01',quantity:60}]}]
+ assert.equal(heldProgramCapacityEvidence(row,'1','1405/10','1405/10/06',ranges).daily,40);assert.deepEqual(heldProgramCapacityCodes(row,'2'),[])
+ const cap=heldProgramCapacityEvidence({code:'3030004',unit:'عدد'},'1','1405/10','1405/10/06',ranges);assert.equal(cap.componentEquivalent,500);assert.equal(cap.daily,null);assert.equal(cap.kind,'component-equivalent');assert.equal(heldProgramCapacityEvidence({code:'4100014',unit:'عدد'},'2','1405/10','1405/10/06',ranges).daily,60)
 })

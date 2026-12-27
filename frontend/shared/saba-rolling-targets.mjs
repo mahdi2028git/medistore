@@ -63,3 +63,15 @@ export function reconciledRollingEvents(rows,shop,month,today){
  }
  return {events,partial}
 }
+
+// Recurring candidates outside the current baseline: exact eligible products
+// only, at least two distinct completed production-order months; not commitments.
+export function outsideRecurringForecasts(catalog,stored,shop,month,today,history){
+ const taken=new Set((stored??[]).map(r=>String(r.code)+'|'+r.unit)),out=[]
+ for(const g of catalog??[]){
+  if(!g.eligible||String(g.shop)!==String(shop)||!['عدد','ست'].includes(g.basis)||taken.has(String(g.code)+'|'+g.basis))continue
+  const r={code:String(g.code),name:g.name,unit:g.basis},forecast=nextRecurringForecast(r,shop,month,today,history)
+  if(forecast.source==='historical-orders'&&forecast.months.length>=2&&forecast.quantity>0)out.push({...r,...forecast})
+ }
+ return out.sort((a,b)=>a.code.localeCompare(b.code))
+}
