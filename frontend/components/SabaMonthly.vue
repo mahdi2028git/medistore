@@ -14,12 +14,12 @@ import {withDays} from '../shared/saba-day.mjs'
 import {openMonthlyDraft,monthlyScope} from '../shared/saba-monthly-draft.mjs'
 import {monthStart,pipeline,observations,computeMonth,count} from '../shared/saba-monthly.mjs'
 const productPickerId='monthly-product-'+useId()
-const props=defineProps(['catalog','snapshot','account','initialShop','initialMonth','standalone','settingsMode','publicSnapshot','allowedShops'])
+const props=defineProps(['catalog','snapshot','account','initialShop','initialMonth','standalone','settingsMode','publicSnapshot','allowedShops','statusSnapshot'])
 const emit=defineEmits(['back'])
 const steps=['ماه و تقویم','کالا و هدف','ظرفیت و منابع','اجزا و برش','ترتیب و هم‌زمانی','مرور و چاپ']
 const step=ref(0),selected=ref(0),shop=ref(props.initialShop||''),month=ref(monthStart(typeof props.initialMonth==='string'?props.initialMonth:'')?.slice(0,7)||tehranToday().slice(0,7)),note=ref(''),pass=ref(''),busy=ref(false),editing=ref(false),saving=ref(''),anchor=ref(null)
-const planView=ref(props.publicSnapshot?'actual':'assign'),targetAssignments=ref([]),targetAssignmentRevision=ref(null),boardDirty=ref(false)
-function onBoardLoaded(state){targetAssignments.value=state.rows;targetAssignmentRevision.value=state.revision}
+const planView=ref(props.publicSnapshot?'actual':'assign'),targetAssignments=ref([]),targetAssignmentRevision=ref(null),statusBoard=ref(null),boardDirty=ref(false)
+function onBoardLoaded(state){targetAssignments.value=state.rows;targetAssignmentRevision.value=state.revision;statusBoard.value=state}
 const autoMode=ref(false),advanced=ref(false),readOnly=computed(()=>!!props.standalone&&!props.settingsMode)
 function restart(){if(!dirty||confirm('تغییرات ذخیره نشده است. ادامه می‌دهید؟'))reset()}
 function editTarget(event){
@@ -52,7 +52,7 @@ async function switchScope(){
  if(!selectScope.value||busy.value)return
  if(editing.value&&selectScope.value===scope.value)return
  if(boardDirty.value&&!confirm('تغییرات برنامه ذخیره نشده است. ماه یا کارگاه را عوض کنیم؟')){selectShop.value=shop.value;selectMonth.value=month.value;return}
- targetAssignments.value=[];targetAssignmentRevision.value=null;boardDirty.value=false
+ targetAssignments.value=[];targetAssignmentRevision.value=null;statusBoard.value=null;boardDirty.value=false
  rememberSession();reset();shop.value=selectShop.value;month.value=monthStart(selectMonth.value).slice(0,7);selectMonth.value=month.value
  await begin()
 }
@@ -229,7 +229,7 @@ function printPlan(){window.print()}
     <template v-if="standalone||!advanced">
      <div v-if="standalone&&!settingsMode" class="calendar-mode" role="group" aria-label="نمایش تقویم تولید"><button type="button" :class="{active:planView==='assign'}" :aria-pressed="planView==='assign'" @click="planView='assign'">برنامه‌ریزی</button><button type="button" :class="{active:planView==='actual'}" :aria-pressed="planView==='actual'" @click="planView='actual'">نمایش تولید</button></div>
      <SabaTargetCalendarBoard v-if="standalone&&!settingsMode" v-show="planView==='assign'" :key="'board-'+scope" :shop="String(shop)" :month="month" @loaded="onBoardLoaded" @dirty="boardDirty=$event"/>
-     <SabaOrderPlan v-if="!standalone||settingsMode||planView==='actual'" :key="scope" :data="data" :catalog="catalog" :shop="String(shop)" :public-snapshot="publicSnapshot" :read-only="readOnly" :settings-mode="settingsMode" :target-assignments="targetAssignments" :target-assignment-revision="targetAssignmentRevision" @saved="onPlanSaved"/>
+     <SabaOrderPlan v-if="!standalone||settingsMode||planView==='actual'" :key="scope" :data="data" :catalog="catalog" :shop="String(shop)" :public-snapshot="publicSnapshot" :status-snapshot="statusSnapshot||publicSnapshot" :status-board="statusBoard" :allowed-shops="allowedShops" :read-only="readOnly" :settings-mode="settingsMode" :target-assignments="targetAssignments" :target-assignment-revision="targetAssignmentRevision" @saved="onPlanSaved"/>
     </template>
     <template v-else>
     <p>کارگاه {{fa(shop)}} · {{fa(month)}} · {{fa(data.days.length)}} روز کار</p>
