@@ -1,0 +1,43 @@
+name: Live unified login read-only probe
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/unified-login-readonly-probe.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict'
+          const base='https://meditoos.ir'
+          async function get(path,predicate){
+            let reason='not ready'
+            for(let attempt=0;attempt<8;attempt++){
+              try{
+                const r=await fetch(base+path,{cache:'no-store',signal:AbortSignal.timeout(15000)})
+                const html=await r.text()
+                if(r.ok&&predicate(html))return html
+                reason='status='+r.status+' generic='+html.includes('رمز یا کد تأیید')+' ownerLink='+html.includes('ورود مدیر اصلی با رمز عبور')+' panel='+html.includes('ورود به پنل')
+              }catch(e){reason=e.message}
+              await new Promise(resolve=>setTimeout(resolve,3000))
+            }
+            throw Error(path+' '+reason)
+          }
+          const gate=await fetch(base+'/production?workshop=1&month=1405%2F10',{headers:{Accept:'text/html'},redirect:'manual',cache:'no-store'})
+          assert.equal(gate.status,302)
+          const target=new URL(gate.headers.get('location'),base)
+          assert.equal(target.pathname,'/panel-login')
+          assert.equal(target.searchParams.get('production_return'),'/production?workshop=1&month=1405%2F10')
+          const panel=await get('/panel-login?production_return=%2Fproduction%3Fworkshop%3D1',h=>h.includes('ورود به پنل')&&h.includes('رمز یا کد تأیید')&&!h.includes('ورود مدیر اصلی با رمز عبور'))
+          const store=await get('/login',h=>h.includes('ورود به مدیتوس')&&!h.includes('ورود مدیر اصلی با رمز عبور'))
+          const admin=await get('/dashboard?mode=owner',h=>h.includes('ورود مدیر اصلی با رمز عبور'))
+          const deny=await fetch(base+'/api/admin/session',{cache:'no-store'})
+          assert.equal(deny.status,403)
+          console.log('Generic panel and store login, valid safe return, no owner link, existing verified owner session denied anonymously. No OTP or authentication attempted.')
+          JS
