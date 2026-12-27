@@ -17,7 +17,7 @@ import {stagePeriodMetrics,periodBounds,finalProductionEvents,finalProductionEve
 import SabaProductionTimeline from './SabaProductionTimeline.vue'
 
 const productPickerId='order-plan-product-'+useId()
-const props=defineProps({data:{type:Object,required:true},catalog:{type:Array,required:true},shop:{type:String,required:true},publicSnapshot:Object,readOnly:Boolean,settingsMode:Boolean})
+const props=defineProps({data:{type:Object,required:true},catalog:{type:Array,required:true},shop:{type:String,required:true},publicSnapshot:Object,readOnly:Boolean,settingsMode:Boolean,targetAssignments:Array,targetAssignmentRevision:Number})
 const emit=defineEmits(['saved'])
 const today=tehranToday()
 const start=computed(()=>props.data.start)
@@ -200,7 +200,7 @@ function remaining(target,actual){return target.complete&&actual.complete?Math.m
 function aheadBehind(gap){return gap===null?'وضعیت نامعلوم':gap<0?'عقب از هدف '+f(-gap):gap>0?'جلوتر از هدف '+f(gap):'طبق برنامه'}
 function exportInput(){const last=dates.value.at(-1),asOf=today<start.value?null:today>last?last:today;return {shop:props.shop,month:month.value,start:start.value,calendar:report.value.calendar,closed:plan.value.closed,rows:withActual.value.rows,result:report.value.result,asOf,today,timeline:timeline.value,historyMonth:historicalDay.value}}
 async function selectedExportSheets(m){
- if(explicitBaseline.value){if(!scopedBaseline.value)throw Error('missing baseline');const {manualBaselineSheets}=await import('../shared/saba-manual-baseline-export.mjs');const sheets=manualBaselineSheets({state:scopedBaseline.value,month:month.value,shop:props.shop,today});if(!props.publicSnapshot){const actualOnly=m.productionExport({...exportInput(),rows:[],result:[],historyMonth:true}).find(s=>s.name==='روزانه');if(actualOnly)sheets.push({...actualOnly,name:'سوابق روزانه'})}else{const {publicProductionPlan}=await import('../shared/saba-public-production-export.mjs');const actualOnly=publicProductionPlan({snapshot:props.publicSnapshot,shop:props.shop,month:month.value,today,workingDays:report.value.calendar.all,suppressProposals:true}).find(s=>s.name==='روزانه');if(actualOnly)sheets.push({...actualOnly,name:'سوابق روزانه'})}return sheets}
+ if(explicitBaseline.value){if(!scopedBaseline.value)throw Error('missing baseline');const {manualBaselineSheets}=await import('../shared/saba-manual-baseline-export.mjs');const sheets=manualBaselineSheets({state:scopedBaseline.value,month:month.value,shop:props.shop,today,assignedRows:props.targetAssignments??[],assignmentKnown:props.targetAssignmentRevision!==null});if(!props.publicSnapshot){const actualOnly=m.productionExport({...exportInput(),rows:[],result:[],historyMonth:true}).find(s=>s.name==='روزانه');if(actualOnly)sheets.push({...actualOnly,name:'سوابق روزانه'})}else{const {publicProductionPlan}=await import('../shared/saba-public-production-export.mjs');const actualOnly=publicProductionPlan({snapshot:props.publicSnapshot,shop:props.shop,month:month.value,today,workingDays:report.value.calendar.all,suppressProposals:true}).find(s=>s.name==='روزانه');if(actualOnly)sheets.push({...actualOnly,name:'سوابق روزانه'})}return sheets}
  if(!props.publicSnapshot)return m.productionExport(exportInput())
  const {publicProductionPlan}=await import('../shared/saba-public-production-export.mjs')
  return publicProductionPlan({snapshot:props.publicSnapshot,shop:props.shop,month:month.value,today,workingDays:report.value.calendar.all})
@@ -336,7 +336,7 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
   </section>
   <SabaProductionTimeline v-if="!settingsMode&&!publicSnapshot&&!selectedCell?.closure" :timeline="timeline" :month="month" :shop="shop" :day="day" :busy="timelineBusy" :error="timelineError"/>
   <SabaDailyUrgentTargets v-if="!settingsMode&&!selectedCell?.closure&&day" :month="month" :shop="shop" :day="day"/>
-  <SabaScopedProductTargets :month="month" :shop="shop" :day="day" @baseline="scopedBaseline=$event"/>
+  <SabaScopedProductTargets :month="month" :shop="shop" :day="day" :target-assignments="targetAssignments" :target-assignment-revision="targetAssignmentRevision" @baseline="scopedBaseline=$event"/>
   <SabaForecastPlan v-if="allowLegacyForecast&&!publicSnapshot&&loaded&&!error" :historical="historicalDay" :month="month" :shop="shop" :day="day" :history="history" :receipt-history="receiptHistory" :goods="items.filter(g=>!manualTargets.some(t=>t.code===String(g.code)&&t.unit===g.basis))" :closed="plan.closed"/>
   <SabaCommercialPlan v-if="!publicSnapshot&&(settingsMode||!selectedCell?.closure)" :month="month" :shop="shop" :day="day" :settings-mode="settingsMode" :actual-rows="timeline?.productionReports?.rows??[]"/>
   <div v-if="!settingsMode" class="kpis">
