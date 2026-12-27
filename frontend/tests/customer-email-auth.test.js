@@ -60,12 +60,12 @@ test('explicit email code UI, default password choice, staff gateway only after 
  assert.match(read('../server/utils/customer-email-auth.js'),/getHeader\(event,'origin'\)!=='https:\/\/meditoos.ir'/)
  assert.match(read('../server/utils/customer-email-auth.js'),/httpOnly:true,secure:true,sameSite:'lax'/)
 })
-test('anonymous HTML production request uses existing manager sign in, API callers still denied',async()=>{
+test('anonymous HTML private production target request uses existing manager sign in, API callers still denied',async()=>{
  const source=read('../server/middleware/saba-survey.js').replace(/^import.*\n/gm,'').replace('export default','return')
  const make=Function('defineEventHandler','getRequestURL','getRequestHeader','requireInternalProduction','setHeader','sendRedirect','createError',source)
  const event={context:{}},error=Object.assign(new Error('Sign in'),{statusCode:401}),createError=e=>Object.assign(new Error(e.statusMessage),e)
- const handler=accept=>make(x=>x,()=>({pathname:'/production',search:'?workshop=1&token=secret'}),()=>accept,async()=>{throw error},()=>{},(_e,path,code)=>({path,code}),createError)
- assert.deepEqual(await handler('text/html')(event),{path:'/panel-login?production_return=%2Fproduction%3Fworkshop%3D1',code:302})
+ const handler=accept=>make(x=>x,()=>({pathname:'/production/targets',search:'?workshop=1&token=secret'}),()=>accept,async()=>{throw error},()=>{},(_e,path,code)=>({path,code}),createError)
+ assert.deepEqual(await handler('text/html')(event),{path:'/panel-login?production_return=%2Fproduction%2Ftargets%3Fworkshop%3D1',code:302})
  await assert.rejects(handler('application/json')(event),{statusCode:401})
 })
 

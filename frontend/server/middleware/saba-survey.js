@@ -32,7 +32,15 @@ export default defineEventHandler(async event=>{
   event.context.internalProductionScope={admin:true,manager:true,allowed:['1','2']}
   return
  }
- if(['/production','/dashboard/production','/surveys','/production/reports','/production/calculator','/production/daily-report','/dashboard/saba-daily-report','/dashboard/saba-cutting-daily'].includes(path)){
+ // The hub itself is public ONLY as a report-entry shell. The private page
+ // data APIs and every management/analytics sub-route retain their role checks.
+ if(['/production','/dashboard/production'].includes(path)){
+  try{const scope=await requireInternalProduction(event);if(!scopedWorkshop(scope,getQuery(event).workshop))throw createError({statusCode:403,statusMessage:'دسترسی کارگاه لازم است'})
+   event.context.internalProductionScope=scope;event.context.productionPublicView=false
+  }catch(error){if(![401,403].includes(Number(error?.statusCode)))throw error;delete event.context.internalProductionScope;event.context.productionPublicView=true}
+  setHeader(event,'cache-control','private, no-store');return
+ }
+ if(['/surveys','/production/reports','/production/calculator','/production/daily-report','/dashboard/saba-daily-report','/dashboard/saba-cutting-daily'].includes(path)){
   const scope=await requireInternalProduction(event)
   if(!scopedWorkshop(scope,getQuery(event).workshop))throw createError({statusCode:403,statusMessage:'دسترسی کارگاه لازم است'})
   if(!['/surveys','/production/reports'].includes(path))return

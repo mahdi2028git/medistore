@@ -93,28 +93,20 @@ jobs:
           JS
           )"
           npx wrangler versions deploy "$NEW_VERSION_ID@100%" --yes
-      - name: Verify internal pages deny anonymous visitors
-        run: |
-          for attempt in $(seq 1 8); do
-            status="$(curl --max-time 25 -sS https://meditoos.ir/production -o /tmp/saba-public-calendar.html -w '%{http_code}')"
-            if [ "$status" = 401 ] || [ "$status" = 403 ]; then ! grep -q 'public-calendar' /tmp/saba-public-calendar.html; exit $?; fi
-            sleep 4
-          done
-          exit 1
-      - name: Verify production redirects anonymous browser to existing manager sign-in
+      - name: Verify public production entry does not disclose private calendar
         run: |
           set -eu
           base=https://meditoos.ir
-          url="$base/production?workshop=1&month=1405%2F10"
           for attempt in $(seq 1 8); do
-            result="$(curl --max-time 25 -sS -H 'Accept: text/html' "$url" -o /dev/null -w '%{http_code} %{redirect_url}')"
-            echo "owner gate $result"
-            case "$result" in "302 $base/panel-login?production_return=%2Fproduction%3Fworkshop%3D1"*) break ;; esac
+            status="$(curl --max-time 25 -sS -H 'Accept: text/html' "$base/production?workshop=1&month=1405%2F10" -o /tmp/saba-public-calendar.html -w '%{http_code}')"
+            if [ "$status" = 200 ] && grep -q 'ثبت گزارش تولید روزانه' /tmp/saba-public-calendar.html; then break; fi
             sleep 4
           done
-          case "$result" in "302 $base/panel-login?production_return=%2Fproduction%3Fworkshop%3D1"*) ;; *) exit 1 ;; esac
-          target="${result#* }"
-          curl --fail --max-time 25 -sS "$target" -o /tmp/owner-signin.html
+          test "$status" = 200
+          grep -q 'ثبت گزارش تولید روزانه' /tmp/saba-public-calendar.html
+          grep -q '/panel-login?production_return=%2Fproduction' /tmp/saba-public-calendar.html
+          if grep -Eq '"actualTotals"|"targetRevision"|"targetAssignments"' /tmp/saba-public-calendar.html; then exit 1; fi
+          curl --fail --max-time 25 -sS "$base/panel-login" -o /tmp/owner-signin.html
           grep -q 'ورود به پنل' /tmp/owner-signin.html
           grep -q 'اگر حساب ندارید' /tmp/owner-signin.html
           if grep -q 'ورود مدیر اصلی با رمز عبور' /tmp/owner-signin.html; then exit 1; fi
@@ -142,7 +134,7 @@ jobs:
         run: curl --fail --retry 8 --retry-all-errors --retry-delay 5 https://medistore-nuxt.mahdigithub28.workers.dev/api/products
       - name: Verify production page and private timeline after deployment
         run: |
-          for path in /production /dashboard/production /surveys /production/reports /production/targets /production/hourly-capacity /production/set-capacity /production/settings /production/cost /production/evidence /production/paper-reports /production/management /production/calculator/ /production/calculator-app/ /production/orders /production/review /production/flow /production/cut-formulas /production/report-review /production/capacity-report /production/daily-report /production/team-archive /api/planning/saba-internal-calendar /dashboard/saba-production-settings /dashboard/saba-product-targets '/api/planning/saba-product-targets?workshop=1&month=1405%2F10'; do
+          for path in /surveys /production/reports /production/targets /production/hourly-capacity /production/set-capacity /production/settings /production/cost /production/evidence /production/paper-reports /production/management /production/calculator/ /production/calculator-app/ /production/orders /production/review /production/flow /production/cut-formulas /production/report-review /production/capacity-report /production/daily-report /production/team-archive /api/planning/saba-internal-calendar /dashboard/saba-production-settings /dashboard/saba-product-targets '/api/planning/saba-product-targets?workshop=1&month=1405%2F10'; do
             status="$(curl -sS --max-time 25 -o /tmp/saba-production-smoke.html -w '%{http_code}' "https://meditoos.ir$path")"
             case "$status" in 401|403) ;; *) exit 1 ;; esac
           done
@@ -196,8 +188,9 @@ jobs:
           plan_status="$(curl -sS --max-time 25 -o /tmp/saba-plan-denial.json -w '%{http_code}' "$base/api/admin/saba-commercial-plan?workshop=1&month=1405%2F10")"
           source_status="$(curl -sS --max-time 25 -o /tmp/saba-input-denial.json -w '%{http_code}' "$base/api/admin/saba-commercial-inputs?workshop=1&month=1405%2F10")"
           atp_status="$(curl -sS --max-time 25 -o /tmp/saba-atp-denial.json -w '%{http_code}' "$base/api/admin/saba-customer-capacity-preview?id=00000000-0000-4000-8000-000000000000&revision=1&due=1405%2F10%2F30&urgent=0")"
-          case "$public_status" in 401|403) ;; *) exit 1 ;; esac
-          ! grep -q 'public-calendar' /tmp/saba-calendar-private-check.html
+          test "$public_status" = 200
+          grep -q 'ثبت گزارش تولید روزانه' /tmp/saba-calendar-private-check.html
+          if grep -Eq '"actualTotals"|"targetRevision"|"targetAssignments"' /tmp/saba-calendar-private-check.html; then exit 1; fi
           case "$plan_status" in 401|403) ;; *) exit 1 ;; esac
           case "$source_status" in 401|403) ;; *) exit 1 ;; esac
           case "$atp_status" in 401|403) ;; *) exit 1 ;; esac
@@ -209,7 +202,7 @@ jobs:
             assert.ok(x.status===401||x.status===403||x.statusCode===401||x.statusCode===403)
             for(const privateField of ['plan','targets','orders','context','stock','goods','reference','assignments','lines','earliestFeasibleDate']) assert.ok(!Object.hasOwn(x,privateField))
           }
-          console.log('Anonymous exact plan/source denied; no private data returned; internal calendar denied.')
+          console.log('Anonymous exact plan/source denied; no private data returned; public report shell available.')
           JS
       - name: Verify native workshop report shell and anonymous scope denial
         run: |
