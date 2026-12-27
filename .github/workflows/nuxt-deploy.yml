@@ -117,15 +117,12 @@ jobs:
           curl --fail --max-time 25 -sS "$target" -o /tmp/owner-signin.html
           grep -q 'ورود به پنل' /tmp/owner-signin.html
           grep -q 'اگر حساب ندارید' /tmp/owner-signin.html
+          if grep -q 'ورود مدیر اصلی با رمز عبور' /tmp/owner-signin.html; then exit 1; fi
           if grep -q 'ورود کارکنان' /tmp/owner-signin.html; then exit 1; fi
           curl --fail --max-time 25 -sS "$base/login" -o /tmp/customer-signin.html
           grep -q 'ورود به مدیتوس' /tmp/customer-signin.html
           curl --fail --max-time 25 -sS "$base/dashboard?mode=owner" -o /tmp/owner-password-signin.html
           grep -q 'ورود مدیر اصلی با رمز عبور' /tmp/owner-password-signin.html
-          grep -q 'کد تأیید ارسال نمی‌شود' /tmp/owner-password-signin.html
-          grep -q 'بدون ارسال کد تأیید ایمیل یا پیامک' /tmp/owner-signin.html
-          curl --fail --max-time 25 -sS "$base/login" -o /tmp/store-owner-link.html
-          grep -q 'class="owner-direct-login"' /tmp/store-owner-link.html
       - name: Verify email authentication rejects unsafe origin and invalid body without sending email
         run: |
           set -eu

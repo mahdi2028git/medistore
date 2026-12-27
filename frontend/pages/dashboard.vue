@@ -165,14 +165,14 @@ onBeforeUnmount(()=>{mobileViewport?.removeEventListener('change',onMenuResize);
  <a href="/" class="manager-login-back">بازگشت به فروشگاه</a>
  <img src="/meditoos-icon.png" alt="مدیتوس" width="72" height="72">
  <h1>ورود به پنل مدیریت</h1>
- <h2 class="owner-password-heading">ورود مدیر اصلی با رمز عبور</h2><p>ایمیل حساب و رمز ثابت خود را وارد کنید؛ کد تأیید ارسال نمی‌شود.</p>
+ <p>با حساب مجاز وارد شوید.</p><a class="manager-customer-login" :href="'/panel-login'+(productionReturn?'?production_return='+encodeURIComponent(productionReturn):'')">ادامه با ایمیل یا شماره تلفن</a><h2 class="owner-password-heading">ورود مدیر اصلی با رمز عبور</h2>
  <form @submit.prevent="adminLogin">
  <label>ایمیل مدیر<input v-model.trim="adminEmail" type="email" autocomplete="username" required maxlength="254"></label>
  <label>رمز عبور<input v-model="adminPassword" :type="adminShowPassword?'text':'password'" autocomplete="current-password" required maxlength="128"></label>
  <label class="show-admin-password"><input v-model="adminShowPassword" type="checkbox"> نمایش رمز عبور</label>
  <button :disabled="adminLoginBusy">{{adminLoginBusy?'در حال بررسی…':productionReturn?'ورود به تولیدیار صبا':'ورود به داشبورد'}}</button>
  </form>
- <p><a href="/dashboard/imed-manager/forgot-password.html">بازیابی رمز عبور مدیر</a></p><a class="manager-customer-login" :href="'/panel-login'+(productionReturn?'?production_return='+encodeURIComponent(productionReturn):'')">ورود سایر کاربران با ایمیل یا شماره تلفن</a><p v-if="adminLoginNotice" role="alert">{{adminLoginNotice}}</p>
+ <p><a href="/dashboard/imed-manager/forgot-password.html">بازیابی رمز عبور مدیر</a></p><p v-if="adminLoginNotice" role="alert">{{adminLoginNotice}}</p>
  </section>
 </div>
 <div v-else class="admin-shell">

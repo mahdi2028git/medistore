@@ -28,15 +28,21 @@ test('identity-auth errors return to the correct generic panel, ordinary store r
  assert.match(read('server/middleware/saba-survey.js'),/sendRedirect\(event,'\/panel-login\?production_return='/)
 })
 
-test('main owner can choose the existing password challenge before either customer identifier form',()=>{
- const store=read('components/Storefront.vue'),dashboard=read('pages/dashboard.vue')
- assert.ok(store.indexOf('class="owner-direct-login"')<store.indexOf('class="identifier-form"'))
- assert.match(store,/:href="ownerPanelHref">ورود مدیر اصلی با رمز عبور/)
- assert.match(store,/بدون ارسال کد تأیید ایمیل یا پیامک/)
- assert.ok(dashboard.indexOf('class="owner-password-heading"')<dashboard.indexOf('class="manager-customer-login"'))
- const flow=dashboard.slice(dashboard.indexOf('async function adminLogin()'),dashboard.indexOf('const mobileNav='))
- assert.match(flow,/\/dashboard\/imed-manager\/api\/login\/challenge/)
- assert.match(flow,/PBKDF2/);assert.match(flow,/HMAC/)
- assert.match(flow,/verified\?\.role!=='admin'/)
- assert.doesNotMatch(flow,/otp|email-access/i)
+test('email password is offered before sending code and the owner role requires verified challenge',()=>{
+ const store=read('components/Storefront.vue')
+ assert.match(store,/identifierPhone.value='';emailPasswordMode.value=true/)
+ assert.match(store,/@click="useEmailCode"/)
+ assert.match(store,/await verifiedOwnerPassword\(\$fetch,email.value,password.value\)/)
+ assert.doesNotMatch(store,/ownerPanelHref|ورود مدیر اصلی با رمز عبور/)
+})
+test('generic password only grants owner path after separate verified session; failure retains customer fallback',async()=>{
+ const {verifiedOwnerPassword}=await import('../shared/verified-owner-password.mjs')
+ const {webcrypto}=await import('node:crypto')
+ const calls=[];const challenge={salt:'synthetic-salt',nonce:'a'.repeat(64),iterations:310000}
+ const request=async(path,options)=>{calls.push([path,options]);if(path.endsWith('/challenge'))return challenge;if(path.endsWith('/login'))return {role:'admin'};return {role:'admin'}}
+ assert.equal(await verifiedOwnerPassword(request,'test@example.invalid','synthetic-password',webcrypto),true)
+ assert.equal(calls.length,3);assert.match(calls[1][1].body.proof,/^[a-f0-9]{64}$/);assert.ok(!('password' in calls[1][1].body))
+ assert.equal(await verifiedOwnerPassword(async path=>{if(path.endsWith('/challenge'))return challenge;throw Object.assign(Error('rejected'),{statusCode:401})},'test@example.invalid','synthetic-password',webcrypto),false)
+ await assert.rejects(verifiedOwnerPassword(async path=>{if(path.endsWith('/challenge'))return challenge;if(path.endsWith('/login'))return {role:'admin'};return {role:'customer'}},'test@example.invalid','synthetic-password',webcrypto),/session not confirmed/)
+ await assert.rejects(verifiedOwnerPassword(async()=>{throw Object.assign(Error('limit'),{statusCode:429})},'test@example.invalid','synthetic-password',webcrypto),{statusCode:429})
 })
