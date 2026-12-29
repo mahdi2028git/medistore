@@ -108,7 +108,7 @@ test('date selection has precedence over previous assignment date and mobile day
  const select=Function('expanded','date','canManage','specialBusy','activeDay','specialEditing','resetSpecial',selectSource+';return selectDay')(expanded,date,canManage,{value:false},{value:today},{value:null},()=>{})
  select({date:month+'/01',open:false});assert.equal(expanded.value,month+'/01');assert.equal(date.value,'')
  select({date:month+'/07',open:true});assert.equal(expanded.value,month+'/07');assert.equal(date.value,month+'/07')
- assert.match(src,/selectedDayProducts/);assert.match(src,/محصولات تولیدی روز/);assert.match(src,/day-product-row/)
+ assert.match(src,/selectedDayProducts/);assert.match(src,/برنامه و اهداف روز/);assert.match(read('../components/SabaSelectedDayProduction.vue'),/محصولات تولیدشده/);assert.ok(src.indexOf('<SabaSelectedDayProduction')<src.indexOf('برنامه و اهداف روز'));assert.match(src,/actualRecorded\?'تولید ثبت‌شده'/);assert.match(src,/day-product-row/)
  assert.match(src,/@media\(max-width:700px\)/);assert.match(src,/grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/)
  assert.match(read('../pages/production.vue'),/\.prod.wide\{width:100%;max-width:1680px/)
 })

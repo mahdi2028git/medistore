@@ -24,7 +24,9 @@ const targetList=computed(()=>{const q=normalizeProductName(query.value);return 
 const selectedBalance=computed(()=>chosen.value?balance(chosen.value):null)
 const maxQuantity=computed(()=>chosen.value?(selectedBalance.value?.unallocated??0)+(editing.value?.quantity??0):0)
 const validQuantity=computed(()=>Number.isSafeInteger(quantity.value)&&quantity.value>0&&quantity.value<=maxQuantity.value)
-const days=computed(()=>state.value?targetGrid(props.month,state.value.closed,state.value.today):[])
+const confirmedDays=ref({})
+function rememberActual(x){if(x.shop===props.shop&&x.actual.length)confirmedDays.value={...confirmedDays.value,[x.date]:true}}
+const days=computed(()=>state.value?targetGrid(props.month,state.value.closed,state.value.today).map(d=>({...d,actualRecorded:!!confirmedDays.value[d.date]||(state.value.actualEvents??[]).some(r=>r.date===d.date&&r.quantity>0)})):[])
 const openDays=computed(()=>days.value.filter(d=>d.open))
 const activeDay=computed(()=>expanded.value||date.value)
 const activeCell=computed(()=>days.value.find(d=>d.date===activeDay.value))
@@ -136,18 +138,18 @@ useVisibleLiveRefresh(async()=>{if(!mayRead())return;const id=epoch,revision=sta
       <div class="calendar-grid">
        <template v-for="d in days" :key="d.key">
         <div v-if="d.blank" class="calendar-cell empty" aria-hidden="true"></div>
-        <div v-else class="calendar-cell" :class="{closed:!d.working,past:d.past,today:d.today,focused:activeDay===d.date,drop:hover===d.date}" @dragover="dragOver($event,d)" @dragleave="hover=''" @drop="drop($event,d)" @click="selectDay(d)">
-         <button type="button" class="day-number" :aria-label="d.date+(d.open?' روز کاری':d.working?' روز گذشته':' تعطیل')" :aria-pressed="activeDay===d.date" @click.stop="selectDay(d)"><b>{{fa(d.n)}}</b><small>{{d.today?'امروز':!d.working?'تعطیل':''}}</small></button>
+        <div v-else class="calendar-cell" :class="{closed:!d.working&&!d.actualRecorded,past:d.past,today:d.today,focused:activeDay===d.date,drop:hover===d.date}" @dragover="dragOver($event,d)" @dragleave="hover=''" @drop="drop($event,d)" @click="selectDay(d)">
+         <button type="button" class="day-number" :aria-label="d.date+(d.actualRecorded?' تولید ثبت‌شده':d.open?' روز کاری':d.working?' روز گذشته':' تعطیل')" :aria-pressed="activeDay===d.date" @click.stop="selectDay(d)"><b>{{fa(d.n)}}</b><small>{{d.actualRecorded?'تولید ثبت‌شده':d.today?'امروز':!d.working?'تعطیل':''}}</small></button>
          <div v-if="dayTotals(d.date).length" class="day-totals"><span v-for="t in dayTotals(d.date)" :key="t.unit">{{fa(t.quantity)}} {{t.unit}}</span></div><div v-if="specialRows(d.date).length" class="day-special"><span v-for="t in specialTotals(d.date,'finished')" :key="'s'+t.unit">ویژه {{fa(t.quantity)}} {{t.unit}}</span><span v-for="t in specialTotals(d.date,'intermediate')" :key="'i'+t.unit">میانی {{fa(t.quantity)}} {{t.unit}}</span></div><div v-if="d.open&&suggestTotals(d.date).length" class="day-proposal"><small>پیشنهاد</small><span v-for="t in suggestTotals(d.date)" :key="t.unit">{{fa(t.quantity)}} {{t.unit}}</span></div><div v-if="d.open&&drapeDay(d.date)?.qty" class="drape-bar" :class="{over:drapeDay(d.date).qty>advisory.drape.evidence.daily}" :title="'شان '+fa(drapeDay(d.date).qty)+' از '+fa(advisory.drape.evidence.daily)+' عدد'"><small>شان {{fa(drapeDay(d.date).qty)}} / {{fa(advisory.drape.evidence.daily)}}</small><i><b :style="{width:Math.min(100,drapeDay(d.date).qty*100/advisory.drape.evidence.daily)+'%'}"/></i></div>
          <div class="day-chips"><button v-for="r in dayRows(d.date).slice(0,3)" :key="assignmentKey(r)" type="button" class="assignment-chip" :class="tone(r.code)" :draggable="canManage&&!d.past&&!saving" :title="rowName(r)+' · '+fa(r.quantity)+' '+r.unit" @click.stop="selectDay(d);edit(r)" @dragstart="dragStart($event,null,r)" @dragend="drag=null;hover=''"><span>{{rowName(r)}}</span><b>{{fa(r.quantity)}}</b></button></div>
          <button v-if="dayRows(d.date).length>3" type="button" class="more" @click.stop="selectDay(d)">+{{fa(dayRows(d.date).length-3)}}</button>
         </div>
        </template>
       </div>
-      <SabaSelectedDayProduction v-if="activeDay" :date="activeDay" :shop="shop" :allowed-shops="allowedShops" :enabled="visible"/>
+      <SabaSelectedDayProduction v-if="activeDay" :date="activeDay" :shop="shop" :allowed-shops="allowedShops" :enabled="visible" @loaded="rememberActual"/>
       <section v-if="activeDay" class="selected-day" aria-live="polite">
-       <div class="selected-heading"><div><h3>برنامه و اهداف روز {{activeDay.replace(/[0-9]/g,x=>'۰۱۲۳۴۵۶۷۸۹'[+x])}}</h3><small>{{activeCell?.past?'سوابق روز گذشته':!activeCell?.working?'تعطیل':'برنامه همین روز'}}</small></div><span class="selected-count">{{fa(selectedDayProducts.length+specialDayRows.length)}} ردیف</span></div>
-       <p v-if="!selectedDayProducts.length&&!specialDayRows.length" class="day-empty">{{activeCell?.past?'برنامه یا هدفی برای این روز تعیین نشده است.':!activeCell?.working?'روز تعطیل است.':'برنامه‌ای برای این روز تعیین نشده است.'}}</p>
+       <div class="selected-heading"><div><h3>برنامه و اهداف روز {{activeDay.replace(/[0-9]/g,x=>'۰۱۲۳۴۵۶۷۸۹'[+x])}}</h3><small>{{activeCell?.actualRecorded?'تولید ثبت‌شده':activeCell?.past?'سوابق روز گذشته':!activeCell?.working?'تعطیل':'برنامه همین روز'}}</small></div><span class="selected-count">{{fa(selectedDayProducts.length+specialDayRows.length)}} ردیف</span></div>
+       <p v-if="!selectedDayProducts.length&&!specialDayRows.length" class="day-empty">{{activeCell?.actualRecorded||activeCell?.past?'هدف جداگانه‌ای برای این روز تعیین نشده است.':!activeCell?.working?'روز تعطیل است.':'برنامه‌ای برای این روز تعیین نشده است.'}}</p>
        <div v-if="selectedDayProducts.length" class="day-list">
         <div class="day-list-head" aria-hidden="true"><span>کالا</span><span>مقدار برنامه</span><span v-if="activeDay<=state.today">تولید ثبت‌شده</span><span>نوع برنامه</span><span v-if="canManage">عملیات</span></div>
         <article v-for="r in selectedDayProducts" :key="targetKey(r)" class="day-product-row" :class="tone(r.code)">

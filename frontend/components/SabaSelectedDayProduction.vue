@@ -2,6 +2,7 @@
 import {computed,ref,watch,onBeforeUnmount} from 'vue'
 import {paperStatusLabel} from '../shared/saba-paper-registration.mjs'
 const props=defineProps({date:String,shop:String,allowedShops:Array,enabled:{type:Boolean,default:true}})
+const emit=defineEmits(['loaded'])
 const shops=computed(()=>props.allowedShops?.length?props.allowedShops:[props.shop])
 const filter=ref(props.shop),data=ref(null),busy=ref(false),error=ref(false)
 let seq=0,controller=null
@@ -15,7 +16,7 @@ async function load(background=false){
  const id=++seq;controller?.abort();if(background!==true)data.value=null;error.value=false;busy.value=false
  if(!props.enabled||!props.date||!shops.value.includes(filter.value)&&!(filter.value==='all'&&shops.value.length===2))return
  controller=new AbortController();busy.value=true
- try{const x=await $fetch('/api/planning/saba-selected-day-production',{query:{date:props.date,workshop:filter.value},signal:controller.signal,cache:'no-store',retry:0});if(id!==seq)return;if(x.date!==props.date||x.shop!==filter.value||!Array.isArray(x.actual)||!Array.isArray(x.pending))throw Error();data.value=x}catch{if(id===seq){data.value=null;error.value=true}}finally{if(id===seq)busy.value=false}
+ try{const x=await $fetch('/api/planning/saba-selected-day-production',{query:{date:props.date,workshop:filter.value},signal:controller.signal,cache:'no-store',retry:0});if(id!==seq)return;if(x.date!==props.date||x.shop!==filter.value||!Array.isArray(x.actual)||!Array.isArray(x.pending))throw Error();data.value=x;emit('loaded',x)}catch{if(id===seq){data.value=null;error.value=true}}finally{if(id===seq)busy.value=false}
 }
 watch(()=>[props.date,filter.value,props.enabled],load,{immediate:true})
 onBeforeUnmount(()=>{seq++;controller?.abort()})
