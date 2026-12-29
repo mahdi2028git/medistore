@@ -1,3 +1,4 @@
+import {prepareFinalCutGuard,runFinalCutInsert,finalCutAvailable,finalCutError} from '../../utils/saba-final-cut-guard.js'
 import {savedProductionPlan} from '../../utils/saba-production-settings.js'
 import {readOperatorBom} from '../../utils/saba-operator-bom.js'
 import {tehranToday} from '../../../shared/saba-survey.mjs'
@@ -50,11 +51,12 @@ export default defineEventHandler(async event=>{
   const prior=await db.prepare('SELECT payload FROM saba_daily_inbox WHERE request_id=?').bind(id).first()
   if(prior){if(prior.payload!==payload)fail(409,'شناسه گزارش معتبر نیست.');return {ok:true,receipt:id,status:'pending'}}
   if(!await publicReportRate(db,secret(shop),'submit-'+shop,ip,now,8))fail(429,'سقف ارسال رسیده است؛ کمی بعد تلاش کنید.')
+  const guard=await prepareFinalCutGuard(db,data);if(guard.error)throw finalCutError(guard.error)
   // Atomic per-workshop quota and UUID uniqueness. No actual output or approval write.
   const quota=" AND (SELECT count(*) FROM saba_daily_inbox WHERE received>? AND CASE WHEN json_valid(payload) THEN json_extract(payload,'$.submitterScope') END=?)<?"
   const sql="INSERT INTO saba_daily_inbox(request_id,received,status,payload) SELECT ?,?,'pending',? WHERE 1=1"+quota+quota+" ON CONFLICT(request_id) DO NOTHING"
-  const result=await db.prepare(sql).bind(id,now,payload,now-60,submitterScope,4,now-86400,submitterScope,40).run()
-  if(result?.meta?.changes!==1){const again=await db.prepare('SELECT payload FROM saba_daily_inbox WHERE request_id=?').bind(id).first();if(again?.payload===payload)return {ok:true,receipt:id,status:'pending'};fail(429,'سقف ارسال رسیده است؛ کمی بعد تلاش کنید.')}
+  const result=await runFinalCutInsert(db,sql,[id,now,payload,now-60,submitterScope,4,now-86400,submitterScope,40],guard,id,payload)
+  if(result?.meta?.changes!==1){const again=await db.prepare('SELECT payload FROM saba_daily_inbox WHERE request_id=?').bind(id).first();if(again?.payload===payload)return {ok:true,receipt:id,status:'pending'};if(!again&&guard.items.length&&!await finalCutAvailable(db,guard))throw finalCutError('cut-stock',guard.source.received_date);fail(429,'سقف ارسال رسیده است؛ کمی بعد تلاش کنید.')}
   setResponseStatus(event,202);return {ok:true,receipt:id,status:'pending'}
  }catch(error){if(error?.statusCode)throw error;fail(503,'ثبت گزارش موقتاً ممکن نیست؛ همین گزارش را دوباره امتحان کنید.')}
 })
