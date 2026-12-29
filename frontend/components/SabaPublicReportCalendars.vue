@@ -82,7 +82,7 @@ onMounted(loadCalendar)
 </script>
 <template>
  <main dir="rtl" class="public-report">
-  <header class="report-header"><img src="/meditoos-icon-192.png" width="48" height="48" alt=""><div><p>توسعه تجهیز صبا</p><h1>ثبت گزارش تولید روزانه</h1></div><a v-if="props.showPanelLink" class="panel-link" href="/panel-login?production_return=%2Fproduction">ورود به پنل</a></header>
+  <header class="report-header"><img src="/meditoos-icon-192.png" width="48" height="48" alt=""><div><p>تولیدیار</p><h1>ثبت گزارش تولید روزانه</h1></div><a v-if="props.showPanelLink" class="panel-link" href="/panel-login?production_return=%2Fproduction">ورود به پنل</a></header>
   <div v-if="loading" role="status" class="notice">در حال آماده‌سازی…</div>
   <p v-if="error" role="alert" class="error">{{error}}</p>
   <template v-if="!config">

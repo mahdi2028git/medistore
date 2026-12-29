@@ -15,7 +15,7 @@ onMounted(loadScope)
 </script>
 <template>
  <main class="manage-saba" dir="rtl">
-  <header class="management-header"><small>توسعه تجهیز صبا</small><h1>داشبورد مدیریت تولید</h1></header>
+  <header class="management-header"><small>تولیدیار</small><h1>داشبورد مدیریت تولید</h1></header>
   <p v-if="accessState==='checking'" role="status">بررسی دسترسی…</p>
   <p v-else-if="accessState==='denied'" role="alert">دسترسی مدیر تولید لازم است.</p>
   <p v-else-if="accessState==='error'" role="alert">دریافت اطلاعات ممکن نیست. <button @click="loadScope">تلاش مجدد</button></p>

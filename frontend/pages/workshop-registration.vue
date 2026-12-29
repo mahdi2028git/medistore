@@ -29,7 +29,7 @@ onMounted(load)
 </script>
 <template>
  <main class="registration" dir="rtl">
-  <header><img src="/meditoos-icon.png" alt="" width="44" height="44"><div><small>توسعه تجهیز صبا</small><h1>تکمیل ثبت‌نام پنل</h1></div></header>
+  <header><img src="/meditoos-icon.png" alt="" width="44" height="44"><div><small>تولیدیار</small><h1>تکمیل ثبت‌نام پنل</h1></div></header>
   <p v-if="state==='checking'" role="status">در حال بررسی حساب کاربری…</p>
   <section v-else-if="state==='guest'"><p role="status">در حال انتقال به صفحه ورود…</p><a class="primary" :href="login">ادامه به ورود پنل</a></section>
   <section v-else-if="state==='unregistered'"><h2>درخواست عضویت در تولیدیار صبا</h2><p v-if="name">{{name}}، محل فعالیت خود را انتخاب کنید.</p><form @submit.prevent="submit"><label>محل فعالیت<select v-model="affiliation" required :disabled="busy"><option value="">انتخاب کنید</option><option value="workshop1">کارگاه ۱</option><option value="workshop2">کارگاه ۲</option><option value="office">دفتر / سایر</option></select></label><p>عضویت پس از بررسی و تعیین مسئولیت توسط مدیر فعال می‌شود.</p><button class="primary" :disabled="busy||!affiliation">{{busy?'در حال ثبت…':'ثبت درخواست عضویت'}}</button></form></section>

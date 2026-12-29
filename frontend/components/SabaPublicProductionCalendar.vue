@@ -31,7 +31,7 @@ function setMonth(event){const x=solar(digits(event.target.value).trim()+'/01');
 </script>
 <template>
  <section class="public-calendar" dir="rtl" aria-label="تقویم تولید">
-  <header class="top"><div><p>توسعه تجهیز صبا</p><h2>تقویم تولید</h2></div><label>کارگاه<select v-model="workshop"><option value="1">کارگاه ۱</option><option value="2">کارگاه ۲</option></select></label></header>
+  <header class="top"><div><p>تولیدیار</p><h2>تقویم تولید</h2></div><label>کارگاه<select v-model="workshop"><option value="1">کارگاه ۱</option><option value="2">کارگاه ۲</option></select></label></header>
   <div class="calendar">
    <div class="month"><button @click="changeMonth(-1)" type="button" aria-label="ماه قبل">‹</button><div><h3>{{label}}</h3><input :value="month" @change="setMonth" aria-label="ماه شمسی" dir="ltr"></div><button @click="changeMonth(1)" type="button" aria-label="ماه بعد">›</button></div>
    <div v-if="grid.length" class="grid"><span v-for="(w,i) in weekdays" :key="w" class="weekday" :aria-label="fullWeek[i]">{{w}}</span><template v-for="c in grid" :key="c.key"><span v-if="!c.date" aria-hidden="true" class="blank"></span><button v-else type="button" :class="['day',{selected:c.date===selected,closed:c.closed,today:c.date===today}]" :aria-pressed="c.date===selected" @click="selected=c.date"><strong>{{fa(c.n)}}</strong><small v-if="known">{{c.closed?'تعطیل':'کاری'}}</small><small v-if="c.date===today">امروز</small><small v-if="c.data?.orderedModels!=null" class="count">{{number(c.data.orderedModels)}}<template v-if="monthModels!==null"> از {{number(monthModels)}}</template> محصول</small><small v-if="c.data?.actualTotals?.length" class="record-dot" aria-label="دارای گزارش">●</small></button></template></div>
