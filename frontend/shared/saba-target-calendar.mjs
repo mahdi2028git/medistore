@@ -7,7 +7,7 @@ export const targetKey=r=>[r.code,r.unit].join('|')
 const validQuantity=n=>Number.isSafeInteger(n)&&n>0&&n<=1000000
 const validTarget=r=>r&&typeof r.code==='string'&&/^[34]\d{6}$/.test(r.code)&&units.includes(r.unit)&&typeof r.name==='string'&&Number.isSafeInteger(r.quantity)&&r.quantity>=0&&r.quantity<=1000000
 export function targetCalendarDays(month,closed,today){
- const stops=[...new Set([...(closed??[]),...(month==='1405/10'?['1405/10/01']:[])])]
+ const stops=[...new Set([...(closed??[])])]
  const calendar=monthCalendar(month+'/01',stops,month+'/01')
  return {known:calendar.known,dates:calendar.dates??[],open:calendar.known?(calendar.all??[]).filter(d=>d>=today):[],working:calendar.known?calendar.all??[]:[],closed:stops}
 }
@@ -99,4 +99,18 @@ export function selectedTargetDay(date,today,assigned,suggested,actual,targets,s
  if(date>=today)for(const r of suggested??[]){const x=get(r);if(x.plan===null){x.plan=r.quantity;x.kind='suggested';x.proposal=r}}
  if(date<=today)for(const r of actual??[])if(r.date===date&&Number.isSafeInteger(r.quantity)&&r.quantity>=0){const x=get(r);x.actual=(x.actual??0)+r.quantity}
  return [...map.values()].sort((a,b)=>a.name.localeCompare(b.name,'fa')||a.code.localeCompare(b.code))
+}
+
+// Allocate a total across remaining working days without altering existing rows.
+// A known per-day upper limit is a hard ceiling; absent evidence is an explicitly provisional equal spread.
+export function distributeTargetTotal(rows,target,total,month,closed,today,{from=today,to=month+'/31',dailyLimit=null}={}){
+ if(!validTarget(target)||!validQuantity(total)||total>targetBalance(target,rows,today).unallocated)throw Error('تعداد از مانده هدف بیشتر است یا معتبر نیست.')
+ const taken=new Set(rows.filter(r=>targetKey(r)===targetKey(target)).map(r=>r.date))
+ const dates=targetCalendarDays(month,closed,today).open.filter(d=>d>=from&&d<=to&&!taken.has(d))
+ if(!dates.length)throw Error('روز کاری آزاد برای این کالا وجود ندارد.')
+ if(dailyLimit!==null&&(!validQuantity(dailyLimit)||total>dates.length*dailyLimit))throw Error('تعداد در ظرفیت روزهای انتخابی جا نمی‌شود.')
+ const proposed=spread(total,dates)??[]
+ if(proposed.reduce((n,r)=>n+r.qty,0)!==total)throw Error('تخصیص کامل نشد.')
+ let next=rows.map(r=>({...r}));for(const d of proposed)if(d.qty>0)next=changeTargetAssignment(next,{to:{code:target.code,unit:target.unit,date:d.date},quantity:d.qty},[target],month,closed,today)
+ return next
 }

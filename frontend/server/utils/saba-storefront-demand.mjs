@@ -59,7 +59,7 @@ export async function storefrontMonthDemand(db,shop,month,confirmed){
 // Never combine independent historical rates for different SKUs into an ETA.
 export function historicalWorkdayEstimate(rows,line,month){
  if(!line||!Number.isSafeInteger(line.quantity)||line.quantity<1)return null
- const prior=previousMonths(month,3),working=new Set(prior.flatMap(m=>monthCalendar(m+'/01',m==='1405/10'?['1405/10/01']:[]).all||[]))
+ const prior=previousMonths(month,3),working=new Set(prior.flatMap(m=>monthCalendar(m+'/01',[]).all||[]))
  const amounts=rows.filter(r=>working.has(r.date)&&Number.isSafeInteger(r.quantity)&&r.quantity>0).map(r=>r.quantity).sort((a,b)=>a-b)
  const low=amounts.slice(0,Math.floor(amounts.length/2))
  if(!amounts.length)return null

@@ -29,12 +29,13 @@ function classify(code,name,group,active,saleable){
  if(/^(50\d|801)$/.test(prefix))return ['ملزومات و اموال',null]
  if(prefix==='601')return ['ضایعات',null]
  const rule=families.find(([p,g,re])=>prefix===p&&g===group&&re.test(name))
+ const exactObserved=code==='4200007'&&group==='کیف بیمار'&&/^کیف چرمی هدیه افتتاحیه/.test(name)?2:code==='4300001'&&group==='کاورهای نایلونی'&&/^کاور کفش نایلونی/.test(name)?1:null
  const exactRoll=code==='3100002'&&group==='رول ملحفه'&&name==='رول ملحفه 16 گرم عرض 80 طول 20'
- if((!rule&&!exactRoll)||!/^\d{7}$/.test(code)||/1240\*120/.test(name))return ['نیازمند بررسی',null]
+ if((!rule&&!exactRoll&&!exactObserved)||!/^\d{7}$/.test(code)||/1240\*120/.test(name))return ['نیازمند بررسی',null]
  if(!active)return ['غیرفعال',null]
  // Large patient trousers are explicitly in the shop 1 BOM despite the sales flag.
  if(!saleable&&code!=='3020013')return ['نیازمند بررسی',null]
- return ['محصول تولیدی',exactRoll?2:rule[3]]
+ return ['محصول تولیدی',exactObserved??(exactRoll?2:rule[3])]
 }
 export function plannerCatalog(master,previous,approved){
  const records=new Map(), prior=new Map(previous.map(x=>[x.code,x]))

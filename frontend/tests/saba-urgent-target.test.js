@@ -10,7 +10,8 @@ test('daily urgent is priority within the program, not additional confirmed dema
 })
 test('no historical, holiday or unknown official-calendar editing',()=>{
  assert.equal(urgentDayEditable('1405/10/05','1405/10/06'),false)
- assert.equal(urgentDayEditable('1405/10/01','1405/10/01'),false)
+ assert.equal(urgentDayEditable('1405/10/01','1405/10/01'),true)
+ assert.equal(urgentDayEditable('1405/10/02','1405/10/01'),false)
  assert.equal(urgentDayEditable('1405/10/05','1405/10/05',['1405/10/05']),false)
  assert.equal(urgentDayEditable('1420/01/05','1405/10/05'),false)
 })

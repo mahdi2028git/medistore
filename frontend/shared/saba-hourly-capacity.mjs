@@ -15,7 +15,7 @@ export function observedHourlyRates(receipts,observations){
  return {matched,mismatched,quantity,minutes,rate:matched>=2&&minutes>0?quantity*60/minutes:null}
 }
 export function receiptDaySummary(rows,month){
- const prior=previousMonths(month,3),working=new Set(prior.flatMap(m=>monthCalendar(m+'/01',m==='1405/10'?['1405/10/01']:[]).all||[]))
+ const prior=previousMonths(month,3),working=new Set(prior.flatMap(m=>monthCalendar(m+'/01',[]).all||[]))
  const valid=rows.filter(r=>working.has(r.date)&&Number.isSafeInteger(r.quantity)&&r.quantity>0)
  const sorted=valid.map(r=>r.quantity).sort((a,b)=>a-b),total=sorted.reduce((a,b)=>a+b,0)
  const lower=sorted.slice(0,Math.floor(sorted.length/2))

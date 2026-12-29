@@ -15,7 +15,8 @@ export function monthDays(month){
 // Persian date, evaluated in the same calendar as Tehran's report date.
 const newYearWeekdays=new Map()
 // Calendar Center, University of Tehran: official Iranian calendar editions.
-// https://calendar.ut.ac.ir/ . These lists include national holidays even if
+// https://calendar.ut.ac.ir/ . 1405 edition, Dey verified 2026-12-29 against the published University calendar: 2 and 16 Dey are national holidays; 1 Dey is not.
+// These lists include national holidays even if
 // they coincide with the regular Saba Thursday/Friday closure. Do not treat
 // an unsupported year as if its official calendar were fully known.
 const officialHolidays={

@@ -3,8 +3,8 @@ const units=['عدد','ست']
 export function proposedWorkshopForecast({month,shop,history=[],receiptHistory=[],closed=[],goods=[]}={}){
  const fail={ready:false,rows:[],days:[],totals:[],excludedFractional:0,sourceMonths:[],reason:'invalid-month'}
  if(!['1','2'].includes(String(shop))||typeof month!=='string'||!/^14\d{2}\/\d{2}$/.test(month))return fail
- // Company confirmed 1 Dey 1405 closed (19 workdays including official holidays).
- const closures=[...new Set([...closed,...(month==='1405/10'?['1405/10/01']:[])])]
+ // Use the official calendar and only current workshop closure overrides.
+ const closures=[...new Set([...closed])]
  const sourceMonths=previousMonths(month,3),calendar=monthCalendar(month+'/01',closures,month+'/01');if(!calendar.known||!Array.isArray(calendar.all)||!calendar.all.length)return {...fail,sourceMonths,reason:'calendar-unknown'}
  const rows=[],seen=new Set();let excludedFractional=0
  for(const g of goods){

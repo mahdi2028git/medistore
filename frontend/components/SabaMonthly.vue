@@ -4,6 +4,7 @@ import {rankProducts} from '../shared/product-name-search.mjs'
 import {ref,computed,watch,onMounted,onBeforeUnmount,nextTick,useId} from 'vue'
 import SabaFields from './SabaFields.vue'
 import SabaOrderPlan from './SabaOrderPlan.vue'
+import SabaAllWorkshopsCalendar from './SabaAllWorkshopsCalendar.vue'
 import SabaTargetCalendarBoard from './SabaTargetCalendarBoard.vue'
 import {officialCalendarKnown} from '../shared/saba-period.mjs'
 import {digits,solar,tehranToday,monthDates} from '../shared/saba-survey.mjs'
@@ -14,7 +15,7 @@ import {withDays} from '../shared/saba-day.mjs'
 import {openMonthlyDraft,monthlyScope} from '../shared/saba-monthly-draft.mjs'
 import {monthStart,pipeline,observations,computeMonth,count} from '../shared/saba-monthly.mjs'
 const productPickerId='monthly-product-'+useId()
-const props=defineProps(['catalog','snapshot','account','initialShop','initialMonth','standalone','settingsMode','publicSnapshot','allowedShops','statusSnapshot'])
+const props=defineProps(['catalog','snapshot','account','initialShop','initialMonth','standalone','settingsMode','publicSnapshot','allowedShops','statusSnapshot','initialAll'])
 const emit=defineEmits(['back'])
 const steps=['ماه و تقویم','کالا و هدف','ظرفیت و منابع','اجزا و برش','ترتیب و هم‌زمانی','مرور و چاپ']
 const step=ref(0),selected=ref(0),shop=ref(props.initialShop||''),month=ref(monthStart(typeof props.initialMonth==='string'?props.initialMonth:'')?.slice(0,7)||tehranToday().slice(0,7)),note=ref(''),pass=ref(''),busy=ref(false),editing=ref(false),saving=ref(''),anchor=ref(null)
@@ -45,11 +46,15 @@ const start=computed(()=>monthStart(month.value))
 const scope=computed(()=>monthlyScope(shop.value,start.value))
 if(props.publicSnapshot&&props.standalone&&scope.value){data.value={...initial(),start:start.value,monthlyScope:scope.value,days:monthDates(start.value).filter(day=>!isSabaHoliday(day))};editing.value=true}
 // Session-memory only: never store these drafts unencrypted on this device.
-const sessionDrafts=new Map(),selectShop=ref(shop.value||'1'),selectMonth=ref(month.value)
-const selectScope=computed(()=>monthlyScope(selectShop.value,monthStart(selectMonth.value)))
+const allowAll=computed(()=>props.standalone&&!props.settingsMode&&props.allowedShops?.length===2)
+const allMode=ref(allowAll.value&&props.initialAll===true)
+const sessionDrafts=new Map(),selectShop=ref(allMode.value?'all':shop.value||'1'),selectMonth=ref(month.value)
+const selectScope=computed(()=>monthlyScope(selectShop.value==='all'&&allowAll.value?shop.value||props.allowedShops[0]:selectShop.value,monthStart(selectMonth.value)))
 function rememberSession(){if(props.settingsMode&&editing.value&&scope.value)sessionDrafts.set(scope.value,clone({...data.value,monthlyStep:step.value}))}
 async function switchScope(){
  if(!selectScope.value||busy.value)return
+ if(selectShop.value==='all'&&allowAll.value){allMode.value=true;return}
+ allMode.value=false
  if(editing.value&&selectScope.value===scope.value)return
  if(boardDirty.value&&!confirm('تغییرات ذخیره نشده‌اند. ماه یا کارگاه عوض شود؟')){selectShop.value=shop.value;selectMonth.value=month.value;return}
  targetAssignments.value=[];targetAssignmentRevision.value=null;statusBoard.value=null;boardDirty.value=false
@@ -195,14 +200,14 @@ function printPlan(){window.print()}
   <button v-if="!standalone" class="back" @click="leave">بازگشت به ثبت روزانه</button>
   <h2>{{settingsMode?'تنظیمات برنامه تولید':standalone?'تقویم و برنامه تولید':'دریافت برنامهٔ ماهانه'}}</h2>
   <div v-if="standalone" class="grid standalone-selectors" aria-label="انتخاب ماه و کارگاه">
-   <label>کارگاه<select v-model="selectShop" @change="switchScope" :disabled="busy"><option v-for="allowedShop in (allowedShops||['1','2'])" :key="allowedShop" :value="allowedShop">کارگاه {{fa(allowedShop)}}</option></select></label>
+   <label>کارگاه<select v-model="selectShop" @change="switchScope" :disabled="busy"><option v-if="allowAll" value="all">همه کارگاه‌ها</option><option v-for="allowedShop in (allowedShops||['1','2'])" :key="allowedShop" :value="allowedShop">کارگاه {{fa(allowedShop)}}</option></select></label>
    <label>ماه شمسی<input v-model="selectMonth" dir="ltr" inputmode="text" placeholder="۱۴۰۵/۱۰" @change="switchScope" :disabled="busy"><small v-if="!selectScope" role="status">ماه را مانند ۱۴۰۵/۱۰ وارد کنید.</small></label>
    <div class="buttons"><button type="button" class="back" @click="changeMonth(-1)" :disabled="busy">ماه قبل</button><button type="button" class="back" @click="changeMonth(1)" :disabled="busy">ماه بعد</button></div>
   </div>
   <template v-if="advanced&&!standalone"><b>گام {{fa(step+1)}} از ۶ · {{steps[step]}}</b>
   <progress :value="step+1" max="6"></progress></template>
   <p v-if="note" role="alert">{{note}}</p>
-  <fieldset :disabled="busy">
+  <SabaAllWorkshopsCalendar v-if="allMode&&selectScope" :month="monthStart(selectMonth).slice(0,7)" :allowed-shops="allowedShops" :status-snapshot="statusSnapshot||publicSnapshot"/><fieldset v-else :disabled="busy">
    <div v-if="!editing||(!standalone&&advanced&&step===0)">
     <div v-if="!standalone" class="grid"><label>کارگاه<select v-model="shop" :disabled="editing"><option value="">انتخاب کنید</option><option value="1">کارگاه ۱</option><option value="2">کارگاه ۲</option></select></label>
     <label>ماه شمسی<input :disabled="editing" v-model="month" placeholder="۱۴۰۵/۰۱"></label></div>
@@ -228,7 +233,7 @@ function printPlan(){window.print()}
     <button v-if="!standalone" type="button" class="back" @click="advanced=!advanced">{{advanced?'بازگشت به نمای برنامه و پیشرفت':'محاسبه تفصیلی ظرفیت و فرمول‌ها'}}</button>
     <template v-if="standalone||!advanced">
      <div v-if="standalone&&!settingsMode" class="calendar-mode" role="group" aria-label="نمایش تقویم تولید"><button type="button" :class="{active:planView==='assign'}" :aria-pressed="planView==='assign'" @click="planView='assign'">برنامه‌ریزی</button><button type="button" :class="{active:planView==='actual'}" :aria-pressed="planView==='actual'" @click="planView='actual'">نمایش تولید</button></div>
-     <SabaTargetCalendarBoard v-if="standalone&&!settingsMode" v-show="planView==='assign'" :key="'board-'+scope" :shop="String(shop)" :month="month" :allowed-shops="allowedShops" :visible="planView==='assign'" @loaded="onBoardLoaded" @dirty="boardDirty=$event"/>
+     <SabaTargetCalendarBoard v-if="standalone&&!settingsMode" v-show="planView==='assign'" :key="'board-'+scope" :shop="String(shop)" :month="month" :allowed-shops="allowedShops" :status-snapshot="statusSnapshot||publicSnapshot" :visible="planView==='assign'" @loaded="onBoardLoaded" @dirty="boardDirty=$event"/>
      <SabaOrderPlan v-if="!standalone||settingsMode||planView==='actual'" :key="scope" :data="data" :catalog="catalog" :shop="String(shop)" :public-snapshot="publicSnapshot" :status-snapshot="statusSnapshot||publicSnapshot" :status-board="statusBoard" :allowed-shops="allowedShops" :read-only="readOnly" :settings-mode="settingsMode" :target-assignments="targetAssignments" :target-assignment-revision="targetAssignmentRevision" @saved="onPlanSaved"/>
     </template>
     <template v-else>

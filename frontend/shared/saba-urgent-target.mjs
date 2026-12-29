@@ -5,14 +5,14 @@ import {isSetComponent} from './saba-production-settings.mjs'
 
 export function urgentDayEditable(day,today,closed=[]){
  if(typeof day!=='string'||solar(day)!==day||day<today)return false
- const calendar=monthCalendar(day.slice(0,7)+'/01',[...new Set([...closed,...(day.startsWith('1405/10/')?['1405/10/01']:[])])])
+ const calendar=monthCalendar(day.slice(0,7)+'/01',[...new Set([...closed])])
  return calendar.known&&calendar.all.includes(day)
 }
 // The day-entry picker is deliberately wider than the fixed monthly goal.
 // Only active mapped production models, including explicit component operations,
 // are selectable. Components are never commercial finished-product demand.
 export function dailySpecialCatalog(catalog,shop){
- const final=manualTargetCatalog(catalog,shop).map(g=>({...g,stage:'finished'})),keys=new Set(final.map(g=>g.code+'|'+g.basis))
+ const final=manualTargetCatalog(catalog,shop).map(g=>({...g,stage:g.component?'intermediate':'finished'})),keys=new Set(final.map(g=>g.code+'|'+g.basis))
  const operations=catalog.filter(g=>String(g.shop)===String(shop)&&g.active===true&&g.kind==='محصول تولیدی'&&g.basis==='عدد'&&isSetComponent(shop,g.code)&&!keys.has(g.code+'|'+g.basis))
   .map(g=>({code:String(g.code),name:g.name,group:g.group,kind:g.kind,shop:String(g.shop),active:true,unit:g.unit,model:g.model??null,alternate:g.alternate??null,basis:g.basis,eligible:true,stage:'intermediate'}))
  return [...final,...operations].sort((a,b)=>a.code.localeCompare(b.code))
