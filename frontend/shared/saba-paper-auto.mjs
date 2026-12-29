@@ -16,10 +16,12 @@ function exactGood(catalog,rawCode,rawName){
  const matches=catalog.filter(g=>text&&name(g.name)===text)
  return matches.length===1?matches[0]:null
 }
-const allowedMeta=['power','station','rollCount','rollLengthMeters','lots']
+const allowedMeta=['power','station','rollCount','rollLengthMeters','lots','ocrConfidence','ocrTruncated']
 export function validPaperMeta(meta){
  if(meta==null)return true
  if(typeof meta!=='object'||Array.isArray(meta)||Object.keys(meta).some(k=>!allowedMeta.includes(k)))return false
+ if(meta.ocrConfidence!==undefined&&(!Number.isFinite(meta.ocrConfidence)||meta.ocrConfidence<0||meta.ocrConfidence>1))return false
+ if(meta.ocrTruncated!==undefined&&typeof meta.ocrTruncated!=='boolean')return false
  if(meta.power!==undefined&&(!Number.isSafeInteger(meta.power)||meta.power<0||meta.power>1440))return false
  if(meta.station!==undefined&&!['11','12','13','13-W2','21','22','31','32','33','41'].includes(meta.station))return false
  if(meta.rollCount!==undefined&&(!Number.isSafeInteger(meta.rollCount)||meta.rollCount<1||meta.rollCount>1e6))return false
@@ -41,8 +43,11 @@ export function analyzePaperIntake(page,snapshot,meta={},today){
  const totals=new Map()
  for(const [index,r] of page.rows.entries()){
   const g=exactGood(catalog,r.code??r.codeRaw,r.nameRaw)
-  if(!g||!num(r.quantity)||!Number.isSafeInteger(r.quantity)||r.quantity<=0){need('کالا یا تعداد ردیف '+(index+1)+' را بررسی کنید.');mapped.push({...r,code:null});continue}
-  const possible=choices.find(p=>p.code===g.code)?.choices.filter(c=>c.mode===page.stage&&c.unit===r.unit&&(!meta?.station||c.station===meta.station))??[]
+  if(!g){need('کالا یا تعداد ردیف '+(index+1)+' را بررسی کنید.');mapped.push({...r,code:null});continue}
+  const stageChoices=choices.find(p=>p.code===g.code)?.choices.filter(c=>c.mode===page.stage&&(!meta?.station||c.station===meta.station))??[]
+  const suggestedUnit=!r.unit&&new Set(stageChoices.map(c=>c.unit)).size===1?stageChoices[0]?.unit??null:null
+  if(!num(r.quantity)||!Number.isSafeInteger(r.quantity)||r.quantity<=0){need('تعداد ردیف '+(index+1)+' را بررسی کنید.');mapped.push({...r,code:g.code});calcs.push({row:index+1,code:g.code,quantity:r.quantity,unit:r.unit,suggestedUnit,materials:[]});continue}
+  const possible=stageChoices.filter(c=>c.unit===r.unit)
   const mats=r.materials.map(m=>{const x=exactGood(catalog,m.code??m.codeRaw,m.nameRaw);return {...m,code:x?.code??null}})
   const complete=mats.length>0&&mats.every(m=>m.code&&num(m.net)&&num(m.waste)&&catalog.find(c=>c.code===m.code)?.unit===m.unit)&&new Set(mats.map(m=>m.code)).size===mats.length
   const lines=possible.flatMap(c=>c.variants.map(v=>({choice:c,variant:v})))
@@ -51,7 +56,7 @@ export function analyzePaperIntake(page,snapshot,meta={},today){
   if(!possible.length)need('مرحله یا واحد ردیف '+(index+1)+' با کالا سازگار نیست.')
   if(!single)need('مصرف واقعی یا فرمول دقیق ردیف '+(index+1)+' کامل و یکتا نیست.')
   mapped.push({...r,code:g.code,materials:mats})
-  const lot=lotMap.get(index),calc={row:index+1,code:g.code,quantity:r.quantity,unit:r.unit,materials:[]}
+  const lot=lotMap.get(index),calc={row:index+1,code:g.code,quantity:r.quantity,unit:r.unit,suggestedUnit,materials:[]}
   if(lot){calc.lot={...lot};if(num(lot.laidLengthMeters)&&num(lot.laidCount)){calc.laidMeters=f(lot.laidLengthMeters*lot.laidCount);const m=mats.filter(m=>m.unit==='متر');if(m.length===1&&num(m[0].net)&&!eq(calc.laidMeters,m[0].net))need('اختلاف طول قد و مصرف نوشته‌شده در ردیف '+(index+1)+'.')}}
   if(single){
    const {choice:c,variant:v}=single;calc.formula={key:v.key,outputQuantity:v.outputQuantity}
@@ -136,18 +141,20 @@ export function structuredPaperText(source,today){
 
 // Preserve clearly labelled columns from extracted sheets. Complex compound
 // cells stay in raw text; ambiguous quantities are not silently reduced.
-export function visiblePaperTable(sheet,today){
+export function visiblePaperTable(sheet,today,sourceText=''){
  if(!Array.isArray(sheet)||sheet.length>300)return null
  const norm=x=>name(x).replace(/\s+/gu,'')
  const aliases={name:['نام کالا','نام محصول','نام محصول نیمه ساخته','نام محصول نیمه‌ساخته','شرح کالا'],code:['کد کالا','کد محصول'],quantity:['تعداد','مقدار','تعداد تولید','مقدار تولید'],unit:['واحد','واحد کالا'],material:['نوع محصول مصرفی','نام ماده مصرفی','نام محصول مصرفی','مواد مصرفی'],net:['مقدار محصول مصرفی','مقدار مصرف','مصرف'],waste:['ضایعات','مقدار ضایعات'],materialUnit:['واحد مصرف','واحد ماده']}
  const idx=sheet.findIndex((r,i)=>i<20&&Array.isArray(r)&&r.some(x=>aliases.name.map(norm).includes(norm(x)))&&r.some(x=>aliases.quantity.map(norm).includes(norm(x))))
  if(idx<0)return null
  const fields=Object.fromEntries(Object.entries(aliases).map(([k,a])=>[k,sheet[idx].findIndex(x=>a.map(norm).includes(norm(x)))]))
- let date=null,shop=null,stage=null
- for(const r of sheet.slice(0,idx))for(const x of r){const t=digits(String(x??''));const d=t.match(/(?:14|13)\d{2}[\/\-]\d{1,2}[\/\-]\d{1,2}/)?.[0];if(d){const v=solar(d);if(v&&v<=today)date=date&&date!==v?null:v}const sh=t.match(/کارگاه\s*[:：]?\s*([12])/);if(sh)shop=sh[1];if(/گزارش\s*برش/.test(t))stage='cut';else if(/گزارش\s*بسته.?بندی/.test(t))stage='pack'}
+ const dates=new Set(),shops=new Set(),stages=new Set()
+ const metadata=[...sheet.slice(0,idx).flat(),...String(sourceText).split('\n')]
+ for(const x of metadata){const t=digits(String(x??''));for(const d of t.matchAll(/(?:14|13)\d{2}[\/\-]\d{1,2}[\/\-]\d{1,2}/g)){const v=solar(d[0]);if(v&&v<=today)dates.add(v)}for(const sh of t.matchAll(/کارگاه\s*[:：]?\s*([12])/g))shops.add(sh[1]);if(/(?:فرم|گزارش)\s*(?:تولید\s*)?برش(?:\s*کاری)?/.test(t))stages.add('cut');if(/(?:فرم|گزارش)\s*(?:تولید\s*)?بسته.?بندی/.test(t))stages.add('pack')}
+ const date=dates.size===1?[...dates][0]:null,shop=shops.size===1?[...shops][0]:null,stage=stages.size===1?[...stages][0]:null
  const get=(r,k)=>fields[k]<0?'':String(r[fields[k]]??'').trim()
  const parseQuantity=v=>{const t=digits(v).replace(/\s/g,''),m=t.match(/^(\d+)\+(\d+)=(\d+)$/);if(m)return Number(m[1])+Number(m[2])===Number(m[3])?Number(m[3]):null;return numberText(t)}
- const measure=v=>{const t=digits(v).replace(/٬/g,'').trim(),m=t.match(/^(\d+(?:[.٫]\d{1,6})?)\s*(متر|عدد|سانتی\s*متر|کیلوگرم|گرم|جفت|ست)?$/);return m?{value:numberText(m[1]),unit:m[2]?.replace(/\s+/g,' ')??null}:{value:null,unit:null}}
+ const measure=v=>{const t=digits(v).replace(/٬/g,'').trim(),m=t.match(/^(\d+(?:[.٫/]\d{1,6})?)\s*(متر|عدد|سانتی\s*متر|کیلوگرم|گرم|جفت|ست)?$/);return m?{value:numberText(m[1].replace('/','.')),unit:m[2]?.replace(/\s+/g,' ')??null}:{value:null,unit:null}}
  const rows=[]
  for(const r of sheet.slice(idx+1)){
   const n=get(r,'name'),c=digits(get(r,'code')),q=get(r,'quantity'),u=get(r,'unit'),mat=get(r,'material'),net=get(r,'net'),waste=get(r,'waste'),mu=get(r,'materialUnit')
@@ -160,3 +167,7 @@ export function visiblePaperTable(sheet,today){
 }
 
 export const nativeConflict=` AND NOT EXISTS (SELECT 1 FROM saba_daily_inbox i,json_each(CASE WHEN json_valid(i.payload) THEN i.payload ELSE '{}' END,'$.rows') r WHERE json_valid(i.payload) AND i.status NOT IN ('rejected','voided') AND CAST(json_extract(i.payload,'$.shop') AS TEXT)=? AND json_extract(i.payload,'$.date')=? AND json_extract(r.value,'$.productCode') IN (SELECT value FROM json_each(?)))`
+
+export const reviewAttemptSchema=`CREATE TABLE IF NOT EXISTS saba_paper_auto_review_attempt_v1(
+ attempt_id TEXT PRIMARY KEY,source_sha TEXT NOT NULL,page INTEGER NOT NULL,actor TEXT NOT NULL,
+ received INTEGER NOT NULL,previous_analysis TEXT NOT NULL,reviewed_analysis TEXT NOT NULL)`

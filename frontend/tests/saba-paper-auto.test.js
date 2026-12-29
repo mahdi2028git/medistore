@@ -44,6 +44,7 @@ test('unambiguous exact structured report produces native pending candidate, mis
  const bad=row(100,160,1);bad.materials[0].waste=null
  assert.ok(analyzePaperIntake(page([bad]),snapshot,meta,today).reasons.length)
  assert.ok(analyzePaperIntake(p,snapshot,{},today).reasons.length)
+ const noUnit={...row(100,160,1),unit:null,unitRaw:null};const suggestion=analyzePaperIntake(page([noUnit]),snapshot,meta,today);assert.equal(suggestion.calculations.rows[0].suggestedUnit,'عدد');assert.equal(suggestion.page.rows[0].unit,null);assert.equal(nativePaperCandidate(suggestion,meta,snapshot,today,[],id),null)
 })
 test('structured CSV exact actuals and JSON metadata, rough paper text cannot invent values',()=>{
  const header='date,shop,stage,station,power,product_code,product_name,quantity,unit,material_code,material_name,material_unit,net,waste'
@@ -53,15 +54,15 @@ test('structured CSV exact actuals and JSON metadata, rough paper text cannot in
  assert.ok(nativePaperCandidate(analyzePaperIntake(parsed.page,snapshot,parsed.meta,today),parsed.meta,snapshot,today,[],id))
  const [j]=structuredPaperText(JSON.stringify({pages:[{...page([row(100,160,0)]),meta:{power:0,station:'11'}}]}),today)
  assert.equal(j.meta.station,'11')
- const tab=visiblePaperTable([['گزارش برش','تاریخ: ۱۴۰۵/۱۰/۰۸','کارگاه ۱'],['نام محصول نیمه‌ساخته','مقدار','نوع محصول مصرفی','مقدار محصول مصرفی','ضایعات'],[g.name,'3654+3=3657',m.name,'5851.1 متر','149 و 1 متر']],today)
- assert.equal(tab.rows[0].quantity,3657);assert.equal(tab.rows[0].materials[0].net,5851.1);assert.equal(tab.rows[0].materials[0].waste,null)
+ const tab=visiblePaperTable([['فرم تولید برش کاری','تاریخ: ۱۴۰۵/۱۰/۰۸','کارگاه ۱'],['نام محصول نیمه‌ساخته','مقدار','نوع محصول مصرفی','مقدار محصول مصرفی','ضایعات'],[g.name,'3654+3=3657',m.name,'۵۸۵۱/۱ متر','۱۴۹ و ۱ متر']],today)
+ assert.equal(tab.stage,'cut');assert.equal(tab.rows[0].quantity,3657);assert.equal(tab.rows[0].materials[0].net,5851.1);assert.equal(tab.rows[0].materials[0].waste,null)
 })
 test('manager-only OCR and intake, atomic stock guard, no raw image storage or production approval',()=>{
  const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8')
  const api=read('server/api/planning/saba-paper-auto-intake.js'),ocr=read('server/api/planning/saba-paper-ocr.post.js')
  assert.match(api,/requireSabaPlanningManager\(event,method==='POST'\)/)
  assert.match(api,/await digest\(sourceBytes\)===sha/)
- assert.match(api,/prepareFinalCutGuard/);assert.match(api,/db.batch\(batch\)/)
+ assert.match(api,/prepareFinalCutGuard/);assert.match(api,/db.batch\(batch\)/);assert.match(api,/saba_paper_auto_review_attempt_v1/);assert.match(api,/status='pending' AND analysis=\?/)
  assert.match(api,/status='native-pending'/);assert.doesNotMatch(api,/status='approved'|UPDATE saba_sepidar_kardex/)
  assert.match(ocr,/requireSabaPlanningManager\(event,true\)/)
  assert.match(ocr,/@cf\/cloudflare\/clairic/);assert.match(ocr,/reviewRequired:true/)

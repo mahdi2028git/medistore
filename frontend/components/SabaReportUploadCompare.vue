@@ -1,5 +1,6 @@
 <script setup>
 import {computed,ref,onBeforeUnmount,onMounted} from 'vue'
+import {useVisibleLiveRefresh,notifyVisibleLiveChange} from '../composables/useVisibleLiveRefresh.js'
 import {solar,digits} from '../shared/saba-survey.mjs'
 import {reportSheetRows,reportPdfPositionedRows,parseReportComparison} from '../shared/saba-report-upload.mjs'
 import {structuredPaperText,visiblePaperTable} from '../shared/saba-paper-auto.mjs'
@@ -8,9 +9,9 @@ const props=defineProps({allowed:{type:Array,required:true},owner:Boolean,today:
 const emit=defineEmits(['saved'])
 const empty=()=>({name:'',code:'',quantity:'',unit:'عدد',materials:[]})
 const file=ref(null),fileHash=ref(''),imageUrl=ref(''),rawText=ref(''),originalPage=ref(null),sourcePages=ref([]),pageIndex=ref(0),date=ref(''),shop=ref(props.allowed.length===1?props.allowed[0]:''),stage=ref(''),rows=ref([empty()]),result=ref(null),busy=ref(false),error=ref(''),notice=ref(''),confirmed=ref(false)
-const autoAnswers=ref({}),queue=ref([]),sourceText=ref(''),sourceMode=ref('extracted'),meta=ref({}),reviewConfirm=ref(false),reviewNote=ref(''),queueError=ref('')
+const autoAnswers=ref({}),queue=ref([]),sourceText=ref(''),sourceMode=ref('extracted'),meta=ref({}),reviewConfirm=ref(false),reviewNote=ref(''),queueError=ref(''),queueLoading=ref(false);let queueEpoch=0
 const intakeEndpoint='/api/planning/saba-paper-auto-intake'
-function changed(){if(typeof window!=='undefined')window.dispatchEvent(new CustomEvent('meditoos:data-changed',{detail:{scope:'production-reports'}}))}
+function changed(){notifyVisibleLiveChange('production-reports')}
 const fa=v=>String(v??'—').replace(/\d/g,d=>'۰۱۲۳۴۵۶۷۸۹'[+d])
 const stages={cut:'برش',work:'دوخت / نیمه‌ساخته',pack:'بسته‌بندی'}
 const units=['عدد','ست','قطعه','جفت','برش','متر','سانتی متر','گرم','کیلوگرم']
@@ -25,7 +26,7 @@ function applyParsed(parsed){if(!parsed)return false;rows.value=parsed.rows.map(
 function loadPage(i){pageIndex.value=Number(i);invalidate();meta.value={};originalPage.value=null;rows.value=[empty()];date.value='';stage.value='';shop.value=props.allowed.length===1?props.allowed[0]:''
  const p=sourcePages.value[pageIndex.value];if(!p)return
  if(p.json){const j=p.json;originalPage.value=j;meta.value={...(p.meta??j.meta??{})};rawText.value=String(j.rawText||'').slice(0,18000);date.value=solar(j.date)||'';shop.value=props.allowed.includes(j.shop)?j.shop:'';stage.value=Object.hasOwn(stages,j.stage)?j.stage:'';rows.value=j.rows.slice(0,40).map(r=>({name:r.nameRaw??'',code:r.code??r.codeRaw??'',quantity:r.quantity??r.quantityRaw??'',unit:r.unit??r.unitRaw??'عدد',materials:(r.materials??[]).map(m=>({...m}))}))}
- else{rawText.value=p.text.slice(0,18000);const rich=visiblePaperTable(p.rows??[],props.today),plain=reportSheetRows(p.rows??[]);if(rich){date.value=rich.date||plain?.date||'';const w=rich.shop||plain?.shop;shop.value=props.allowed.includes(w)?w:props.allowed.length===1?props.allowed[0]:'';stage.value=rich.stage||plain?.stage||'';rows.value=rich.rows.map(r=>({quantityRaw:r.quantityRaw,name:r.nameRaw??'',code:r.code??r.codeRaw??'',quantity:r.quantity??r.quantityRaw??'',unit:r.unit??r.unitRaw??'',materials:r.materials??[]}))}else applyParsed(reportSheetRows(p.rows??[]))}
+ else{rawText.value=p.text.slice(0,18000);meta.value={...(p.meta??{})};const rich=visiblePaperTable(p.rows??[],props.today,p.text),plain=reportSheetRows(p.rows??[]);if(rich){date.value=rich.date||plain?.date||'';const w=rich.shop||plain?.shop;shop.value=props.allowed.includes(w)?w:props.allowed.length===1?props.allowed[0]:'';stage.value=rich.stage||plain?.stage||'';rows.value=rich.rows.map(r=>({quantityRaw:r.quantityRaw,name:r.nameRaw??'',code:r.code??r.codeRaw??'',quantity:r.quantity??r.quantityRaw??'',unit:r.unit??r.unitRaw??'',materials:r.materials??[]}))}else applyParsed(reportSheetRows(p.rows??[]))}
 }
 // Group positioned text into table columns. A PDF lacking explicit quantity/unit
 // headers is never interpreted numerically; retained text is a human reference.
@@ -36,14 +37,14 @@ async function pdfPages(bytes){
  try{const doc=await task.promise;if(doc.numPages>30)throw Error('حداکثر ۳۰ صفحه در هر سند.')
  const out=[];for(let i=1;i<=doc.numPages;i++){const p=await doc.getPage(i),t=await p.getTextContent(),lines=[]
   for(const item of t.items){if(!item.str?.trim()||!Array.isArray(item.transform))continue;const y=item.transform[5],x=item.transform[4]+(item.width??0)/2;let l=lines.find(r=>Math.abs(r.y-y)<=2.5);if(!l){l={y,items:[]};lines.push(l)}l.items.push({x,s:item.str.trim()})}
-  lines.sort((a,b)=>b.y-a.y);const sheet=lines.map(r=>r.items.sort((a,b)=>b.x-a.x).map(i=>i.s));if(sheet.length)out.push({rows:reportPdfPositionedRows(lines)??sheet,text:sheet.map(r=>r.join('\t')).join('\n')});else{let extracted=null;try{const viewport=p.getViewport({scale:Math.min(1.5,1600/Math.max(p.getViewport({scale:1}).width,p.getViewport({scale:1}).height))}),canvas=document.createElement('canvas');canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);await p.render({canvasContext:canvas.getContext('2d'),viewport}).promise;extracted=await $fetch('/api/planning/saba-paper-ocr',{method:'POST',body:{image:canvas.toDataURL('image/jpeg',.82)},retry:0,cache:'no-store'});canvas.width=canvas.height=0}catch{}out.push({rows:csvOrSheetPaste(extracted?.tsv??'')??[],text:extracted?.text||extracted?.tsv||'',ocr:true})}p.cleanup()
+  lines.sort((a,b)=>b.y-a.y);const sheet=lines.map(r=>r.items.sort((a,b)=>b.x-a.x).map(i=>i.s));if(sheet.length)out.push({rows:reportPdfPositionedRows(lines)??sheet,text:sheet.map(r=>r.join('\t')).join('\n')});else{let extracted=null;try{const viewport=p.getViewport({scale:Math.min(1.5,1600/Math.max(p.getViewport({scale:1}).width,p.getViewport({scale:1}).height))}),canvas=document.createElement('canvas');canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);await p.render({canvasContext:canvas.getContext('2d'),viewport}).promise;extracted=await $fetch('/api/planning/saba-paper-ocr',{method:'POST',body:{image:canvas.toDataURL('image/jpeg',.82)},retry:0,cache:'no-store'});canvas.width=canvas.height=0}catch{}out.push({rows:csvOrSheetPaste(extracted?.tsv??'')??[],text:extracted?.text||extracted?.tsv||'',ocr:true,meta:ocrMeta(extracted)})}p.cleanup()
  }return out}finally{await task.destroy()}
 }
 async function selectFile(e){if(busy.value)return;resetPreview();error.value='';file.value=null;fileHash.value='';const f=e.target.files?.[0];if(!f)return
  if(f.size>5000000){error.value='حجم فایل حداکثر ۵ مگابایت است.';return}
  busy.value=true
  try{file.value=f;const bytes=await f.arrayBuffer();fileHash.value=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('')
- if(/\.(png|jpe?g|webp)$/i.test(f.name)){imageUrl.value=URL.createObjectURL(f);sourceMode.value='image';let extracted=null;try{if(f.size<=4000000)extracted=await readPhoto(f)}catch{};rawText.value=extracted?.text||extracted?.tsv||'';const tab=csvOrSheetPaste(extracted?.tsv??'');sourcePages.value=[{text:rawText.value,rows:tab??[]}];loadPage(0);notice.value=extracted?.available?'متن عکس خوانده شد؛ اندازه‌ها و اعداد را بررسی کنید.':'خواندن خودکار ممکن نشد؛ اطلاعات را دستی وارد کنید.'}
+ if(/\.(png|jpe?g|webp)$/i.test(f.name)){imageUrl.value=URL.createObjectURL(f);sourceMode.value='image';let extracted=null;try{if(f.size<=4000000)extracted=await readPhoto(f)}catch{};rawText.value=extracted?.text||extracted?.tsv||'';const tab=csvOrSheetPaste(extracted?.tsv??'');sourcePages.value=[{text:rawText.value,rows:tab??[],meta:ocrMeta(extracted)}];loadPage(0);notice.value=extracted?.available?'متن عکس خوانده شد؛ اندازه‌ها و اعداد را بررسی کنید.':'خواندن خودکار ممکن نشد؛ اطلاعات را دستی وارد کنید.'}
  else if(/\.json$/i.test(f.name)){sourceText.value=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes);const rich=structuredPaperText(sourceText.value,props.today);if(rich){sourceMode.value=sourceText.value.length<=400000?'structured':'extracted';sourcePages.value=rich.map(x=>({json:x.page,meta:x.meta}));loadPage(0)}else{const j=JSON.parse(await f.text());if(!Array.isArray(j.pages)||!j.pages.length||j.pages.length>30||j.pages.some(p=>!Array.isArray(p?.rows)||!p.rows.length||p.rows.length>40))throw Error('ساختار JSON گزارش معتبر نیست.');sourcePages.value=j.pages.map(p=>({json:p}));loadPage(0)}}
  else if(/\.xlsx$/i.test(f.name)){const {default:read}=await import('read-excel-file/browser');const data=await read(f);const sheets=Array.isArray(data[0])?[{data}]:data;if(!sheets.length||sheets.length>30)throw Error('حداکثر ۳۰ برگه قابل خواندن است.');sourcePages.value=sheets.map(s=>({rows:s.data,text:s.data.map(r=>r.join('\t')).join('\n')}));loadPage(0)}
  else if(/\.(csv|tsv|txt)$/i.test(f.name)){sourceText.value=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes);const rich=structuredPaperText(sourceText.value,props.today);if(rich){sourceMode.value='structured';sourcePages.value=rich.map(x=>({json:x.page,meta:x.meta}));loadPage(0)}else{const t=await f.text();sourcePages.value=[{text:t.slice(0,18000),rows:csvOrSheetPaste(t)??[]}];loadPage(0)}}
@@ -53,6 +54,7 @@ async function selectFile(e){if(busy.value)return;resetPreview();error.value='';
  }catch(err){error.value=err?.message||'فایل خوانده نشد. دوباره تلاش کنید.'}finally{busy.value=false}
 }
 
+function ocrMeta(a){return {...(Number.isFinite(a?.confidence)?{ocrConfidence:a.confidence}:{}),ocrTruncated:a?.truncated===true||a?.available!==true}}
 async function readPhoto(f){const image=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(f)});return $fetch('/api/planning/saba-paper-ocr',{method:'POST',body:{image},retry:0,cache:'no-store'})}
 function n(v){if(v===null||v===undefined||String(v).trim()==='')return null;const t=String(v).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/٫/g,'.').replace(/٬/g,'');return /^\d+(?:\.\d{1,6})?$/.test(t)&&Number.isFinite(Number(t))?Number(t):null}
 const codeOf=v=>/^\d{7}$/.test(digits(String(v??'')).trim())?digits(String(v??'')).trim():null
@@ -63,8 +65,9 @@ function currentPage(){const raw=rawText.value.trim()||'متن خوانا در �
 }
 function lotFor(i){meta.value.lots??=[];let l=meta.value.lots.find(x=>x.row===i);if(!l){l={row:i};meta.value.lots.push(l)}return l}
 function validMeta(){const m={...meta.value};if(Array.isArray(m.lots))m.lots=m.lots.map(l=>Object.fromEntries(Object.entries(l).map(([k,v])=>[k,k==='row'?v:n(v)]).filter(([k,v])=>v!==null&&v!==undefined))).filter(l=>Object.keys(l).length>1);if(m.power===''||m.power===null||m.power===undefined)delete m.power;else{const p=n(m.power);if(p===null||!Number.isSafeInteger(p)||p>1440)delete m.power;else m.power=p;}if(!m.station)delete m.station;return m}
-async function loadQueue(){queueError.value='';try{const d=await $fetch(intakeEndpoint,{retry:0,cache:'no-store'});queue.value=d.reports??[]}catch{queueError.value='صف بررسی در دسترس نیست.'}}
+async function loadQueue(){const epoch=++queueEpoch;queueLoading.value=true;queueError.value='';try{const d=await $fetch(intakeEndpoint,{retry:0,cache:'no-store'});if(epoch===queueEpoch)queue.value=d.reports??[];return true}catch{if(epoch===queueEpoch)queueError.value='صف بررسی در دسترس نیست.';return false}finally{if(epoch===queueEpoch)queueLoading.value=false}}
 onMounted(()=>{void loadQueue()})
+useVisibleLiveRefresh(loadQueue,{scopes:['production-reports'],interval:60000,enabled:()=>!busy.value&&!queueLoading.value})
 async function submitPage(promote=false){
  const page=currentPage(),mode=promote?'manual-confirmed':sourcePages.value[pageIndex.value]?.ocr?'image':sourceMode.value
  const data=await $fetch(intakeEndpoint,{method:'POST',body:{sourceSha256:fileHash.value,sourceName:file.value.name,page,meta:validMeta(),mode,...(promote?{confirmed:true,reviewNote:reviewNote.value}:mode==='structured'?{sourceText:sourceText.value}: {})},retry:0,cache:'no-store'})
@@ -98,7 +101,7 @@ async function save(){if(!props.owner||!confirmed.value||!body.value||!fileHash.
   <summary>بارگذاری و ثبت هوشمند گزارش تولید</summary>
   <p>فایل یا عکس گزارش را انتخاب کنید. اطلاعات قابل‌خواندن محاسبه و ذخیره می‌شود؛ موارد مبهم برای بررسی می‌مانند.</p>
   <label>فایل گزارش <input type="file" accept=".json,.csv,.tsv,.txt,.xlsx,.pdf,.png,.jpg,.jpeg,.webp" :disabled="busy" @change="selectFile"></label>
-  <p class="hint">اکسل یا CSV: نام یا کد کالا، تعداد واقعی و واحد را وارد کنید. تاریخ، کارگاه و مرحله اختیاری‌اند. عکس با خواندن خودکار بررسی می‌شود؛ اعداد آن تا تأیید شما قطعی نیستند. PDF اسکن‌شده هم خوانده می‌شود و ممکن است نیاز به اصلاح داشته باشد.</p>
+  <p class="hint">اکسل یا CSV: نام یا کد کالا، تعداد واقعی و واحد را وارد کنید. تاریخ، کارگاه و مرحله اختیاری‌اند. متن و جدول عکس با خواندن خودکار پیشنهاد می‌شوند و ممکن است اشتباه باشند؛ اعداد را با اصل فرم بررسی کنید. PDF اسکن‌شده هم پیشنهاد خواندن خودکار دارد. اصل عکس ذخیره نمی‌شود؛ متن و مقادیر برای بررسی می‌مانند.</p>
   <p v-if="error" role="alert" class="error">{{error}}</p><p v-if="notice" role="status">{{notice}}</p>
   <template v-if="file">
    <label v-if="sourcePages.length>1">صفحه / برگه<select :value="pageIndex" :disabled="busy" @change="loadPage($event.target.value)"><option v-for="(_,i) in sourcePages" :key="i" :value="i">{{fa(i+1)}}</option></select></label>
@@ -113,7 +116,8 @@ async function save(){if(!props.owner||!confirmed.value||!body.value||!fileHash.
     <label>نام کالا<input v-model="r.name" maxlength="250"></label>
     <label>کد کالا (در صورت وجود)<input v-model="r.code" maxlength="7" inputmode="numeric"></label>
     <label>تعداد واقعی<input v-model="r.quantity" inputmode="decimal"></label>
-    <label>واحد<select v-model="r.unit"><option v-for="u in units" :key="u" :value="u">{{u}}</option></select></label>
+    <label>واحد<select v-model="r.unit"><option value="">نامشخص</option><option v-for="u in units" :key="u" :value="u">{{u}}</option></select></label>
+    <button v-if="!r.unit&&autoResult?.calculations?.rows?.find(x=>x.row===i+1)?.suggestedUnit" type="button" @click="r.unit=autoResult.calculations.rows.find(x=>x.row===i+1).suggestedUnit;invalidate()">واحد پیشنهادی: {{autoResult.calculations.rows.find(x=>x.row===i+1).suggestedUnit}} (تأیید)</button>
     <details class="scope"><summary>مواد مصرفی و ضایعات</summary><article v-for="(m,j) in r.materials" :key="j" class="row"><label>نام ماده<input v-model="m.nameRaw"></label><label>کد ماده<input v-model="m.code" maxlength="7" inputmode="numeric"></label><label>واحد<select v-model="m.unit"><option value="">انتخاب کنید</option><option v-for="u in units" :key="u">{{u}}</option></select></label><label>مصرف مفید<input v-model="m.net" inputmode="decimal"></label><label>ضایعات واقعی<input v-model="m.waste" inputmode="decimal"></label><button type="button" @click="r.materials.splice(j,1);invalidate()">حذف ماده</button></article><button type="button" @click="r.materials.push(materialEmpty());invalidate()">افزودن ماده</button></details>
     <details v-if="stage==='cut'&&autoResult?.status==='pending'" class="scope"><summary>جزئیات قد و طاقه (اختیاری)</summary><button type="button" v-if="!meta.lots?.some(x=>x.row===i)" @click="lotFor(i)">افزودن جزئیات این سری</button><template v-else><label>طول قد (متر)<input v-model="lotFor(i).laidLengthMeters" inputmode="decimal"></label><label>تعداد قد<input v-model="lotFor(i).laidCount" inputmode="decimal"></label><label>تعداد طاقه<input v-model="lotFor(i).rollCount" inputmode="numeric"></label><label>طول اسمی طاقه (متر)<input v-model="lotFor(i).rollLengthMeters" inputmode="decimal"></label><label>کسری تأمین‌کننده (متر، جدا از ضایعات)<input v-model="lotFor(i).supplierShortfallMeters" inputmode="decimal"></label></template></details>
     <button v-if="rows.length>1&&(!originalPage||autoResult?.status==='pending')" type="button" :disabled="busy" @click="rows.splice(i,1);meta.lots=[];invalidate()">حذف ردیف</button>

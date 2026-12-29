@@ -31,6 +31,6 @@ export default defineEventHandler(async event=>{
   const value=result?.answers?.visible_text,table=result?.answers?.table_tsv
   const get=x=>x?.valid===true&&typeof x.value==='string'?x.value.slice(0,18000):''
   const text=get(value),tsv=get(table)
-  return text||tsv?{available:true,text,tsv,confidence:Number.isFinite(value?.confidence)?value.confidence:null,reviewRequired:true}:{available:false,reason:'متن خوانا پیدا نشد؛ اطلاعات را دستی وارد کنید.',reviewRequired:true}
+  return text||tsv?{available:true,text,tsv,confidence:Number.isFinite(value?.confidence)?value.confidence:null,truncated:result?.truncated===true||value?.complete===false||table?.complete===false,reviewRequired:true}:{available:false,reason:'متن خوانا پیدا نشد؛ اطلاعات را دستی وارد کنید.',reviewRequired:true}
  }catch{return {available:false,reason:'خواندن خودکار عکس انجام نشد؛ اطلاعات را دستی وارد کنید.',reviewRequired:true}}
 })

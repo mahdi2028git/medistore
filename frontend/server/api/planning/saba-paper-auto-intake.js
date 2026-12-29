@@ -7,7 +7,7 @@ import {receivedWorkshopReports} from '../../utils/saba-received-reports.js'
 import {readPaperHistory} from '../../utils/saba-paper-history.js'
 import {solar,tehranToday} from '../../../shared/saba-survey.mjs'
 import {validPaperPage,paperSchema,paperInsertSql} from '../../../shared/saba-paper-reports.mjs'
-import {analyzePaperIntake,validPaperMeta,nativePaperCandidate,structuredPaperText,intakeSchema,intakeLookup,nativeConflict} from '../../../shared/saba-paper-auto.mjs'
+import {analyzePaperIntake,validPaperMeta,nativePaperCandidate,structuredPaperText,intakeSchema,intakeLookup,nativeConflict,reviewAttemptSchema} from '../../../shared/saba-paper-auto.mjs'
 import {schema,indexSql} from '../../../shared/saba-public-daily.mjs'
 import {prepareFinalCutGuard,finalCutInsertSql,reserveSql} from '../../utils/saba-final-cut-guard.js'
 const fail=(statusCode,statusMessage)=>{throw createError({statusCode,statusMessage})}
@@ -39,8 +39,8 @@ export default defineEventHandler(async event=>{
  const sha=body.sourceSha256,pageNo=body.page.page,now=Math.floor(Date.now()/1000),actor=await identity(event,true),actorId=actor.admin?'legacy-admin':'account-'+actor.user.id
  await db.prepare(intakeSchema).run();await db.prepare(paperSchema).run();await db.prepare(schema).run();await db.prepare(indexSql).run()
  const prior=await db.prepare(intakeLookup).bind(sha,pageNo).first()
- const promote=body.mode==='manual-confirmed';if(prior&&!scopeShop(scope,prior.shop==='unassigned'?null:prior.shop))fail(403,'دسترسی این گزارش مجاز نیست.');if(promote&&(!prior||prior.status!=='pending'||body.confirmed!==true||typeof body.reviewNote!=='string'||body.reviewNote.trim().length<3||body.reviewNote.length>500))fail(409,'ابتدا گزارش را برای بررسی ذخیره کنید و سپس تأیید کنید.');if(prior&&!promote)return publicResult(prior)
- if(promote){const stateTable=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='saba_report_owner_state_v1'").first();if(stateTable&&await db.prepare('SELECT revision FROM saba_report_owner_state_v1 WHERE record_key=?').bind('paper:'+sha+':'+pageNo).first())fail(409,'این گزارش تغییر داده شده؛ از سوابق بررسی کنید.')}
+ const promote=body.mode==='manual-confirmed';if(prior&&!scopeShop(scope,prior.shop==='unassigned'?null:prior.shop))fail(403,'دسترسی این گزارش مجاز نیست.');if(promote&&prior?.status==='native-pending')return publicResult(prior);if(promote&&(!prior||prior.status!=='pending'||body.confirmed!==true||typeof body.reviewNote!=='string'||body.reviewNote.trim().length<3||body.reviewNote.length>500))fail(409,'ابتدا گزارش را برای بررسی ذخیره کنید و سپس تأیید کنید.');if(prior&&!promote)return publicResult(prior)
+ if(promote){await db.prepare(reviewAttemptSchema).run();const stateTable=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='saba_report_owner_state_v1'").first();if(stateTable&&await db.prepare('SELECT revision FROM saba_report_owner_state_v1 WHERE record_key=?').bind('paper:'+sha+':'+pageNo).first())fail(409,'این گزارش تغییر داده شده؛ از سوابق بررسی کنید.')}
  let original=body.page,meta=body.meta??{},trusted=promote,extra=[];if(promote)original={...original,uncertainty:[]}
  // Only the original UTF-8 source whose byte digest matches can qualify for
  // automatic native pending. Extracted browser data/OCR never gets that privilege.
@@ -53,6 +53,7 @@ export default defineEventHandler(async event=>{
  }
  if(!trusted)extra.push(body.mode==='image'?'متن عکس خودکار یا دستی خوانده شده؛ نیاز به تأیید دارد.':'مقادیر فایل باید با اصل گزارش بررسی شوند.')
  const snapshot=await readOperatorBom(db),analysis=analyzePaperIntake(original,snapshot,meta,today);if(!analysis)fail(400,'گزارش قابل بررسی نیست.')
+ if(body.mode==='image'&&meta.ocrTruncated===true)extra.push('خواندن عکس ناقص بوده است؛ اصل نوشته‌ها را بررسی کنید.')
  if(original.date!==today&&!(promote&&original.stage==='cut'&&original.date&&original.date<today))extra.push('گزارش مربوط به روز جاری نیست؛ نیاز به بررسی دارد.')
  if(original.date&&original.shop&&analysis.page.rows.some(r=>r.code)){
   const names=new Set((await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('saba_sepidar_daily_receipts','saba_sepidar_daily_orders','saba_sepidar_order_header_v1','saba_sepidar_order_import_v1','saba_cutting_daily','saba_daily_inbox','saba_google_approved','saba_operator_report_review_audit')").all()).results.map(x=>x.name))
@@ -77,18 +78,28 @@ export default defineEventHandler(async event=>{
    const {id:ignore,...report}=candidate,scopeId=actor.admin?'manager-paper-admin':'manager-paper-'+actor.user.id
    const payload=JSON.stringify({...report,submittedBy:actor.admin?null:actor.user.id,submittedVia:'manager-paper',submitterScope:scopeId})
    const codes=JSON.stringify(candidate.rows.map(r=>r.productCode))
-   const sql="INSERT INTO saba_daily_inbox(request_id,received,status,payload) SELECT ?,?,'pending',? WHERE "+(promote?"EXISTS (SELECT 1 FROM saba_paper_auto_intake_v1 WHERE source_sha=? AND page=? AND status='pending') AND EXISTS (SELECT 1 FROM saba_paper_report_inbox_v1 WHERE source_sha=? AND page=?)":"NOT EXISTS (SELECT 1 FROM saba_paper_auto_intake_v1 WHERE source_sha=? AND page=?) AND NOT EXISTS (SELECT 1 FROM saba_paper_report_inbox_v1 WHERE source_sha=? AND page=?)")+nativeConflict+" ON CONFLICT(request_id) DO NOTHING"
-   const args=[id,now,payload,sha,pageNo,sha,pageNo,original.shop,original.date,codes],batch=[]
+   const sql="INSERT INTO saba_daily_inbox(request_id,received,status,payload) SELECT ?,?,'pending',? WHERE "+(promote?"EXISTS (SELECT 1 FROM saba_paper_auto_intake_v1 WHERE source_sha=? AND page=? AND status='pending' AND analysis=?) AND EXISTS (SELECT 1 FROM saba_paper_report_inbox_v1 WHERE source_sha=? AND page=?)":"NOT EXISTS (SELECT 1 FROM saba_paper_auto_intake_v1 WHERE source_sha=? AND page=?) AND NOT EXISTS (SELECT 1 FROM saba_paper_report_inbox_v1 WHERE source_sha=? AND page=?)")+nativeConflict+" ON CONFLICT(request_id) DO NOTHING"
+   const args=[id,now,payload,sha,pageNo,...(promote?[prior.analysis]:[]),sha,pageNo,original.shop,original.date,codes],batch=[]
    if(guard.items.length){const stockJson=JSON.stringify(guard.items),source=guard.source.source_sha;batch.push(db.prepare(finalCutInsertSql(sql,guard)).bind(...args,source,stockJson,source),db.prepare(reserveSql).bind(id,source,stockJson,id,payload))}
    else batch.push(db.prepare(sql).bind(...args))
-   if(promote)batch.push(db.prepare("UPDATE saba_paper_auto_intake_v1 SET status='native-pending',native_id=?,shop=?,analysis=? WHERE source_sha=? AND page=? AND status='pending' AND EXISTS (SELECT 1 FROM saba_daily_inbox WHERE request_id=? AND payload=?)").bind(id,shop,JSON.stringify(prepared),sha,pageNo,id,payload))
+   if(promote){const reviewed=JSON.stringify(prepared),attempt=crypto.randomUUID();batch.push(db.prepare("UPDATE saba_paper_auto_intake_v1 SET status='native-pending',native_id=?,shop=?,analysis=? WHERE source_sha=? AND page=? AND status='pending' AND analysis=? AND EXISTS (SELECT 1 FROM saba_daily_inbox WHERE request_id=? AND payload=?)").bind(id,shop,reviewed,sha,pageNo,prior.analysis,id,payload),db.prepare("INSERT INTO saba_paper_auto_review_attempt_v1(attempt_id,source_sha,page,actor,received,previous_analysis,reviewed_analysis) SELECT ?,?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM saba_paper_auto_intake_v1 WHERE source_sha=? AND page=? AND status='native-pending' AND native_id=? AND analysis=?)").bind(attempt,sha,pageNo,actorId,now,prior.analysis,reviewed,sha,pageNo,id,reviewed))}
    else batch.push(db.prepare("INSERT INTO saba_paper_auto_intake_v1(source_sha,page,actor,received,source_name,shop,status,native_id,original_payload,analysis) SELECT ?,?,?,?,?,?,'native-pending',?,?,? WHERE EXISTS (SELECT 1 FROM saba_daily_inbox WHERE request_id=? AND payload=?) ON CONFLICT(source_sha,page) DO NOTHING").bind(sha,pageNo,actorId,now,body.sourceName,shop,id,originalJSON,JSON.stringify(prepared),id,payload))
    const inserted=await db.batch(batch)
    const saved=await db.prepare(intakeLookup).bind(sha,pageNo).first();if(saved&&saved.status==='native-pending'){if(!scopeShop(scope,saved.shop==='unassigned'?null:saved.shop))fail(403,'دسترسی این گزارش مجاز نیست.');return {...publicResult(saved),duplicate:inserted[0].meta.changes!==1}}
    prepared.reasons.push('ثبت خودکار به علت احتمال تکرار یا کسری موجودی انجام نشد.')
   }
  }
- if(promote)return {status:'pending',nativeId:null,reasons:prepared.reasons.length?prepared.reasons:['گزارش هنوز قابل ثبت قطعی نیست.'],calculations:prepared.calculations,productionEffect:false,duplicate:false}
+ if(promote){
+  if(!prepared.reasons.length)prepared.reasons=['گزارش هنوز قابل ثبت قطعی نیست.']
+  const revised=JSON.stringify(prepared),attempt=crypto.randomUUID()
+  const results=await db.batch([
+   db.prepare("INSERT INTO saba_paper_auto_review_attempt_v1(attempt_id,source_sha,page,actor,received,previous_analysis,reviewed_analysis) SELECT ?,?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM saba_paper_auto_intake_v1 WHERE source_sha=? AND page=? AND status='pending' AND analysis=?)").bind(attempt,sha,pageNo,actorId,now,prior.analysis,revised,sha,pageNo,prior.analysis),
+   db.prepare("UPDATE saba_paper_auto_intake_v1 SET analysis=? WHERE source_sha=? AND page=? AND status='pending' AND analysis=? AND EXISTS (SELECT 1 FROM saba_paper_auto_review_attempt_v1 WHERE attempt_id=?)").bind(revised,sha,pageNo,prior.analysis,attempt)
+  ])
+  const latest=await db.prepare(intakeLookup).bind(sha,pageNo).first()
+  if(!latest||!scopeShop(scope,latest.shop==='unassigned'?null:latest.shop))fail(409,'نسخه گزارش تغییر کرده است.')
+  return {...publicResult(latest),duplicate:results[1].meta.changes!==1}
+ }
  // Queue is text-only. Preserve original raw transcription and source hash.
  const queued={...analysis.page,uncertainty:prepared.reasons.length?prepared.reasons.slice(0,50):['گزارش نیاز به بررسی دارد.']}
  // Mark queue first and insert original evidence atomically only if queue exists.
