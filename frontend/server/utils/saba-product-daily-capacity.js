@@ -14,7 +14,7 @@ export async function readProductDailyCapacity(db,shop,month,today=tehranToday()
  if(receipts.length>5000)return {...initial,partial:true,truncated:true}
  let partial=false
  const history=receipts.filter(r=>{const ok=solar(r.receipt_date)===r.receipt_date&&solar(r.source_as_of)===r.source_as_of&&r.receipt_date<=r.source_as_of;if(!ok)partial=true;return ok})
- const projected=[],closed=new Set(['1405/10/01'])
+ const projected=[],closed=new Set()
  // Bounded four-month range; reuse the existing audited report projection,
  // which validates native approvals and links website packing confirmations.
  for(const m of covered){

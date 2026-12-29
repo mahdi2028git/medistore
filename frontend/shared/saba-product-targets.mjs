@@ -36,7 +36,7 @@ export function manualTargetDecision(manual,demand,forecast=null){
 }
 // Only an unallocated illustrative target distribution, not a confirmed feasible schedule.
 export function manualTargetSchedule(rows,month,closed=[]){
- const calendar=monthCalendar(month+'/01',[...new Set([...closed,...(month==='1405/10'?['1405/10/01']:[])])],month+'/01'),days=calendar.all??[]
+ const calendar=monthCalendar(month+'/01',[...new Set([...closed])],month+'/01'),days=calendar.all??[]
  return {known:calendar.known,days,rows:calendar.known&&days.length?rows.map(r=>({...r,byDay:spread(r.quantity,days)})):[]}
 }
 

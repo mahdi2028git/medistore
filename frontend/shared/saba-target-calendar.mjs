@@ -7,7 +7,7 @@ export const targetKey=r=>[r.code,r.unit].join('|')
 const validQuantity=n=>Number.isSafeInteger(n)&&n>0&&n<=1000000
 const validTarget=r=>r&&typeof r.code==='string'&&/^[34]\d{6}$/.test(r.code)&&units.includes(r.unit)&&typeof r.name==='string'&&Number.isSafeInteger(r.quantity)&&r.quantity>=0&&r.quantity<=1000000
 export function targetCalendarDays(month,closed,today){
- const stops=[...new Set([...(closed??[]),...(month==='1405/10'?['1405/10/01']:[])])]
+ const stops=[...new Set([...(closed??[])])]
  const calendar=monthCalendar(month+'/01',stops,month+'/01')
  return {known:calendar.known,dates:calendar.dates??[],open:calendar.known?(calendar.all??[]).filter(d=>d>=today):[],working:calendar.known?calendar.all??[]:[],closed:stops}
 }

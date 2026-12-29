@@ -5,7 +5,7 @@ import {isSetComponent} from './saba-production-settings.mjs'
 
 export function urgentDayEditable(day,today,closed=[]){
  if(typeof day!=='string'||solar(day)!==day||day<today)return false
- const calendar=monthCalendar(day.slice(0,7)+'/01',[...new Set([...closed,...(day.startsWith('1405/10/')?['1405/10/01']:[])])])
+ const calendar=monthCalendar(day.slice(0,7)+'/01',[...new Set([...closed])])
  return calendar.known&&calendar.all.includes(day)
 }
 // The day-entry picker is deliberately wider than the fixed monthly goal.
