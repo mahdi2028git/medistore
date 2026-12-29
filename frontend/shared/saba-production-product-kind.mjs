@@ -1,6 +1,6 @@
 // One product family per row; stage and unit remain separate dimensions.
 export function productionProductKind(r){
- const name=String(r?.name??r?.nameRaw??'').replace(/ي/g,'ی').replace(/ك/g,'ک'),code=String(r?.code??'')
+ const name=String(r?.name??r?.nameRaw??'').replace(/ي/g,'ی').replace(/ك/g,'ک').replace(/[\u200c\u200d]/g,' '),code=String(r?.code??'')
  if(r?.stage==='cut'||/^2\d{6}$/.test(code)||/برش/.test(name))return 'برش'
  if(r?.unit==='ست'||/^4[01]\d{5}$/.test(code)&&/ست/.test(name)||/^ست\b/.test(name))return 'ست'
  if(/^42\d{5}$/.test(code)||/کیف|ساک/.test(name))return 'کیف'
@@ -9,6 +9,9 @@ export function productionProductKind(r){
  if(/(^|\s)شان(\s|$)/.test(name))return 'شان'
  if(/گان/.test(name))return 'گان'
  if(/^41\d{5}$/.test(code)||/لباس|اسکراب/.test(name))return 'لباس پارچه‌ای'
+ if(/دست\s?پوش|دستکش/.test(name))return 'دستپوش'
+ if(/رول/.test(name))return 'رول'
+ if(/پیش\s?بند/.test(name))return 'پیش‌بند'
  if(/کلاه/.test(name))return 'کلاه'
  if(/شلوار/.test(name))return 'شلوار'
  return 'سایر محصولات'

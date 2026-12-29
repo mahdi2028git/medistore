@@ -13,7 +13,7 @@ test('daily and monthly trends keep stages/units distinct, explicit zero and mis
   {code:'F',stage:'intermediate',unit:'عدد',days:[{date:'1405/10/01',quantity:900}]}
  ]
  const result=dashboardTrendSeries(rows,new Map([['A','کالای الف'],['B','کالای ب']]),'1405/10','1405/10/03',[{date:'1405/10/01',minutes:20},{date:'1405/10/01',minutes:30}])
- assert.equal(result.length,4)
+ assert.equal(result.length,5);assert.equal(result.find(r=>r.stage==='intermediate').daily[0].quantity,900)
  const cut=result.find(r=>r.stage==='cut'&&r.unit==='عدد')
  assert.deepEqual(cut.daily.map(d=>d.quantity),[30,0,null])
  assert.equal(cut.daily[0].productCount,2)
@@ -47,7 +47,7 @@ test('trend component compiles and uses separate workshop scope, responsive acce
  const script=compileScript(descriptor,{id:'saba-trend'})
  assert.deepEqual(compileTemplate({source:descriptor.template.content,filename,id:'saba-trend',compilerOptions:{bindingMetadata:script.bindings}}).errors,[])
  assert.match(c,/shop=ref\('all'\)/);assert.match(c,/v-model="period"/);assert.match(c,/دلیل قطعی اوج یا کف/)
- assert.match(c,/فاقد رسید به معنی تولید صفر نیست/);assert.match(c,/@media\(max-width:480px\)/)
+ assert.match(c,/فاقد ثبت به معنی تولید صفر نیست/);assert.match(c,/@media\(max-width:480px\)/)
 })
 
 test('monthly trend includes actual highest-volume model by accumulated quantity',()=>{const rows=[{code:'a',stage:'finished',unit:'عدد',days:[{date:'1405/10/01',quantity:8},{date:'1405/10/02',quantity:8}]},{code:'b',stage:'finished',unit:'عدد',days:[{date:'1405/10/01',quantity:10}]}];const m=dashboardTrendSeries(rows,new Map([['a','گان'],['b','شان']]),'1405/10','1405/10/03')[0].monthly[0];assert.deepEqual(m.topProduct,{name:'گان',quantity:16});assert.equal(m.productCount,2)})

@@ -18,12 +18,12 @@ const menuId=useId(),route=useRoute(),groups=computed(()=>props.compact?sabaProd
   <div v-if="compact" class="compact-menus">
    <div v-for="g in groups" :key="g.title" class="compact-tab" :class="{active:g.items.some(l=>current(l.href))}">
     <a class="tab-main" :href="g.href" :aria-current="current(g.href)?'page':undefined">{{g.title}}</a>
-    <details v-if="mode!=='footer'&&g.items.some(l=>l.href!==g.href)" :name="menuId" class="compact-menu" @keydown.esc="e=>{e.currentTarget.open=false;e.currentTarget.querySelector('summary')?.focus()}">
+    <details v-if="g.items.some(l=>l.href!==g.href)" :name="menuId" class="compact-menu" @keydown.esc="e=>{e.currentTarget.open=false;e.currentTarget.querySelector('summary')?.focus()}">
      <summary :aria-label="'گزینه‌های '+g.title"><span aria-hidden="true">⌄</span></summary>
      <ul class="compact-links"><li v-for="l in g.items.filter(l=>l.href!==g.href)" :key="l.href"><a :href="l.href" :aria-current="current(l.href)?'page':undefined">{{l.text}}</a></li></ul>
     </details>
    </div>
-   <details v-if="tools.length&&mode!=='footer'" :name="menuId" class="production-tools" @keydown.esc="e=>{e.currentTarget.open=false;e.currentTarget.querySelector('summary')?.focus()}">
+   <details v-if="tools.length" :name="menuId" class="production-tools" @keydown.esc="e=>{e.currentTarget.open=false;e.currentTarget.querySelector('summary')?.focus()}">
     <summary aria-label="ابزارها" title="ابزارها" :class="{active:tools.some(l=>current(l.href))}"><span aria-hidden="true">⚙</span><span class="tools-label">ابزارها</span></summary>
     <ul class="compact-links"><li v-for="l in tools" :key="l.href"><a :href="l.href" :aria-current="current(l.href)?'page':undefined">{{l.text}}</a></li></ul>
    </details>

@@ -1,9 +1,9 @@
 <script setup>
 import {computed,ref,watch,nextTick} from 'vue'
-const props=defineProps({id:{type:String,required:true},query:{type:String,default:''},selectedName:{type:String,default:''},selectedCode:{type:String,default:''},options:{type:Array,default:()=>[]},label:{type:String,default:'محصول'},placeholder:{type:String,default:'نام یا مدل محصول'},required:{type:Boolean,default:false},disabled:{type:Boolean,default:false},preserveSelectionOnQuery:{type:Boolean,default:false},allowCustom:{type:Boolean,default:false},maxlength:{type:Number,default:120}})
+const props=defineProps({id:{type:String,required:true},query:{type:String,default:''},selectedName:{type:String,default:''},selectedCode:{type:String,default:''},options:{type:Array,default:()=>[]},label:{type:String,default:'محصول'},placeholder:{type:String,default:'نام یا مدل محصول'},required:{type:Boolean,default:false},disabled:{type:Boolean,default:false},preserveSelectionOnQuery:{type:Boolean,default:false},allowCustom:{type:Boolean,default:false},maxlength:{type:Number,default:120},limit:{type:Number,default:100}})
 const emit=defineEmits(['query','select','clear'])
 const opened=ref(false),active=ref(-1),input=ref(null),editingQuery=ref(false)
-const shown=computed(()=>props.options.slice(0,100)),display=computed(()=>editingQuery.value?props.query:props.selectedName||props.query),activeId=computed(()=>opened.value&&active.value>=0&&shown.value[active.value]?props.id+'-option-'+active.value:undefined)
+const shown=computed(()=>props.options.slice(0,Math.max(1,Math.min(500,Number(props.limit)||100)))),display=computed(()=>editingQuery.value?props.query:props.selectedName||props.query),activeId=computed(()=>opened.value&&active.value>=0&&shown.value[active.value]?props.id+'-option-'+active.value:undefined)
 watch(()=>props.options,()=>{active.value=-1})
 watch(()=>props.selectedCode,()=>{if(props.preserveSelectionOnQuery)editingQuery.value=false})
 watch(()=>props.disabled,value=>{if(value)close()})

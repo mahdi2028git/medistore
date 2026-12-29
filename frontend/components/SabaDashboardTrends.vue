@@ -3,7 +3,7 @@ import {alignTrendMonths} from '../shared/saba-dashboard-trends.mjs'
 const props=defineProps({state:{type:Object,required:true}})
 const shop=ref('all'),kind=ref('all'),period=ref('daily'),selected=ref({})
 const fa=v=>v==null?'—':new Intl.NumberFormat('fa-IR',{maximumFractionDigits:2}).format(v)
-const stageTitle=s=>({cut:'برش',set:'ست نهایی',finished:'محصول تکی'}[s]??s)
+const stageTitle=s=>({cut:'برش',set:'ست نهایی',finished:'محصول تکی',intermediate:'محصول نیمه‌ساخته'}[s]??s)
 const stageTone=s=>({cut:'blue',set:'purple',finished:'teal'}[s]??'blue')
 const key=s=>s.stage+'|'+s.unit
 const choices=computed(()=>[...new Map((props.state.workshops??[]).flatMap(w=>(w.trend??[]).map(s=>[key(s),{key:key(s),label:stageTitle(s.stage)+' · '+s.unit}]))).values()])
@@ -29,12 +29,12 @@ const periodLabel=d=>period.value==='daily'?fa(Number(d.period.slice(-2))):d.per
    <label>مرحله و واحد<select v-model="kind"><option value="all">همه مراحل (نمودار جداگانه)</option><option v-for="c in choices" :key="c.key" :value="c.key">{{c.label}}</option></select></label>
    <label>بازه نمودار<select v-model="period"><option value="daily">روزانه · ماه {{state.month}}</option><option value="monthly">ماهانه · دوره‌های دارای ثبت</option></select></label>
   </div>
-  <p class="trend-note">روزانه: ماه انتخاب‌شده در ابتدای داشبورد. ماهانه: ماه‌های ثبت‌شده؛ ماه جاری هنوز کامل نیست و در اوج/کف ماهانه لحاظ نمی‌شود. کمترین وصول ثبت‌شده، کف ظرفیت نیست. روز یا ماه فاقد رسید به معنی تولید صفر نیست.</p>
+  <p class="trend-note">روزانه: ماه انتخاب‌شده در ابتدای داشبورد. ماهانه: ماه‌های ثبت‌شده؛ ماه جاری هنوز کامل نیست و در اوج/کف ماهانه لحاظ نمی‌شود. کمترین تولید ثبت‌شده، کف ظرفیت نیست. روز یا ماه فاقد ثبت به معنی تولید صفر نیست.</p>
   <div class="legend"><span><i class="legend-high"></i> بیشترین ثبت</span><span><i class="legend-low"></i> کمترین ثبت</span><span><i class="legend-missing"></i> فاقد ثبت</span><span><i class="legend-open"></i> دوره جاری</span></div>
   <article v-for="w in cards" :key="w.shop" class="trend-shop">
    <h3>کارگاه {{fa(Number(w.shop))}}</h3>
    <p v-if="w.trendPartial||w.receiptState!=='available'" class="trend-warning">اطلاعات ناقص است؛ فقط ثبت‌های موجود محاسبه شده‌اند.</p>
-   <p v-if="!w.series.length" class="trend-empty">رسید معتبر برای این مرحله و واحد پیدا نشد.</p>
+   <p v-if="!w.series.length" class="trend-empty">گزارش معتبر برای این مرحله و واحد پیدا نشد.</p>
    <div class="trend-grid">
     <article v-for="s in w.series" :key="key(s)" class="trend-card" :class="stageTone(s.stage)">
      <h4>{{stageTitle(s.stage)}} <small>({{s.unit}})</small></h4>
@@ -51,7 +51,7 @@ const periodLabel=d=>period.value==='daily'?fa(Number(d.period.slice(-2))):d.per
       </div>
      </div>
      <div v-if="detail(w,s)" class="detail">
-      <strong>{{detail(w,s).period}} · {{detail(w,s).quantity==null?'فاقد رسید':fa(detail(w,s).quantity)+' '+s.unit}}</strong>
+      <strong>{{detail(w,s).period}} · {{detail(w,s).quantity==null?'فاقد ثبت':fa(detail(w,s).quantity)+' '+s.unit}}</strong>
       <template v-if="detail(w,s).quantity!=null"><p>{{fa(detail(w,s).recordedDays)}} روز ثبت‌شده · {{fa(detail(w,s).productCount)}} کالای متفاوت</p><p v-if="detail(w,s).topProduct">مدل با بیشترین تولید: {{detail(w,s).topProduct.name}} ({{fa(detail(w,s).topProduct.quantity)}} {{s.unit}})</p><p v-else>مدل دارای بیشترین تولید در این بازه مشخص نیست.</p></template>
       <p v-if="period==='daily'&&detail(w,s).calendarClosed">این روز تعطیل بوده است؛ علت مقدار تولید هنوز قطعی نیست.</p>
       <p v-if="period==='daily'&&detail(w,s).outage" class="observed">در گزارش تأییدشده همین کارگاه، بیشترین مدت قطعی برق ثبت‌شده: {{fa(detail(w,s).outage.maximumMinutes)}} دقیقه ({{fa(detail(w,s).outage.reports)}} گزارش؛ جمع نشده).</p>

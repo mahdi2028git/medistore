@@ -11,12 +11,14 @@ const stageTitle=s=>({cut:'برش ثبت‌شده',set:'ست نهایی',finishe
 const stageTone=s=>({cut:'blue',set:'violet',finished:'green'}[s]??'blue')
 const stageIcon=s=>({cut:'✂',set:'▦',finished:'✓'}[s]??'•')
 const stageKey=r=>r.stage+'|'+r.unit
+const dashboardFamily=p=>p.stage==='cut'?productionProductKind({...p,stage:'other',code:'',name:String(p.name??'').replace(/برش/g,'')}) : productionProductKind(p)
 const familyKey=r=>r.family+'|'+stageKey(r)
 const plural={برش:'برش‌ها',ست:'ست‌ها',گان:'گان‌ها',شان:'شان‌ها',ملحفه:'ملحفه‌ها',روبالشی:'روبالشی‌ها',کیف:'کیف‌ها','لباس پارچه‌ای':'لباس‌های پارچه‌ای',کلاه:'کلاه‌ها',شلوار:'شلوارها','سایر محصولات':'سایر محصولات'}
-const familyLabel=r=>(r.stage==='intermediate'?'نیمه‌ساخته · ':'')+(plural[r.family]??r.family)
-function familyMetrics(workshops){const map=new Map();for(const w of workshops??[])for(const p of w.products??[]){if(!Number.isFinite(p.total)||p.total<0||!p.unit)continue;const family=productionProductKind(p),k=familyKey({...p,family}),g=map.get(k)??{family,stage:p.stage,unit:p.unit,total:0,codes:new Set()};g.total+=p.total;g.codes.add(p.code);map.set(k,g)}return [...map.values()].map(({codes,...g})=>({...g,productCount:codes.size})).sort((a,b)=>(a.family==='برش'?-1:b.family==='برش'?1:a.family.localeCompare(b.family,'fa'))||a.stage.localeCompare(b.stage))}
+const familyLabel=r=>(r.stage==='intermediate'?'نیمه‌ساخته · ':r.stage==='cut'?'برش · ':'')+(plural[r.family]??r.family)
+function familyMetrics(workshops){const map=new Map();for(const w of workshops??[])for(const p of w.products??[]){if(!Number.isFinite(p.total)||p.total<0||!p.unit)continue;const family=dashboardFamily(p),k=familyKey({...p,family}),g=map.get(k)??{family,stage:p.stage,unit:p.unit,total:0,codes:new Set()};g.total+=p.total;g.codes.add(p.code);map.set(k,g)}return [...map.values()].map(({codes,...g})=>({...g,productCount:codes.size})).sort((a,b)=>(a.family==='برش'?-1:b.family==='برش'?1:a.family.localeCompare(b.family,'fa'))||a.stage.localeCompare(b.stage))}
 const monthFamilies=computed(()=>familyMetrics(state.value?.workshops))
 const allFamilies=computed(()=>familyMetrics(state.value?.overall?.workshops))
+const topModels=computed(()=>(state.value?.workshops??[]).map(w=>{const groups=new Map();for(const p of w.products??[]){const key=stageKey(p),old=groups.get(key);if(!old||p.total>old.total)groups.set(key,p)}return {shop:w.shop,items:[...groups.values()].sort((a,b)=>a.stage.localeCompare(b.stage))}}))
 const stageFamilies=rows=>['cut','intermediate','finished','set'].flatMap(stage=>{const items=rows.filter(r=>r.stage===stage);return items.length?[{stage,items}]:[]})
 const monthFamilyStages=computed(()=>stageFamilies(monthFamilies.value)),allFamilyStages=computed(()=>stageFamilies(allFamilies.value))
 const monthLabel=m=>names[Number(m.slice(-2))-1]+' '+fa(Number(m.slice(0,4)))
@@ -40,7 +42,7 @@ const productGroups=computed(()=>{
   for(const p of w.products??[]){
    if(productStage.value!=='all'&&p.stage!==productStage.value)continue
    if(q&&!normalize(p.name+' '+p.code).includes(q))continue
-   const family=productionProductKind(p),key=familyKey({...p,family})
+   const family=dashboardFamily(p),key=familyKey({...p,family})
    if(!groups.has(key))groups.set(key,{family,stage:p.stage,unit:p.unit,items:[]})
    groups.get(key).items.push({...p,shop:w.shop})
   }
@@ -48,7 +50,7 @@ const productGroups=computed(()=>{
  return [...groups.values()].map(g=>({...g,total:g.items.reduce((n,p)=>n+p.total,0),items:g.items.sort((a,b)=>b.total-a.total||String(a.code).localeCompare(String(b.code))),max:Math.max(1,...g.items.map(p=>p.total))})).sort((a,b)=>a.stage.localeCompare(b.stage)||a.unit.localeCompare(b.unit))
 })
 const overallDates=computed(()=>{
- const rows=state.value?.overall?.rows??[],first=rows.map(r=>r.first).filter(Boolean).sort()[0],last=rows.map(r=>r.last).filter(Boolean).sort().at(-1)
+ const rows=state.value?.overall?.rows??[],first=state.value?.overall?.first??rows.map(r=>r.first).filter(Boolean).sort()[0],last=state.value?.overall?.last??rows.map(r=>r.last).filter(Boolean).sort().at(-1)
  return first&&last?first+' تا '+last:'بازه ثبت‌شده در دسترس نیست'
 })
 function shopTotal(w,r){return w.rows?.find(x=>stageKey(x)===stageKey(r))?.total??null}
@@ -80,20 +82,21 @@ useVisibleLiveRefresh(async()=>{await load();return !error.value},{enabled:()=>!
 </script>
 <template>
  <section class="capacity-overview" dir="rtl" aria-labelledby="capacity-graph-title">
-  <header class="overview-hero"><div><p class="eyebrow"><span class="live-dot"></span> گزارش مدیریتی صبا</p><h2 id="capacity-graph-title">آمار تولید ماهانه</h2><p>آمار کالاها و مقایسه کارگاه‌ها برای ماه انتخابی. پیش‌فرض: ماه جاری.</p></div><a href="/production" class="calendar-link">تقویم تولید <span aria-hidden="true">‹</span></a></header>
+  <header class="overview-hero"><div><p class="eyebrow"><span class="live-dot"></span> گزارش مدیریتی صبا</p><h2 id="capacity-graph-title">آمار تولید ماهانه</h2><p>تولید واقعی ثبت‌شده، به تفکیک گروه کالا و کارگاه.</p></div></header>
   <header class="month-head"><div><p class="eyebrow dark">گزارش تفکیکی</p><h3>انتخاب ماه و عملکرد کارگاه‌ها</h3></div><form @submit.prevent="load"><label>ماه شمسی <select v-model="month" :disabled="busy" @change="load"><option v-for="m in months" :key="m" :value="m">{{monthLabel(m)}}</option></select></label></form></header>
   <p v-if="busy" role="status" class="notice-line">در حال دریافت اطلاعات…</p><p v-else-if="error" role="alert" class="warning">{{error}}</p>
   <template v-else-if="state"><p class="period">ماه {{monthLabel(state.month)}} · آخرین تاریخ بررسی {{state.today}}. روز بدون رسید به معنی تولید صفر نیست.</p>
-   <div class="summary-label"><strong>آمار {{monthLabel(state.month)}}</strong><span>بازهٔ انتخاب‌شده</span></div>
-   <div v-if="state.monthly?.partial" class="warning">بخشی از اطلاعات این ماه کامل نیست.</div>
+   <div class="summary-label"><strong>آمار {{monthLabel(state.month)}}</strong><span>فرم‌ها و سپیدار، بدون شمارش دوباره</span></div>
+   <div v-if="state.workshops.some(w=>w.productionPartial)" class="warning">بخشی از داده‌ها کامل یا منطبق نیست؛ مقادیر معتبر یک بار محاسبه شده‌اند.</div>
    <section v-for="stage in monthFamilyStages" :key="stage.stage" class="family-section"><h3>{{stageTitle(stage.stage)}}</h3><div class="overview-metrics">
     <article v-for="r in stage.items" :key="familyKey(r)" class="hero-metric" :class="stageTone(r.stage)"><div class="metric-heading"><span class="metric-symbol" aria-hidden="true">{{stageIcon(r.stage)}}</span><span>{{familyLabel(r)}}</span></div><div class="metric-number"><strong>{{fa(r.total)}}</strong><span>{{r.unit}}</span></div><small>{{fa(r.productCount)}} قلم کالا</small></article>
    </div></section>
+   <section v-if="topModels.some(w=>w.items.length)" class="top-models" aria-labelledby="top-models-title"><h3 id="top-models-title">پرتولیدترین مدل‌های ماه</h3><div class="top-model-grid"><article v-for="w in topModels" :key="w.shop"><h4>کارگاه {{fa(Number(w.shop))}}</h4><div v-for="r in w.items" :key="stageKey(r)" class="top-model-row"><div><small>{{stageTitle(r.stage)}}</small><strong>{{r.name}}</strong></div><b>{{fa(r.total)}} {{r.unit==='عدد'?'تکی':r.unit}}</b></div></article></div></section>
    <section class="product-section" aria-labelledby="product-graph-title">
-    <header class="product-head"><div><h3 id="product-graph-title">نمودار کالاهای ماه {{monthLabel(state.month)}}</h3><small>بر اساس مقدار واقعی رسیدها، به تفکیک مرحله و واحد.</small></div>
+    <header class="product-head"><div><h3 id="product-graph-title">نمودار کالاهای ماه {{monthLabel(state.month)}}</h3><small>ثبت‌های تولید کارگاه و سپیدار، با تفکیک مرحله و واحد.</small></div>
      <div class="product-filters"><label>کارگاه<select v-model="productShop"><option value="all">همه کارگاه‌ها</option><option v-for="w in state.workshops" :key="w.shop" :value="w.shop">کارگاه {{fa(Number(w.shop))}}</option></select></label><label>مرحله<select v-model="productStage"><option value="all">همه مراحل</option><option value="cut">برش</option><option value="set">ست نهایی</option><option value="finished">محصول کامل</option><option value="intermediate">نیمه‌ساخته</option></select></label><label>جستجوی کالا<input v-model="productSearch" placeholder="نام یا کد کالا"></label></div>
     </header>
-    <p v-if="!productGroups.length" class="empty-chart">کالایی با رسید معتبر در این فیلتر یافت نشد.</p>
+    <p v-if="!productGroups.length" class="empty-chart">تولید ثبت‌شده‌ای برای این فیلتر یافت نشد.</p>
     <div v-else class="product-chart-grid">
      <article v-for="g in productGroups" :key="familyKey(g)" class="product-group" :class="stageTone(g.stage)">
       <h4><span class="stage-icon" aria-hidden="true">{{stageIcon(g.stage)}}</span>{{familyLabel(g)}} <small>{{fa(g.total)}} {{g.unit}} · {{fa(g.items.length)}} ردیف</small></h4>
@@ -104,7 +107,7 @@ useVisibleLiveRefresh(async()=>{await load();return !error.value},{enabled:()=>!
      </article>
     </div>
    </section>
-   <div class="workshop-grid">
+   <details class="dashboard-detail"><summary>جزئیات ظرفیت و روند روزانه هر کارگاه</summary><div class="workshop-grid">
     <article v-for="w in state.workshops" :key="w.shop" class="workshop-card">
      <header class="workshop-title"><div><span class="workshop-badge">کارگاه {{fa(Number(w.shop))}}</span><h3>آمار گروه‌های کالا</h3></div><span class="workshop-marker" aria-hidden="true">▥</span></header>
      <div class="workshop-family-grid"><div v-for="g in familyMetrics([w])" :key="familyKey(g)" class="family-chip"><strong>{{familyLabel(g)}}</strong><b>{{fa(g.total)}} {{g.unit}}</b></div></div><p v-if="w.receiptState!=='available'" class="warning">اطلاعات رسیدها {{w.receiptState==='partial'?'ناقص است؛ فقط ثبت‌های معتبر محاسبه شده‌اند':'کامل در دسترس نیست'}}.</p>
@@ -112,7 +115,7 @@ useVisibleLiveRefresh(async()=>{await load();return !error.value},{enabled:()=>!
      <div v-for="s in w.stages||[]" :key="stageKey(s)" class="stage-card" :class="stageTone(s.stage)">
       <div class="stage-heading"><div><span class="stage-icon" aria-hidden="true">{{stageIcon(s.stage)}}</span> {{stageTitle(s.stage)}}</div><strong>{{fa(s.total)}} <small>{{s.unit}}</small></strong></div>
       <div class="stage-kpis"><div><small>روز دارای رسید</small><b>{{fa(s.recordedDays)}}</b></div><div><small>میانگین روز ثبت‌شده</small><b>{{fa(s.total/s.recordedDays)}}</b></div><div><small>تنوع کالا</small><b>{{fa(s.productCount)}}</b></div></div>
-      <div class="chart-label"><strong>روند روزانه</strong><small>مقیاس مستقل برای {{s.unit}}</small></div>
+      <div class="chart-label"><strong>روند روزانه رسیدهای انبار</strong><small>مقیاس مستقل برای {{s.unit}}</small></div>
       <div class="daily-chart" role="img" :aria-label="stageTitle(s.stage)+' کارگاه '+fa(Number(w.shop))+'؛ '+fa(s.total)+' '+s.unit">
        <div v-for="d in daySlots(s)" :key="d.day" class="day-column" :title="fa(d.day)+' روز ماه: '+(d.quantity==null?'فاقد رسید':fa(d.quantity)+' '+s.unit)">
         <div class="bar-slot"><span v-if="d.quantity!=null" class="daily-bar" :style="{height:d.height}" :class="{zero:d.quantity===0}"></span></div>
@@ -131,11 +134,11 @@ useVisibleLiveRefresh(async()=>{await load();return !error.value},{enabled:()=>!
       </div>
      </div>
     </article>
-   </div>
+   </div></details>
   </template>
   <div v-if="state?.overall" class="all-panel all-bottom">
    <div class="summary-label"><strong>آمار کلی تمام دوره‌های ثبت‌شده</strong><span>{{overallDates}}</span></div>
-   <div v-if="state.overall.partial" class="warning" role="status">اطلاعات ناقص است؛ فقط رسیدهای معتبر موجود محاسبه شده‌اند.</div>
+   <div v-if="state.overall.productionPartial" class="warning" role="status">بخشی از داده‌ها ناقص است؛ فقط ثبت‌های معتبر محاسبه شده‌اند.</div>
    <section v-for="stage in allFamilyStages" :key="stage.stage" class="family-section"><h3>{{stageTitle(stage.stage)}}</h3><div class="overview-metrics">
     <article v-for="r in stage.items" :key="familyKey(r)" class="hero-metric" :class="stageTone(r.stage)"><div class="metric-heading"><span class="metric-symbol" aria-hidden="true">{{stageIcon(r.stage)}}</span><span>{{familyLabel(r)}}</span></div><div class="metric-number"><strong>{{fa(r.total)}}</strong><span>{{r.unit}}</span></div><small>{{fa(r.productCount)}} قلم کالا</small></article>
    </div></section>
@@ -149,7 +152,7 @@ useVisibleLiveRefresh(async()=>{await load();return !error.value},{enabled:()=>!
      </article>
    </div></div>
   </div>
-  <SabaDashboardTrends v-if="state&&!busy&&!error" :state="state"/>
+  <details v-if="state&&!busy&&!error" class="dashboard-detail"><summary>نمودار فراز و فرود تولید</summary><SabaDashboardTrends :state="state"/></details>
  </section>
 </template>
 <style scoped>
@@ -157,4 +160,7 @@ useVisibleLiveRefresh(async()=>{await load();return !error.value},{enabled:()=>!
 .product-section{margin:18px 0;padding:15px;background:#fff;border:1px solid var(--border);border-radius:18px}.product-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:12px}.product-head h3{margin:0 0 5px;font-size:clamp(16px,2.1vw,21px)}.product-head small{color:var(--muted);font-size:12px}.product-filters{display:flex;gap:7px;flex-wrap:wrap;max-width:100%}.product-filters label{display:grid;gap:3px;font-size:11px;color:var(--muted);min-width:0}.product-filters select,.product-filters input{min-height:42px;width:100%;font:inherit;border:1px solid var(--border);background:#fff;border-radius:9px;padding:7px;color:var(--ink);box-sizing:border-box}.product-chart-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:10px}.product-group{min-width:0;padding:12px;border:1px solid var(--border);border-radius:13px;background:var(--wash)}.product-group h4{display:flex;align-items:center;gap:7px;flex-wrap:wrap;color:var(--tone);font-size:13px;margin:0 0 10px}.product-group h4 small{font-weight:500}.product-scroll{max-height:420px;overflow:auto;overscroll-behavior:contain}.product-bar-row{padding:9px 5px;border-bottom:1px solid #dce5ef}.product-bar-label{display:flex;justify-content:space-between;gap:8px;align-items:center}.product-bar-label>div{min-width:0;display:grid;gap:4px}.product-bar-label b{font-size:12px;line-height:1.75;overflow-wrap:anywhere}.product-bar-label small{font-size:10px;color:var(--muted);line-height:1.6}.product-bar-label strong{font-size:14px;white-space:nowrap;color:var(--tone)}.product-bar-track{height:9px;margin-top:8px;background:#e1e9f1;border-radius:9px;overflow:hidden}.product-bar-track span{height:100%;display:block;background:linear-gradient(90deg,var(--tone),var(--tone2));border-radius:9px}.all-bottom{border-top:1px solid var(--border);margin-top:22px;padding-top:6px}.product-filters input:focus-visible,.product-filters select:focus-visible{outline:2px solid #176ed0;outline-offset:3px}@media(max-width:420px){.product-filters{width:100%;display:grid;grid-template-columns:1fr 1fr}.product-filters label:last-child{grid-column:1/-1}.product-section{padding:10px}}
 .workshop-family-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:7px;margin:12px 0}.family-chip{display:grid;gap:4px;padding:10px;background:#eff8f5;border:1px solid #d6e8df;border-radius:10px;font-size:12px;color:#245a47}.family-chip b{font-size:17px}
 .family-section{margin:12px 0 18px}.family-section h3{margin:0 0 8px;font-size:15px;color:#234957}
+
+.top-models{margin:18px 0;padding:14px;background:white;border:1px solid var(--border);border-radius:16px}.top-models h3{margin:0 0 12px;font-size:1.04rem}.top-model-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.top-model-grid article{min-width:0;background:#f4faf7;border:1px solid #d6e8df;border-radius:12px;padding:10px}.top-model-grid h4{margin:0 0 7px;font-size:.95rem;color:#176b56}.top-model-row{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;padding:8px 0;border-top:1px solid #d9eae2}.top-model-row>div{display:grid;gap:3px;min-width:0}.top-model-row small{color:#60786e;font-size:.72rem}.top-model-row strong{font-size:.82rem;line-height:1.6;overflow-wrap:anywhere}.top-model-row b{font-size:.88rem;color:#176b56;white-space:nowrap}.dashboard-detail{margin:16px 0}.dashboard-detail>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;padding:8px 12px;background:#fff;border:1px solid var(--border);border-radius:11px;color:#245a47;font-size:.9rem;font-weight:700}.dashboard-detail[open]>summary{margin-bottom:10px;background:#e8f4ef}
+@media(max-width:600px){.top-model-grid{grid-template-columns:minmax(0,1fr)}.overview-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.hero-metric{padding:9px}.metric-heading{gap:4px;line-height:1.5}.metric-symbol{width:26px;height:26px;font-size:15px}.metric-number strong{font-size:clamp(20px,5vw,27px)}.metric-heading span:last-child{min-width:0;overflow-wrap:anywhere}.hero-metric small{font-size:10px}}
 </style>

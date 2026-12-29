@@ -5,8 +5,9 @@ import {previousCapacityMonths} from '../../../shared/saba-observed-daily-capaci
 import {capacityDashboardRows,dashboardReceiptStage,recordedDashboardStages,recordedDashboardProducts} from '../../../shared/saba-dashboard-summary.mjs'
 import {tehranToday} from '../../../shared/saba-survey.mjs'
 import {officialCalendarKnown} from '../../../shared/saba-period.mjs'
+import {readRegisteredDashboardProducts} from '../../utils/saba-dashboard-production-union.js'
 import {dashboardTrendSeries} from '../../../shared/saba-dashboard-trends.mjs'
-const columns='event_id,workshop,receipt_date,source_as_of,product_code,product_name,center_code,final_equivalent,source_unit,display_unit,receipt_quantity'
+const columns='event_id,workshop,order_id,order_number,fiscal_period,receipt_date,source_as_of,product_code,product_name,center_code,final_equivalent,source_unit,display_unit,receipt_quantity'
 const summaryOnly=rows=>rows.map(({days,...r})=>r)
 const receiptState=(table,truncated,invalid)=>!table?'missing':truncated?'truncated':invalid?'partial':'available'
 export default defineEventHandler(async event=>{
@@ -35,12 +36,13 @@ export default defineEventHandler(async event=>{
   // Only an approved report matching its immutable approval audit is evidence of a reported interruption.
   const outageRows=audit&&inbox?(await db.prepare("SELECT json_extract(i.payload,'$.date') date,json_extract(i.payload,'$.power') minutes FROM saba_daily_inbox i JOIN saba_operator_report_review_audit a ON a.request_id=i.request_id AND a.original_payload=i.payload WHERE i.status='approved' AND a.decision='approved' AND a.reviewed>0 AND (a.reviewer_kind='catalog-admin' OR a.reviewer_kind GLOB 'planning-manager-[0-9]*') AND json_valid(i.payload) AND json_extract(i.payload,'$.version')='internal-report-v1' AND CAST(json_extract(i.payload,'$.shop') AS TEXT)=? AND json_extract(i.payload,'$.date')<=? LIMIT 5001").bind(shop,today).all()).results:[]
   const outagePartial=outageRows.length>5000
-  const trend=dashboardTrendSeries(allTruncated?recorded.ranges:overall.ranges,trendNames,month,today,outagePartial?[]:outageRows)
-  return {shop,trend,outagePartial,trendPartial:allTruncated||overall.invalid||recorded.invalid,receiptState:receiptState(table,truncated,observed.invalid||recorded.invalid),rows:capacityDashboardRows(observed.ranges,manual.rows,month,recorded.ranges),stages:recordedDashboardStages(recorded.ranges,month),products:recordedDashboardProducts(recorded.ranges,names,month),monthlyRanges:recorded.ranges,overallState:receiptState(table,allTruncated,overall.invalid),overallRanges:overall.ranges,overallProducts:recordedDashboardProducts(overall.ranges,trendNames,null),availableMonths:allMonths}
+  let union=null;try{union=await readRegisteredDashboardProducts(db,scope,shop,today,month,all,allTruncated)}catch{}
+  const trend=dashboardTrendSeries(union?.ranges??(allTruncated?recorded.ranges:overall.ranges),union?.names??trendNames,month,today,outagePartial?[]:outageRows)
+  return {shop,trend,outagePartial,trendPartial:union?union.partial:allTruncated||overall.invalid||recorded.invalid,receiptState:receiptState(table,truncated,observed.invalid||recorded.invalid),rows:capacityDashboardRows(observed.ranges,manual.rows,month,recorded.ranges),stages:recordedDashboardStages(recorded.ranges,month),products:union?.monthly??recordedDashboardProducts(recorded.ranges,names,month),productionUnion:!!union,productionPartial:union?.partial??true,productionFirst:union?.first??null,productionLast:union?.last??null,monthlyRanges:recorded.ranges,overallState:receiptState(table,allTruncated,overall.invalid),overallRanges:overall.ranges,overallProducts:union?.overall??recordedDashboardProducts(overall.ranges,trendNames,null),availableMonths:[...new Set([...allMonths,...(union?.months??[])])]}
  }))
  const monthly={rows:summaryOnly(recordedDashboardStages(data.flatMap(w=>w.monthlyRanges),month)),partial:data.some(w=>w.receiptState!=='available')}
  const overallRows=summaryOnly(recordedDashboardStages(data.flatMap(w=>w.overallRanges)))
- const overall={rows:overallRows,partial:data.some(w=>w.overallState!=='available'),workshops:data.map(w=>({shop:w.shop,receiptState:w.overallState,rows:summaryOnly(recordedDashboardStages(w.overallRanges)),products:w.overallProducts}))}
+ const overall={rows:overallRows,first:data.map(w=>w.productionFirst).filter(Boolean).sort()[0]??null,last:data.map(w=>w.productionLast).filter(Boolean).sort().at(-1)??null,productionPartial:data.some(w=>w.productionPartial),partial:data.some(w=>w.overallState!=='available'),workshops:data.map(w=>({shop:w.shop,receiptState:w.overallState,rows:summaryOnly(recordedDashboardStages(w.overallRanges)),products:w.overallProducts}))}
  const availableMonths=[...new Set([today.slice(0,7),month,...data.flatMap(w=>w.availableMonths)])].filter(m=>officialCalendarKnown(m.replace('/','-'))&&m<=today.slice(0,7)).sort().reverse()
  return {month,today,prior,admin:scope.admin,availableMonths,monthly,overall,workshops:data.map(({monthlyRanges,overallRanges,overallProducts,overallState,availableMonths,...w})=>w)}
 })

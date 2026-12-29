@@ -24,7 +24,7 @@ jobs:
           }
           console.log('Anonymous target read/write denied; no production writes.')
           JS
-      - name: Synthetic calendar shows saved special goals and links to target registration
+      - name: Synthetic calendar shows saved special goals without allocation controls
         run: |
           set -eu
           npm install --prefix "$RUNNER_TEMP/special-board" --no-save --package-lock=false playwright-core
@@ -74,9 +74,9 @@ jobs:
               assert.equal(await p.getByRole('button',{name:'ویرایش برنامه ویژه'}).count(),0)
               assert.equal(await p.getByRole('button',{name:'حذف برنامه ویژه'}).count(),0)
               assert.equal(writes.length,0)
-              assert.ok((await p.locator('.target-card').first().innerText()).includes('۱۰۰'))
+              assert.equal(await p.locator('.target-card').count(),0);assert.ok((await p.locator('.board-kpis').innerText()).includes('۱۰۰'))
               const dims=await p.evaluate(()=>[document.documentElement.clientWidth,document.documentElement.scrollWidth]);assert.ok(dims[1]<=dims[0]+1)
-              await ctx.close();console.log('Verified synthetic calendar target link at '+width)
+              await ctx.close();console.log('Verified synthetic calendar and saved goals at '+width)
             }
             for(const width of [375,1366]){
               const {ctx,p,writes}=await context(width,true)
