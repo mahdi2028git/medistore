@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {parse,compileScript,compileTemplate} from 'vue/compiler-sfc'
-import {publicOperatorCatalog,parsePublicOperatorReport} from '../shared/saba-public-operator-report.mjs'
+import {publicOperatorCatalog,parsePublicOperatorReport,publicConsumptionProposal} from '../shared/saba-public-operator-report.mjs'
 import {issuePublicReportToken,verifyPublicReportToken,publicReportRate} from '../server/utils/saba-public-report-security.js'
 import {readNativeReport,verifyNativeForApproval,nativeReportForReview,nativeReviewStatus} from '../shared/saba-operator-report-review.mjs'
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8')
@@ -54,4 +54,25 @@ test('public route compiles, displays two calendars and has explicit pending-onl
  const ep=read('server/api/planning/saba-public-operator-report.js');assert.match(ep,/INSERT INTO saba_daily_inbox/);assert.match(ep,/'pending',\?/);assert.match(ep,/verifyPublicReportToken/);assert.match(ep,/prior.payload!==payload/);assert.match(ep,/getRequestHeader\(event,'origin'\)/);assert.doesNotMatch(ep,/UPDATE saba_daily_inbox|status='approved'|DELETE/)
  assert.match(read('pages/workshop-daily-report.vue'),/screen.value==='report'&&!privateHeaders\)\{window.location.replace\('\/production\/report-entry'/)
  assert.match(read('server/middleware/saba-survey.js'),/requireInternalProduction/)
+})
+
+test('selected consumption proposal calculates a mother pack and never records actual consumption',()=>{
+ const items=[g('3049999','شان فرضی'),g('2139999','برش شان فرضی'),g('1059999','نایلون مادر فرضی')]
+ const v={key:'3049999|fake|fake|1',productCode:'3049999',formulaId:'fake',formulaCode:'fake',version:'1',outputUnit:'عدد',outputQuantity:'80',scope:'whole-product',station:null,workshop:null,materials:[{code:'2139999',name:items[1].name,unit:'عدد',quantity:'80',sourceRow:2},{code:'1059999',name:items[2].name,unit:'عدد',quantity:'1',sourceRow:3}]}
+ const snapshot={...snap,catalog:items,variants:[v]},shop='1'
+ const choice=publicOperatorCatalog(snapshot,shop).products.find(p=>p.code==='3049999').choices.find(c=>c.station==='13')
+ const row={station:'13',stage:'',productCode:'3049999',quantity:1520,formulaKey:choice.variants[0].key}
+ const proposal=publicConsumptionProposal({shop,rows:[row]},{snapshot,shop})
+ assert.deepEqual(proposal,{suggestions:[{index:0,materials:[{code:'2139999',quantity:1520},{code:'1059999',quantity:19}]}]})
+ assert.equal(publicConsumptionProposal({shop,rows:[{...row,quantity:1521}]},{snapshot,shop}).suggestions[0].materials[1].quantity,20)
+ assert.equal(publicConsumptionProposal({shop,rows:[row,row]},{snapshot,shop}),null)
+ assert.equal(publicConsumptionProposal({shop,rows:[{...row,formulaKey:'fake'}]},{snapshot,shop}),null)
+ assert.equal(publicConsumptionProposal({shop,rows:[{...row,quantity:0}]},{snapshot,shop}),null)
+ assert.equal(publicConsumptionProposal({shop,rows:[row]},{snapshot,shop:'2'}),null)
+ assert.doesNotMatch(JSON.stringify(proposal),/formulaKey|formulaId|sourceSha256|outputQuantity|sourceRow|fake/)
+ const ep=read('server/api/planning/saba-public-operator-report.js')
+ assert.match(ep,/if\(isProposal\)\{[\s\S]*return result[\s\S]*INSERT INTO saba_daily_inbox/)
+ const component=read('components/SabaPublicReportCalendars.vue')
+ assert.match(component,/استفاده از پیشنهاد/);assert.match(component,/@click="a.net=String\(a.suggested\)"/)
+ assert.match(component,/materials:r.materials.map\(a=>\(\{code:a.code,net:num\(a.net\),waste:waste\(a.waste\)\}\)\)/)
 })
