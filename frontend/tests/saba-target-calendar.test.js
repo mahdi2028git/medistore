@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {parse,compileTemplate,compileStyle,compileScript} from 'vue/compiler-sfc'
-import {targetGrid,targetBalance,changeTargetAssignment,validateTargetAssignments,receiptActuals,assignmentAwareSchedule,totalsByUnit,selectedTargetDay} from '../shared/saba-target-calendar.mjs'
+import {targetGrid,targetBalance,changeTargetAssignment,validateTargetAssignments,receiptActuals,assignmentAwareSchedule,totalsByUnit,selectedTargetDay,distributeTargetTotal} from '../shared/saba-target-calendar.mjs'
 import {advisoryTargetSchedule} from '../shared/saba-drape-priority.mjs'
 import {saveTargetCalendar} from '../server/utils/saba-target-calendar.js'
 const month='1405/10',shop='1',today=month+'/06',closed=[]
@@ -137,3 +137,5 @@ test('monthly goals stay in readable two-column metric rows, with mobile sidebar
 })
 
 test('planning overview separates the four production categories and preserves units',()=>{const src=readFileSync(new URL('../components/SabaTargetCalendarBoard.vue',import.meta.url),'utf8');for(const label of ['برش','محصول تکی','محصول نیمه‌ساخته','ست'])assert.ok(src.includes("label:'"+label+"'"));assert.match(src,/byUnit\.set\(r.unit/);assert.match(src,/goal:ts.length\?/);assert.match(src,/statusSnapshotRows/);assert.match(src,/!\(r.date in local\)/)})
+
+test('automatic total distribution preserves existing assignments and skips closed and past days',()=>{const old=[{...to(drape,month+'/07'),quantity:100}],next=distributeTargetTotal(old,drape,200,month,[month+'/08'],today,{from:month+'/06',to:month+'/13',dailyLimit:100});assert.equal(next.reduce((n,r)=>n+r.quantity,0),300);assert.ok(next.some(r=>r.date===month+'/07'&&r.quantity===100));assert.ok(next.every(r=>r.date>=today&&r.date!==month+'/08'));assert.throws(()=>distributeTargetTotal(old,drape,200,month,[month+'/08'],today,{from:month+'/07',to:month+'/08'}))})

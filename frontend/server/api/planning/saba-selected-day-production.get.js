@@ -1,5 +1,5 @@
 import {requireInternalProduction} from '../../utils/saba-internal-access.js'
-import {solar,tehranToday} from '../../../shared/saba-survey.mjs'
+import {solar,tehranToday,weekDates} from '../../../shared/saba-survey.mjs'
 import {receivedWorkshopReports} from '../../utils/saba-received-reports.js'
 import {readProductionReceipts} from '../../utils/saba-production-receipt-dates.js'
 import {calendarSepidarRegistration,paperMatchesRegistered} from '../../utils/saba-calendar-sepidar-registration.js'
@@ -14,7 +14,7 @@ export default defineEventHandler(async event=>{
  if(!shops.length||shop==='all'&&shops.length!==2)throw createError({statusCode:403,statusMessage:'دسترسی کارگاه لازم است'})
  if(date>today)return {date,shop,actual:[],pending:[],partial:false,future:true}
  const db=event.context.cloudflare?.env?.DB;if(!db)throw createError({statusCode:503,statusMessage:'گزارش‌ها در دسترس نیستند'})
- const names=new Set((await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('saba_sepidar_daily_receipts','saba_sepidar_daily_orders','saba_cutting_daily','saba_daily_inbox','saba_google_approved','saba_operator_report_review_audit','saba_paper_report_inbox_v1','saba_report_owner_state_v1','saba_paper_sepidar_match_v1','saba_sepidar_order_header_v1','saba_sepidar_order_import_v1')").all()).results.map(r=>r.name)),actual=[],pending=[]
+ const names=new Set((await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('saba_sepidar_daily_receipts','saba_sepidar_daily_orders','saba_cutting_daily','saba_daily_inbox','saba_google_approved','saba_operator_report_review_audit','saba_paper_report_inbox_v1','saba_report_owner_state_v1','saba_paper_sepidar_match_v1','saba_sepidar_order_header_v1','saba_sepidar_order_import_v1')").all()).results.map(r=>r.name)),actual=[],pending=[],postingReceipts=[]
  let partial=false,activeAsOf=null
  if(names.has('saba_sepidar_order_import_v1'))try{activeAsOf=(await db.prepare("SELECT MAX(source_as_of) AS asof FROM saba_sepidar_order_import_v1 WHERE status='active'").first())?.asof??null}catch{partial=true}
  for(const w of shops){
@@ -26,6 +26,11 @@ export default defineEventHandler(async event=>{
   try{
    const registration=await calendarSepidarRegistration(db,names,w,date,today,receipts)
    receipts=registration.receipts;registeredOrders=registration.orders;partial||=registration.partial
+  }catch{partial=true}
+  if(names.has('saba_sepidar_daily_receipts')&&names.has('saba_sepidar_daily_orders'))try{
+   const posted=(await db.prepare("SELECT DISTINCT r.event_id,r.product_code AS code,r.product_name AS name,r.display_unit AS unit,r.receipt_quantity AS quantity,r.receipt_date AS receiptDate,o.order_date AS productionDate FROM saba_sepidar_daily_receipts r JOIN saba_sepidar_daily_orders o ON o.fiscal_period=r.fiscal_period AND o.order_id=r.order_id AND o.order_number=r.order_number AND o.workshop=r.workshop AND o.product_code=r.product_code AND o.center_code=r.center_code AND o.display_unit=r.display_unit WHERE r.workshop=? AND r.receipt_date=? AND r.source_as_of<=? AND r.receipt_quantity>0 AND o.order_date<r.receipt_date LIMIT 501").bind(w,date,today).all()).results
+   if(w==='1')for(const r of posted.slice(0,500))if(weekDates(r.productionDate)[1]===date)postingReceipts.push({...r,shop:w})
+   partial||=posted.length>500
   }catch{partial=true}
   try{received=await receivedWorkshopReports(db,names,date.slice(0,7),w,today,date)}catch{partial=true}
   const unified=unifiedProductionReports({receipts,truncated},received,date.slice(0,7),w)
@@ -45,6 +50,6 @@ export default defineEventHandler(async event=>{
    pending.push(...paper.pending);partial=partial||confirmed.partial||paper.partial||results.length>1000
   }catch{partial=true}
  }
- return {date,shop,actual,pending,partial,future:false}
+ return {date,shop,actual,pending,postingReceipts,partial,future:false}
 })
 

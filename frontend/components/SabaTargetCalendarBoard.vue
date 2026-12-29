@@ -1,12 +1,12 @@
 <script setup>
 import {computed,ref,onMounted,watch} from 'vue'
 import {advisoryTargetSchedule} from '../shared/saba-drape-priority.mjs'
-import {targetGrid,targetBalance,targetKey,assignmentKey,totalsByUnit,changeTargetAssignment,selectedTargetDay} from '../shared/saba-target-calendar.mjs'
+import {targetGrid,targetBalance,targetKey,assignmentKey,totalsByUnit,changeTargetAssignment,selectedTargetDay,distributeTargetTotal} from '../shared/saba-target-calendar.mjs'
 import {statusSnapshotRows} from '../shared/saba-status-filter.mjs'
 import {normalizeProductName} from '../shared/product-name-search.mjs'
 import SabaSelectedDayProduction from './SabaSelectedDayProduction.vue'
 import SabaSavedViewControls from './SabaSavedViewControls.vue'
-const props=defineProps({month:String,shop:String,allowedShops:Array,statusSnapshot:Object,visible:{type:Boolean,default:true}})
+const props=defineProps({month:String,shop:String,allowedShops:Array,statusSnapshot:Object,allocationMode:{type:Boolean,default:false},catalog:Array,disabled:Boolean,visible:{type:Boolean,default:true}})
 const emit=defineEmits(['loaded','dirty'])
 const state=ref(null),rows=ref([]),busy=ref(false),saving=ref(false),error=ref(''),notice=ref(''),query=ref(''),selected=ref(''),quantity=ref(null),date=ref(''),editing=ref(null),drag=ref(null),hover=ref(''),expanded=ref('')
 const specialCategories={custom:'اختصاصی',urgent:'فوری',website:'سایت'}
@@ -18,17 +18,21 @@ const monthNames=['فروردین','اردیبهشت','خرداد','تیر','م�
 const period=computed(()=>monthNames[Number(props.month?.slice(-2))-1]+' '+fa(Number(props.month?.slice(0,4))))
 const dirty=computed(()=>!!state.value&&JSON.stringify(state.value.rows)!==JSON.stringify(rows.value))
 watch(dirty,v=>emit('dirty',v))
-const canManage=computed(()=>state.value?.canManage===true)
+const mayManage=computed(()=>state.value?.canManage===true)
+const canManage=computed(()=>mayManage.value&&props.allocationMode&&!props.disabled)
+const allocationType=ref('auto'),rangeEnd=ref('')
 const targets=computed(()=>state.value?.targets??[])
 const chosen=computed(()=>targets.value.find(t=>targetKey(t)===selected.value))
 const balance=t=>targetBalance(t,rows.value,state.value.today)
-const targetList=computed(()=>{const q=normalizeProductName(query.value);return targets.value.filter(t=>!q||normalizeProductName(t.name+' '+t.code).includes(q)).map(t=>({...t,...balance(t)}))})
+const targetList=computed(()=>{const q=normalizeProductName(query.value);const saved=targets.value.map(t=>({...t,...balance(t)}));const known=new Set(saved.map(t=>t.code));const extra=(props.catalog??[]).filter(g=>String(g.shop)===props.shop&&!known.has(String(g.code))).map(g=>({code:String(g.code),name:g.name,unit:g.basis||g.unit,unallocated:null,quantity:null,actual:null,assigned:null,needsTarget:true}));return [...saved,...extra].filter(t=>!q||normalizeProductName(t.name+' '+t.code).includes(q))})
 const selectedBalance=computed(()=>chosen.value?balance(chosen.value):null)
 const maxQuantity=computed(()=>chosen.value?(selectedBalance.value?.unallocated??0)+(editing.value?.quantity??0):0)
 const validQuantity=computed(()=>Number.isSafeInteger(quantity.value)&&quantity.value>0&&quantity.value<=maxQuantity.value)
-const confirmedDays=ref({})
+const confirmedDays=ref({}),recordedDates=ref([])
+async function loadRecordedDates(){const month=props.month,shop=props.shop;try{const x=await $fetch('/api/planning/saba-production-dates',{query:{month,workshop:shop},cache:'no-store',retry:0});if(x.month===props.month&&x.shop===props.shop&&Array.isArray(x.dates))recordedDates.value=x.dates}catch{}}
+watch(()=>[props.month,props.shop],()=>{recordedDates.value=[];void loadRecordedDates()},{immediate:true})
 function rememberActual(x){if(x.shop===props.shop&&!x.future&&(!x.partial||x.actual.length))confirmedDays.value={...confirmedDays.value,[x.date]:x.actual}}
-const days=computed(()=>state.value?targetGrid(props.month,state.value.closed,state.value.today).map(d=>({...d,actualRecorded:!!confirmedDays.value[d.date]?.length||(state.value.actualEvents??[]).some(r=>r.date===d.date&&r.quantity>0)})):[])
+const days=computed(()=>state.value?targetGrid(props.month,state.value.closed,state.value.today).map(d=>({...d,actualRecorded:recordedDates.value.includes(d.date)||!!confirmedDays.value[d.date]?.length||(state.value.actualEvents??[]).some(r=>r.date===d.date&&r.quantity>0)})):[])
 const openDays=computed(()=>days.value.filter(d=>d.open))
 const activeDay=computed(()=>expanded.value||date.value)
 const activeCell=computed(()=>days.value.find(d=>d.date===activeDay.value))
@@ -84,11 +88,16 @@ function change(from,to,n){
   notice.value='پیش‌نویس به‌روز شد؛ برای نگهداری، ذخیره برنامه را بزنید.';error.value='';editing.value=null;quantity.value=null;return true
  }catch(e){error.value=e.message;return false}
 }
+function placeTotal(){
+ if(!canManage.value||!chosen.value||!validQuantity.value||editing.value)return
+ const g=(props.catalog??[]).find(x=>String(x.code)===chosen.value.code&&String(x.shop)===props.shop),limit=g?.dailyCapacity?.upper??g?.evidence?.daily??null
+ try{rows.value=distributeTargetTotal(rows.value,chosen.value,quantity.value,props.month,state.value.closed,state.value.today,{from:date.value||state.value.today,to:rangeEnd.value||props.month+'/31',dailyLimit:Number.isFinite(limit)&&limit>0?Math.floor(limit):null});notice.value='تعداد کل میان روزهای کاری تقسیم شد؛ برای ثبت، ذخیره برنامه را بزنید. ظرفیت مشترک هنوز تأیید نشده است.';error.value='';quantity.value=null;expanded.value=date.value||openDays.value[0]?.date||''}catch(e){error.value=e.message}
+}
 function place(d=date.value){
  if(!chosen.value||!validQuantity.value||!d){error.value='کالا، روز کاری و تعداد معتبر را انتخاب کنید.';return}
  const from=editing.value,to={code:chosen.value.code,unit:chosen.value.unit,date:d};change(from,to,quantity.value);expanded.value=d
 }
-function edit(r){if(!canManage.value||r.date<state.value.today)return
+function edit(r){if(!canManage.value||r.date<state.value.today)return;allocationType.value='manual'
  const t=targets.value.find(t=>targetKey(t)===targetKey(r));if(!t){error.value='این هدف دیگر موجود نیست؛ این برنامه را حذف کنید.';return}
  selectTarget(t);editing.value={...r};date.value=r.date;quantity.value=r.quantity;expanded.value=r.date
 }
@@ -116,7 +125,7 @@ useVisibleLiveRefresh(async()=>{if(!mayRead())return;const id=epoch,revision=sta
 </script>
 <template>
  <section class="target-board" dir="rtl" aria-label="تقویم برنامه تولید">
-  <header class="board-title"><div class="board-intro"><small>کارگاه {{fa(Number(shop))}} · {{period}}</small><h2>تقویم تولید</h2><p>برنامه روزانه را بچینید و تولید ثبت‌شده را ببینید.</p></div><div class="board-status"><NuxtLink v-if="canManage" class="target-link" :to="targetPage">ثبت و تغییر اهداف</NuxtLink><span :class="{draft:dirty}">{{dirty?'پیش‌نویس ذخیره‌نشده':state?.revision?'برنامه ذخیره‌شده':'بدون تخصیص'}}</span><button v-if="dirty" type="button" class="quiet" :disabled="busy||saving" @click="load()">انصراف از پیش‌نویس</button></div></header>
+  <header class="board-title"><div class="board-intro"><small>کارگاه {{fa(Number(shop))}} · {{period}}</small><h2>تقویم تولید</h2><p>{{allocationMode?'تعداد برنامه را مشخص کنید و میان روزهای کاری پخش کنید.':'تولید ثبت‌شده و برنامه روزانه را مشاهده کنید.'}}</p></div><div class="board-status"><NuxtLink v-if="mayManage&&!allocationMode" class="target-link" :to="targetPage">ثبت و تغییر اهداف</NuxtLink><span :class="{draft:dirty}">{{dirty?'پیش‌نویس ذخیره‌نشده':state?.revision?'برنامه ذخیره‌شده':'بدون تخصیص'}}</span><button v-if="dirty" type="button" class="quiet" :disabled="busy||saving" @click="load()">انصراف از پیش‌نویس</button></div></header>
   <p v-if="busy" role="status">در حال دریافت هدف‌ها…</p>
   <p v-if="error" class="alert" role="alert">{{error}}</p><p v-if="notice" class="notice" role="status">{{notice}}</p>
   <template v-if="state&&!busy">
@@ -124,24 +133,24 @@ useVisibleLiveRefresh(async()=>{if(!mayRead())return;const id=epoch,revision=sta
    <p v-if="!canManage" class="notice">برنامه ذخیره‌شده کارگاه؛ فقط مشاهده.</p>
    <p v-if="state.stale||invalidUpcoming.length||stats.some(s=>s.over)" class="alert">هدف یا روزهای کاری تغییر کرده‌اند؛ قبل از ذخیره، تخصیص‌های ناسازگار را اصلاح کنید. چیزی خودکار حذف نشده است.</p>
    <p v-if="state.receiptIssue" class="notice">بخشی از ثبت‌های تولید در دسترس نیست؛ مقدار واقعی ممکن است بیشتر باشد.</p><p v-if="state.proposedTargets?.length" class="notice">هدف ذخیره‌شده برای این ماه نداریم؛ برنامه پیشنهادی از سابقه همان کالا در ماه‌های قبل نمایش داده می‌شود و هنوز قابل تخصیص نیست.</p><p v-if="advisory?.drape" class="small-note">اولویت شان: {{fa(advisory.drape.evidence.daily)}} عدد در روز از {{fa(advisory.drape.evidence.days)}} روز کاری ثبت‌شده {{advisory.drape.evidence.month}} · تا پایان دهه اول {{fa(advisory.drape.firstDecade)}} · پس از آن {{fa(advisory.drape.spill)}}. کارهای دیگر موازی‌اند؛ ظرفیت مشترک تأیید نشده است.</p><p v-if="advisory?.conflict" class="alert">برخی تخصیص‌های دستی از مانده یا برآورد ظرفیت بیشترند؛ پیشنهاد اضافی برای آن‌ها لحاظ نشده است.</p><p v-if="state.catalogIssue" class="notice">وضعیت فعال کالاها در دسترس نیست؛ تخصیص‌ها فقط برنامه‌ای هستند.</p>
-   <p v-if="!targets.length" class="notice">هدف ماهانه‌ای ثبت نشده است.<NuxtLink v-if="canManage" :to="targetPage"> به صفحه ثبت هدف بروید</NuxtLink></p>
+   <p v-if="!targets.length" class="notice">هدف ماهانه‌ای ثبت نشده است.<NuxtLink v-if="mayManage&&!allocationMode" :to="targetPage"> به صفحه ثبت هدف بروید</NuxtLink></p>
    <div class="board-kpis"><article v-for="s in stats" :key="s.key"><div class="kpi-top"><b>{{s.label}}</b><span>هدف {{fa(s.goal)}}</span></div><div v-if="s.goal!==null" class="kpi-track" aria-hidden="true"><i :style="{width:Math.min(100,((s.assigned??0)+(s.targetActual??0))*100/Math.max(1,s.goal))+'%'}"></i></div><div class="kpi-values"><span>تولید ثبت‌شده <b>{{s.actual.length?s.actual.map(r=>fa(r.quantity)+' '+r.unit).join(' · '):'نامشخص'}}</b></span><span>تخصیص <b>{{fa(s.assigned)}}</b></span><span>مانده قابل تخصیص <b>{{fa(s.remaining)}}</b></span></div></article></div>
    <p class="small-note">مانده، سقف تقریبی بر اساس رسیدها و گزارش‌های نهایی تأییدشده موجود است؛ نبود گزارش به معنی تولید صفر نیست. ظرفیت مشترک کارگاه تأیید نشده است.</p>
    <div class="board-layout">
     <aside v-if="canManage" class="target-picker">
-      <div class="picker-top"><div><h3>تخصیص برنامه</h3><p>از اهداف ثبت‌شده، کالا و روز تولید را انتخاب کنید.</p></div><span class="picker-count">{{fa(targets.length)}} قلم</span></div>
+      <div class="picker-top"><div><h3>تخصیص برنامه</h3><p>همه کالاهای کارگاه را ببینید؛ برای تخصیص، ابتدا هدف کالا را ذخیره کنید.</p></div><span class="picker-count">{{fa(targetList.length)}} قلم</span></div>
       <input v-model="query" type="search" aria-label="جستجوی هدف ماهانه" placeholder="نام یا کد کالا">
-      <div class="target-list"><button v-for="t in targetList" :key="targetKey(t)" type="button" class="target-card" :class="[tone(t.code),{chosen:targetKey(t)===selected}]" :aria-pressed="targetKey(t)===selected" :draggable="targetKey(t)===selected&&validQuantity&&!saving" @dragstart="dragStart($event,t)" @dragend="drag=null;hover=''" @click="selectTarget(t)">
-        <span class="goal-identity"><strong class="target-name">{{t.name}}<small v-if="targetKey(t)===selected&&validQuantity" class="drag-grip" aria-hidden="true">⠿</small></strong><span class="target-meta"><bdi>{{t.code}}</bdi><span>{{t.unit}}</span><small v-if="t.planningOnly" class="advisory">هدف برنامه‌ای</small></span></span><span class="goal-metrics"><span class="goal-figure primary-figure"><small>هدف ماه</small><bdi>{{fa(t.quantity)}}</bdi></span><span class="goal-figure primary-figure remaining-figure"><small>مانده</small><bdi>{{fa(t.unallocated)}}</bdi></span><span class="goal-figure secondary-figure"><small>ثبت‌شده</small><bdi>{{t.actual===null?'—':fa(t.actual)}}</bdi></span><span class="goal-figure secondary-figure"><small>تخصیص</small><bdi>{{fa(t.assigned)}}</bdi></span></span>
+      <div class="target-list"><button v-for="t in targetList" :key="targetKey(t)" type="button" class="target-card" :disabled="t.needsTarget" :class="[tone(t.code),{chosen:targetKey(t)===selected}]" :aria-pressed="targetKey(t)===selected" :draggable="allocationType==='manual'&&targetKey(t)===selected&&validQuantity&&!saving" @dragstart="dragStart($event,t)" @dragend="drag=null;hover=''" @click="selectTarget(t)">
+        <span class="goal-identity"><strong class="target-name">{{t.name}}<small v-if="targetKey(t)===selected&&validQuantity" class="drag-grip" aria-hidden="true">⠿</small></strong><span class="target-meta"><bdi>{{t.code}}</bdi><span>{{t.unit}}</span><small v-if="t.needsTarget">ابتدا هدف را ذخیره کنید</small><small v-if="t.planningOnly" class="advisory">هدف برنامه‌ای</small></span></span><span class="goal-metrics"><span class="goal-figure primary-figure"><small>هدف ماه</small><bdi>{{fa(t.quantity)}}</bdi></span><span class="goal-figure primary-figure remaining-figure"><small>مانده</small><bdi>{{fa(t.unallocated)}}</bdi></span><span class="goal-figure secondary-figure"><small>ثبت‌شده</small><bdi>{{t.actual===null?'—':fa(t.actual)}}</bdi></span><span class="goal-figure secondary-figure"><small>تخصیص</small><bdi>{{fa(t.assigned)}}</bdi></span></span>
       </button><p v-if="!targetList.length">کالایی یافت نشد.</p></div><small v-if="targetList.some(t=>t.actual===null)" class="goal-legend">— تولید ثبت‌شده در دسترس نیست.</small>
       <div v-if="chosen" class="picker-form">
        <strong>{{editing?'ویرایش تخصیص':'تخصیص جدید'}} · {{chosen.name}}</strong>
        <small>تولید ثبت‌شده: {{chosen.actual===null?'نامشخص':fa(chosen.actual)}} · سقف قابل ورود {{fa(maxQuantity)}} {{chosen.unit}}</small>
-       <label>تعداد برنامه روز<input v-model.number="quantity" type="number" inputmode="numeric" min="1" :max="maxQuantity" step="1"></label>
-       <label>روز کاری<select v-model="date" @change="expanded=date"><option value="">انتخاب تاریخ</option><option v-for="d in openDays" :key="d.date" :value="d.date">{{fa(d.n)}} {{period}}</option></select></label>
-       <button type="button" class="primary" :disabled="!validQuantity||!date||saving" @click="place()">{{editing?'تغییر تخصیص':'قرار دادن در تقویم'}}</button><button v-if="!editing" type="button" class="quiet" @click="selected='';quantity=null">لغو انتخاب</button>
+       <label v-if="!editing">روش تخصیص<select v-model="allocationType"><option value="auto">خودکار بین روزهای کاری</option><option value="manual">دستی برای یک روز</option></select></label><label>{{allocationType==='auto'&&!editing?'تعداد کل برنامه':'تعداد برنامه روز'}}<input v-model.number="quantity" type="number" inputmode="numeric" min="1" :max="maxQuantity" step="1"></label>
+       <label>{{allocationType==='auto'&&!editing?'از روز کاری':'روز کاری'}}<select v-model="date" @change="expanded=date"><option value="">انتخاب تاریخ</option><option v-for="d in openDays" :key="d.date" :value="d.date">{{fa(d.n)}} {{period}}</option></select></label>
+       <label v-if="allocationType==='auto'&&!editing">تا روز کاری<select v-model="rangeEnd"><option value="">پایان ماه</option><option v-for="d in openDays.filter(x=>!date||x.date>=date)" :key="d.date" :value="d.date">{{fa(d.n)}} {{period}}</option></select></label><button v-if="allocationType==='auto'&&!editing" type="button" class="primary" :disabled="!validQuantity||saving" @click="placeTotal">پخش خودکار در تقویم</button><button v-else type="button" class="primary" :disabled="!validQuantity||!date||saving" @click="place()">{{editing?'تغییر تخصیص':'قرار دادن در تقویم'}}</button><button v-if="!editing" type="button" class="quiet" @click="selected='';quantity=null">لغو انتخاب</button>
        <button v-if="editing" type="button" class="quiet" @click="editing=null;quantity=null">لغو ویرایش</button>
-       <small v-if="validQuantity" class="drag-hint">یا کارت انتخاب‌شده را روی روز بکشید.</small>
+       <small v-if="validQuantity&&allocationType==='manual'" class="drag-hint">یا کارت انتخاب‌شده را روی روز بکشید.</small>
       </div>
     </aside>
     <div class="board-calendar">
@@ -149,8 +158,8 @@ useVisibleLiveRefresh(async()=>{if(!mayRead())return;const id=epoch,revision=sta
       <div class="calendar-grid">
        <template v-for="d in days" :key="d.key">
         <div v-if="d.blank" class="calendar-cell empty" aria-hidden="true"></div>
-        <div v-else class="calendar-cell" :class="{closed:!d.working&&!d.actualRecorded,past:d.past,today:d.today,focused:activeDay===d.date,drop:hover===d.date}" @dragover="dragOver($event,d)" @dragleave="hover=''" @drop="drop($event,d)" @click="selectDay(d)">
-         <button type="button" class="day-number" :aria-label="d.date+(d.actualRecorded?' تولید ثبت‌شده':d.open?' روز کاری':d.working?' روز گذشته':' تعطیل')" :aria-pressed="activeDay===d.date" @click.stop="selectDay(d)"><b>{{fa(d.n)}}</b><small>{{d.actualRecorded?'تولید ثبت‌شده':d.today?'امروز':!d.working?'تعطیل':''}}</small></button>
+        <div v-else class="calendar-cell" :class="{closed:!d.working&&!d.actualRecorded,past:d.past,today:d.today,focused:activeDay===d.date,recorded:d.actualRecorded,drop:hover===d.date}" @dragover="dragOver($event,d)" @dragleave="hover=''" @drop="drop($event,d)" @click="selectDay(d)">
+         <button type="button" class="day-number" :aria-label="d.date+(d.actualRecorded?' تولید ثبت‌شده':d.open?' روز کاری':d.working?' روز گذشته':' تعطیل')" :aria-pressed="activeDay===d.date" @click.stop="selectDay(d)"><b>{{fa(d.n)}}</b><small>{{d.actualRecorded?'تولید ثبت‌شده':!d.working?'تعطیل':d.past||d.today?'بدون گزارش':''}}</small></button>
          <div v-if="dayTotals(d.date).length" class="day-totals"><span v-for="t in dayTotals(d.date)" :key="t.unit">{{fa(t.quantity)}} {{unitLabel(t.unit)}}</span></div><div v-if="specialRows(d.date).length" class="day-special"><span v-for="t in specialTotals(d.date,'finished')" :key="'s'+t.unit">ویژه {{fa(t.quantity)}} {{unitLabel(t.unit)}}</span><span v-for="t in specialTotals(d.date,'intermediate')" :key="'i'+t.unit">میانی {{fa(t.quantity)}} {{unitLabel(t.unit)}}</span></div><div v-if="d.open&&suggestTotals(d.date).length" class="day-proposal"><small>پیشنهاد</small><span v-for="t in suggestTotals(d.date)" :key="t.unit">{{fa(t.quantity)}} {{unitLabel(t.unit)}}</span></div><div v-if="d.open&&drapeDay(d.date)?.qty" class="drape-bar" :class="{over:drapeDay(d.date).qty>advisory.drape.evidence.daily}" :title="'شان '+fa(drapeDay(d.date).qty)+' از '+fa(advisory.drape.evidence.daily)+' عدد'"><small>شان {{fa(drapeDay(d.date).qty)}} / {{fa(advisory.drape.evidence.daily)}}</small><i><b :style="{width:Math.min(100,drapeDay(d.date).qty*100/advisory.drape.evidence.daily)+'%'}"/></i></div>
          <div class="day-chips"><button v-for="r in dayRows(d.date).slice(0,3)" :key="assignmentKey(r)" type="button" class="assignment-chip" :class="tone(r.code)" :draggable="canManage&&!d.past&&!saving" :title="rowName(r)+' · '+fa(r.quantity)+' '+r.unit" @click.stop="selectDay(d);edit(r)" @dragstart="dragStart($event,null,r)" @dragend="drag=null;hover=''"><span>{{rowName(r)}}</span><b>{{fa(r.quantity)}}</b></button></div>
          <button v-if="dayRows(d.date).length>3" type="button" class="more" @click.stop="selectDay(d)">+{{fa(dayRows(d.date).length-3)}}</button>
@@ -227,4 +236,5 @@ useVisibleLiveRefresh(async()=>{if(!mayRead())return;const id=epoch,revision=sta
 @media(max-width:700px){.target-list{grid-template-columns:1fr;max-height:330px}.target-board .target-card{padding:9px;gap:7px}.goal-identity .target-name{font-size:13px}.goal-figure small{font-size:11px}.goal-figure.primary-figure bdi{font-size:14px}}
 @media(max-width:380px){.goal-metrics{gap:4px 5px}.goal-figure{padding-inline:4px;gap:3px}.goal-figure small{font-size:10px}.goal-figure bdi,.goal-figure.primary-figure bdi{font-size:12px}}
 .special-picker{margin-block:14px;padding:12px;border:1px solid #d5e4d7;border-radius:12px;background:#f8fcf8;min-width:0}.special-picker .picker-top{margin-bottom:10px}.special-picker .picker-top h3{font-size:15px}.special-picker :deep(.combo){margin:0 0 8px}.special-form{display:grid;gap:8px}.special-form label{display:grid;gap:4px;font-size:13px}.special-form input,.special-form select{min-width:0;width:100%;height:auto;min-height:44px;box-sizing:border-box}.day-special{display:grid;gap:2px;color:#18533f;font-size:10px;overflow-wrap:anywhere;background:#e8f4e7;border-radius:5px;padding:3px}.day-special-list{padding:10px;margin-top:12px;border:1px solid #d6e7d4;border-radius:12px;background:#f7fbf6}.day-special-list h4{margin:0 0 7px}.special-row{display:flex;align-items:center;gap:10px;justify-content:space-between;padding:9px 5px;border-bottom:1px solid #d9e8d7;flex-wrap:wrap}.special-row>div:first-child{min-width:0;flex:1}.special-row small{display:block;color:#567268;margin-top:4px}.day-special-list>small{display:block;color:#567268;margin-top:7px}.special-row .day-actions{justify-content:flex-end}@media(max-width:600px){.special-row{display:grid;grid-template-columns:1fr auto}.special-row .day-actions{grid-column:1/-1}.day-special{font-size:9px}}.board-title{padding:18px 20px;border-radius:16px;background:linear-gradient(125deg,#e4f5ee,#f5faf8);border:1px solid #d5e8e1;align-items:center;margin-bottom:16px}.board-intro h2{color:#174c42;font-size:clamp(1.35rem,3vw,1.8rem);margin:7px 0 2px}.board-intro p{color:#4b6c61;margin:4px 0}.target-link{display:inline-flex;align-items:center;justify-content:center;min-height:44px;background:#087b75;color:#fff;text-decoration:none;padding:8px 14px;border-radius:10px;font-weight:700;white-space:nowrap;box-sizing:border-box}.target-link:focus-visible,.special-manage:focus-visible{outline:2px solid #087b75;outline-offset:3px}.special-manage{display:inline-block;color:#087b75;font-weight:700;padding:8px 0}.selected-day{border-radius:16px;box-shadow:0 4px 16px #163c3410}.calendar-cell{transition:background .12s,border-color .12s}.calendar-cell.focused{box-shadow:inset 0 0 0 2px #087b75}.target-card{border-radius:12px}.board-kpis article{border-radius:14px}.day-production{margin-top:16px}@media(max-width:700px){.board-title{padding:14px;align-items:flex-start}.board-status{width:100%;flex-wrap:wrap}.target-link{flex:1;min-width:140px}.board-intro p{font-size:.85rem}}
+.calendar-cell.recorded:not(.focused){background:#e5f6e9;border-color:#79c095}.calendar-cell.recorded .day-number small{color:#17643e;font-weight:800}
 </style>
