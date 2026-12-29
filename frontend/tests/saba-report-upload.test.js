@@ -23,7 +23,7 @@ test('exact receipt separately from order and site, stage/unit mismatch never ex
  assert.equal(r.match.mode,'exact-name');assert.equal(r.receipt.status,'exact');assert.equal(r.order.status,'different');assert.equal(r.website.status,'not-found')
  r=compareProductionReport(report(),catalog,src([], [{...order,quantity:2475}],[]))[0]
  assert.equal(r.receipt.status,'not-found');assert.equal(r.order.status,'order-only')
- assert.equal(compareProductionReport(report(),catalog,src([{...receipt,stage:'pack'}]))[0].receipt.status,'not-found')
+ assert.equal(compareProductionReport(report(),catalog,src([{...receipt,stage:'pack'}]))[0].receipt.status,'different')
  assert.equal(compareProductionReport(report(),catalog,src([{...receipt,unit:'ست'}]))[0].receipt.status,'different')
 })
 test('known code conflict, approximate names and duplicate candidates never certify receipt',()=>{
@@ -54,4 +54,12 @@ test('positioned PDF table recovers split names, explicit metadata above header'
  ]
  const parsed=reportSheetRows(reportPdfPositionedRows(lines))
  assert.deepEqual(parsed,{date:'1405/10/06',shop:'1',stage:'cut',rows:[{name:'برش گان بیمار MRI',code:'',quantity:2475,unit:'عدد'}]})
+})
+
+test('Persian numerals and dimension symbols normalize but conflicting dimensions never exact',()=>{
+ const name='برش شان ۱۵۰×۱۵۰ آبی روشن تک لایه ۵۰ گرم'
+ const r={name,code:null,quantity:10,unit:'عدد'}
+ const m={...receipt,code:'2130018',quantity:10}
+ assert.equal(compareProductionReport(report([r]),catalog,src([m]))[0].receipt.status,'exact')
+ assert.equal(compareProductionReport(report([{...r,name:name.replace('۱۵۰×۱۵۰','۱۵۰×۱۶۰')}]),catalog,src([m]))[0].receipt.status,'unresolved')
 })
