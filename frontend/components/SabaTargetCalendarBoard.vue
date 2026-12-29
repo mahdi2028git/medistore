@@ -2,10 +2,11 @@
 import {computed,ref,onMounted,watch} from 'vue'
 import {advisoryTargetSchedule} from '../shared/saba-drape-priority.mjs'
 import {targetGrid,targetBalance,targetKey,assignmentKey,totalsByUnit,changeTargetAssignment,selectedTargetDay} from '../shared/saba-target-calendar.mjs'
+import {statusSnapshotRows} from '../shared/saba-status-filter.mjs'
 import {normalizeProductName} from '../shared/product-name-search.mjs'
 import SabaSelectedDayProduction from './SabaSelectedDayProduction.vue'
 import SabaSavedViewControls from './SabaSavedViewControls.vue'
-const props=defineProps({month:String,shop:String,allowedShops:Array,visible:{type:Boolean,default:true}})
+const props=defineProps({month:String,shop:String,allowedShops:Array,statusSnapshot:Object,visible:{type:Boolean,default:true}})
 const emit=defineEmits(['loaded','dirty'])
 const state=ref(null),rows=ref([]),busy=ref(false),saving=ref(false),error=ref(''),notice=ref(''),query=ref(''),selected=ref(''),quantity=ref(null),date=ref(''),editing=ref(null),drag=ref(null),hover=ref(''),expanded=ref('')
 const specialCategories={custom:'اختصاصی',urgent:'فوری',website:'سایت'}
@@ -26,8 +27,8 @@ const selectedBalance=computed(()=>chosen.value?balance(chosen.value):null)
 const maxQuantity=computed(()=>chosen.value?(selectedBalance.value?.unallocated??0)+(editing.value?.quantity??0):0)
 const validQuantity=computed(()=>Number.isSafeInteger(quantity.value)&&quantity.value>0&&quantity.value<=maxQuantity.value)
 const confirmedDays=ref({})
-function rememberActual(x){if(x.shop===props.shop&&x.actual.length)confirmedDays.value={...confirmedDays.value,[x.date]:true}}
-const days=computed(()=>state.value?targetGrid(props.month,state.value.closed,state.value.today).map(d=>({...d,actualRecorded:!!confirmedDays.value[d.date]||(state.value.actualEvents??[]).some(r=>r.date===d.date&&r.quantity>0)})):[])
+function rememberActual(x){if(x.shop===props.shop&&!x.future&&(!x.partial||x.actual.length))confirmedDays.value={...confirmedDays.value,[x.date]:x.actual}}
+const days=computed(()=>state.value?targetGrid(props.month,state.value.closed,state.value.today).map(d=>({...d,actualRecorded:!!confirmedDays.value[d.date]?.length||(state.value.actualEvents??[]).some(r=>r.date===d.date&&r.quantity>0)})):[])
 const openDays=computed(()=>days.value.filter(d=>d.open))
 const activeDay=computed(()=>expanded.value||date.value)
 const activeCell=computed(()=>days.value.find(d=>d.date===activeDay.value))
@@ -46,10 +47,19 @@ const selectedDayProducts=computed(()=>state.value?selectedTargetDay(activeDay.v
 const rowStatus=r=>r.kind==='saved'?'ذخیره‌شده':r.kind==='draft'?'پیش‌نویس':r.kind==='suggested'?'پیشنهادی':'—'
 const drapeDay=d=>advisory.value?.drape?.daily.find(x=>x.date===d)
 function chooseProposal(r){const t=targets.value.find(x=>targetKey(x)===targetKey(r));if(!t||!canManage.value||!activeDay.value)return;selectTarget(t);date.value=activeDay.value;quantity.value=Math.min(r.quantity,maxQuantity.value)}
-const stats=computed(()=>['عدد','ست'].map(unit=>{
- const ts=targets.value.filter(t=>t.unit===unit),bs=ts.map(balance)
- return {unit,goal:ts.reduce((n,t)=>n+t.quantity,0),actual:ts.some(t=>t.actual!=null)?ts.reduce((n,t)=>n+(t.actual??0),0):null,assigned:bs.reduce((n,b)=>n+b.assigned,0),remaining:bs.reduce((n,b)=>n+b.unallocated,0),over:bs.reduce((n,b)=>n+b.overAllocated,0)}
-}).filter(t=>t.goal||t.assigned))
+const categories=[{key:'cut',label:'برش'},{key:'finished',label:'محصول تکی'},{key:'intermediate',label:'محصول نیمه‌ساخته'},{key:'set',label:'ست'}]
+const stageForTarget=t=>t.unit==='ست'?'set':t.unit==='عدد'?(props.shop==='1'?'intermediate':'finished'):null
+const monthActual=computed(()=>{
+ const local=confirmedDays.value
+ const old=statusSnapshotRows(props.statusSnapshot,[props.shop]).filter(r=>r.date.startsWith(props.month+'/')&&!(r.date in local))
+ const fresh=Object.entries(local).filter(([date])=>date.startsWith(props.month+'/')).flatMap(([date,list])=>list.filter(r=>Number.isFinite(r.quantity)&&r.quantity>=0).map(r=>({...r,date,stage:r.stage==='packing'?'intermediate':r.stage==='finished'&&r.unit==='ست'?'set':r.stage})))
+ return [...old,...fresh]
+})
+const stats=computed(()=>categories.map(c=>{
+ const ts=targets.value.filter(t=>stageForTarget(t)===c.key),bs=ts.map(balance),byUnit=new Map()
+ for(const r of monthActual.value.filter(r=>r.stage===c.key))byUnit.set(r.unit,(byUnit.get(r.unit)??0)+r.quantity)
+ return {...c,goal:ts.length?ts.reduce((n,t)=>n+t.quantity,0):null,targetActual:ts.some(t=>t.actual!=null)?ts.reduce((n,t)=>n+(t.actual??0),0):null,actual:[...byUnit].map(([unit,quantity])=>({unit,quantity})),assigned:ts.length?bs.reduce((n,b)=>n+b.assigned,0):null,remaining:ts.length?bs.reduce((n,b)=>n+b.unallocated,0):null,over:bs.reduce((n,b)=>n+b.overAllocated,0)}
+}))
 const invalidUpcoming=computed(()=>rows.value.filter(r=>r.date>=state.value?.today&&(!targets.value.some(t=>targetKey(t)===targetKey(r))||!openDays.value.some(d=>d.date===r.date))))
 const tone=code=>['tone-sea','tone-indigo','tone-sand','tone-plum'][Number(code.slice(1,3))%4]
 function resetSelection(){selected.value='';quantity.value=null;date.value='';editing.value=null;drag.value=null;hover.value='';expanded.value=''}
@@ -64,7 +74,7 @@ async function load(force=false){
  }catch{if(id===epoch)error.value='دریافت برنامه ممکن نشد. دوباره تلاش کنید.'}
  finally{if(id===epoch)busy.value=false}
 }
-onMounted(()=>load(true));watch(()=>[props.month,props.shop],()=>{state.value=null;rows.value=[];load(true)})
+onMounted(()=>load(true));watch(()=>[props.month,props.shop],()=>{state.value=null;rows.value=[];confirmedDays.value={};load(true)})
 function selectTarget(t){if(selected.value===targetKey(t)&&!editing.value)return;selected.value=targetKey(t);quantity.value=null;editing.value=null;notice.value='';error.value='';if(!date.value||!openDays.value.some(d=>d.date===date.value))date.value=openDays.value[0]?.date||''}
 function selectDay(d){expanded.value=d.date;if(canManage.value)date.value=d.open?d.date:''}
 function change(from,to,n){
@@ -115,7 +125,7 @@ useVisibleLiveRefresh(async()=>{if(!mayRead())return;const id=epoch,revision=sta
    <p v-if="state.stale||invalidUpcoming.length||stats.some(s=>s.over)" class="alert">هدف یا روزهای کاری تغییر کرده‌اند؛ قبل از ذخیره، تخصیص‌های ناسازگار را اصلاح کنید. چیزی خودکار حذف نشده است.</p>
    <p v-if="state.receiptIssue" class="notice">بخشی از ثبت‌های تولید در دسترس نیست؛ مقدار واقعی ممکن است بیشتر باشد.</p><p v-if="state.proposedTargets?.length" class="notice">هدف ذخیره‌شده برای این ماه نداریم؛ برنامه پیشنهادی از سابقه همان کالا در ماه‌های قبل نمایش داده می‌شود و هنوز قابل تخصیص نیست.</p><p v-if="advisory?.drape" class="small-note">اولویت شان: {{fa(advisory.drape.evidence.daily)}} عدد در روز از {{fa(advisory.drape.evidence.days)}} روز کاری ثبت‌شده {{advisory.drape.evidence.month}} · تا پایان دهه اول {{fa(advisory.drape.firstDecade)}} · پس از آن {{fa(advisory.drape.spill)}}. کارهای دیگر موازی‌اند؛ ظرفیت مشترک تأیید نشده است.</p><p v-if="advisory?.conflict" class="alert">برخی تخصیص‌های دستی از مانده یا برآورد ظرفیت بیشترند؛ پیشنهاد اضافی برای آن‌ها لحاظ نشده است.</p><p v-if="state.catalogIssue" class="notice">وضعیت فعال کالاها در دسترس نیست؛ تخصیص‌ها فقط برنامه‌ای هستند.</p>
    <p v-if="!targets.length" class="notice">هدف ماهانه‌ای ثبت نشده است.<NuxtLink v-if="canManage" :to="targetPage"> به صفحه ثبت هدف بروید</NuxtLink></p>
-   <div class="board-kpis"><article v-for="s in stats" :key="s.unit"><div class="kpi-top"><b>{{unitLabel(s.unit)}}</b><span>هدف {{fa(s.goal)}}</span></div><div class="kpi-track" aria-hidden="true"><i :style="{width:Math.min(100,(s.assigned+(s.actual??0))*100/Math.max(1,s.goal))+'%'}"></i></div><div class="kpi-values"><span>تولید ثبت‌شده <b>{{s.actual===null?'نامشخص':fa(s.actual)}}</b></span><span>تخصیص <b>{{fa(s.assigned)}}</b></span><span>مانده قابل تخصیص <b>{{fa(s.remaining)}}</b></span></div></article></div>
+   <div class="board-kpis"><article v-for="s in stats" :key="s.key"><div class="kpi-top"><b>{{s.label}}</b><span>هدف {{fa(s.goal)}}</span></div><div v-if="s.goal!==null" class="kpi-track" aria-hidden="true"><i :style="{width:Math.min(100,((s.assigned??0)+(s.targetActual??0))*100/Math.max(1,s.goal))+'%'}"></i></div><div class="kpi-values"><span>تولید ثبت‌شده <b>{{s.actual.length?s.actual.map(r=>fa(r.quantity)+' '+r.unit).join(' · '):'نامشخص'}}</b></span><span>تخصیص <b>{{fa(s.assigned)}}</b></span><span>مانده قابل تخصیص <b>{{fa(s.remaining)}}</b></span></div></article></div>
    <p class="small-note">مانده، سقف تقریبی بر اساس رسیدها و گزارش‌های نهایی تأییدشده موجود است؛ نبود گزارش به معنی تولید صفر نیست. ظرفیت مشترک کارگاه تأیید نشده است.</p>
    <div class="board-layout">
     <aside v-if="canManage" class="target-picker">

@@ -228,7 +228,7 @@ function printPlan(){window.print()}
     <button v-if="!standalone" type="button" class="back" @click="advanced=!advanced">{{advanced?'بازگشت به نمای برنامه و پیشرفت':'محاسبه تفصیلی ظرفیت و فرمول‌ها'}}</button>
     <template v-if="standalone||!advanced">
      <div v-if="standalone&&!settingsMode" class="calendar-mode" role="group" aria-label="نمایش تقویم تولید"><button type="button" :class="{active:planView==='assign'}" :aria-pressed="planView==='assign'" @click="planView='assign'">برنامه‌ریزی</button><button type="button" :class="{active:planView==='actual'}" :aria-pressed="planView==='actual'" @click="planView='actual'">نمایش تولید</button></div>
-     <SabaTargetCalendarBoard v-if="standalone&&!settingsMode" v-show="planView==='assign'" :key="'board-'+scope" :shop="String(shop)" :month="month" :allowed-shops="allowedShops" :visible="planView==='assign'" @loaded="onBoardLoaded" @dirty="boardDirty=$event"/>
+     <SabaTargetCalendarBoard v-if="standalone&&!settingsMode" v-show="planView==='assign'" :key="'board-'+scope" :shop="String(shop)" :month="month" :allowed-shops="allowedShops" :status-snapshot="statusSnapshot||publicSnapshot" :visible="planView==='assign'" @loaded="onBoardLoaded" @dirty="boardDirty=$event"/>
      <SabaOrderPlan v-if="!standalone||settingsMode||planView==='actual'" :key="scope" :data="data" :catalog="catalog" :shop="String(shop)" :public-snapshot="publicSnapshot" :status-snapshot="statusSnapshot||publicSnapshot" :status-board="statusBoard" :allowed-shops="allowedShops" :read-only="readOnly" :settings-mode="settingsMode" :target-assignments="targetAssignments" :target-assignment-revision="targetAssignmentRevision" @saved="onPlanSaved"/>
     </template>
     <template v-else>
