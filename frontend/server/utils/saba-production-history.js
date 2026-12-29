@@ -1,4 +1,5 @@
-import {solar} from '../../shared/saba-survey.mjs'
+import {solar,monthDates} from '../../shared/saba-survey.mjs'
+import {readProductionReceipts} from './saba-production-receipt-dates.js'
 const validDate=(date,month)=>typeof date==='string'&&solar(date)===date&&date.slice(0,7)===month
 const quantity=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0
 const select=(x,fields)=>Object.fromEntries(fields.map(k=>[k,x[k]??null]))
@@ -26,7 +27,12 @@ export async function historicalWorkshopTimeline(db,names,month,workshop){
  if(result.receiptSourceAvailable){
   const {results}=await db.prepare("SELECT "+receiptFields.join(',')+" FROM saba_sepidar_daily_receipts WHERE workshop=? AND receipt_date>=? AND receipt_date<=? ORDER BY receipt_date,event_id LIMIT 1501").bind(workshop,month+'/01',month+'/31').all()
   result.receipts=safe(results,'receipt_date','receipt_quantity',receiptFields)
+  // Raw receipt dates remain available to accounting/receipt consumers.
+  const production=await readProductionReceipts(db,names,workshop,month+'/01',monthDates(month+'/01').at(-1))
+  result.productionReceipts=production.receipts
+  truncated||=production.truncated;invalid||=production.invalid
   result.receiptsAsOf=(await db.prepare("SELECT MAX(source_as_of) AS asof FROM saba_sepidar_daily_receipts WHERE workshop=?").bind(workshop).first())?.asof??null
  }
  return {...result,truncated,invalid}
 }
+
