@@ -39,3 +39,5 @@ test('standalone dashboard opens calendar without wizard and provides accessible
  assert.ok(plan.includes('grid-template-columns:repeat(7,minmax(0,1fr))'))
  assert.ok(!plan.includes('/dashboard/saba-daily-report'))
 })
+
+test('two calendar tabs remain visible above the workshop-specific calendar before data resolves',()=>{const source=readFileSync(new URL('../components/SabaMonthly.vue',import.meta.url),'utf8');const controls=source.indexOf('aria-label="نوع تقویم"'),board=source.indexOf('<SabaTargetCalendarBoard');assert.ok(controls>0&&controls<board);assert.match(source,/تقویم برنامه‌ریزی/);assert.match(source,/تقویم تولید/);assert.doesNotMatch(source,/SabaAllWorkshopsCalendar|همه کارگاه‌ها/)})

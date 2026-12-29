@@ -29,7 +29,7 @@ const selectedBalance=computed(()=>chosen.value?balance(chosen.value):null)
 const maxQuantity=computed(()=>chosen.value?(selectedBalance.value?.unallocated??0)+(editing.value?.quantity??0):0)
 const validQuantity=computed(()=>Number.isSafeInteger(quantity.value)&&quantity.value>0&&quantity.value<=maxQuantity.value)
 const confirmedDays=ref({}),recordedDates=ref([])
-async function loadRecordedDates(){const month=props.month,shop=props.shop;try{const x=await $fetch('/api/planning/saba-production-dates',{query:{month,workshop:shop},cache:'no-store',retry:0});if(x.month===props.month&&x.shop===props.shop&&Array.isArray(x.dates))recordedDates.value=x.dates}catch{}}
+async function loadRecordedDates(){const month=props.month,shop=props.shop;try{const x=await $fetch('/api/planning/saba-production-dates',{query:{month,workshop:shop},cache:'no-store',timeout:12000,retry:0});if(x.month===props.month&&x.shop===props.shop&&Array.isArray(x.dates))recordedDates.value=x.dates}catch{}}
 watch(()=>[props.month,props.shop],()=>{recordedDates.value=[];void loadRecordedDates()},{immediate:true})
 function rememberActual(x){if(x.shop===props.shop&&!x.future&&(!x.partial||x.actual.length))confirmedDays.value={...confirmedDays.value,[x.date]:x.actual}}
 const days=computed(()=>state.value?targetGrid(props.month,state.value.closed,state.value.today).map(d=>({...d,actualRecorded:recordedDates.value.includes(d.date)||!!confirmedDays.value[d.date]?.length||(state.value.actualEvents??[]).some(r=>r.date===d.date&&r.quantity>0)})):[])
@@ -72,7 +72,7 @@ async function load(force=false){
  if(dirty.value&&!force&&!confirm('تغییرات ذخیره نشده کنار گذاشته شود؟'))return
  const id=++epoch;busy.value=true;error.value='';notice.value=''
  try{
-  const data=await $fetch('/api/planning/saba-target-calendar',{query:{month:props.month,workshop:props.shop},cache:'no-store',retry:0})
+  const data=await $fetch('/api/planning/saba-target-calendar',{query:{month:props.month,workshop:props.shop},cache:'no-store',timeout:12000,retry:0})
   if(id!==epoch)return
   if(data.month!==props.month||data.shop!==props.shop||!Array.isArray(data.rows)||!Array.isArray(data.targets))throw Error('scope')
   state.value=data;rows.value=data.rows.map(r=>({...r}));resetSelection();expanded.value=days.value.find(d=>d.today)?.date||openDays.value[0]?.date||days.value.find(d=>d.date)?.date||'';emit('loaded',data)
@@ -122,13 +122,13 @@ async function save(){
  finally{saving.value=false}
 }
 const mayRead=()=>props.visible&&!busy.value&&!saving.value&&!dirty.value&&!editing.value&&!drag.value&&quantity.value==null
-useVisibleLiveRefresh(async()=>{if(!mayRead())return;const id=epoch,revision=state.value?.revision,specialRevisions=JSON.stringify(state.value?.specialRevisions),shop=props.shop,month=props.month;try{const next=await $fetch('/api/planning/saba-target-calendar',{query:{month,workshop:shop},cache:'no-store',retry:0});if(id===epoch&&revision===state.value?.revision&&specialRevisions===JSON.stringify(state.value?.specialRevisions)&&mayRead()&&next.shop===shop&&next.month===month&&Array.isArray(next.rows)&&Array.isArray(next.targets)){state.value=next;rows.value=next.rows.map(r=>({...r}));error.value='';emit('loaded',next)}return true}catch(e){if(id===epoch&&mayRead()&&[401,403].includes(e?.statusCode??e?.response?.status)){state.value=null;rows.value=[];error.value='دسترسی برنامه تغییر کرده است.'}return false}},{enabled:mayRead,interval:120000,scopes:['production-reports','production-plan']})
+useVisibleLiveRefresh(async()=>{if(!mayRead())return;const id=epoch,revision=state.value?.revision,specialRevisions=JSON.stringify(state.value?.specialRevisions),shop=props.shop,month=props.month;try{const next=await $fetch('/api/planning/saba-target-calendar',{query:{month,workshop:shop},cache:'no-store',timeout:12000,retry:0});if(id===epoch&&revision===state.value?.revision&&specialRevisions===JSON.stringify(state.value?.specialRevisions)&&mayRead()&&next.shop===shop&&next.month===month&&Array.isArray(next.rows)&&Array.isArray(next.targets)){state.value=next;rows.value=next.rows.map(r=>({...r}));error.value='';emit('loaded',next)}return true}catch(e){if(id===epoch&&mayRead()&&[401,403].includes(e?.statusCode??e?.response?.status)){state.value=null;rows.value=[];error.value='دسترسی برنامه تغییر کرده است.'}return false}},{enabled:mayRead,interval:120000,scopes:['production-reports','production-plan']})
 </script>
 <template>
  <section class="target-board" dir="rtl" aria-label="تقویم برنامه تولید">
   <header v-if="allocationMode" class="board-title"><div class="board-intro"><small>کارگاه {{fa(Number(shop))}} · {{period}}</small><h2>تقویم تولید</h2><p v-if="allocationMode">تعداد برنامه را مشخص کنید و میان روزهای کاری پخش کنید.</p></div><div class="board-status"><span :class="{draft:dirty}">{{dirty?'پیش‌نویس ذخیره‌نشده':state?.revision?'برنامه ذخیره‌شده':'بدون تخصیص'}}</span><button v-if="dirty" type="button" class="quiet" :disabled="busy||saving" @click="load()">انصراف از پیش‌نویس</button></div></header>
   <p v-if="busy" role="status">در حال دریافت هدف‌ها…</p>
-  <p v-if="error" class="alert" role="alert">{{error}}</p><p v-if="notice" class="notice" role="status">{{notice}}</p>
+  <div v-if="error" class="alert retry-alert" role="alert">{{error}} <button type="button" class="quiet" :disabled="busy||saving" @click="load()">تلاش مجدد</button></div><p v-if="notice" class="notice" role="status">{{notice}}</p>
   <template v-if="state&&!busy">
    <p v-if="!canManage" class="notice">برنامه ذخیره‌شده کارگاه؛ فقط مشاهده.</p>
    <p v-if="state.stale||invalidUpcoming.length||stats.some(s=>s.over)" class="alert">هدف یا روزهای کاری تغییر کرده‌اند؛ قبل از ذخیره، تخصیص‌های ناسازگار را اصلاح کنید. چیزی خودکار حذف نشده است.</p>
@@ -239,4 +239,5 @@ useVisibleLiveRefresh(async()=>{if(!mayRead())return;const id=epoch,revision=sta
 .calendar-cell.recorded{background:#d9f4e1;border-color:#57b579}.calendar-cell.recorded.focused{box-shadow:inset 0 0 0 2px #16804a}.calendar-cell.recorded .day-number small{color:#17643e;font-weight:800}
 .board-layout:not(.has-picker){grid-template-columns:minmax(0,1fr)}
 .product-kind-list{display:flex;flex-wrap:wrap;align-items:center;gap:7px;margin:10px 0}.product-kind-list>strong{flex-basis:100%}.product-kind-list span{padding:7px 10px;border:1px solid #cfe7d7;border-radius:10px;background:#eff9f2;font-size:.8rem;color:#17643e}.product-kind-list span b{margin-inline-end:5px}
+.retry-alert{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
 </style>
