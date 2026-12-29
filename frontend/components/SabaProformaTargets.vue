@@ -48,20 +48,20 @@ async function apply(){
 <template>
  <details class="proforma" :open="show" @toggle="show=$event.target.open">
   <summary>افزودن پیش‌فاکتور به هدف ماه (PDF یا Excel)</summary>
-  <p>مقادیر این سند به اهداف ثابت افزوده می‌شوند، نه جایگزین. ابتدا مشخصات و ردیف‌ها را بررسی کنید.</p>
+  <p>این سند به هدف‌های قبلی اضافه می‌شود. ابتدا ردیف‌ها را بررسی کنید.</p>
   <div class="fields"><label>شماره پیش‌فاکتور<input v-model="number" inputmode="numeric" :disabled="busy||disabled" placeholder="شماره سند"></label><label>تاریخ شمسی سند<input v-model="date" dir="ltr" :disabled="busy||disabled" placeholder="۱۴۰۵/۱۰/۰۱"></label><label>ماه و کارگاه انتخاب‌شده<strong>{{month}} · {{shops.map(s=>'کارگاه '+fa(Number(s))).join('، ')}}</strong></label></div>
   <p v-if="duplicate" class="warning" role="status">پیش‌فاکتور ۶۱ مورخ ۱۴۰۵/۱۰/۰۱ قبلاً در اهداف هر دو کارگاه ثبت شده است و دوباره اضافه نمی‌شود.</p>
   <template v-else>
   <input type="file" accept=".pdf,.xlsx,.csv,.tsv" aria-label="فایل پیش‌فاکتور" :disabled="busy||disabled" @change="readFile">
   <button type="button" v-if="file&&!preview" :disabled="busy||disabled" @click="read">خواندن فایل</button>
   <details><summary>کپی جدول از Excel</summary><textarea v-model="paste" :disabled="busy||disabled" rows="4" placeholder="کد کالا، نام محصول، تعداد، واحد"/><button type="button" :disabled="!paste.trim()||busy||disabled" @click="readPaste">پیش‌نمایش جدول</button></details>
-  <p v-if="!doc">اگر شماره و تاریخ سند خودکار خوانده نشد، آن‌ها را وارد کنید.</p>
+  <p v-if="!doc">شماره و تاریخ خوانده‌نشده را وارد کنید.</p>
   <p v-if="busy" role="status">در حال بررسی…</p>
   <template v-if="preview">
    <ul class="warning" v-if="preview.errors.length"><li v-for="e in preview.errors" :key="e">{{e}}</li></ul>
    <div class="preview" v-if="preview.rows.length"><table><thead><tr><th>کالا / کارگاه</th><th>هدف فعلی</th><th>افزوده</th><th>هدف جدید</th></tr></thead><tbody><tr v-for="r in preview.rows" :key="r.code"><td><strong>{{r.name}}</strong><small>{{r.code}} · کارگاه {{fa(Number(r.shop))}} · {{r.unit}}</small></td><td>{{fa(current(r))}}</td><td>{{fa(r.quantity)}}</td><td>{{fa(current(r)+r.quantity)}}</td></tr></tbody></table></div>
    <p v-if="over" class="warning">مجموع هدف یکی از کالاها بیش از یک میلیون است.</p>
-   <label class="confirm"><input type="checkbox" v-model="checked" :disabled="!!preview.errors.length||over||busy||disabled">تعداد و همه ردیف‌های فایل را با پیش‌نمایش مقایسه و تأیید کردم.</label>
+   <label class="confirm"><input type="checkbox" v-model="checked" :disabled="!!preview.errors.length||over||busy||disabled">ردیف‌ها و تعدادها را با اصل فایل تطبیق دادم.</label>
    <button type="button" :disabled="!applicable" @click="apply">افزودن قطعی به هدف ماه</button>
    <button type="button" @click="preview=null;checked=false" :disabled="busy">انصراف</button>
   </template>

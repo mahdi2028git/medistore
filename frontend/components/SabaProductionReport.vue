@@ -23,25 +23,25 @@ const title=r=>[r.g.code,r.g.name,r.j?.variant,r.g.basis].filter(Boolean).join('
 <div class="reports" :class="{hiddenReport:!visible}" dir="rtl">
  <section class="quote" v-if="visible">
   <h3>امکان تحویل و هزینهٔ ساخت · کارگاه {{shop}}</h3>
-  <p v-if="!options.length">ابتدا یک مدل با کد و واحد تأییدشده برای این کارگاه وارد کنید.</p>
+  <p v-if="!options.length">ابتدا کالا را با کد و واحد تأییدشده وارد کنید.</p>
   <template v-else-if="selected">
    <label>مدل<select v-model="index"><option v-for="(r,i) in options" :value="i">{{title(r)}}</option></select></label>
    <label>تعداد سالم<input inputmode="numeric" v-model="qty"></label>
    <label>شروع شمسی<input v-model="start"></label><label>تاریخ شمسی موردنیاز<input v-model="end"></label>
-   <p>تا پایان روز کاری موعد به وقت تهران، فقط روزهای تخصیص‌یافته در تقویم بررسی‌شده با توقف برق، با فرض لحاظ بار قبلی و آماده‌سازی در زمان تخصیص. هیچ سفارشی ثبت یا رزرو نمی‌شود.</p>
+   <p>برآورد تا پایان روز کاری موعد، بر اساس روزهای برنامه و توقف برق است. بار و آماده‌سازی قبلی باید لحاظ شده باشند. سفارش ثبت یا رزرو نمی‌شود.</p>
    <p>سالم واقعی در روز {{fmt(selected.mean)}} · {{fmt(selected.sample.length)}} روز نمونه <span v-if="selected.sample.length">از {{selected.sample[0].date}} تا {{selected.sample.at(-1).date}} · دامنه {{span(selected.range)}}</span> · برآورد روز {{fmt(selected.p?.withPower?.daily)}} · گلوگاه {{selected.p?.bottleneck||'نامشخص'}}</p>
    <p v-if="quote.limit!=null">تعداد قابل تولید تا موعد {{fmt(quote.available)}} {{selected.g.basis}} · کسری {{fmt(quote.shortfall)}} · سقف کل {{fmt(quote.limit)}} · {{quote.possible?'قابل انجام در این سناریو':'ظرفیت کافی نیست'}} · روز کاری لازم {{fmt(quote.needed)}} · اولین تاریخ برآوردی تکمیل کل {{quote.finish||'نیازمند ظرفیت یا ادامهٔ تقویم'}}</p>
-   <p v-else>نیازمند تعداد، تاریخ‌های داخل تقویم و ظرفیت معتبر با توقف برق</p>
-   <p v-if="selected.g.basis==='ست'">سقف بسته تا موعد در صورت تکمیل بسته‌بندی · {{fmt(production({unit:'ست',packSize:selected.j.packSize,good:quote.limit}).limit)}} · اندازهٔ بسته را در مدل و ظرفیت تأیید کنید. این عدد ثبت واقعی نیست.</p>
-   <p>فرض هزینهٔ ساخت هر واحد سالم به ریال · ضایعات منظورشده در مواد را دوباره وارد نکنید.</p>
+   <p v-else>تعداد، تاریخ کاری و ظرفیت با توقف برق لازم است.</p>
+   <p v-if="selected.g.basis==='ست'">سقف بسته تا موعد در صورت تکمیل بسته‌بندی · {{fmt(production({unit:'ست',packSize:selected.j.packSize,good:quote.limit}).limit)}} · تعداد در بسته و ظرفیت را تأیید کنید. این عدد پیشنهادی است.</p>
+   <p>فرض هزینهٔ ساخت هر واحد سالم به ریال · ضایعاتی را که در مواد حساب شده‌اند دوباره وارد نکنید.</p>
    <label v-for="(name,i) in ['مواد','دستمزد','سربار','بسته‌بندی','ضایعات اضافی']">{{name}}<input v-model="costs[i]" inputmode="numeric"></label>
-   <b>{{quote.total==null?'هزینه ناقص · تعداد و پنج مبلغ صحیح لازم است':'واحد '+fmt(quote.unit)+' · کل '+fmt(quote.total)+' ریال'}}</b>
+   <b>{{quote.total==null?'هزینه ناقص · تعداد و پنج مبلغ معتبر لازم است':'واحد '+fmt(quote.unit)+' · کل '+fmt(quote.total)+' ریال'}}</b>
   </template>
  </section>
  <section class="group" v-for="s in [1,2]" :key="s">
   <h2>گزارش تولید · کارگاه {{fmt(s)}}</h2>
   <p>چاپ {{tehranToday()}} · شروع هفته {{data.start}} و ماه همان تاریخ · عملکرد کل دفتر نهایی · — یعنی داده کافی نیست.</p>
-  <p>روز تعطیل یا بدون ثبت حذف می‌شود. صفر ثبت‌شده در نمونه می‌ماند. میانگین و دامنه فقط از روزهای مشابه بدون توقف برق است. دامنهٔ ماه، تکرار دو کران روزانه تا سقف فنی با برق در روزهای تخصیص‌یافته است. ظرفیت‌ها را جمع نزنید.</p>
+  <p>روزهای تعطیل و بدون گزارش کنار گذاشته می‌شوند؛ صفر ثبت‌شده باقی می‌ماند. میانگین از روزهای مشابه بدون قطعی برق است. دامنهٔ ماه، تکرار دو کران روزانه تا سقف فنی با برق در روزهای تخصیص‌یافته است. ظرفیت‌ها را جمع نزنید.</p>
   <div class="scroll"><table>
    <thead><tr><th>کد، مدل و واحد</th><th>تعداد روز نمونه و بازهٔ شمسی</th><th>سالم واقعی در روز · میانگین</th><th>کمینه تا بیشینه روز</th><th>برآورد روز / هفته / ماه با توقف برق</th><th>دامنه ماه برآوردی</th><th>گلوگاه و اقدام پیشنهادی</th></tr></thead>
    <tbody><tr v-for="r in list(s)" class="model">

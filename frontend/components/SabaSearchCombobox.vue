@@ -29,7 +29,7 @@ function key(event){
   <div v-if="opened" class="results">
    <ul :id="id+'-list'" role="listbox" :aria-label="label">
     <li v-for="(item,index) in shown" :id="id+'-option-'+index" :key="item.code" role="option" :aria-selected="item.code===selectedCode" :class="{highlight:index===active,selected:item.code===selectedCode}" @mousedown.prevent @click="pick(item)"><span>{{item.name}}</span><small v-if="item.code!==item.name||item.unit"><template v-if="item.code!==item.name">{{item.code}}</template> <template v-if="item.unit">· {{item.unit}}</template></small></li>
-   </ul><p v-if="!shown.length" role="status">کالای مطابق پیدا نشد.</p><p v-else-if="options.length>shown.length">برای مشاهده کالاهای دیگر جستجو کنید.</p>
+   </ul><p v-if="!shown.length" role="status">کالایی پیدا نشد.</p><p v-else-if="options.length>shown.length">برای دیدن کالاهای دیگر جستجو کنید.</p>
   </div>
  </div>
 </template>

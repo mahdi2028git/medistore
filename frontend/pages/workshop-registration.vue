@@ -15,7 +15,7 @@ async function applyResult(result){
 async function load(){
  if(busy.value)return;busy.value=true;error.value=''
  try{await applyResult(await $fetch('/api/planning/workshop-registration',{cache:'no-store',retry:0}))}
- catch(e){if((e?.statusCode??e?.response?.status)===401)await redirectGuest();else {state.value='error';error.value='بررسی وضعیت ثبت‌نام انجام نشد. دوباره تلاش کنید.'}}
+ catch(e){if((e?.statusCode??e?.response?.status)===401)await redirectGuest();else {state.value='error';error.value='وضعیت ثبت‌نام دریافت نشد. دوباره تلاش کنید.'}}
  finally{busy.value=false}
 }
 async function submit(){
@@ -32,8 +32,8 @@ onMounted(load)
   <header><img src="/meditoos-icon.png" alt="" width="44" height="44"><div><small>تولیدیار</small><h1>تکمیل ثبت‌نام پنل</h1></div></header>
   <p v-if="state==='checking'" role="status">در حال بررسی حساب کاربری…</p>
   <section v-else-if="state==='guest'"><p role="status">در حال انتقال به صفحه ورود…</p><a class="primary" :href="login">ادامه به ورود پنل</a></section>
-  <section v-else-if="state==='unregistered'"><h2>درخواست عضویت در تولیدیار صبا</h2><p v-if="name">{{name}}، محل فعالیت خود را انتخاب کنید.</p><form @submit.prevent="submit"><label>محل فعالیت<select v-model="affiliation" required :disabled="busy"><option value="">انتخاب کنید</option><option value="workshop1">کارگاه ۱</option><option value="workshop2">کارگاه ۲</option><option value="office">دفتر / سایر</option></select></label><p>عضویت پس از بررسی و تعیین مسئولیت توسط مدیر فعال می‌شود.</p><button class="primary" :disabled="busy||!affiliation">{{busy?'در حال ثبت…':'ثبت درخواست عضویت'}}</button></form></section>
-  <section v-else-if="state==='pending'"><h2>در انتظار تأیید مدیر</h2><p>درخواست شما ثبت شده است. پس از تأیید مدیر، به بخش مجاز تولید هدایت می‌شوید.</p><button class="primary" :disabled="busy" @click="load">بررسی وضعیت</button></section>
+  <section v-else-if="state==='unregistered'"><h2>درخواست عضویت در تولیدیار صبا</h2><p v-if="name">{{name}}، محل فعالیت خود را انتخاب کنید.</p><form @submit.prevent="submit"><label>محل فعالیت<select v-model="affiliation" required :disabled="busy"><option value="">انتخاب کنید</option><option value="workshop1">کارگاه ۱</option><option value="workshop2">کارگاه ۲</option><option value="office">دفتر / سایر</option></select></label><p>مدیر پس از بررسی، عضویت و نقش شما را فعال می‌کند.</p><button class="primary" :disabled="busy||!affiliation">{{busy?'در حال ثبت…':'ثبت درخواست عضویت'}}</button></form></section>
+  <section v-else-if="state==='pending'"><h2>در انتظار تأیید مدیر</h2><p>درخواست ثبت شد. بعد از تأیید مدیر، بخش تولید در دسترس است.</p><button class="primary" :disabled="busy" @click="load">بررسی وضعیت</button></section>
   <section v-else-if="state==='revoked'"><h2>دسترسی غیرفعال است</h2><p>برای فعال کردن دسترسی با مدیر صبا هماهنگ کنید.</p></section>
   <section v-else-if="state==='active'||state==='admin'"><p role="status">در حال ورود به بخش مجاز…</p><button :disabled="busy" @click="load">ادامه</button></section>
   <section v-else><button :disabled="busy" @click="load">تلاش مجدد</button></section>

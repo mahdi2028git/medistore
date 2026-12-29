@@ -51,7 +51,7 @@ function rememberSession(){if(props.settingsMode&&editing.value&&scope.value)ses
 async function switchScope(){
  if(!selectScope.value||busy.value)return
  if(editing.value&&selectScope.value===scope.value)return
- if(boardDirty.value&&!confirm('تغییرات برنامه ذخیره نشده است. ماه یا کارگاه را عوض کنیم؟')){selectShop.value=shop.value;selectMonth.value=month.value;return}
+ if(boardDirty.value&&!confirm('تغییرات ذخیره نشده‌اند. ماه یا کارگاه عوض شود؟')){selectShop.value=shop.value;selectMonth.value=month.value;return}
  targetAssignments.value=[];targetAssignmentRevision.value=null;statusBoard.value=null;boardDirty.value=false
  rememberSession();reset();shop.value=selectShop.value;month.value=monthStart(selectMonth.value).slice(0,7);selectMonth.value=month.value
  await begin()
@@ -74,7 +74,7 @@ const stages=computed(()=>['آماده‌سازی مواد','برش','دوخت',
 let handle=null,timer,seq=0,dirty=false
 onMounted(async()=>{
  if(props.standalone&&scope.value&&!editing.value)await begin()
- if(!props.standalone)try{const url=new URL('/saba-cut.mjs',location.origin).href;profile.value=await import(/* @vite-ignore */ url)}catch{note.value='محاسبهٔ برش بارگیری نشد. اتصال را بررسی کنید.'}
+ if(!props.standalone)try{const url=new URL('/saba-cut.mjs',location.origin).href;profile.value=await import(/* @vite-ignore */ url)}catch{note.value='محاسبه برش دریافت نشد. دوباره تلاش کنید.'}
  window.addEventListener('beforeunload',protect)
 })
 function protect(e){if(dirty||boardDirty.value){e.preventDefault();e.returnValue=''}}
@@ -93,12 +93,12 @@ async function persist(){
  try{
   await handle.save(data.value,step.value)
   if(id===seq){saving.value='پیش‌نویس رمزدار ذخیره شد.';dirty=false}
- }catch{if(id===seq)saving.value='ذخیره نشد. فضای مرورگر یا تغییر در زبانهٔ دیگر را بررسی کنید و فایل بگیرید.'}
+ }catch{if(id===seq)saving.value='ذخیره انجام نشد. برای حفظ تغییرات فایل بگیرید؛ فضای مرورگر و زبانه‌های دیگر را بررسی کنید.'}
 }
 watch([data,step],()=>{
  if(!editing.value||readOnly.value)return
  dirty=true
- if(!handle){saving.value=props.settingsMode?'تغییرات تنظیمات هنوز ذخیره نشده است.':props.standalone?'تغییرات این برنامه به صورت موقت در حافظه است.':'تغییرات در حافظه است. پیش از بستن صفحه فایل رمزدار بگیرید.';return}
+ if(!handle){saving.value=props.settingsMode?'تغییرات تنظیمات هنوز ذخیره نشده است.':props.standalone?'تغییرات این برنامه موقت هستند.':'برای حفظ تغییرات قبل از بستن صفحه فایل رمزدار بگیرید.';return}
  clearTimeout(timer);seq++;saving.value='در انتظار ذخیره…';timer=setTimeout(persist,280)
 },{deep:true,flush:'sync'})
 function validate(d){
@@ -123,13 +123,13 @@ async function begin(auto=false,file=null){
   autoMode.value=auto;advanced.value=false;editing.value=true
   saving.value=d?'پیش‌نویس باز شد.':auto?'ذخیرهٔ خودکار روشن است.':props.standalone?'برنامه باز شد.':'برای نگهداری، فایل رمزدار بگیرید.'
   if(auto&&!d)await persist()
- }catch{handle?.close();handle=null;note.value='باز نشد. رمز، حساب، کارگاه، ماه، فهرست کالا و فضای مرورگر را بررسی کنید.'}
+ }catch{handle?.close();handle=null;note.value='فایل باز نشد. رمز، حساب، کارگاه، ماه و فضای مرورگر را بررسی کنید.'}
  finally{pass.value='';busy.value=false}
 }
 async function erase(){
- if(!handle||busy.value||!confirm('پیش‌نویس همین حساب، کارگاه و ماه از این مرورگر حذف شود؟'))return
+ if(!handle||busy.value||!confirm('پیش‌نویس این کارگاه و ماه در مرورگر حذف شود؟'))return
  busy.value=true;clearTimeout(timer);seq++
- try{await handle.remove();reset();note.value='پیش‌نویس مرورگر حذف شد.'}catch{note.value='حذف نشد. تغییرات زبانهٔ دیگر را بررسی کنید.'}finally{busy.value=false}
+ try{await handle.remove();reset();note.value='پیش‌نویس مرورگر حذف شد.'}catch{note.value='حذف انجام نشد. زبانه‌های دیگر را بررسی کنید.'}finally{busy.value=false}
 }
 async function download(){
  const password=pass.value;pass.value=''
@@ -142,7 +142,7 @@ async function download(){
   a.href=URL.createObjectURL(blob);a.download='saba-month-'+shop.value+'-'+data.value.start.slice(0,7).replace('/','-')+'.saba'
   a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
   if(snapshot===JSON.stringify({...data.value,monthlyStep:step.value}))dirty=false
-  note.value='دانلود درخواست شد. فایل و رمز را جدا نگه دارید.'
+  note.value='فایل در حال دانلود است. فایل و رمز را جدا نگه دارید.'
  }catch{note.value='ذخیره نشد. رمز ۱۲ تا ۲۵۶ نویسه و اندازهٔ فایل حداکثر ۲ مگابایت است.'}
 }
 function add(code,source=props.snapshot){
@@ -152,7 +152,7 @@ function add(code,source=props.snapshot){
  if(old>=0){selected.value=old;return}
  const matches=source.jobs.filter(j=>j.shop===shop.value&&digits(j.code).trim()===code&&j.unit===g.basis)
  const past=matches.length===1?clone(matches[0]):{}
- if(matches.length>1)note.value='چند تنوع برای این کد وجود دارد. سابقه‌ها با هم ترکیب نشدند.'
+ if(matches.length>1)note.value='این کد چند نوع دارد. سوابق جدا مانده‌اند.'
  const route=(past.steps||[]).map(s=>({name:s.name,people:s.skilled,machines:s.working,rate:s.base===data.value.minutes?s.rate:null}))
  data.value.jobs.push({shop:shop.value,code,name:g.name,unit:g.basis,days:[],steps:[],actual:past.actual||[],logs:past.logs||[],parts:past.parts||[],estimate:past.estimate,packSize:past.packSize,material:past.material,cap:past.cap,flow:route,cutRows:[],materials:[]})
  selected.value=data.value.jobs.length-1
@@ -178,7 +178,7 @@ async function importFile(e,type){
    j.actual=matches[0].actual;j.logs=matches[0].logs
    note.value='سابقهٔ روزانه وارد شد.'
   }
- }catch{note.value='فایل خوانده نشد. رمز و تطبیق کد، تنوع، واحد و کارگاه را بررسی کنید.'}
+ }catch{note.value='فایل باز نشد. رمز، کد کالا، نوع، واحد و کارگاه را بررسی کنید.'}
 }
 async function go(n){
  if(n<0||n>5||!editing.value)return
@@ -208,18 +208,18 @@ function printPlan(){window.print()}
     <label>ماه شمسی<input :disabled="editing" v-model="month" placeholder="۱۴۰۵/۰۱"></label></div>
     <template v-if="!editing">
      <button v-if="standalone" :disabled="!scope" @click="begin()">مشاهده برنامه و تقویم ماه</button>
-     <p v-if="standalone&&!readOnly">اطلاعات ویرایش‌شده در این صفحه تا زمان بستن صفحه در حافظه است؛ گزارش‌های واقعی از منبع ثبت‌شده بارگذاری می‌شوند.</p>
+     <p v-if="standalone&&!readOnly">تغییرات این صفحه موقت‌اند؛ گزارش‌های واقعی از ثبت‌های موجود خوانده می‌شوند.</p>
      <template v-if="!standalone">
-     <p>پیش‌نویس خصوصی است. رمز حداقل ۱۲ نویسه دارد و بازیابی نمی‌شود. همگام‌سازی بین دستگاه‌ها انجام نمی‌شود.</p>
+     <p>پیش‌نویس خصوصی است. رمز حداقل ۱۲ نویسه دارد و بازیابی نمی‌شود. فقط در همین دستگاه ذخیره می‌شود.</p>
      <label>رمز برای بازگشایی یا ذخیرهٔ خودکار<input type="password" autocomplete="off" maxlength="256" v-model="pass"></label>
      <button v-if="account" :disabled="!scope||pass.length<12" @click="begin(true)">باز کردن یا ایجاد پیش‌نویس رمزدار در مرورگر</button>
-     <p v-else>شناسهٔ حساب تأیید نشده است. ذخیرهٔ خودکار مرورگر خاموش است. برای ادامه بعد از بستن صفحه فایل رمزدار بگیرید.</p>
+     <p v-else>حساب تأیید نشده؛ ذخیره خودکار خاموش است. قبل از بستن صفحه فایل رمزدار بگیرید.</p>
      <button :disabled="!scope" @click="begin()">شروع برنامه با ذخیرهٔ فایل</button>
      <label>باز کردن فایل ماه با رمز<input :disabled="!scope||pass.length<12" type="file" accept=".saba" @change="begin(false,$event.target.files[0]);$event.target.value=''"></label>
      </template>
     </template>
     <template v-else>
-     <p>{{fa(data.days.length)}} روز کاری انتخاب شده؛ تقویم داخلی تعطیلی رسمی و پنجشنبه و جمعه را حذف می‌کند. تعطیلی‌های اضافه را در بخش برنامه تولید تنظیم کنید.</p>
+     <p>{{fa(data.days.length)}} تقویم، تعطیلی رسمی و پنجشنبه و جمعه را کنار می‌گذارد. تعطیلی‌های دیگر را در برنامه تولید اضافه کنید.</p>
      <p v-if="!officialCalendarKnown(data.start.slice(0,7).replace('/','-'))" role="alert">تقویم رسمی این سال هنوز تأیید نشده است.</p>
      <label><input type="checkbox" v-model="data.checked" :disabled="!officialCalendarKnown(data.start.slice(0,7).replace('/','-'))">تقویم و روزهای تعطیل را تأیید می‌کنم.</label>
     </template>
@@ -246,9 +246,9 @@ function printPlan(){window.print()}
     </div>
     <div v-if="step===2&&job">
      <p>میانگین سالم روز مشابه {{fa(sample.mean)}} {{job.unit}} · {{fa(sample.count)}} روز · {{fa(sample.from)}} تا {{fa(sample.to)}}</p>
-     <SabaFields :row="data" :fields="[numeric('minutes','دقیقهٔ روز کاری بعد از استراحت و توقف غیر‌برقی'),numeric('power','دقیقهٔ روزانه از دست رفته به علت برق')]"/>
-     <p>زمان برق را فقط اینجا کم کنید. نبود اتلاف را صفر بزنید.</p>
-     <SabaFields :row="job" :fields="[numeric('estimate','سالم معمول در روز بدون اتلاف برق، در نبود نمونه'),numeric('present','نفر حاضر'),numeric('active','چرخ سالم فعال')]"/>
+     <SabaFields :row="data" :fields="[numeric('minutes','دقایق مفید روز پس از استراحت و توقف غیربرقی'),numeric('power','دقیقهٔ روزانه از دست رفته به علت برق')]"/>
+     <p>زمان قطعی برق را فقط اینجا وارد کنید. بدون قطعی: صفر.</p>
+     <SabaFields :row="job" :fields="[numeric('estimate','تولید سالم روز معمول بدون قطعی برق (اگر نمونه ندارید)'),numeric('present','نفر حاضر'),numeric('active','چرخ سالم فعال')]"/>
     </div>
     <div v-if="step===3&&job">
      <template v-if="job.unit==='ست'">
@@ -257,7 +257,7 @@ function printPlan(){window.print()}
       <button @click="job.parts.push({})">افزودن جزء ست</button>
      </template>
      <h3>مواد و تأمین</h3>
-     <SabaFields :row="job" :fields="[['material','وضعیت مواد',['کافی','محدود']],numeric('cap','سقف سالم در روز با مواد محدود')]"/>
+     <SabaFields :row="job" :fields="[['material','وضعیت مواد',['کافی','محدود']],numeric('cap','سقف تولید سالم با مواد موجود')]"/>
      <article v-for="(m,i) in job.materials"><SabaFields :row="m" :fields="[['name','ماده'],['unit','واحد'],numeric('total','نیاز کل با پرت'),numeric('free','مقدار آزاد')]"/><button @click="job.materials.splice(i,1)">حذف ماده</button></article>
      <button @click="job.materials.push({})">افزودن ماده</button>
      <h3>فرمول برش</h3>

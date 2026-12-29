@@ -29,7 +29,7 @@ async function save(){
  if(rows.some(r=>r.quantity===null||String(r.covered??'').trim()!==''&&(quantity(r.covered)===null||quantity(r.covered)>r.quantity))){note.value='تعداد را صحیح وارد کنید.';return}
  const day=date.value,shop=props.shop,n=seq;busy.value=true;note.value=''
  try{await $fetch('/api/planning/saba-urgent-targets',{method:'PUT',query:{workshop:shop,date:day},body:{rows,expectedRevision:state.value.revision},retry:0});if(n===seq){await load();note.value='هدف ویژه روز ذخیره شد؛ تخصیص ظرفیت نیازمند بررسی است.'}}
- catch(e){if(n===seq)note.value=(e.statusCode??e.response?.status)===409?'نسخه هدف تغییر کرده؛ مقادیر شما هنوز در فرم هستند. پیش از تلاش مجدد، نسخه تازه را بررسی کنید.':'ذخیره انجام نشد؛ دوباره تلاش کنید.'}
+ catch(e){if(n===seq)note.value=(e.statusCode??e.response?.status)===409?'هدف تغییر کرده است؛ ورودی شما حفظ شده. نسخه جدید را بررسی کنید.':'ذخیره انجام نشد؛ دوباره تلاش کنید.'}
  finally{busy.value=false}
 }
 </script>
@@ -39,8 +39,8 @@ async function save(){
 <label v-if="chooseDay">روز کاری<select v-model="selected" :disabled="busy" @change="load"><option v-for="d in dates" :key="d" :value="d">{{d}}</option></select></label>
 <p v-if="failed">اطلاعات دریافت نشد. <button @click="load">تلاش مجدد</button></p>
 <template v-if="state">
-<p>اولویت داخل هدف ماهانه است، نه سفارش یا تولید اضافه. سفارش‌های فوریِ قطعی هم‌کالا در برنامه‌ریزی اولویت می‌گیرند؛ مقدار مازاد فقط پیشنهاد است و تضمین ظرفیت یا تحویل نیست.</p>
-<p v-if="!state.current" class="warning">برنامه تأییدشده و به‌روز در دسترس نیست؛ ظرفیت آزاد مشترک، مواد و زمان قابل تخصیص مشخص نیست.</p>
+<p>اولویت داخل هدف ماه است؛ تولید یا سفارش اضافه نیست. سفارش قطعی فوری اولویت دارد؛ مازاد پیشنهادی است و تحویل تضمین نشده.</p>
+<p v-if="!state.current" class="warning">برنامه به‌روز و تأییدشده در دسترس نیست؛ ظرفیت، مواد و زمان آزاد نامعلوم است.</p>
 <p v-if="!state.known">اطلاعات سفارش‌های قطعی در دسترس نیست.</p>
 <p v-if="!state.rows.length">برای این روز هدف ویژه ثبت نشده است.</p>
 <article v-for="r in state.rows" :key="r.code">
@@ -54,7 +54,7 @@ async function save(){
 <label>دسته سفارش<select v-model="category"><option v-for="(label,k) in categories" :key="k" :value="k">{{label}}</option></select></label>
 <label>جستجوی کالای تولیدی<input v-model="search" placeholder="نام یا کد کالا" :disabled="busy"/></label>
 <div v-if="search.trim()" class="results"><button v-for="g in options" :key="g.code" type="button" @click="add(g)">{{g.name}} · {{g.code}}<template v-if="g.stage==='intermediate'"> · مرحله میانی</template></button></div>
-<article v-for="r in draft" :key="r.code+'|'+r.category" class="entry"><strong>{{r.name}} ({{r.unit}}) · {{r.stage==='intermediate'?'مرحله میانی':categories[r.category]}}</strong><label>تعداد هدف<input v-model="r.quantity" inputmode="numeric" :disabled="busy" @input="dirty=true"/></label><label v-if="r.stage!=='intermediate'">اولویت<select v-model="r.priority" @change="dirty=true"><option value="urgent">فوری</option><option value="normal">عادی</option></select></label><label v-if="r.stage!=='intermediate'">تعداد پوشش‌داده‌شده از موجودی / هدف پایه / سفارش از قبل شمرده‌شده (تأیید مدیر)<input v-model="r.covered" inputmode="numeric" placeholder="نامعلوم؛ صفر را صریح وارد کنید" :disabled="busy" @input="dirty=true"/></label><button type="button" class="secondary" :disabled="busy" @click="draft=draft.filter(x=>x!==r);dirty=true">حذف ردیف</button></article>
+<article v-for="r in draft" :key="r.code+'|'+r.category" class="entry"><strong>{{r.name}} ({{r.unit}}) · {{r.stage==='intermediate'?'مرحله میانی':categories[r.category]}}</strong><label>تعداد هدف<input v-model="r.quantity" inputmode="numeric" :disabled="busy" @input="dirty=true"/></label><label v-if="r.stage!=='intermediate'">اولویت<select v-model="r.priority" @change="dirty=true"><option value="urgent">فوری</option><option value="normal">عادی</option></select></label><label v-if="r.stage!=='intermediate'">تعداد پوشش‌داده‌شده از موجودی، هدف یا سفارش قبلی (تأیید مدیر)<input v-model="r.covered" inputmode="numeric" placeholder="نامعلوم؛ صفر را صریح وارد کنید" :disabled="busy" @input="dirty=true"/></label><button type="button" class="secondary" :disabled="busy" @click="draft=draft.filter(x=>x!==r);dirty=true">حذف ردیف</button></article>
 <details><summary>ورود هدف روز از Excel</summary><p>ستون‌ها: تاریخ شمسی، دسته (فوری/اختصاصی/سایت)، اولویت (فوری/عادی)، کد کالا، تعداد، پوشش تأییدشده (اختیاری). فقط روز انتخابی. فایل چند روزه را جداگانه بررسی کنید.</p><input type="file" accept=".xlsx,.csv,.tsv" :disabled="busy||importBusy" @change="importFile"/><textarea v-model="paste" placeholder="سلول‌های اکسل را اینجا کپی کنید"></textarea><button @click="previewRows(csvOrSheetPaste(paste))">پیش‌نمایش متن</button><template v-if="preview"><p v-for="e in preview.errors" :key="e" class="warning">{{e}}</p><p v-for="r in preview.rows" :key="r.code+'|'+r.category">{{r.name}} · {{categories[r.category]}} · {{fa(r.quantity)}} · پوشش {{fa(r.covered)}}</p><button :disabled="!!preview.errors.length||!preview.rows.length" @click="applyPreview">اعمال به پیش‌نویس</button></template></details>
 <button type="button" :disabled="!dirty||busy" @click="save">ذخیره هدف ویژه روز</button>
 </template>

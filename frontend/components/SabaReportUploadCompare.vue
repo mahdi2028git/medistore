@@ -10,8 +10,8 @@ const file=ref(null),fileHash=ref(''),imageUrl=ref(''),rawText=ref(''),originalP
 const fa=v=>String(v??'—').replace(/\d/g,d=>'۰۱۲۳۴۵۶۷۸۹'[+d])
 const stages={cut:'برش',work:'دوخت / نیمه‌ساخته',pack:'بسته‌بندی'}
 const units=['عدد','ست','قطعه','جفت','برش','متر','سانتی متر','گرم','کیلوگرم']
-const labels={exact:'ردیف هم‌مقدار و هم‌مشخصات', 'order-only':'فقط سفارش تولید هم‌مقدار',ambiguous:'چند ردیف؛ نیازمند تطبیق',different:'اختلاف مرحله، مقدار یا واحد','not-found':'در داده واردشده پیدا نشد',unresolved:'کد کالا نیازمند بررسی'}
-const websiteStatuses={approved:'تأییدشده',registered:'ثبت‌شده',pending:'در انتظار بررسی',checked:'بررسی‌شده (مستند کاغذی)',unknown:'نامشخص'}
+const labels={exact:'تطبیق دقیق', 'order-only':'سفارش هم‌مقدار',ambiguous:'چند نتیجه؛ بررسی کنید',different:'اختلاف مرحله، مقدار یا واحد','not-found':'در اطلاعات موجود پیدا نشد',unresolved:'کالا را بررسی کنید'}
+const websiteStatuses={approved:'تأییدشده',registered:'ثبت‌شده',pending:'در انتظار بررسی',checked:'بررسی‌شده (کاغذی)',unknown:'نامشخص'}
 function invalidate(){result.value=null;confirmed.value=false;notice.value=''}
 const body=computed(()=>parseReportComparison({date:solar(date.value),shop:shop.value,stage:stage.value,rows:rows.value},props.today))
 const pageNumber=computed(()=>originalPage.value?.page??pageIndex.value+1)
@@ -36,41 +36,41 @@ async function pdfPages(bytes){
  }return out}finally{await task.destroy()}
 }
 async function selectFile(e){if(busy.value)return;resetPreview();error.value='';file.value=null;fileHash.value='';const f=e.target.files?.[0];if(!f)return
- if(f.size>5000000){error.value='حداکثر اندازه فایل ۵ مگابایت است.';return}
+ if(f.size>5000000){error.value='حجم فایل حداکثر ۵ مگابایت است.';return}
  busy.value=true
  try{file.value=f;const bytes=await f.arrayBuffer();fileHash.value=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('')
- if(/\.(png|jpe?g|webp)$/i.test(f.name)){imageUrl.value=URL.createObjectURL(f);notice.value='تصویر را بررسی و داده خوانده‌شده را در جدول وارد کنید. تشخیص خودکار تصویر فعال نیست.'}
+ if(/\.(png|jpe?g|webp)$/i.test(f.name)){imageUrl.value=URL.createObjectURL(f);notice.value='اطلاعات عکس را در جدول بنویسید. خواندن خودکار عکس فعال نیست.'}
  else if(/\.json$/i.test(f.name)){const j=JSON.parse(await f.text());if(!Array.isArray(j.pages)||!j.pages.length||j.pages.length>30||j.pages.some(p=>!Array.isArray(p?.rows)||!p.rows.length||p.rows.length>40))throw Error('ساختار JSON گزارش معتبر نیست.');sourcePages.value=j.pages.map(p=>({json:p}));loadPage(0)}
- else if(/\.xlsx$/i.test(f.name)){const {default:read}=await import('read-excel-file/browser');const data=await read(f);const sheets=Array.isArray(data[0])?[{data}]:data;if(!sheets.length||sheets.length>30)throw Error('تعداد برگه‌ها بیش از حد است.');sourcePages.value=sheets.map(s=>({rows:s.data,text:s.data.map(r=>r.join('\t')).join('\n')}));loadPage(0)}
+ else if(/\.xlsx$/i.test(f.name)){const {default:read}=await import('read-excel-file/browser');const data=await read(f);const sheets=Array.isArray(data[0])?[{data}]:data;if(!sheets.length||sheets.length>30)throw Error('حداکثر ۳۰ برگه قابل خواندن است.');sourcePages.value=sheets.map(s=>({rows:s.data,text:s.data.map(r=>r.join('\t')).join('\n')}));loadPage(0)}
  else if(/\.(csv|tsv|txt)$/i.test(f.name)){const t=await f.text();rawText.value=t.slice(0,18000);applyParsed(reportSheetRows(csvOrSheetPaste(t)))}
- else if(/\.pdf$/i.test(f.name)){sourcePages.value=await pdfPages(bytes);loadPage(0);if(!rawText.value)notice.value='این صفحه اسکن‌شده است؛ متن را دستی وارد کنید.'}
+ else if(/\.pdf$/i.test(f.name)){sourcePages.value=await pdfPages(bytes);loadPage(0);if(!rawText.value)notice.value='این صفحه اسکن شده؛ اطلاعات را دستی وارد کنید.'}
  else throw Error('فرمت فایل پشتیبانی نمی‌شود. فایل قدیمی XLS را به XLSX یا CSV تبدیل کنید.')
- }catch(err){error.value=err?.message||'فایل خوانده نشد؛ متن را بررسی کنید.'}finally{busy.value=false}
+ }catch(err){error.value=err?.message||'فایل خوانده نشد. دوباره تلاش کنید.'}finally{busy.value=false}
 }
 function choose(i,c){rows.value[i]={...rows.value[i],code:c.code,name:c.name};invalidate()}
-async function compare(){if(!body.value||!file.value||busy.value)return;error.value='';busy.value=true;confirmed.value=false;const request=body.value,signature=JSON.stringify(request);try{const answer=await $fetch('/api/planning/saba-report-upload-compare',{method:'POST',body:request,retry:0,cache:'no-store'});if(signature===JSON.stringify(body.value))result.value=answer}catch{error.value='تطبیق ممکن نشد؛ تاریخ و دسترسی را بررسی کنید.'}finally{busy.value=false}}
+async function compare(){if(!body.value||!file.value||busy.value)return;error.value='';busy.value=true;confirmed.value=false;const request=body.value,signature=JSON.stringify(request);try{const answer=await $fetch('/api/planning/saba-report-upload-compare',{method:'POST',body:request,retry:0,cache:'no-store'});if(signature===JSON.stringify(body.value))result.value=answer}catch{error.value='تطبیق انجام نشد. تاریخ و دسترسی را بررسی کنید.'}finally{busy.value=false}}
 async function save(){if(!props.owner||!confirmed.value||!body.value||!fileHash.value||!result.value||busy.value)return;busy.value=true;error.value='';try{
  const cur=body.value,raw=rawText.value.trim()||cur.rows.map(r=>[r.name,r.code,r.quantity,r.unit].join(' | ')).join('\n')
  const p={page:pageNumber.value,dateRaw:originalPage.value?.dateRaw??date.value,date:cur.date,shop:cur.shop,stage:cur.stage,rawText:raw.slice(0,18000),rows:cur.rows.map((r,i)=>{
   const prior=originalPage.value?.rows?.[i],match=result.value.rows[i]?.match?.code
   const materials=(prior?.materials??[]).map(m=>({nameRaw:m.nameRaw??null,codeRaw:m.codeRaw??null,netRaw:m.netRaw??null,wasteRaw:m.wasteRaw??null,unitRaw:m.unitRaw??null,code:m.code??null,net:m.net??null,waste:m.waste??null,unit:m.unit??null}))
   return {nameRaw:prior?.nameRaw??r.name??null,codeRaw:prior?.codeRaw??r.code??null,quantityRaw:prior?.quantityRaw??String(rows.value[i].quantity),unitRaw:prior?.unitRaw??r.unit,code:match??null,quantity:r.quantity,unit:r.unit,materials}
- }),uncertainty:['استخراج و تطبیق اولیه؛ ثبت در سپیدار یا تولید قطعی نیست.']}
+ }),uncertainty:['فقط برای بررسی؛ تولید قطعی یا ثبت سپیدار نیست.']}
  const response=await $fetch('/api/planning/saba-paper-reports',{method:'POST',body:{sourceSha256:fileHash.value,sourceName:file.value.name,pages:[p]},retry:0,cache:'no-store'})
- if(response.productionEffect!==false)throw Error();notice.value=response.inserted?'مستند برای بررسی ذخیره شد؛ بدون اثر بر تولید و انبار.':'این صفحه قبلاً ذخیره شده است.';emit('saved')
- }catch(e){error.value=e?.statusCode===409?'این صفحه قبلاً با متن دیگری ثبت شده؛ اصل محفوظ است.':'ذخیره مستند انجام نشد.'}finally{busy.value=false}}
+ if(response.productionEffect!==false)throw Error();notice.value=response.inserted?'گزارش برای بررسی ذخیره شد. تولید و انبار تغییر نکردند.':'این صفحه قبلاً ذخیره شده است.';emit('saved')
+ }catch(e){error.value=e?.statusCode===409?'این صفحه قبلاً با اطلاعات دیگری ثبت شده است. اصل گزارش حفظ شد.':'ذخیره انجام نشد.'}finally{busy.value=false}}
 </script>
 <template>
  <details class="upload" dir="rtl">
-  <summary>آپلود و تطبیق گزارش تولید با سپیدار</summary>
-  <p>فایل گزارش را انتخاب کنید. نتیجه از اطلاعات واردشدهٔ سپیدار و گزارش‌های سایت جداگانه محاسبه می‌شود؛ اتصال زنده نیست.</p>
+  <summary>بارگذاری و تطبیق گزارش با سپیدار</summary>
+  <p>گزارش را بارگذاری کنید. نتیجهٔ سپیدار و سایت جداست. اطلاعات سپیدار زنده نیست.</p>
   <label>فایل گزارش <input type="file" accept=".json,.csv,.tsv,.txt,.xlsx,.pdf,.png,.jpg,.jpeg,.webp" :disabled="busy" @change="selectFile"></label>
-  <p class="hint">اکسل یا CSV: ستون نام کالا یا کد، تعداد واقعی و واحد لازم است؛ تاریخ، کارگاه، مرحله اختیاری‌اند. PDF متنی قابل خواندن است. عکس/اسکن نیاز به خوانش دستی دارد.</p>
+  <p class="hint">اکسل یا CSV: نام یا کد کالا، تعداد واقعی و واحد را وارد کنید. تاریخ، کارگاه و مرحله اختیاری‌اند. PDF متنی خوانا خودکار خوانده می‌شود؛ عکس و اسکن دستی است.</p>
   <p v-if="error" role="alert" class="error">{{error}}</p><p v-if="notice" role="status">{{notice}}</p>
   <template v-if="file">
    <label v-if="sourcePages.length>1">صفحه / برگه<select :value="pageIndex" :disabled="busy" @change="loadPage($event.target.value)"><option v-for="(_,i) in sourcePages" :key="i" :value="i">{{fa(i+1)}}</option></select></label>
-   <img v-if="imageUrl" :src="imageUrl" alt="اصل گزارش انتخاب‌شده">
-   <details v-if="rawText"><summary>متن خوانده‌شده از فایل</summary><pre>{{rawText}}</pre></details>
+   <img v-if="imageUrl" :src="imageUrl" alt="تصویر گزارش">
+   <details v-if="rawText"><summary>متن فایل</summary><pre>{{rawText}}</pre></details>
    <div class="scope" @input="invalidate">
     <label>تاریخ شمسی<input v-model="date" placeholder="۱۴۰۵/۱۰/۰۵" dir="ltr"></label>
     <label>کارگاه<select v-model="shop"><option value="">انتخاب کنید</option><option v-for="w in allowed" :key="w" :value="w">{{fa(w)}}</option></select></label>
@@ -86,18 +86,18 @@ async function save(){if(!props.owner||!confirmed.value||!body.value||!fileHash.
    <button type="button" :disabled="busy||rows.length>=40||!!originalPage" @click="rows.push(empty());invalidate()">افزودن ردیف</button>
    <button type="button" :disabled="busy||!body" @click="compare">{{busy?'در حال بررسی…':'تطبیق با ثبت‌های قبلی'}}</button>
    <template v-if="result">
-    <p class="hint">سپیدار: آخرین رسید {{fa(result.receiptCoverage?.lastDate)}}؛ آخرین سفارش {{fa(result.orderCoverage?.lastDate)}}؛ تاریخ مرجع داده سفارش {{fa(result.orderCoverage?.asOf)}}. نبود ردیف فقط به معنای پیدا نشدن در داده واردشده است، نه عدم ثبت قطعی در سپیدار.</p>
+    <p class="hint">سپیدار: آخرین رسید {{fa(result.receiptCoverage?.lastDate)}}؛ آخرین سفارش {{fa(result.orderCoverage?.lastDate)}}؛ تاریخ مرجع داده سفارش {{fa(result.orderCoverage?.asOf)}}. پیدا نشدن در اطلاعات موجود، به معنی ثبت نشدن قطعی در سپیدار نیست.</p>
     <p v-if="result.receiptTruncated||result.orderTruncated||result.actualOrderTruncated||result.websiteIncomplete" class="error">بخشی از اطلاعات کامل نیست؛ نتیجه نیازمند بررسی است.</p>
     <article v-for="(r,i) in result.rows" :key="'result'+i" class="result">
      <strong>{{r.row.name||r.row.code}} · {{fa(r.row.quantity)}} {{r.row.unit}}</strong>
-     <p>کد تطبیق: {{r.match.code||'نامشخص'}}<span v-if="r.match.mode==='duplicate-input'"> · ردیف‌های تکراری ورودی را بررسی کنید</span></p>
-     <div v-if="r.match.suggestions?.length" class="suggestions"><small>پیشنهاد نام؛ تا انتخاب شما تأیید نیست:</small><button v-for="c in r.match.suggestions" :key="c.code" type="button" @click="choose(i,c)">{{c.name}} · {{c.code}}</button></div>
-     <div v-for="(title,key) in {receipt:'رسید تولید سپیدار',actualOrder:'تولید واقعی درج‌شده در سفارش سپیدار',order:'مقدار درخواستی سفارش سپیدار',website:'گزارش سایت'}" :key="key" class="source">
-      <b>{{title}}:</b> {{key==='actualOrder'&&r[key].status==='exact'?'تولید واقعی در سفارش سپیدار ثبت شده؛ این داده به تنهایی رسید انبار نیست':labels[r[key].status]}}
+     <p>کد تطبیق: {{r.match.code||'نامشخص'}}<span v-if="r.match.mode==='duplicate-input'"> · ردیف‌های تکراری را بررسی کنید</span></p>
+     <div v-if="r.match.suggestions?.length" class="suggestions"><small>کالاهای پیشنهادی (انتخاب کنید):</small><button v-for="c in r.match.suggestions" :key="c.code" type="button" @click="choose(i,c)">{{c.name}} · {{c.code}}</button></div>
+     <div v-for="(title,key) in {receipt:'رسید تولید سپیدار',actualOrder:'تولید واقعی در سند سفارش',order:'مقدار سفارش سپیدار',website:'گزارش سایت'}" :key="key" class="source">
+      <b>{{title}}:</b> {{key==='actualOrder'&&r[key].status==='exact'?'تولید در سند سفارش ثبت شده است؛ این مدرک به‌تنهایی رسید انبار را تأیید نمی‌کند.':labels[r[key].status]}}
       <div v-for="x in r[key].records" :key="x.id+'|'+x.quantity"><small>{{x.number?'سند '+fa(x.number):'شناسه '+x.id}} · {{x.name}} · {{stages[x.stage]||'مرحله نامشخص'}} · {{fa(x.quantity)}} {{x.unit}}<span v-if="x.requested!=null"> · سفارش {{fa(x.requested)}} · ضایعات عادی {{fa(x.normalWaste)}} · غیرعادی {{fa(x.abnormalWaste)}}</span><span v-if="x.status"> · {{websiteStatuses[x.status]||x.status}}</span></small></div>
      </div>
     </article>
-    <template v-if="owner"><label class="verify"><input type="checkbox" v-model="confirmed"> اصل اطلاعات فایل را خواندم و فقط مستند بررسی ذخیره شود.</label><button type="button" :disabled="busy||!confirmed" @click="save">ذخیره مستند در انتظار بررسی</button></template>
+    <template v-if="owner"><label class="verify"><input type="checkbox" v-model="confirmed"> اصل گزارش را بررسی کردم. فقط برای بررسی ذخیره شود.</label><button type="button" :disabled="busy||!confirmed" @click="save">ذخیره برای بررسی</button></template>
    </template>
   </template>
  </details>

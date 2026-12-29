@@ -70,7 +70,7 @@ function daySlots(s){
 </script>
 <template>
  <section class="capacity-overview" dir="rtl" aria-labelledby="capacity-graph-title">
-  <header class="overview-hero"><div><p class="eyebrow"><span class="live-dot"></span> گزارش مدیریتی صبا</p><h2 id="capacity-graph-title">آمار تولید ماهانه</h2><p>آمار ماه انتخاب‌شده، کالاها و مقایسه کارگاه‌ها؛ پیش‌فرض ماه جاری است.</p></div><a href="/production" class="calendar-link">تقویم تولید <span aria-hidden="true">‹</span></a></header>
+  <header class="overview-hero"><div><p class="eyebrow"><span class="live-dot"></span> گزارش مدیریتی صبا</p><h2 id="capacity-graph-title">آمار تولید ماهانه</h2><p>آمار کالاها و مقایسه کارگاه‌ها برای ماه انتخابی. پیش‌فرض: ماه جاری.</p></div><a href="/production" class="calendar-link">تقویم تولید <span aria-hidden="true">‹</span></a></header>
   <header class="month-head"><div><p class="eyebrow dark">گزارش تفکیکی</p><h3>انتخاب ماه و عملکرد کارگاه‌ها</h3></div><form @submit.prevent="load"><label>ماه شمسی <select v-model="month" :disabled="busy" @change="load"><option v-for="m in months" :key="m" :value="m">{{monthLabel(m)}}</option></select></label><button :disabled="busy" type="submit">به‌روزرسانی</button></form></header>
   <p v-if="busy" role="status" class="notice-line">در حال دریافت اطلاعات…</p><p v-else-if="error" role="alert" class="warning">{{error}}</p>
   <template v-else-if="state"><p class="period">ماه {{monthLabel(state.month)}} · آخرین تاریخ بررسی {{state.today}}. روز بدون رسید به معنی تولید صفر نیست.</p>
@@ -87,7 +87,7 @@ function daySlots(s){
     <header class="product-head"><div><h3 id="product-graph-title">نمودار کالاهای ماه {{monthLabel(state.month)}}</h3><small>بر اساس مقدار واقعی رسیدها، به تفکیک مرحله و واحد.</small></div>
      <div class="product-filters"><label>کارگاه<select v-model="productShop"><option value="all">همه کارگاه‌ها</option><option v-for="w in state.workshops" :key="w.shop" :value="w.shop">کارگاه {{fa(Number(w.shop))}}</option></select></label><label>مرحله<select v-model="productStage"><option value="all">همه مراحل</option><option value="cut">برش</option><option value="set">ست نهایی</option><option value="finished">محصول نهایی</option></select></label><label>جستجوی کالا<input v-model="productSearch" placeholder="نام یا کد کالا"></label></div>
     </header>
-    <p v-if="!productGroups.length" class="empty-chart">برای فیلتر انتخاب‌شده، کالا با رسید معتبر موجود نیست.</p>
+    <p v-if="!productGroups.length" class="empty-chart">کالایی با رسید معتبر در این فیلتر یافت نشد.</p>
     <div v-else class="product-chart-grid">
      <article v-for="g in productGroups" :key="stageKey(g)" class="product-group" :class="stageTone(g.stage)">
       <h4><span class="stage-icon" aria-hidden="true">{{stageIcon(g.stage)}}</span>{{stageTitle(g.stage)}} <small>({{g.unit}}) · {{fa(g.items.length)}} ردیف</small></h4>
@@ -101,8 +101,8 @@ function daySlots(s){
    <div class="workshop-grid">
     <article v-for="w in state.workshops" :key="w.shop" class="workshop-card">
      <header class="workshop-title"><div><span class="workshop-badge">کارگاه {{fa(Number(w.shop))}}</span><h3>برش و تولید نهایی</h3></div><span class="workshop-marker" aria-hidden="true">▥</span></header>
-     <p v-if="w.receiptState!=='available'" class="warning">اطلاعات رسیدها {{w.receiptState==='partial'?'ناقص است؛ اعداد فقط برای ثبت‌های معتبرند':'کامل در دسترس نیست'}}.</p>
-     <div v-if="!w.stages?.length" class="empty-chart">برای این ماه رسید معتبر برش یا تولید نهایی ثبت نشده است.</div>
+     <p v-if="w.receiptState!=='available'" class="warning">اطلاعات رسیدها {{w.receiptState==='partial'?'ناقص است؛ فقط ثبت‌های معتبر محاسبه شده‌اند':'کامل در دسترس نیست'}}.</p>
+     <div v-if="!w.stages?.length" class="empty-chart">رسید معتبر برش یا تولید نهایی در این ماه در دسترس نیست.</div>
      <div v-for="s in w.stages||[]" :key="stageKey(s)" class="stage-card" :class="stageTone(s.stage)">
       <div class="stage-heading"><div><span class="stage-icon" aria-hidden="true">{{stageIcon(s.stage)}}</span> {{stageTitle(s.stage)}}</div><strong>{{fa(s.total)}} <small>{{s.unit}}</small></strong></div>
       <div class="stage-kpis"><div><small>روز دارای رسید</small><b>{{fa(s.recordedDays)}}</b></div><div><small>میانگین روز ثبت‌شده</small><b>{{fa(s.total/s.recordedDays)}}</b></div><div><small>تنوع کالا</small><b>{{fa(s.productCount)}}</b></div></div>
@@ -121,7 +121,7 @@ function daySlots(s){
        <div class="kpis"><div><small>تولید ماه</small><strong>{{fa(r.actual)}}</strong><small>{{fa(r.actualDays)}} روز ثبت‌شده</small></div><div><small>هدف ماه</small><strong>{{fa(r.target)}}</strong><small>{{fa(r.targetProducts)}} کالا دارای هدف</small></div></div>
        <div v-if="r.target!=null&&r.matchedActual!=null" class="target-progress"><label>تحقق هدف کالاهای منطبق <b>{{r.target>0?fa(r.matchedActual/r.target*100)+'٪':'—'}}</b></label><div v-if="r.target>0" class="track progress" role="img" :aria-label="'تحقق هدف '+fa(r.matchedActual/r.target*100)+' درصد'"><span :style="{width:progress(r)}"></span></div><small>{{fa(r.matchedActual)}} از {{fa(r.target)}} {{r.unit}}</small></div>
        <p v-else class="muted">هدف یا رسید منطبق موجود نیست.</p>
-       <div v-if="r.minimum!=null&&r.maximum!=null" class="range" role="img" :aria-label="'حد پایین '+fa(r.minimum)+' و حد بالا '+fa(r.maximum)+' '+r.unit+' در روز'"><label>حد پایین روزانه <b>{{fa(r.minimum)}}</b></label><div class="track"><span :style="{width:scale(r.unit,r.minimum)}"></span></div><label>حد بالا روزانه <b>{{fa(r.maximum)}}</b></label><div class="track high"><span :style="{width:scale(r.unit,r.maximum)}"></span></div><small>{{fa(r.historyDays)}} روز کاری ثبت‌شده در سه ماه قبل؛ ظرفیت مشاهده‌شده، نه تضمین تولید.</small></div><p v-else class="muted">دادهٔ تاریخی کافی برای محاسبهٔ بازه نیست.</p>
+       <div v-if="r.minimum!=null&&r.maximum!=null" class="range" role="img" :aria-label="'حد پایین '+fa(r.minimum)+' و حد بالا '+fa(r.maximum)+' '+r.unit+' در روز'"><label>حد پایین روزانه <b>{{fa(r.minimum)}}</b></label><div class="track"><span :style="{width:scale(r.unit,r.minimum)}"></span></div><label>حد بالا روزانه <b>{{fa(r.maximum)}}</b></label><div class="track high"><span :style="{width:scale(r.unit,r.maximum)}"></span></div><small>{{fa(r.historyDays)}} بر اساس روزهای ثبت‌شده سه ماه قبل؛ تضمین ظرفیت نیست.</small></div><p v-else class="muted">سابقه کافی برای محاسبه بازه نداریم.</p>
       </div>
      </div>
     </article>
@@ -129,7 +129,7 @@ function daySlots(s){
   </template>
   <div v-if="state?.overall" class="all-panel all-bottom">
    <div class="summary-label"><strong>آمار کلی تمام دوره‌های ثبت‌شده</strong><span>{{overallDates}}</span></div>
-   <div v-if="state.overall.partial" class="warning" role="status">برخی اطلاعات کامل نیست؛ مقادیر فقط از رسیدهای معتبر موجود محاسبه شده‌اند.</div>
+   <div v-if="state.overall.partial" class="warning" role="status">اطلاعات ناقص است؛ فقط رسیدهای معتبر موجود محاسبه شده‌اند.</div>
    <div class="overview-metrics">
     <article v-for="r in metrics" :key="stageKey(r)" class="hero-metric" :class="stageTone(r.stage)">
      <div class="metric-heading"><span class="metric-symbol" aria-hidden="true">{{stageIcon(r.stage)}}</span><span>{{stageTitle(r.stage)}}</span></div>
