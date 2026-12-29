@@ -39,9 +39,9 @@ onMounted(loadPlanner)
   <p v-if="plannerState==='checking'" role="status">در حال دریافت تقویم تولید…</p>
   <div v-else-if="!access" role="alert"><p>دریافت تقویم ممکن نشد؛ دوباره تلاش کنید.</p><button type="button" @click="loadPlanner">تلاش مجدد</button><button type="button" @click="plannerState='public'">ثبت گزارش روزانه</button></div>
   <section v-else-if="plannerState==='ready'">
-   <SabaMonthly :catalog="plannerGoods" :snapshot="{jobs:[]}" :account="plannerAccount" :allowed-shops="access.allowed" :status-snapshot="access.snapshot" :initial-shop="workshop" :initial-month="initialMonth" :initial-all="access.manager&&access.allowed.length===2&&!route.query.workshop" :standalone="true" @back="view='planner'"/>
+   <SabaMonthly :catalog="plannerGoods" :snapshot="{jobs:[]}" :account="plannerAccount" :allowed-shops="access.allowed" :status-snapshot="access.snapshot" :initial-shop="workshop" :initial-month="initialMonth" :standalone="true" @back="view='planner'"/>
   </section>
-  <SabaMonthly v-else :catalog="[]" :snapshot="{jobs:[]}" :account="null" :initial-shop="workshop" :initial-month="initialMonth" :initial-all="access.manager&&access.allowed.length===2&&!route.query.workshop" :standalone="true" :allowed-shops="access.allowed" :status-snapshot="access.snapshot" :public-snapshot="access.snapshot"/>
+  <SabaMonthly v-else :catalog="[]" :snapshot="{jobs:[]}" :account="null" :initial-shop="workshop" :initial-month="initialMonth" :standalone="true" :allowed-shops="access.allowed" :status-snapshot="access.snapshot" :public-snapshot="access.snapshot"/>
  </main>
  <footer class="production-download" dir="rtl">
   <a href="/downloads/production.apk" download="saba-production.apk">دانلود اپ اندروید تولیدیار</a>

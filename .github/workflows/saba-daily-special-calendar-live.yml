@@ -77,15 +77,15 @@ jobs:
               await ctx.close();console.log('Verified synthetic calendar target link at '+width)
             }
             for(const width of [375,1366]){
-              const {ctx,p,writes}=await context(width,true,true)
-              await p.getByRole('button',{name:'تقویم تولید',exact:true}).waitFor()
+              const {ctx,p,writes}=await context(width,true)
               assert.ok(await p.getByRole('button',{name:'تقویم برنامه‌ریزی',exact:true}).isVisible())
-              await p.locator('.all-board button.day[aria-label^="۱۴۰۵/۱۰/۰۷"]').click()
-              await p.getByText('ملحفه بدون کش ۱۲۰×۲۲۰',{exact:true}).waitFor()
-              assert.equal(await p.locator('.target-board .board-title').count(),0)
+              assert.ok(await p.getByRole('button',{name:'تقویم تولید',exact:true}).isVisible())
+              const shopSelect=p.locator('.standalone-selectors select');assert.equal(await shopSelect.locator('option[value="all"]').count(),0)
+              await p.getByRole('button',{name:'تقویم تولید',exact:true}).click()
+              await p.locator('.order-plan .calendar-grid').waitFor({timeout:15000})
               await p.getByRole('button',{name:'تقویم برنامه‌ریزی',exact:true}).click()
-              assert.equal(await p.getByRole('button',{name:'تقویم برنامه‌ریزی',exact:true}).getAttribute('aria-pressed'),'true')
-              assert.ok((await p.locator('.all-board .all-goals').innerText()).includes('۱۰۰'))
+              await p.locator('.target-board .calendar-grid').waitFor()
+              assert.equal(await p.locator('.target-board .board-title').count(),0)
               const dims=await p.evaluate(()=>[document.documentElement.clientWidth,document.documentElement.scrollWidth]);assert.ok(dims[1]<=dims[0]+1)
               assert.equal(writes.length,0);await ctx.close()
             }
