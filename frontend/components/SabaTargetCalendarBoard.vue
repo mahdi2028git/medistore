@@ -126,7 +126,7 @@ useVisibleLiveRefresh(async()=>{if(!mayRead())return;const id=epoch,revision=sta
 </script>
 <template>
  <section class="target-board" dir="rtl" aria-label="تقویم برنامه تولید">
-  <header class="board-title"><div class="board-intro"><small>کارگاه {{fa(Number(shop))}} · {{period}}</small><h2>تقویم تولید</h2><p v-if="allocationMode">تعداد برنامه را مشخص کنید و میان روزهای کاری پخش کنید.</p></div><div class="board-status"><NuxtLink v-if="mayManage&&!allocationMode" class="target-link" :to="targetPage">ثبت و تغییر اهداف</NuxtLink><span :class="{draft:dirty}">{{dirty?'پیش‌نویس ذخیره‌نشده':state?.revision?'برنامه ذخیره‌شده':'بدون تخصیص'}}</span><button v-if="dirty" type="button" class="quiet" :disabled="busy||saving" @click="load()">انصراف از پیش‌نویس</button></div></header>
+  <header v-if="allocationMode" class="board-title"><div class="board-intro"><small>کارگاه {{fa(Number(shop))}} · {{period}}</small><h2>تقویم تولید</h2><p v-if="allocationMode">تعداد برنامه را مشخص کنید و میان روزهای کاری پخش کنید.</p></div><div class="board-status"><span :class="{draft:dirty}">{{dirty?'پیش‌نویس ذخیره‌نشده':state?.revision?'برنامه ذخیره‌شده':'بدون تخصیص'}}</span><button v-if="dirty" type="button" class="quiet" :disabled="busy||saving" @click="load()">انصراف از پیش‌نویس</button></div></header>
   <p v-if="busy" role="status">در حال دریافت هدف‌ها…</p>
   <p v-if="error" class="alert" role="alert">{{error}}</p><p v-if="notice" class="notice" role="status">{{notice}}</p>
   <template v-if="state&&!busy">
