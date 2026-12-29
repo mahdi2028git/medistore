@@ -11,7 +11,8 @@ const grid=computed(()=>calendar.value?targetGrid(calendar.value.today.slice(0,7
 const monthName=computed(()=>calendar.value?months[Number(calendar.value.today.slice(5,7))-1]+' '+fa(calendar.value.today.slice(0,4)):'')
 let rowID=0,materialID=0
 const blank=()=>({key:++rowID,station:'',stage:'',productCode:'',query:'',quantity:'',formulaKey:'',materials:[],consumables:[],net:'',waste:'',rollCount:'',rollLength:''})
-const rows=ref([blank()])
+const rows=ref([blank()]),suggestionBusy=ref(false)
+let suggestionEpoch=0
 const station=r=>config.value?.stations.find(s=>s.code===r.station),product=r=>config.value?.products.find(p=>p.code===r.productCode)
 const choice=r=>product(r)?.choices.find(c=>c.station===r.station&&c.stage===r.stage)
 const variant=r=>choice(r)?.variants.find(v=>v.key===r.formulaKey)
@@ -22,7 +23,7 @@ const modeLabel=m=>m==='cut'?'برش':m==='pack'?'بسته‌بندی':'دوخت
 function resetProduct(r){r.productCode='';r.query='';r.quantity='';r.formulaKey='';r.materials=[];r.consumables=[];r.net='';r.waste='';r.rollCount='';r.rollLength=''}
 function changeStation(r){r.stage='';resetProduct(r)}
 function choose(r,p){resetProduct(r);r.productCode=p.code;r.formulaKey=choice(r)?.variants.length===1?choice(r).variants[0].key:'';changeVariant(r)}
-function changeVariant(r){r.materials=(variant(r)?.materials??[]).map(m=>({...m,net:'',waste:''}));r.consumables=[]}
+function changeVariant(r){r.materials=(variant(r)?.materials??[]).map(m=>({...m,net:'',waste:'',suggested:null}));r.consumables=[]}
 function addExtra(r){if(r.consumables.length<12)r.consumables.push({key:++materialID,code:'',query:'',net:'',waste:''})}
 function selectExtra(a,m){a.code=m.code;a.query='';a.net='';a.waste=''}
 function clearExtra(a){a.code='';a.query='';a.net='';a.waste=''}
@@ -44,7 +45,19 @@ function validateMaterials(){
  }
  return ''
 }
-function moveNext(){const e=validateOutput()||(step.value===2?validateMaterials():'');if(e){error.value=e;return}error.value='';step.value++;window.scrollTo({top:0,behavior:'smooth'})}
+function proposalRows(){return rows.value.map(r=>({station:r.station,stage:r.stage,productCode:r.productCode,quantity:num(r.quantity,true),formulaKey:r.formulaKey}))}
+async function loadSuggestions(){
+ const epoch=++suggestionEpoch,selected=config.value,requested=proposalRows(),signature=JSON.stringify(requested)
+ for(const r of rows.value)for(const a of r.materials)a.suggested=null
+ if(!selected||!requested.length||!rows.value.some(r=>r.materials.length))return
+ suggestionBusy.value=true
+ try{
+  const result=await $fetch(endpoint,{method:'POST',body:{token:selected.token,website:website.value,proposal:{shop:shop.value,rows:requested}},retry:0,cache:'no-store'})
+  if(epoch!==suggestionEpoch||config.value!==selected||step.value!==2||signature!==JSON.stringify(proposalRows())||!Array.isArray(result?.suggestions))return
+  for(const entry of result.suggestions){const r=rows.value[entry.index];if(!r||!Array.isArray(entry.materials))continue;for(const m of entry.materials){const a=r.materials.find(a=>a.code===m.code);if(a&&Number.isFinite(m.quantity)&&m.quantity>=0)a.suggested=m.quantity}}
+ }catch{}finally{if(epoch===suggestionEpoch)suggestionBusy.value=false}
+}
+function moveNext(){const e=validateOutput()||(step.value===2?validateMaterials():'');if(e){error.value=e;return}error.value='';step.value++;if(step.value===2)void loadSuggestions();window.scrollTo({top:0,behavior:'smooth'})}
 function back(){if(!busy.value&&!pending.value&&step.value>1){step.value--;error.value=''}}
 async function loadCalendar(){loading.value=true;error.value='';try{const d=await $fetch(endpoint,{retry:0,cache:'no-store'});if(!d?.today||!Array.isArray(d.workshops))throw Error();calendar.value=d}catch{error.value='تقویم موقتاً قابل دریافت نیست. دوباره تلاش کنید.'}finally{loading.value=false}}
 async function chooseDay(w){
@@ -96,8 +109,8 @@ onMounted(loadCalendar)
     </div>
     <div v-else-if="step===2" class="form-content">
      <article v-for="r in rows" :key="r.key" class="card"><h3>{{product(r)?.name}} · {{modeLabel(choice(r)?.mode)}}</h3>
-      <p class="muted">مقدار نامعلوم را خالی بگذارید. ضایعات خالی صفر است.</p>
-      <div v-for="a in r.materials" :key="a.code" class="material"><strong>{{a.name}} · {{a.unit}}</strong><div class="pairs"><label>مصرف خالص<input v-model="a.net" inputmode="decimal" maxlength="18"></label><label>ضایعات<input v-model="a.waste" inputmode="decimal" placeholder="۰" maxlength="18"></label></div></div>
+      <p class="muted">مقدار واقعی و ضایعات را وارد کنید. پیشنهادها تنها برای کمک به محاسبه‌اند؛ مقدار نامعلوم را خالی بگذارید. ضایعات خالی صفر است.</p><p v-if="suggestionBusy" class="muted" role="status">در حال محاسبه پیشنهاد مصرف…</p>
+      <div v-for="a in r.materials" :key="a.code" class="material"><strong>{{a.name}} · {{a.unit}}</strong><div v-if="a.suggested!==null&&a.suggested!==undefined" class="material-suggestion"><span>پیشنهاد مصرف: <b>{{fa(a.suggested)}} {{a.unit}}</b></span><button v-if="!provided(a.net)" type="button" class="secondary" @click="a.net=String(a.suggested)">استفاده از پیشنهاد</button></div><div class="pairs"><label>مصرف خالص<input v-model="a.net" inputmode="decimal" maxlength="18" :placeholder="a.suggested!==null&&a.suggested!==undefined?fa(a.suggested):''"></label><label>ضایعات<input v-model="a.waste" inputmode="decimal" placeholder="۰" maxlength="18"></label></div></div>
       <div v-if="choice(r)?.mode==='cut'&&!variant(r)" class="pairs"><label>مصرف خالص پارچه (متر)<input v-model="r.net" inputmode="decimal"></label><label>ضایعات (متر)<input v-model="r.waste" inputmode="decimal" placeholder="۰"></label></div>
       <div v-if="roll(r)" class="pairs"><label>قد طاقه (متر، اختیاری)<input v-model="r.rollLength" inputmode="decimal"></label><label>تعداد طاقه (اختیاری)<input v-model="r.rollCount" inputmode="numeric"></label></div>
       <div v-for="a in r.consumables" :key="a.key" class="material"><SabaSearchCombobox :id="'public-material-'+a.key" :query="a.query" :selected-name="consumable(a)?.name||''" :selected-code="a.code" :options="extraOptions(r,a)" label="ماده مصرفی" @query="v=>a.query=v" @select="m=>selectExtra(a,m)" @clear="clearExtra(a)"/><div class="pairs"><label>مصرف ({{consumable(a)?.unit||'واحد'}})<input v-model="a.net" inputmode="decimal"></label><label>ضایعات<input v-model="a.waste" inputmode="decimal" placeholder="۰"></label></div><button type="button" class="secondary" @click="r.consumables=r.consumables.filter(x=>x.key!==a.key)">حذف قلم</button></div>
@@ -113,4 +126,5 @@ onMounted(loadCalendar)
 </template>
 <style scoped>
 .public-report{max-width:1120px;margin:auto;padding:22px 18px 48px;box-sizing:border-box;color:#233f39}.report-header{display:flex;align-items:center;gap:14px;padding:12px 0 18px;border-bottom:1px solid #dce8e7;margin-bottom:24px}.panel-link{margin-inline-start:auto;display:inline-flex;align-items:center;min-height:44px;background:#e6eeeb;color:#215d50;text-decoration:none;padding:8px 12px;border-radius:10px;font-weight:700;white-space:nowrap}.report-header{flex-wrap:wrap}.report-header img{border-radius:11px}.report-header h1{font-size:clamp(1.35rem,4vw,2rem);margin:2px 0}.report-header p,.muted{color:#60756e;line-height:1.75}.report-header p{margin:0;font-size:.8rem}.calendars{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}.calendar-card,.card{border:1px solid #dbe8e4;border-radius:20px;padding:18px;background:white;min-width:0;box-shadow:0 6px 20px #173a3510}.calendar-heading,.row-heading,.form-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.calendar-heading{margin-bottom:12px}.calendar-heading h3{margin:0;color:#176859}.calendar-heading span{background:#e8f5f0;padding:7px 12px;border-radius:20px}.calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}.weekday{text-align:center;color:#71847e;font-size:.85rem;padding:4px}.day{border:1px solid #e3ebe8;background:#f6faf8;color:#51655c;border-radius:10px;display:grid;place-items:center;min-height:51px;gap:1px;padding:4px;font:inherit}.day:disabled{opacity:.68;cursor:default}.day.closed{background:#f2f0f0;color:#9b8e8e}.day.today{border:2px solid #127f69;background:#e2f6ec;color:#09644e;font-weight:800}.day.today:not(:disabled){background:#127f69;color:#fff}.day small{font-size:.7rem}.card{margin-bottom:13px}.form-bar{margin-bottom:14px}.stepper{display:flex;list-style:none;padding:0;gap:7px;margin:0 0 18px}.stepper li{flex:1;background:#eef3f1;border-radius:12px;padding:8px;display:flex;align-items:center;gap:6px;min-width:0;font-size:.9rem}.stepper li b{background:#d7e9e2;border-radius:50%;width:26px;height:26px;display:grid;place-items:center;flex:none}.stepper li.active{background:#dcf4ea;color:#075e48;font-weight:800;border:1px solid #a7e1cd}.stepper li.done{background:#e4f2ee;color:#176859}.form-content,.review{max-width:850px;margin:auto}.card h3{margin:0 0 12px}.card label{display:grid;gap:5px;margin:8px 0;font-weight:600}.card input,.card select{min-height:46px;width:100%;box-sizing:border-box;border:1px solid #b8d2c8;border-radius:9px;padding:10px;font:inherit;background:white}.pairs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.material{padding:10px 0;border-top:1px solid #dbe8e4}.actions{display:flex;gap:10px;max-width:850px;margin:16px auto}.public-report button:not(.day){font:inherit;min-height:44px;padding:10px 18px;border-radius:10px;border:0;background:#087d68;color:#fff;cursor:pointer}.public-report button:not(.day):disabled{opacity:.6;cursor:default}.public-report button.secondary{background:#e6eeeb;color:#215d50}.actions button{flex:1}.add{margin:0 0 12px;width:100%}.error{background:#fff0ee;border:1px solid #e4b7b0;border-radius:12px;padding:12px;color:#8f2f26}.notice,.success{background:#e8f7ef;padding:14px;border-radius:12px}.review article{border-top:1px solid #dbe8e4;padding:12px 0}.review article p{margin:6px 0}.trap{position:absolute;left:-10000px;top:-10000px;width:1px;height:1px;opacity:0}@media(max-width:720px){.public-report{padding:14px 10px 30px}.calendars{grid-template-columns:1fr;gap:12px}.calendar-card,.card{padding:13px}.stepper li{font-size:.75rem;flex-direction:column;text-align:center;gap:4px}.day{min-height:45px;padding:3px}.calendar-grid{gap:4px}}
+.material-suggestion{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:7px 0;color:#176859;font-size:.88rem}
 </style>
