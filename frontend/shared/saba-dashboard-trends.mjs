@@ -28,8 +28,8 @@ export function dashboardTrendSeries(ranges,names,month,today,outages=[]){
    if(typeof d.date!=='string'||solar(d.date)!==d.date||d.date>today||!Number.isFinite(d.quantity)||d.quantity<0)continue
    if(!groups.has(key))groups.set(key,{stage:r.stage,unit:r.unit,days:new Map(),months:new Map()})
    const g=groups.get(key),m=d.date.slice(0,7),code=String(r.code)
-   if(!g.months.has(m))g.months.set(m,{quantity:0,days:new Set(),products:new Set()})
-   const mr=g.months.get(m);mr.quantity+=d.quantity;mr.days.add(d.date);mr.products.add(code)
+   if(!g.months.has(m))g.months.set(m,{quantity:0,days:new Set(),products:new Map()})
+   const mr=g.months.get(m);mr.quantity+=d.quantity;mr.days.add(d.date);mr.products.set(code,(mr.products.get(code)??0)+d.quantity)
    if(m!==month)continue
    if(!g.days.has(d.date))g.days.set(d.date,{quantity:0,products:new Map()})
    const dr=g.days.get(d.date);dr.quantity+=d.quantity;dr.products.set(code,(dr.products.get(code)??0)+d.quantity)
@@ -42,7 +42,7 @@ export function dashboardTrendSeries(ranges,names,month,today,outages=[]){
    const top=d?[...d.products].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]))[0]:null
    return {period,quantity:d?.quantity??null,recordedDays:d?1:0,productCount:d?.products.size??null,topProduct:top?{name:names.get(top[0])||top[0],quantity:top[1]}:null,calendarClosed:isPlanningHoliday(period),outage:o??null}
   })
-  const monthly=[...g.months].sort(([a],[b])=>a.localeCompare(b)).map(([period,m])=>({period,quantity:m.quantity,recordedDays:m.days.size,productCount:m.products.size,inProgress:period===todayMonth,outageReportedDays:[...context.keys()].filter(d=>d.slice(0,7)===period).length,outagePositiveDays:[...context].filter(([d,o])=>d.slice(0,7)===period&&o.maximumMinutes>0).length}))
+  const monthly=[...g.months].sort(([a],[b])=>a.localeCompare(b)).map(([period,m])=>{const top=[...m.products].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]))[0];return {period,quantity:m.quantity,recordedDays:m.days.size,productCount:m.products.size,topProduct:top?{name:names.get(top[0])||top[0],quantity:top[1]}:null,inProgress:period===todayMonth,outageReportedDays:[...context.keys()].filter(d=>d.slice(0,7)===period).length,outagePositiveDays:[...context].filter(([d,o])=>d.slice(0,7)===period&&o.maximumMinutes>0).length}})
   return {stage:g.stage,unit:g.unit,daily,monthly,dailyExtremes:extremes(daily),monthlyExtremes:extremes(monthly)}
  }).sort((a,b)=>a.stage.localeCompare(b.stage)||a.unit.localeCompare(b.unit))
 }
