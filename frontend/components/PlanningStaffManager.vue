@@ -10,7 +10,7 @@ function changeRole(p){if(p.roleDraft==='sales_manager')p.affiliationDraft='offi
 async function change(p,revoke=false){
  if(busy.value||(!revoke&&(!p.verified||!p.affiliationDraft)))return
  busy.value=true;message.value=''
- try{await $fetch('/api/planning/team',{method:'POST',body:revoke?{action:'member',userId:p.id,state:'revoked'}:{action:'staff-assign',userId:p.id,role:p.roleDraft,affiliation:p.affiliationDraft},retry:0});await load();message.value=revoke?'دسترسی غیرفعال شد.':'عضویت و مسئولیت ذخیره شد.'}
+ try{await $fetch('/api/planning/team',{method:'POST',body:revoke?{action:'member',userId:p.id,state:'revoked'}:{action:'staff-assign',userId:p.id,role:p.roleDraft,affiliation:p.affiliationDraft},retry:0});await load();notifyVisibleLiveChange('accounts');message.value=revoke?'دسترسی غیرفعال شد.':'عضویت و مسئولیت ذخیره شد.'}
  catch(e){message.value=(e?.statusCode??e?.response?.status)===409?'ابتدا شماره همراه یا ایمیل این حساب باید تأیید شود.':'تغییر دسترسی ذخیره نشد.'}finally{busy.value=false}
 }
 function resetLookup(){found.value=null;searched.value=false;lookupContact.value='';lookupMessage.value=''}
@@ -24,7 +24,7 @@ async function findStaff(){
 async function enrollStaff(){
  if(!found.value||lookupBusy.value)return
  const id=found.value.id;lookupBusy.value=true;lookupMessage.value=''
- try{const result=await $fetch('/api/planning/team',{method:'POST',body:{action:'staff-enroll',contact:lookupContact.value,userId:id},retry:0});if(result.id!==id)throw Error('شناسه نامعتبر');await load();filter.value='all';selectedStaff.value=id;resetLookup();contact.value='';message.value=result.state==='pending'?'کاربر به فهرست در انتظار تأیید اضافه شد. مسئولیت و محل فعالیت را مشخص کنید.':'کاربر در فهرست کارکنان انتخاب شد.';await nextTick();document.getElementById('staff-row-'+id)?.scrollIntoView({block:'center',behavior:'smooth'})}
+ try{const result=await $fetch('/api/planning/team',{method:'POST',body:{action:'staff-enroll',contact:lookupContact.value,userId:id},retry:0});if(result.id!==id)throw Error('شناسه نامعتبر');await load();notifyVisibleLiveChange('accounts');filter.value='all';selectedStaff.value=id;resetLookup();contact.value='';message.value=result.state==='pending'?'کاربر به فهرست در انتظار تأیید اضافه شد. مسئولیت و محل فعالیت را مشخص کنید.':'کاربر در فهرست کارکنان انتخاب شد.';await nextTick();document.getElementById('staff-row-'+id)?.scrollIntoView({block:'center',behavior:'smooth'})}
  catch(e){lookupMessage.value=(e?.statusCode??e?.response?.status)===409?'حساب تأییدشده تغییر کرده؛ دوباره جستجو کنید.':'افزودن کاربر انجام نشد.'}finally{lookupBusy.value=false}
 }
 async function copyInvite(){
@@ -33,7 +33,7 @@ async function copyInvite(){
  catch{copyMessage.value='لینک را از کادر بالا انتخاب و کپی کنید.'}
 }
 onMounted(()=>{inviteLink.value=new URL('/production/register',window.location.origin).href;load()})
-useVisibleLiveRefresh(async()=>{await load();return !message.value},{enabled:()=>!busy.value&&!lookupBusy.value&&!rows.value.some(p=>p.roleDraft!==p.role||p.affiliationDraft!==(p.affiliation??'')),interval:120000})
+useVisibleLiveRefresh(async()=>{await load();return !message.value},{enabled:()=>!busy.value&&!lookupBusy.value&&!rows.value.some(p=>p.roleDraft!==p.role||p.affiliationDraft!==(p.affiliation??'')),interval:120000,scopes:['accounts']})
 </script>
 <template>
  <section class="staff-panel" dir="rtl" aria-labelledby="staff-heading">

@@ -10,7 +10,7 @@ async function load(background=false){
  catch{data.value=null;message.value='برای دیدن گزارش‌ها و آمار، با حساب همین کارگاه وارد شوید.'}finally{busy.value=false}
 }
 onMounted(load)
-useVisibleLiveRefresh(async()=>{await load(true);return !message.value},{enabled:()=>!busy.value&&!!solar(date.value),interval:120000})
+useVisibleLiveRefresh(async()=>{await load(true);return !message.value},{enabled:()=>!busy.value&&!!solar(date.value),interval:120000,scopes:['production-reports','production-plan']})
 </script>
 <template><section class="summary" dir="rtl">
 <h2>آمار تولید کارگاه {{shop===1?'۱':'۲'}}</h2>

@@ -59,7 +59,7 @@ async function persistSpecial(next,day){
   if(result?.saved!==true||result.shop!==shop||result.date!==day||!Array.isArray(result.targets)||!Number.isSafeInteger(result.revision))throw Error('scope')
   state.value={...state.value,specialRows:[...(state.value.specialRows??[]).filter(r=>r.date!==day),...result.targets.map(r=>({...r,date:day}))],specialRevisions:{...(state.value.specialRevisions??{}),[day]:result.revision}}
   emit('loaded',state.value)
-  resetSpecial();specialMessage.value='برنامه اختصاصی روز ذخیره شد؛ هدف ثابت ماه و تولید واقعی تغییر نکرد.'
+  resetSpecial();notifyVisibleLiveChange('production-plan');specialMessage.value='برنامه اختصاصی روز ذخیره شد؛ هدف ثابت ماه و تولید واقعی تغییر نکرد.'
   return true
  }catch(e){if(id===epoch)specialMessage.value=(e?.statusCode??e?.response?.status)===409?'برنامه روز تغییر کرده است؛ پیش از ذخیره مجدد، ویرایش را کنار بگذارید تا نسخه جدید دریافت شود.':'ذخیره انجام نشد؛ مقادیر را بررسی و دوباره تلاش کنید.';return false}
  finally{specialBusy.value=false}
@@ -139,12 +139,12 @@ async function save(){
  try{
   const result=await $fetch('/api/planning/saba-target-calendar',{method:'PUT',query:{month:props.month,workshop:props.shop},body:{revision:state.value.revision,targetRevision:state.value.targetRevision,closureRevision:state.value.closureRevision,rows:rows.value},retry:0})
   if(result.month!==props.month||result.shop!==props.shop||!Array.isArray(result.rows))throw Error('scope')
-  state.value=result;rows.value=result.rows.map(r=>({...r}));emit('loaded',result);notice.value='برنامه ذخیره شد؛ این برنامه ثبت تولید واقعی نیست.'
+  state.value=result;rows.value=result.rows.map(r=>({...r}));emit('loaded',result);notifyVisibleLiveChange('production-plan');notice.value='برنامه ذخیره شد؛ این برنامه ثبت تولید واقعی نیست.'
  }catch(e){error.value=e?.statusCode===409?'هدف یا برنامه توسط شخص دیگری تغییر کرده است. پیش‌نویس فعلی محفوظ است؛ تغییرات را بررسی کنید.':e?.statusCode===400?'تعداد، هدف یا روز کاری را بررسی کنید؛ برنامه ذخیره نشد.':'ذخیره ممکن نشد؛ پیش‌نویس محفوظ است.'}
  finally{saving.value=false}
 }
 const mayRead=()=>props.visible&&!busy.value&&!saving.value&&!specialBusy.value&&!dirty.value&&!editing.value&&!drag.value&&!specialEditing.value&&!specialCode.value&&quantity.value==null
-useVisibleLiveRefresh(async()=>{if(!mayRead())return;const id=epoch,revision=state.value?.revision,specialRevisions=JSON.stringify(state.value?.specialRevisions),shop=props.shop,month=props.month;try{const next=await $fetch('/api/planning/saba-target-calendar',{query:{month,workshop:shop},cache:'no-store',retry:0});if(id===epoch&&revision===state.value?.revision&&specialRevisions===JSON.stringify(state.value?.specialRevisions)&&mayRead()&&next.shop===shop&&next.month===month&&Array.isArray(next.rows)&&Array.isArray(next.targets)){state.value=next;rows.value=next.rows.map(r=>({...r}));error.value='';emit('loaded',next)}return true}catch(e){if(id===epoch&&mayRead()&&[401,403].includes(e?.statusCode??e?.response?.status)){state.value=null;rows.value=[];error.value='دسترسی برنامه تغییر کرده است.'}return false}},{enabled:mayRead,interval:120000})
+useVisibleLiveRefresh(async()=>{if(!mayRead())return;const id=epoch,revision=state.value?.revision,specialRevisions=JSON.stringify(state.value?.specialRevisions),shop=props.shop,month=props.month;try{const next=await $fetch('/api/planning/saba-target-calendar',{query:{month,workshop:shop},cache:'no-store',retry:0});if(id===epoch&&revision===state.value?.revision&&specialRevisions===JSON.stringify(state.value?.specialRevisions)&&mayRead()&&next.shop===shop&&next.month===month&&Array.isArray(next.rows)&&Array.isArray(next.targets)){state.value=next;rows.value=next.rows.map(r=>({...r}));error.value='';emit('loaded',next)}return true}catch(e){if(id===epoch&&mayRead()&&[401,403].includes(e?.statusCode??e?.response?.status)){state.value=null;rows.value=[];error.value='دسترسی برنامه تغییر کرده است.'}return false}},{enabled:mayRead,interval:120000,scopes:['production-reports','production-plan']})
 </script>
 <template>
  <section class="target-board" dir="rtl" aria-label="تقویم برنامه تولید">

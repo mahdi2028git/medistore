@@ -47,3 +47,12 @@ test('previously manual report and administration entry points use visible autom
  assert.match(reports,/SabaSavedViewControls/)
  assert.match(reports,/SabaReportUploadCompare/)
 })
+
+test('confirmed changes trigger a debounced immediate read instead of waiting for the polling interval',async()=>{
+ const h=harness();let reads=0,eligible=true
+ const loop=createVisibleLiveRefresh({...h,interval:120000,enabled:()=>eligible,refresh:async()=>{reads++}})
+ loop.start();await h.advance(5000);loop.invalidate();loop.invalidate();await h.advance(749);assert.equal(reads,0);await h.advance(1);assert.equal(reads,1)
+ eligible=false;loop.invalidate();await h.advance(2000);assert.equal(reads,1)
+ eligible=true;h.win.dispatchEvent(new Event('focus'));await h.advance(0);assert.equal(reads,2)
+ loop.stop()
+})

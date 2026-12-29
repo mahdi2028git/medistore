@@ -26,7 +26,7 @@ async function save(){
  if(!confirm('گزارش جدید جایگزین نسخه ذخیره‌شده شود؟'))return
  busy.value=true;try{const x=await $fetch(path,{method:'POST',body:{snapshot:pending.value,revision:revision.value},retry:0});data.value=x.snapshot;revision.value=x.revision;pending.value=null;message.value='گزارش خصوصی ذخیره شد.'}catch{message.value='ذخیره انجام نشد. تاریخ، نسخه گزارش و دسترسی را بررسی کنید.'}finally{busy.value=false}
 }
-useVisibleLiveRefresh(async()=>{await refresh();return ready.value},{enabled:()=>!busy.value&&!pending.value,interval:180000})
+useVisibleLiveRefresh(async()=>{await refresh();return ready.value},{enabled:()=>!busy.value&&!pending.value,interval:180000,scopes:['production-reports','production-plan']})
 </script>
 <template>
 <main dir="rtl" class="review">

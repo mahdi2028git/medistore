@@ -46,7 +46,7 @@ async function save(){
  busy.value=true
  try{const r=await $fetch(api,{method:'POST',body:{snapshot:pending.value,revision:revision.value},retry:0});data.value=r.snapshot;revision.value=r.revision;pending.value=null;message.value='گزارش ذخیره شد؛ گردش واقعی انبار ثبت نشد.'}catch{message.value='ذخیره نشد؛ دسترسی، کدهای فعال، تاریخ مبنا و نسخه گزارش را بررسی کنید.'}finally{busy.value=false}
 }
-useVisibleLiveRefresh(async()=>{await refresh();return ready.value},{enabled:()=>!busy.value&&!pending.value&&!moveText.value&&!dailyText.value&&!patternText.value&&!confirmDaily.value,interval:180000})
+useVisibleLiveRefresh(async()=>{await refresh();return ready.value},{enabled:()=>!busy.value&&!pending.value&&!moveText.value&&!dailyText.value&&!patternText.value&&!confirmDaily.value,interval:180000,scopes:['production-reports','production-plan']})
 </script>
 <template><main class="flow-review" dir="rtl">
 <header><h1>گردش پیشنهادی انبار و برنامه ده‌روزه</h1><p>اطلاعات هر دو کارگاه مستقل از سپیدار و فروشگاه است. این صفحه سند واقعی یا تأیید دریافت ثبت نمی‌کند.</p></header>

@@ -38,7 +38,7 @@ async function load(background=false){if(!selected.value)return;const g=selected
 onMounted(loadCatalog)
 function printReport(){window.print()}
 function categoryLabel(v){return ({urgent:'فوری',custom:'اختصاصی',website:'سایت'})[v]??'فوری'}
-useVisibleLiveRefresh(async()=>{if(selected.value)await load(true);else if(!catalog.value.length)await loadCatalog();return !error.value},{enabled:()=>!busy.value&&!catalogBusy.value&&!semanticBusy.value&&!productQuery.value,interval:120000})
+useVisibleLiveRefresh(async()=>{if(selected.value)await load(true);else if(!catalog.value.length)await loadCatalog();return !error.value},{enabled:()=>!busy.value&&!catalogBusy.value&&!semanticBusy.value&&!productQuery.value,interval:120000,scopes:['production-reports','production-plan']})
 </script>
 <template>
 <main class="presentation" dir="rtl">

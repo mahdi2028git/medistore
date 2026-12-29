@@ -17,7 +17,7 @@ async function load(background=false){
 }
 watch(()=>[props.date,filter.value,props.enabled],load,{immediate:true})
 onBeforeUnmount(()=>{seq++;controller?.abort()})
-useVisibleLiveRefresh(async()=>{await load(true);return !error.value},{enabled:()=>props.enabled&&!busy.value&&!!props.date,interval:90000})
+useVisibleLiveRefresh(async()=>{await load(true);return !error.value},{enabled:()=>props.enabled&&!busy.value&&!!props.date,interval:60000,scopes:['production-reports','production-plan']})
 </script>
 <template>
  <section class="day-production" aria-label="تولید روز">

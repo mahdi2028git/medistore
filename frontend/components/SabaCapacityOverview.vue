@@ -67,7 +67,7 @@ function daySlots(s){
   return {day,quantity,show,height:quantity==null?'0%':Math.max(quantity===0?2:4,quantity/max*100)+'%'}
  })
 }
-useVisibleLiveRefresh(async()=>{await load();return !error.value},{enabled:()=>!busy.value,interval:120000})
+useVisibleLiveRefresh(async()=>{await load();return !error.value},{enabled:()=>!busy.value,interval:120000,scopes:['production-reports','production-plan']})
 </script>
 <template>
  <section class="capacity-overview" dir="rtl" aria-labelledby="capacity-graph-title">

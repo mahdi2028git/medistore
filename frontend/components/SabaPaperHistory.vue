@@ -15,7 +15,7 @@ async function load(){
 }
 const groups=computed(()=>{const map=new Map();for(const r of data.value.reports){const key=r.precision+'|'+(r.date??'')+'|'+(r.shop??'');if(!map.has(key))map.set(key,{key,date:r.date,precision:r.precision,shop:r.shop,reports:[]});map.get(key).reports.push(r)}return [...map.values()]})
 onMounted(load)
-useVisibleLiveRefresh(async()=>{await load();return !error.value},{enabled:()=>!busy.value,interval:120000})
+useVisibleLiveRefresh(async()=>{await load();return !error.value},{enabled:()=>!busy.value,interval:120000,scopes:['production-reports','production-plan']})
 </script>
 <template>
  <section class="paper-history" aria-label="گزارش‌های کاغذی تولید">

@@ -10,7 +10,7 @@ async function load(){
  try{const x=await $fetch('/api/order-readiness',{query:{id:props.orderId},cache:'no-store',retry:0});if(active)result.value=x}catch{if(active){failed.value=true;result.value=null}}finally{if(active)busy.value=false}
 }
 onMounted(load);onBeforeUnmount(()=>{active=false;result.value=null})
-useVisibleLiveRefresh(async()=>{await load();return !failed.value},{enabled:()=>!busy.value&&result.value?.status!=='cancelled',interval:180000})
+useVisibleLiveRefresh(async()=>{await load();return !failed.value},{enabled:()=>!busy.value&&result.value?.status!=='cancelled',interval:180000,scopes:['storefront']})
 </script>
 <template>
  <div class="order-readiness" aria-live="polite">
