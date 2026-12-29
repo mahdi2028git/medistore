@@ -29,9 +29,9 @@ test('private report route and presentation compile',()=>{
 import {capacityCatalog,readCapacityProduct} from '../server/utils/saba-capacity-catalog.js'
 import {genericProductionSearchScope} from '../server/utils/workshop-semantic-search.mjs'
 import {rankProducts} from '../shared/product-name-search.mjs'
-test('capacity report scope validates exact eligible model, shop and unit; raw inputs and components excluded',async()=>{
+test('capacity report scope validates exact eligible model, shop and unit; raw inputs excluded and production components remain separate',async()=>{
  const goods=[{code:'4010001',name:'ست گان بیمار',shop:1,kind:'محصول تولیدی',basis:'ست',active:true},{code:'4200001',name:'کیف بیمار',shop:2,kind:'محصول تولیدی',basis:'عدد',active:true},{code:'1010001',name:'اسپان',shop:1,kind:'مواد و ملزومات',basis:'عدد',active:true},{code:'3020005',name:'شلوار جزء ست',shop:1,kind:'محصول تولیدی',basis:'عدد',active:true}]
- const list=capacityCatalog(goods,['1','2']);assert.deepEqual(list.map(g=>[g.code,g.shop,g.unit]),[['4010001','1','ست'],['4200001','2','عدد']])
+ const list=capacityCatalog(goods,['1','2']);assert.deepEqual(list.map(g=>[g.code,g.shop,g.unit]),[['4010001','1','ست'],['3020005','1','عدد'],['4200001','2','عدد']]);assert.equal(list.find(x=>x.code==='3020005').stage,'intermediate');assert.equal(list.find(x=>x.code==='4200001').stage,'finished')
  assert.equal(rankProducts(list,'۴۲۰۰۰۰۱')[0].code,'4200001')
  const master={code:'4200001',name:'کیف بیمار استاندارد',group_name:'کیف بیمار',unit:'عدد',active:1,saleable:1},db={prepare:sql=>({bind:code=>({first:async()=>code===master.code?master:null})})}
  assert.equal((await readCapacityProduct(db,{code:'4200001',workshop:'2',unit:'عدد'},['1','2'])).code,'4200001')
