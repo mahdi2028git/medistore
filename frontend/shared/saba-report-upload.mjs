@@ -29,6 +29,18 @@ export function reportSheetRows(rows){
  if(index<0)return null
  const fields=Object.fromEntries(Object.keys(columns).map(k=>[k,rows[index].findIndex(x=>aliases[k].includes(label(x)))]))
  const result=[],dates=new Set(),shops=new Set(),stages=new Set()
+ // Some printed forms use metadata key/value cells above the table instead
+ // of repeating scope on every row. Honor only explicit labels and values.
+ for(const r of rows.slice(0,index)){
+  if(!Array.isArray(r))continue
+  for(let i=0;i<r.length;i++)for(const [field,set,convert] of [['date',dates,v=>solar(digits(v))],['shop',shops,shopOf],['stage',stages,stageOf]]){
+   const cell=String(r[i]??'').trim(),split=cell.split(/[:：]/u)
+   const value=split.length===2&&aliases[field].includes(label(split[0]))?split[1]:aliases[field].includes(label(cell))?r[i+1]:null
+   if(value!=null&&String(value).trim()){
+    const parsed=convert(value);if(!parsed)return null;set.add(parsed)
+   }
+  }
+ }
  for(const r of rows.slice(index+1)){
   if(!Array.isArray(r)||!r.some(x=>String(x??'').trim()))continue
   const get=k=>fields[k]===-1?'':String(r[fields[k]]??'').trim()
@@ -41,6 +53,31 @@ export function reportSheetRows(rows){
  }
  if(!result.length||result.length>40||[dates,shops,stages].some(s=>s.size>1))return null
  return {rows:result,date:[...dates][0]??'',shop:[...shops][0]??'',stage:[...stages][0]??''}
+}
+// PDF text extraction may split a product name across several chunks.
+// Only use column anchors explicitly labelled as name/code, quantity and
+// unit. Preserve metadata above the heading; never infer arbitrary numbers.
+export function reportPdfPositionedRows(lines){
+ if(!Array.isArray(lines)||lines.length>300)return null
+ const plain=lines.map(r=>Array.isArray(r?.items)?r.items.map(i=>i.s):[])
+ if(reportSheetRows(plain))return plain
+ for(let hi=0;hi<Math.min(lines.length,20);hi++){
+  const items=lines[hi]?.items??[]
+  const found=Object.entries(aliases).flatMap(([k,arr])=>{const cell=items.find(i=>arr.includes(label(i.s)));return cell?[{key:k,...cell}]:[]})
+  const keys=new Set(found.map(x=>x.key))
+  if(!keys.has('quantity')||!keys.has('unit')||!keys.has('name')&&!keys.has('code')||new Set(found.map(x=>x.x)).size!==found.length)continue
+  const arranged=found.sort((a,b)=>b.x-a.x)
+  const data=lines.slice(hi+1).map(l=>{
+   const cells=arranged.map(()=>[])
+   for(const t of l.items??[]){
+    const ds=arranged.map(a=>Math.abs(a.x-t.x));const j=ds.indexOf(Math.min(...ds));cells[j].push(t)
+   }
+   return cells.map(c=>c.sort((a,b)=>b.x-a.x).map(i=>i.s).join(' ').trim())
+  })
+  const sheet=[...plain.slice(0,hi),arranged.map(a=>a.s),...data]
+  if(reportSheetRows(sheet))return sheet
+ }
+ return null
 }
 function resolve(row,catalog){
  const same=catalog.filter(c=>row.name&&normalizeProductName(c.name)===normalizeProductName(row.name))
