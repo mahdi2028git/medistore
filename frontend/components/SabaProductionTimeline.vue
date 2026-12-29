@@ -17,8 +17,8 @@ const sourceName={history:'سوابق تولید',website:'سایت',inbox:'فر
   <p v-if="busy" role="status">در حال دریافت گزارش‌ها…</p>
   <p v-else-if="error" class="notice" role="alert">{{error}}</p>
   <template v-else-if="timeline">
-    <p v-if="!visible.length" class="notice">برای این بازه هنوز گزارشی دریافت نشده است.</p>
-    <p v-if="model?.truncated||model?.invalid" class="notice">فهرست کامل نیست؛ بعضی ردیف‌ها نیازمند بررسی هستند. نبود ردیف به معنی صفر نیست.</p>
+    <p v-if="!visible.length" class="notice">گزارشی برای این بازه در دسترس نیست.</p>
+    <p v-if="model?.truncated||model?.invalid" class="notice">اطلاعات ناقص است. نبود گزارش به معنی تولید صفر نیست.</p>
     <div v-if="visible.length" class="report-table" role="table" aria-label="گزارش‌های تولید">
      <div class="table-head" role="row"><span role="columnheader">تاریخ</span><span role="columnheader">محصول</span><span role="columnheader">مرحله</span><span role="columnheader">تعداد</span><span role="columnheader">وضعیت</span><span role="columnheader">جزئیات</span></div>
      <div v-for="r in visible" :key="r.id" class="report-line" role="row">
@@ -26,14 +26,14 @@ const sourceName={history:'سوابق تولید',website:'سایت',inbox:'فر
       <span role="cell"><strong>{{r.name||r.code}}</strong><small>کد {{format(r.code)}}</small></span>
       <span role="cell">{{stageName[r.businessStage||r.stage]||stageName.other}}<small v-if="r.stage==='other'&&r.stageLabel">{{r.stageLabel}}</small></span>
       <span role="cell"><strong>{{format(r.quantity)}} {{r.unit}}</strong></span>
-      <span role="cell"><span :class="['badge',r.status]">{{stateName[r.status]||stateName.unknown}}</span><small v-if="r.requiresReconciliation">نیازمند تطبیق؛ جمع نشده</small></span>
-      <details role="cell"><summary>جزئیات</summary><div class="detail-body"><p>منبع ثبت: {{sourceName[r.source]||'گزارش تولید'}}</p><p v-if="r.sourceUnit&&r.sourceUnit!==r.unit">واحد ثبت اولیه: {{r.sourceUnit}}</p><p v-if="r.orderNumber">شماره سفارش: {{format(r.orderNumber)}}</p><p v-if="r.receiptNumber">شماره رسید: {{format(r.receiptNumber)}}</p><p v-if="r.netMeters!==null">مصرف بدون ضایعات: {{format(r.netMeters)}} متر</p><p v-if="r.wasteMeters!==null">ضایعات: {{format(r.wasteMeters)}} متر</p><p v-if="r.cutLengthMeters!==null">طول قد: {{format(r.cutLengthMeters)}} متر</p><p v-if="r.cutLengths!==null">تعداد قد: {{format(r.cutLengths)}}</p><p v-if="r.rollCount!==null">تعداد طاقه: {{format(r.rollCount)}}</p></div></details>
+      <span role="cell"><span :class="['badge',r.status]">{{stateName[r.status]||stateName.unknown}}</span><small v-if="r.requiresReconciliation">نیاز به تطبیق؛ در جمع نیامده</small></span>
+      <details role="cell"><summary>جزئیات</summary><div class="detail-body"><p>منبع ثبت: {{sourceName[r.source]||'گزارش تولید'}}</p><p v-if="r.sourceUnit&&r.sourceUnit!==r.unit">واحد اصلی: {{r.sourceUnit}}</p><p v-if="r.orderNumber">شماره سفارش: {{format(r.orderNumber)}}</p><p v-if="r.receiptNumber">شماره رسید: {{format(r.receiptNumber)}}</p><p v-if="r.netMeters!==null">مصرف بدون ضایعات: {{format(r.netMeters)}} متر</p><p v-if="r.wasteMeters!==null">ضایعات: {{format(r.wasteMeters)}} متر</p><p v-if="r.cutLengthMeters!==null">طول قد: {{format(r.cutLengthMeters)}} متر</p><p v-if="r.cutLengths!==null">تعداد قد: {{format(r.cutLengths)}}</p><p v-if="r.rollCount!==null">تعداد طاقه: {{format(r.rollCount)}}</p></div></details>
      </div>
     </div>
     <details class="orders">
      <summary>سفارش‌های تولید روز {{format(day)}} <span>{{orderRows.length?format(orderRows.length):'—'}}</span></summary>
-     <p>مقدار درخواستی سفارش فقط برای برنامه‌ریزی است؛ گزارش تولید انجام‌شده نیست.</p>
-     <p v-if="!orderRows.length">سفارش ثبت‌شده‌ای برای این روز دریافت نشده است.</p>
+     <p>این مقدار سفارش است، نه تولید انجام‌شده.</p>
+     <p v-if="!orderRows.length">سفارشی برای این روز در دسترس نیست.</p>
      <div v-for="r in orderRows" :key="r.event_id" class="order-row"><span><strong>{{r.product_name||r.product_code}}</strong><small>سفارش {{format(r.order_number)}} · {{r.stage}}</small></span><b>{{format(r.requested_quantity)}} {{r.display_unit}}</b></div>
     </details>
   </template>

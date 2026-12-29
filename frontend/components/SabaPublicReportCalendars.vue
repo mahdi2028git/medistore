@@ -30,18 +30,18 @@ function clearExtra(a){a.code='';a.query='';a.net='';a.waste=''}
 const roll=r=>shop.value==='1'&&choice(r)?.mode==='cut'
 function validateOutput(){
  const seen=new Set()
- if(provided(power.value)&&(num(power.value,true)===null||num(power.value,true)>1440))return 'قطعی برق باید عدد صحیح حداکثر ۱۴۴۰ دقیقه باشد.'
- for(const [i,r] of rows.value.entries()){const c=choice(r),label='ردیف '+fa(i+1)+'؛ ';if(!c||!(num(r.quantity,true)>0))return label+'مرحله، محصول و تعداد واقعی را وارد کنید.';const key=[r.station,r.stage,r.productCode].join('|');if(seen.has(key))return label+'این محصول و مرحله تکراری است.';seen.add(key);if(c.variants.length&&!variant(r))return label+'نوع مواد را انتخاب کنید.'}
+ if(provided(power.value)&&(num(power.value,true)===null||num(power.value,true)>1440))return 'قطعی برق را به دقیقه، از ۰ تا ۱۴۴۰ وارد کنید.'
+ for(const [i,r] of rows.value.entries()){const c=choice(r),label='ردیف '+fa(i+1)+'؛ ';if(!c||!(num(r.quantity,true)>0))return label+'مرحله، کالا و تعداد واقعی را وارد کنید.';const key=[r.station,r.stage,r.productCode].join('|');if(seen.has(key))return label+'این محصول و مرحله تکراری است.';seen.add(key);if(c.variants.length&&!variant(r))return label+'نوع مواد را انتخاب کنید.'}
  return ''
 }
 function validateMaterials(){
  for(const [i,r] of rows.value.entries()){
   const label='ردیف '+fa(i+1)+'؛ ',valid=(x,u)=>!provided(x)||num(x,wholeMaterialUnit(u))!==null
-  for(const a of r.materials)if(!valid(a.net,a.unit)||!valid(a.waste,a.unit))return label+'مصرف یا ضایعات نامعتبر است.'
+  for(const a of r.materials)if(!valid(a.net,a.unit)||!valid(a.waste,a.unit))return label+'مصرف و ضایعات را بررسی کنید.'
   const used=new Set(r.materials.map(a=>a.code))
-  for(const a of r.consumables){const m=consumable(a);if(!m||used.has(a.code)||!provided(a.net)||!valid(a.net,m.unit)||!valid(a.waste,m.unit)||!(num(a.net)>0||waste(a.waste)>0))return label+'قلم مصرفی و مقدار معتبر وارد کنید.';used.add(a.code)}
-  if(choice(r)?.mode==='cut'&&!variant(r)&&(!valid(r.net,'متر')||!valid(r.waste,'متر')))return label+'مصرف یا ضایعات پارچه معتبر نیست.'
-  if(roll(r)&&(provided(r.rollCount)&&!(num(r.rollCount,true)>0)||provided(r.rollLength)&&!(num(r.rollLength)>0)))return label+'قد و تعداد طاقه باید مثبت باشد یا خالی بماند.'
+  for(const a of r.consumables){const m=consumable(a);if(!m||used.has(a.code)||!provided(a.net)||!valid(a.net,m.unit)||!valid(a.waste,m.unit)||!(num(a.net)>0||waste(a.waste)>0))return label+'ماده مصرفی و مقدار را بررسی کنید.';used.add(a.code)}
+  if(choice(r)?.mode==='cut'&&!variant(r)&&(!valid(r.net,'متر')||!valid(r.waste,'متر')))return label+'مصرف و ضایعات پارچه را بررسی کنید.'
+  if(roll(r)&&(provided(r.rollCount)&&!(num(r.rollCount,true)>0)||provided(r.rollLength)&&!(num(r.rollLength)>0)))return label+'قد و تعداد طاقه را مثبت وارد کنید یا خالی بگذارید.'
  }
  return ''
 }
@@ -59,12 +59,12 @@ async function loadSuggestions(){
 }
 function moveNext(){const e=validateOutput()||(step.value===2?validateMaterials():'');if(e){error.value=e;return}error.value='';step.value++;if(step.value===2)void loadSuggestions();window.scrollTo({top:0,behavior:'smooth'})}
 function back(){if(!busy.value&&!pending.value&&step.value>1){step.value--;error.value=''}}
-async function loadCalendar(){loading.value=true;error.value='';try{const d=await $fetch(endpoint,{retry:0,cache:'no-store'});if(!d?.today||!Array.isArray(d.workshops))throw Error();calendar.value=d}catch{error.value='تقویم موقتاً قابل دریافت نیست. دوباره تلاش کنید.'}finally{loading.value=false}}
+async function loadCalendar(){loading.value=true;error.value='';try{const d=await $fetch(endpoint,{retry:0,cache:'no-store'});if(!d?.today||!Array.isArray(d.workshops))throw Error();calendar.value=d}catch{error.value='تقویم باز نشد. دوباره تلاش کنید.'}finally{loading.value=false}}
 async function chooseDay(w){
  if(busy.value||!w.working)return;loading.value=true;error.value=''
- try{const d=await $fetch(endpoint,{query:{workshop:w.shop},retry:0,cache:'no-store'});if(!d?.working||d.shop!==w.shop||!d.token||!Array.isArray(d.products))throw Error();config.value=d;shop.value=w.shop;step.value=1;rows.value=[blank()];power.value='';receipt.value=null;pending.value=null;website.value='';await nextTick();window.scrollTo({top:0,behavior:'smooth'})}catch{error.value='فرم کارگاه موقتاً قابل دریافت نیست. دوباره تلاش کنید.'}finally{loading.value=false}
+ try{const d=await $fetch(endpoint,{query:{workshop:w.shop},retry:0,cache:'no-store'});if(!d?.working||d.shop!==w.shop||!d.token||!Array.isArray(d.products))throw Error();config.value=d;shop.value=w.shop;step.value=1;rows.value=[blank()];power.value='';receipt.value=null;pending.value=null;website.value='';await nextTick();window.scrollTo({top:0,behavior:'smooth'})}catch{error.value='فرم باز نشد. دوباره تلاش کنید.'}finally{loading.value=false}
 }
-function returnCalendar(){if(!receipt.value&&rows.value.some(r=>r.productCode||r.quantity)&&!confirm('اطلاعات ارسال‌نشده پاک شود؟'))return;config.value=null;shop.value='';pending.value=null;receipt.value=null;error.value='';void loadCalendar()}
+function returnCalendar(){if(!receipt.value&&rows.value.some(r=>r.productCode||r.quantity)&&!confirm('اطلاعات ارسال‌نشده حذف شود؟'))return;config.value=null;shop.value='';pending.value=null;receipt.value=null;error.value='';void loadCalendar()}
 function payload(){return {id:crypto.randomUUID(),date:config.value.today,shop:shop.value,power:provided(power.value)?num(power.value,true):0,rows:rows.value.map(r=>({station:r.station,stage:r.stage,productCode:r.productCode,quantity:num(r.quantity,true),formulaKey:r.formulaKey,materials:r.materials.map(a=>({code:a.code,net:num(a.net),waste:waste(a.waste)})),...(r.consumables.length?{consumables:r.consumables.map(a=>({code:a.code,net:num(a.net),waste:waste(a.waste)}))}:{}),cutLengthMeters:null,cutLengths:null,cutUnknownNetMeters:choice(r)?.mode==='cut'&&!variant(r)?num(r.net):null,cutUnknownWasteMeters:choice(r)?.mode==='cut'&&!variant(r)?waste(r.waste):null,...(roll(r)?{rollCount:num(r.rollCount,true),rollLengthMeters:num(r.rollLength)}:{})}))}}
 async function submit(){
  if(busy.value||receipt.value||step.value!==3)return
@@ -73,9 +73,9 @@ async function submit(){
  try{const r=await $fetch(endpoint,{method:'POST',body:{token:config.value.token,website:website.value,report:pending.value},retry:0,cache:'no-store'});if(!r?.ok||r.receipt!==pending.value.id||r.status!=='pending')throw Error();receipt.value=r;pending.value=null}
  catch(e){const status=e.statusCode??e.response?.status
   if(status===400){pending.value=null;step.value=1;error.value='گزارش معتبر نیست. مقادیر را بررسی کنید.'}
-  else if(status===403){try{const d=await $fetch(endpoint,{query:{workshop:shop.value},retry:0,cache:'no-store'});if(d?.today===config.value.today&&d.token){config.value.token=d.token;error.value='فرم تمدید شد؛ همین گزارش را دوباره ارسال کنید.'}else error.value='مهلت ثبت امروز پایان یافته است.'}catch{error.value='فرم منقضی شد؛ برای تلاش دوباره همین صفحه را باز نگه دارید.'}}
-  else if(status===429)error.value='سقف ارسال رسیده است؛ کمی بعد همین گزارش را دوباره ارسال کنید.'
-  else error.value='رسید دریافت نشد؛ برای جلوگیری از ثبت تکراری، همین گزارش را دوباره ارسال کنید.'
+  else if(status===403){try{const d=await $fetch(endpoint,{query:{workshop:shop.value},retry:0,cache:'no-store'});if(d?.today===config.value.today&&d.token){config.value.token=d.token;error.value='فرم به‌روز شد. همین گزارش را دوباره ارسال کنید.'}else error.value='مهلت ثبت امروز پایان یافته است.'}catch{error.value='مهلت فرم تمام شد. برای تلاش دوباره همین صفحه را باز نگه دارید.'}}
+  else if(status===429)error.value='ارسال زیاد است. کمی بعد همین گزارش را دوباره ارسال کنید.'
+  else error.value='ثبت گزارش تأیید نشد. برای جلوگیری از تکرار، همین گزارش را دوباره ارسال کنید.'
  }finally{busy.value=false}
 }
 onMounted(loadCalendar)
@@ -86,7 +86,7 @@ onMounted(loadCalendar)
   <div v-if="loading" role="status" class="notice">در حال آماده‌سازی…</div>
   <p v-if="error" role="alert" class="error">{{error}}</p>
   <template v-if="!config">
-   <h2>روز ثبت گزارش را انتخاب کنید</h2><p class="muted">گزارش فقط برای روز کاری امروز ثبت می‌شود و پس از بررسی مدیر در آمار محاسبه خواهد شد.</p>
+   <h2>روز ثبت گزارش را انتخاب کنید</h2><p class="muted">فقط گزارش روز کاری امروز ثبت می‌شود. پس از تأیید مدیر در آمار می‌آید.</p>
    <div v-if="calendar" class="calendars">
     <article v-for="w in calendar.workshops" :key="w.shop" class="calendar-card"><div class="calendar-heading"><h3>کارگاه {{fa(w.shop)}}</h3><span>{{monthName}}</span></div><div class="calendar-grid"><span v-for="d in weekdays" :key="d" class="weekday">{{d}}</span><template v-for="d in grid" :key="d.key"><span v-if="d.blank" class="blank"></span><button v-else type="button" class="day" :class="{today:d.today,closed:!d.working||d.today&&!w.working}" :disabled="loading||!d.today||!w.working" :aria-label="fa(d.date)+'، کارگاه '+fa(w.shop)" @click="chooseDay(w)">{{fa(d.n)}}<small v-if="d.today">{{w.working?'ثبت':'تعطیل'}}</small></button></template></div><p v-if="!w.working" class="muted">امروز امکان ثبت گزارش وجود ندارد.</p></article>
    </div>
@@ -94,7 +94,7 @@ onMounted(loadCalendar)
   </template>
   <template v-else>
    <div class="form-bar"><button type="button" class="secondary" :disabled="busy||!!pending" @click="returnCalendar">بازگشت به تقویم</button><strong>کارگاه {{fa(shop)}} · {{fa(config.today)}}</strong></div>
-   <section v-if="receipt" class="card success" role="status"><h2>گزارش دریافت شد</h2><p>در انتظار بررسی مدیر است. تا تأیید مدیر، در آمار تولید محاسبه نمی‌شود.</p><button @click="returnCalendar">بازگشت به تقویم</button></section>
+   <section v-if="receipt" class="card success" role="status"><h2>گزارش دریافت شد</h2><p>در انتظار تأیید مدیر؛ هنوز در آمار تولید نیست.</p><button @click="returnCalendar">بازگشت به تقویم</button></section>
    <template v-else>
     <ol class="stepper"><li v-for="(label,i) in steps" :key="label" :class="{active:step===i+1,done:step>i+1}"><b>{{fa(i+1)}}</b>{{label}}</li></ol>
     <div v-if="step===1" class="form-content">
@@ -109,7 +109,7 @@ onMounted(loadCalendar)
     </div>
     <div v-else-if="step===2" class="form-content">
      <article v-for="r in rows" :key="r.key" class="card"><h3>{{product(r)?.name}} · {{modeLabel(choice(r)?.mode)}}</h3>
-      <p class="muted">مقدار واقعی و ضایعات را وارد کنید. پیشنهادها تنها برای کمک به محاسبه‌اند؛ مقدار نامعلوم را خالی بگذارید. ضایعات خالی صفر است.</p><p v-if="suggestionBusy" class="muted" role="status">در حال محاسبه پیشنهاد مصرف…</p>
+      <p class="muted">مصرف واقعی و ضایعات را وارد کنید. پیشنهادها قابل اصلاح‌اند؛ مقدار نامعلوم را خالی بگذارید. ضایعات خالی صفر است.</p><p v-if="suggestionBusy" class="muted" role="status">در حال محاسبه پیشنهاد مصرف…</p>
       <div v-for="a in r.materials" :key="a.code" class="material"><strong>{{a.name}} · {{a.unit}}</strong><div v-if="a.suggested!==null&&a.suggested!==undefined" class="material-suggestion"><span>پیشنهاد مصرف: <b>{{fa(a.suggested)}} {{a.unit}}</b></span><button v-if="!provided(a.net)" type="button" class="secondary" @click="a.net=String(a.suggested)">استفاده از پیشنهاد</button></div><div class="pairs"><label>مصرف خالص<input v-model="a.net" inputmode="decimal" maxlength="18" :placeholder="a.suggested!==null&&a.suggested!==undefined?fa(a.suggested):''"></label><label>ضایعات<input v-model="a.waste" inputmode="decimal" placeholder="۰" maxlength="18"></label></div></div>
       <div v-if="choice(r)?.mode==='cut'&&!variant(r)" class="pairs"><label>مصرف خالص پارچه (متر)<input v-model="r.net" inputmode="decimal"></label><label>ضایعات (متر)<input v-model="r.waste" inputmode="decimal" placeholder="۰"></label></div>
       <div v-if="roll(r)" class="pairs"><label>قد طاقه (متر، اختیاری)<input v-model="r.rollLength" inputmode="decimal"></label><label>تعداد طاقه (اختیاری)<input v-model="r.rollCount" inputmode="numeric"></label></div>
@@ -117,7 +117,7 @@ onMounted(loadCalendar)
       <button v-if="r.consumables.length<12" type="button" class="secondary" @click="addExtra(r)">+ افزودن قلم مصرفی</button>
      </article>
     </div>
-    <div v-else class="card review"><h2>مرور گزارش</h2><p>قطعی برق: {{fa(power||0)}} دقیقه</p><article v-for="r in rows" :key="r.key"><h3>{{product(r)?.name}}</h3><p>{{station(r)?.name}} · {{modeLabel(choice(r)?.mode)}} · <strong>{{fa(r.quantity)}} {{choice(r)?.unit}}</strong></p><p v-for="a in [...r.materials,...r.consumables]" :key="a.code">{{a.name||consumable(a)?.name}}: {{provided(a.net)?fa(a.net):'ثبت نشده'}} · ضایعات {{fa(waste(a.waste))}}</p><p v-if="choice(r)?.mode==='cut'&&!variant(r)">مصرف پارچه: {{provided(r.net)?fa(r.net):'ثبت نشده'}} متر · ضایعات {{fa(waste(r.waste))}} متر</p><p v-if="roll(r)">قد طاقه: {{r.rollLength?fa(r.rollLength):'ثبت نشده'}} · تعداد: {{r.rollCount?fa(r.rollCount):'ثبت نشده'}}</p></article><p class="muted">پس از ارسال، گزارش فقط توسط مدیر بررسی می‌شود.</p></div>
+    <div v-else class="card review"><h2>مرور گزارش</h2><p>قطعی برق: {{fa(power||0)}} دقیقه</p><article v-for="r in rows" :key="r.key"><h3>{{product(r)?.name}}</h3><p>{{station(r)?.name}} · {{modeLabel(choice(r)?.mode)}} · <strong>{{fa(r.quantity)}} {{choice(r)?.unit}}</strong></p><p v-for="a in [...r.materials,...r.consumables]" :key="a.code">{{a.name||consumable(a)?.name}}: {{provided(a.net)?fa(a.net):'ثبت نشده'}} · ضایعات {{fa(waste(a.waste))}}</p><p v-if="choice(r)?.mode==='cut'&&!variant(r)">مصرف پارچه: {{provided(r.net)?fa(r.net):'ثبت نشده'}} متر · ضایعات {{fa(waste(r.waste))}} متر</p><p v-if="roll(r)">قد طاقه: {{r.rollLength?fa(r.rollLength):'ثبت نشده'}} · تعداد: {{r.rollCount?fa(r.rollCount):'ثبت نشده'}}</p></article><p class="muted">مدیر گزارش را پس از ارسال بررسی می‌کند.</p></div>
     <input v-model="website" class="trap" tabindex="-1" aria-hidden="true" autocomplete="off">
     <div class="actions"><button v-if="step>1&&!pending" type="button" class="secondary" :disabled="busy" @click="back">قبلی</button><button v-if="step<3" @click="moveNext">ادامه</button><button v-else :disabled="busy" @click="submit">{{busy?'در حال ارسال…':pending?'تلاش دوباره برای همین گزارش':'ارسال گزارش'}}</button></div>
    </template>

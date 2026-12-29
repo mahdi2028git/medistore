@@ -21,9 +21,9 @@ onMounted(load)
  <main class="settings-page" dir="rtl">
   <nav v-if="navScope"><NuxtLink :to="{path:'/production/hourly-capacity',query:{workshop:selectedWorkshop,...(initialMonth?{month:initialMonth}:{})}}">ظرفیت همین کارگاه</NuxtLink></nav>
   <h1>تنظیمات برنامه تولید</h1>
-  <p>ماه و کارگاه را انتخاب کنید. تنظیمات تأییدشده برای همین ماه و کارگاه ذخیره می‌شوند.</p>
+  <p>ماه و کارگاه را انتخاب کنید. تنظیمات فقط برای همین انتخاب ذخیره می‌شوند.</p>
   <SabaMonthly v-if="state==='ready'" :catalog="catalog" :snapshot="{jobs:[]}" :account="account" :initial-shop="selectedWorkshop" :initial-month="initialMonth" :standalone="true" :settings-mode="true"/>
-  <p v-else-if="state==='checking'" role="status">بررسی دسترسی مدیریت…</p>
+  <p v-else-if="state==='checking'" role="status">بررسی دسترسی مدیر…</p>
   <p v-else-if="state==='error'">فهرست تولید دریافت نشد. <button @click="load">تلاش مجدد</button></p>
   <p v-else>دسترسی مدیر لازم است.</p>
  

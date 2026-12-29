@@ -12,7 +12,7 @@ async function load(){
  loading.value=true;error.value=''
  try{const r=props.target.report,x=await $fetch(endpoint,{query:{source:r.source,id:r.id,shop:r.shop??'',date:r.date??''},retry:0,cache:'no-store'});detail.value=x
  const record=x.report;changes.value={date:record.precision==='day'?record.date:null,rows:record.rows.map(v=>({name:v.name,quantity:v.quantity,materials:(v.materials??[]).map(m=>({net:m.net,waste:m.waste}))}))}
- }catch(e){error.value=e?.statusCode===403?'دسترسی مالک اصلی لازم است.':'گزارش دریافت نشد؛ دوباره تلاش کنید.'}finally{loading.value=false}
+ }catch(e){error.value=e?.statusCode===403?'فقط مالک اصلی می‌تواند تغییر دهد.':'گزارش باز نشد. دوباره تلاش کنید.'}finally{loading.value=false}
 }
 onMounted(()=>{dialog.value?.focus();void load()})
 async function submit(){
@@ -21,7 +21,7 @@ async function submit(){
  try{const body={source:r.source,id:r.id,shop:r.shop??null,date:r.date??null,action:props.target.action,reason:reason.value,confirmed:true,revision:detail.value.revision,fingerprint:detail.value.fingerprint,changes:props.target.action==='edit'?{...changes.value,date:changes.value.date||null}:null}
  const result=await $fetch(endpoint,{method:'POST',body,retry:0,cache:'no-store'});if(!result.ok)throw Error()
  emit('saved',result)
- }catch(e){const code=e?.statusCode??e?.response?.status;error.value=code===403?'دسترسی مالک اصلی لازم است.':code===409?'گزارش یا منبع آن تغییر کرده؛ دوباره بارگیری کنید.':code===400?'مقادیر یا دلیل تغییر نامعتبر است.':'ثبت تغییر قطعی نشد؛ وضعیت را دوباره بررسی کنید.'}finally{busy.value=false}
+ }catch(e){const code=e?.statusCode??e?.response?.status;error.value=code===403?'فقط مالک اصلی می‌تواند تغییر دهد.':code===409?'گزارش تغییر کرده است. دوباره بارگیری کنید.':code===400?'مقادیر و دلیل تغییر را بررسی کنید.':'ذخیره تأیید نشد. وضعیت گزارش را بررسی کنید.'}finally{busy.value=false}
 }
 </script>
 <template>
@@ -32,10 +32,10 @@ async function submit(){
    <p v-if="loading" role="status">در حال دریافت…</p>
    <p v-if="error" role="alert" class="error">{{error}} <button v-if="!busy" type="button" @click="load">دریافت دوباره</button></p>
    <template v-if="detail">
-    <p v-if="mode==='proposal'" class="notice">درخواست {{target.action==='edit'?'اصلاح':target.action==='void'?'ابطال':'حذف'}} ثبت می‌شود؛ مقدار تأییدشده و موجودی فعلاً تغییر نمی‌کند.</p>
-    <p v-else-if="target.action!=='edit'">گزارش از فهرست فعال خارج می‌شود؛ اصل و سابقه آن محفوظ است.</p>
+    <p v-if="mode==='proposal'" class="notice">درخواست {{target.action==='edit'?'اصلاح':target.action==='void'?'ابطال':'حذف'}} ثبت می‌شود. تولید تأییدشده و موجودی تغییر نمی‌کنند.</p>
+    <p v-else-if="target.action!=='edit'">گزارش از فهرست فعال حذف می‌شود؛ سوابق حفظ می‌شوند.</p>
     <template v-if="target.action==='edit'&&changes">
-     <label v-if="detail.report.source==='paper'">تاریخ دقیق (در صورت اطمینان)<input v-model="changes.date" dir="ltr" placeholder="۱۴۰۵/۱۰/۰۵"><small>اگر روز دقیق معلوم نیست، خالی بماند.</small></label>
+     <label v-if="detail.report.source==='paper'">تاریخ دقیق (اختیاری)<input v-model="changes.date" dir="ltr" placeholder="۱۴۰۵/۱۰/۰۵"><small>اگر تاریخ دقیق را نمی‌دانید، خالی بگذارید.</small></label>
      <article v-for="(row,i) in changes.rows" :key="i" class="edit-row">
       <label v-if="detail.report.source==='paper'">نام محصول<input v-model="row.name" maxlength="250"></label><strong v-else>{{row.name}}</strong>
       <label>مقدار محصول ({{detail.report.rows[i].unit}})<input v-model="row.quantity" inputmode="decimal"></label>

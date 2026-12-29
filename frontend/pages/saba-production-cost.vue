@@ -31,7 +31,7 @@ onMounted(async()=>{busy.value=true;try{const x=await $fetch('/api/admin/saba-pr
 </script>
 <template>
  <main class="cost-page" dir="rtl">
-  <header><h1>شبیه‌سازی هزینه و زمان تولید</h1><p>پیش از پذیرش سفارش، مقدار تولید را آزمایش کنید. این محاسبه سفارش، خرید، رزرو موجودی یا تعهد تحویل ثبت نمی‌کند.</p></header>
+  <header><h1>شبیه‌سازی هزینه و زمان تولید</h1><p>قبل از پذیرش سفارش، مقدار تولید را برآورد کنید. سفارش، خرید، موجودی یا موعد تحویل ثبت نمی‌شود.</p></header>
   <section class="panel"><div class="inputs">
     <SabaSearchCombobox id="cost-product" :query="productQuery" :selected-code="selected?code:''" :selected-name="selected?.name||''" :options="productOptions.map(p=>({code:p.code,name:p.name+' · کارگاه '+p.shop,unit:p.unit}))" label="کالای تولیدی" placeholder="نام، کد یا مدل کالا" preserve-selection-on-query :disabled="busy" @query="productQuery=$event" @select="chooseProduct" @clear="clearProduct"/>
     <label>واحد مقدار<select v-model="mode" @change="invalidate"><option value="unit">تکی ({{selected?.unit||'عدد'}})</option><option value="pack" :disabled="!selected?.pack">بسته مادر {{selected?.pack? '('+digits(selected.pack)+' '+selected.unit+')':'(نامشخص)'}}</option></select></label>
@@ -41,14 +41,14 @@ onMounted(async()=>{busy.value=true;try{const x=await $fetch('/api/admin/saba-pr
    <button type="button" :disabled="busy||!selected||!baseUnits" @click="run">{{busy?'در حال بررسی…':'محاسبه سناریو'}}</button><p v-if="error" role="alert" class="warn">{{error}}</p>
   </section>
   <template v-if="entry">
-   <section class="panel"><h2>زمان برآوردی تولید</h2><p v-if="time" class="summary"><strong>{{digits(time.workdays)}} روز کاری</strong> · {{digits(time.hours)}} ساعت <small>({{time.source}})</small></p><p v-else class="warn">سابقه نهایی کافی برای این کالا یافت نشد؛ زمان نامعلوم است.</p>
+   <section class="panel"><h2>زمان برآوردی تولید</h2><p v-if="time" class="summary"><strong>{{digits(time.workdays)}} روز کاری</strong> · {{digits(time.hours)}} ساعت <small>({{time.source}})</small></p><p v-else class="warn">سابقه تولید نهایی کافی نیست؛ زمان نامعلوم است.</p>
     <p v-if="time">مبنای سه ماه گذشته: {{digits(time.receiptQuantity)}} {{entry.product.unit}} در {{digits(time.sampleDays)}} روز کاری دارای رسید نهایی، میانگین {{digits(time.receiptMean)}} در روز؛ {{digits(time.rate)}} در ساعت. روزهای بدون رسید، توقف و کارهای دیگر در این میانگین ثبت نشده‌اند.</p>
     <p v-if="time?.lowerWorkdays">برآورد محافظه‌کارانه بر اساس نیمه پایین نمونه: {{digits(time.lowerWorkdays)}} روز کاری؛ بهترین روز ثبت‌شده: {{digits(time.bestWorkdays)}} روز کاری در صورت تکرار. هیچ‌کدام ظرفیت قطعی نیست.</p><details v-if="entry.evidence?.summary?.rows?.length"><summary>تاریخ‌ها و تعداد رسید نهایی مبنا</summary><ul><li v-for="r in entry.evidence.summary.rows" :key="r.date">{{r.date}} · {{digits(r.quantity)}}</li></ul></details>
-    <p class="warn">ظرفیت آزاد، مانده قطعی، سفارش‌های هم‌زمان و زمان واقعی مراحل هنوز تأیید نشده‌اند؛ این عدد تاریخ تحویل یا ظرفیت قابل‌تعهد نیست. برای سفارش واقعی پیش‌بررسی مدیر لازم است.</p>
+    <p class="warn">ظرفیت آزاد، موجودی، سفارش‌ها و زمان مراحل تأیید نشده‌اند. این عدد موعد تحویل یا ظرفیت قطعی نیست؛ مدیر باید بررسی کند.</p>
    </section>
    <section class="panel"><h2>مواد و هزینه تولید</h2><p v-if="!entry.gross.ready" class="warn">{{entry.gross.reason}} هزینه و مصرف کامل نامعلوم است.</p>
     <template v-else>
-     <p>فرمول {{entry.gross.source}} · {{entry.gross.asOf}} · {{entry.gross.formulas.join('، ')}}. نیاز ناخالص بدون کسر موجودی آزاد و بدون ضایعات اضافی.</p>
+     <p>فرمول {{entry.gross.source}} · {{entry.gross.asOf}} · {{entry.gross.formulas.join('، ')}}. نیاز کل، پیش از کسر موجودی آزاد و بدون ضایعات اضافه.</p>
      <div v-if="entry.gross.intermediates.length"><h3>نیاز برش و اقلام میانی</h3><div v-for="r in entry.gross.intermediates" :key="r.code" class="line"><span>{{r.name}} · {{r.code}}</span><strong>{{digits(r.quantity)}} {{r.unit}}</strong></div></div>
      <div class="basis"><button type="button" :aria-pressed="basis==='purchase'" @click="chooseBasis('purchase')">آخرین خرید / نرخ تاریخی موجود</button><button type="button" :aria-pressed="basis==='average'" @click="chooseBasis('average')">فی متوسط کاردکس تاریخی</button></div>
      <div v-for="r in cost?.lines||[]" :key="r.code" class="material">
@@ -57,11 +57,11 @@ onMounted(async()=>{busy.value=true;try{const x=await $fetch('/api/admin/saba-pr
       <small v-if="entry.costRates[r.code]">منبع نرخ تاریخی: {{basis==='average'?'فی متوسط گزارش کاردکس ۱۴۰۵/۱۰/۰۲':entry.costRates[r.code].source+' · '+entry.costRates[r.code].date}}</small>
       <span>هزینه: {{toman(r.amount)}}</span>
      </div>
-     <p class="warn">نرخ‌های پیش‌فرض تاریخی هستند، نه پیشنهاد خرید امروز. فی متوسط کاردکس بر اساس مقدار قیمت‌گذاری‌شده است که ممکن است با موجودی فیزیکی یکی نباشد. نرخ‌ها را برای سناریوی فعلی می‌توانید تغییر دهید؛ تغییرات ذخیره نمی‌شوند.</p>
+     <p class="warn">نرخ‌ها از سوابق هستند، نه قیمت خرید امروز. میانگین کاردکس ممکن است با موجودی واقعی فرق داشته باشد. نرخ‌ها را برای این برآورد تغییر دهید؛ ذخیره دائمی نمی‌شوند.</p>
      <p class="summary">مواد مستقیم: <strong>{{toman(cost?.materialTotal)}}</strong></p><p v-if="cost?.materialTotal!=null">هر {{entry.product.unit}} {{toman(cost.costPerUnit)}} <span v-if="entry.product.pack">· هر بسته مادر {{toman(cost.costPerPack)}}</span></p><p v-else>جمع اقلام دارای نرخ: {{toman(cost?.knownMaterialSubtotal)}}؛ کل هزینه مواد به‌دلیل نرخ‌های ناقص نامعلوم است.</p>
      <label>مجموع هزینه دستمزد، سربار و ضایعات اضافی برای این مقدار (ریال؛ اختیاری)<input v-model="extra" inputmode="decimal" placeholder="نامعلوم یا مبلغ برآوردی شما" /></label>
-     <p class="summary">کل هزینه سناریو: <strong>{{toman(cost?.total)}}</strong></p><p v-if="cost?.total==null">تا ورود نرخ تمام مواد و هزینه‌های اضافی، مبلغ کل نامعلوم می‌ماند. صفر فقط در صورت تأیید عدم هزینه وارد شود.</p><p v-else>کل هزینه هر {{entry.product.unit}}: {{toman(cost.totalPerUnit)}} · برآورد واردشده، نه مبلغ قطعی.</p>
-     <p v-if="entry.historicalFinished" class="reference">مقایسه مستقل: نرخ ثبت‌شده محصول نهایی {{toman(entry.historicalFinished.rate)}} به‌ازای هر {{entry.product.unit}} در {{entry.historicalFinished.date}}، برای این مقدار {{toman(entry.historicalFinished.rate*entry.quantity)}}. {{entry.historicalFinished.source}}. این نرخ تاریخی است و اجزای هزینه آن در منبع تفکیک نشده است.</p>
+     <p class="summary">کل هزینه سناریو: <strong>{{toman(cost?.total)}}</strong></p><p v-if="cost?.total==null">تا ثبت همه نرخ‌ها و هزینه‌ها، مبلغ کل نامعلوم است. بدون هزینه: صفر.</p><p v-else>کل هزینه هر {{entry.product.unit}}: {{toman(cost.totalPerUnit)}} · برآورد واردشده، نه مبلغ قطعی.</p>
+     <p v-if="entry.historicalFinished" class="reference">مقایسه مستقل: نرخ ثبت‌شده محصول نهایی {{toman(entry.historicalFinished.rate)}} به‌ازای هر {{entry.product.unit}} در {{entry.historicalFinished.date}}، برای این مقدار {{toman(entry.historicalFinished.rate*entry.quantity)}}. {{entry.historicalFinished.source}}. نرخ تاریخی است؛ اجزای هزینه جدا نشده‌اند.</p>
     </template>
    </section>
   </template>

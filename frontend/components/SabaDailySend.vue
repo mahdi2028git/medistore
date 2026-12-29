@@ -47,18 +47,18 @@ async function send(){
   go(1);return
  }
  if(step.value===1&&!full.value){
-  if(!parseDaily({...value,power:null,setup:null,other:null})){message.value='کد هر مدل باید عددی و بدون تکرار باشد. تعدادها را با عدد صحیح بنویسید و برای بسته، اندازه را هم وارد کنید.';return}
+  if(!parseDaily({...value,power:null,setup:null,other:null})){message.value='کد هر کالا باید عددی و یکتا باشد. تعداد صحیح و تعداد در بسته را وارد کنید.';return}
   go(2);return
  }
  const data=parseDaily(value)
- if(!data){message.value='تاریخ، کارگاه، شیفت، کد عددی غیرتکراری، واحد و تعداد سالم را بررسی کنید. برای بسته، اندازه را بنویسید. مجموع دقایق نباید از یک روز بیشتر شود.';return}
+ if(!data){message.value='تاریخ، کارگاه، شیفت، کد کالا، واحد و تعداد سالم را بررسی کنید. زمان‌ها نباید از یک روز بیشتر شوند.';return}
  if(step.value!==3){go(3);return}
  busy.value=true;message.value=''
  try{
   const response=await fetch('/api/saba-daily-inbox',{method:'POST',credentials:'omit',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
   if(response.status===202&&(await response.json()).status==='pending'){
    form.value=initial();done.value=true;window.scrollTo(0,0)
-  }else message.value=response.status===429?'ارسال تکراری است یا تعداد ارسال‌ها زیاد شده است. پیش از تلاش دوباره با سرپرست بررسی کنید.':'گزارش تأیید نشد. ورودی‌ها را بررسی کنید و بعد دوباره تلاش کنید.'
+  }else message.value=response.status===429?'ارسال تکراری یا بیش از حد مجاز است. قبل از تلاش دوباره با سرپرست بررسی کنید.':'اطلاعات گزارش را بررسی و دوباره ارسال کنید.'
  }catch{message.value='پاسخ دریافت نشد. با همین فرم دوباره تلاش کنید.'}
  finally{busy.value=false}
 }
@@ -69,7 +69,7 @@ async function send(){
   <h2>گزارش روزانه کارگاه {{shop===1?'۱':'۲'}}</h2>
   <section v-if="done" role="status">
    <h2>گزارش دریافت شد و در انتظار بررسی است.</h2>
-   <p>تا بررسی مدیر، این گزارش در آمار تولید حساب نمی‌شود.</p>
+   <p>تا تأیید مدیر، گزارش در آمار تولید نیست.</p>
    <button @click="start">گزارش دیگری بنویسید</button>
   </section>
   <form v-else method="post" autocomplete="off" @submit.prevent="send">
@@ -78,7 +78,7 @@ async function send(){
     <strong>فرم ساده · گام {{fa(step+1)}} از ۴ · {{steps[step]}}</strong>
     <div class="bars"><i v-for="n in 4" :class="{filled:n<=step+1}"></i></div>
    </div>
-   <p v-if="step===0">موارد ستاره‌دار را پر کنید. برای مقدار نامعلوم، خانه را خالی بگذارید. نام یا اطلاعات مشتری ننویسید.</p>
+   <p v-if="step===0">موارد ضروری را پر کنید. مقدار نامعلوم را خالی بگذارید. اطلاعات مشتری را ننویسید.</p>
    <fieldset v-if="step===0">
     <legend>چه روزی و کدام شیفت؟</legend>
     <div class="pairs">
@@ -90,7 +90,7 @@ async function send(){
    <template v-if="step===1||(full&&step===0)">
     <fieldset v-for="(row,i) in form.rows" :key="i">
      <legend>محصول {{fa(i+1)}}</legend>
-     <p>برای ست، فقط ست‌های کامل را بشمارید. اجزا را به تعداد سالم اضافه نکنید.</p>
+     <p>فقط ست کامل را بشمارید؛ اجزا را جدا حساب کنید.</p>
      <div class="pairs">
       <label>کد عددی مدل *<input required maxlength="18" inputmode="numeric" v-model.trim="row.code"></label>
       <label>واحد *<select required v-model="row.unit"><option value="">انتخاب کنید</option><option>عدد</option><option>ست</option><option>رول</option></select></label>
@@ -106,7 +106,7 @@ async function send(){
    </template>
    <fieldset v-if="step===2||(full&&step===0)">
     <legend>چند دقیقه کار متوقف شد؟</legend>
-    <p>هر دقیقه را فقط یک بار حساب کنید. برای برق، فقط مدت از دست رفتهٔ کار را بنویسید. اگر توقف نداشتید صفر بزنید.</p>
+    <p>زمان توقف را دوبار حساب نکنید. برای برق فقط زمان توقف واقعی را بنویسید. بدون توقف: صفر.</p>
     <div class="pairs">
      <label v-for="[key,title] in resources.slice(2)">{{title}}<input inputmode="numeric" maxlength="5" v-model="form[key]"></label>
     </div>
@@ -119,7 +119,7 @@ async function send(){
      <strong>مدل {{fa(row.code)}} · {{row.unit}}</strong>
      <p v-for="[key,title] in figures">{{title.replace(' *','')}} — {{fa(row[key])}}</p>
     </article>
-    <p>پس از ارسال، امکان مشاهده یا ویرایش گزارش از این صفحه وجود ندارد.</p>
+    <p>پس از ارسال، گزارش از این صفحه قابل ویرایش یا مشاهده نیست.</p>
    </section>
    <p v-if="message" role="alert">{{message}}</p>
    <div class="actions">

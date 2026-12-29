@@ -6,7 +6,7 @@ const filter=ref(props.shop),data=ref(null),busy=ref(false),error=ref(false)
 let seq=0,controller=null
 const fa=n=>n==null?'نیازمند بررسی':new Intl.NumberFormat('fa-IR',{maximumFractionDigits:3}).format(n)
 const stages={cut:'برش',intermediate:'دوخت / مرحله میانی',packing:'دوخت / بسته‌بندی',finished:'محصول نهایی',other:'سایر مراحل'}
-const labels={pending:'در انتظار تأیید',registered:'ثبت‌شده؛ نیازمند تأیید',unknown:'نیازمند بررسی',paperPending:'گزارش واردشده؛ در انتظار تأیید',paperChecked:'بازخوانی‌شده؛ خارج از آمار قطعی'}
+const labels={pending:'در انتظار تأیید',registered:'ثبت‌شده، تأیید نشده',unknown:'نیازمند بررسی',paperPending:'گزارش در انتظار تأیید',paperChecked:'بازخوانی‌شده؛ هنوز در آمار نیست'}
 watch(()=>props.shop,v=>filter.value=v)
 async function load(){
  if(import.meta.server)return
@@ -19,8 +19,8 @@ watch(()=>[props.date,filter.value,props.enabled],load,{immediate:true})
 onBeforeUnmount(()=>{seq++;controller?.abort()})
 </script>
 <template>
- <section class="day-production" aria-label="تولیدشده‌های روز">
-  <header><div><h3>تولیدشده‌های روز</h3><span dir="ltr">{{date}}</span></div><div><label v-if="shops.length===2">کارگاه<select v-model="filter" aria-label="کارگاه"><option value="all">همه کارگاه‌ها</option><option v-for="w in shops" :key="w" :value="w">کارگاه {{fa(Number(w))}}</option></select></label><button type="button" class="refresh" :disabled="busy" @click="load">به‌روزرسانی</button></div></header>
+ <section class="day-production" aria-label="تولید روز">
+  <header><div><h3>تولید روز</h3><span dir="ltr">{{date}}</span></div><div><label v-if="shops.length===2">کارگاه<select v-model="filter" aria-label="کارگاه"><option value="all">همه کارگاه‌ها</option><option v-for="w in shops" :key="w" :value="w">کارگاه {{fa(Number(w))}}</option></select></label><button type="button" class="refresh" :disabled="busy" @click="load">به‌روزرسانی</button></div></header>
   <p v-if="busy" role="status">در حال دریافت تولید روز…</p>
   <p v-else-if="error" role="alert">گزارش‌ها دریافت نشد؛ دوباره تلاش کنید.</p>
   <template v-else-if="data">
@@ -29,7 +29,7 @@ onBeforeUnmount(()=>{seq++;controller?.abort()})
     <p v-if="data.partial" class="caution">بخشی از گزارش‌ها نیازمند بررسی است.</p>
     <p v-if="!data.actual.length">تولید قطعی برای این روز ثبت نشده است.</p>
     <div v-else class="actual-list"><article v-for="(r,i) in data.actual" :key="i" class="actual-row"><div><strong>{{r.name}}</strong><small>{{r.code}} · {{stages[r.stage]||stages.other}} · کارگاه {{fa(Number(r.shop))}}</small></div><b>{{fa(r.quantity)}} <span v-if="r.quantity!=null">{{r.unit}}</span></b></article></div>
-    <div v-if="data.pending.length" class="pending-list"><h4>گزارش ثبت‌شده / در انتظار تأیید</h4><article v-for="(r,i) in data.pending" :key="i" class="actual-row"><div><strong>{{r.name}}</strong><small>{{r.code}} · {{stages[r.stage]||stages.other}} · کارگاه {{fa(Number(r.shop))}} · {{labels[r.status]}}</small></div><b>{{fa(r.quantity)}} <span v-if="r.quantity!=null">{{r.unit}}</span></b></article><small>در مقدار تولید قطعی بالا محاسبه نشده است.</small></div>
+    <div v-if="data.pending.length" class="pending-list"><h4>گزارش‌های در انتظار تأیید</h4><article v-for="(r,i) in data.pending" :key="i" class="actual-row"><div><strong>{{r.name}}</strong><small>{{r.code}} · {{stages[r.stage]||stages.other}} · کارگاه {{fa(Number(r.shop))}} · {{labels[r.status]}}</small></div><b>{{fa(r.quantity)}} <span v-if="r.quantity!=null">{{r.unit}}</span></b></article><small>در جمع تولید قطعی نیامده است.</small></div>
    </template>
   </template>
  </section>
