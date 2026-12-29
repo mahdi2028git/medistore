@@ -7,7 +7,7 @@ const sw=readFileSync(new URL('../public/meditoos-sw.js',import.meta.url),'utf8'
 function sandbox(online,{network=()=>{throw new Error('Offline')}, hasCache=true, hasSaved=true, expires=false}={}){
   const origin='https://meditoos.ir', events={}
   const fallback=new Response('offline page',{status:200}),savedView=new Response('saved view',{status:200})
-  runInNewContext(sw,{URL,Response,AbortController,setTimeout:expires?()=>{throw new Error('Navigation must not impose an artificial deadline')}:setTimeout,clearTimeout,caches:{match:path=>Promise.resolve(hasCache&&path==='/offline'?fallback:hasSaved&&path==='/saba-saved-production.html'?savedView:undefined)},
+  runInNewContext(sw,{URL,Response,AbortController,setTimeout:expires?()=>{throw new Error('Navigation must not impose an artificial deadline')}:setTimeout,clearTimeout,caches:{match:path=>Promise.resolve(hasCache&&path==='/offline'?fallback.clone():hasSaved&&path==='/saba-saved-production.html'?savedView.clone():undefined)},
     self:{location:{origin},navigator:{onLine:online},addEventListener:(type,fn)=>{events[type]=fn}},
     fetch:network})
   return (path,mode='navigate',method='GET')=>{
