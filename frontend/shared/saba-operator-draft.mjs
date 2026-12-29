@@ -1,5 +1,6 @@
 // Browser drafts contain private production data. Store ciphertext only, scoped to
 // a verified authentication context, date and workshop. Never use localStorage.
+import {clearSavedProductionViews} from './saba-saved-view-logout.mjs'
 export const draftPrefix='saba-native-report-draft-v1:'
 export const reportTabKey='saba-native-report-tab-v1'
 const hex=v=>Array.from(new Uint8Array(v),b=>b.toString(16).padStart(2,'0')).join('')
@@ -10,6 +11,8 @@ export const validReportTab=v=>typeof v==='string'&&/^[a-f0-9]{8}-[0-9a-f]{4}-4[
 export function operatorDraftKey(context,shop){return contextOK(context)&&['1','2'].includes(shop)?draftPrefix+context.scope+':'+shop:null}
 export function lastDraftKey(context){return contextOK(context)?draftPrefix+context.scope+':last':null}
 export function clearOperatorDrafts(storage){
+ // The real (non-injected) calls are the shared logout/session-ending path.
+ if(storage===undefined)clearSavedProductionViews()
  try{const s=storage??globalThis.sessionStorage;if(!s)return;for(let i=s.length-1;i>=0;i--){const k=s.key(i);if(k?.startsWith(draftPrefix)||k===reportTabKey)s.removeItem(k)}}catch{}
 }
 export async function sealOperatorDraft(context,shop,draft){

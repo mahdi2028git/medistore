@@ -3,6 +3,7 @@ definePageMeta({layout:'production',path:'/production/reports',alias:['/surveys'
 import {computed,ref} from 'vue'
 import SabaOwnerReportEditor from '../components/SabaOwnerReportEditor.vue'
 import SabaReportUploadCompare from '../components/SabaReportUploadCompare.vue'
+import SabaSavedViewControls from '../components/SabaSavedViewControls.vue'
 import {groupWorkshopReports} from '../shared/saba-report-day-groups.mjs'
 const route=useRoute(),endpoint='/api/planning/saba-report-history'
 const q={month:typeof route.query.month==='string'?route.query.month:'all',...(route.query.workshop===undefined?{}:{workshop:route.query.workshop})}
@@ -16,6 +17,24 @@ const stages={cut:'برش',work:'دوخت',pack:'بسته‌بندی'}
 const monthNames=['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور','مهر','آبان','آذر','دی','بهمن','اسفند']
 const months=computed(()=>{let [y,m]=initial.today.split('/').map(Number);return Array.from({length:24},()=>{const value=y+'/'+String(m).padStart(2,'0'),label=monthNames[m-1]+' '+fa(y);if(--m===0){m=12;y--}return{value,label}})})
 async function refresh(reset=true){if(reset)page.value=1;ownerTarget.value=null;approveSelected.value=null;approveConfirm.value=false;loading.value=true;error.value='';try{data.value=await $fetch(endpoint,{query:{month:month.value,page:page.value,filter:filter.value,...(shop.value?{workshop:shop.value}:{})},cache:'no-store',retry:0});page.value=data.value.page??1}catch{error.value='گزارش‌ها دریافت نشد؛ دوباره تلاش کنید.';data.value={...data.value,reports:[]}}finally{loading.value=false}}
+// Explicit device-copy action: fetch only the current selected scope, bounded
+// to the first ten pages. It never writes/reviews a production report.
+async function savedReportSource(){
+ const selection={month:month.value,shop:shop.value,filter:filter.value}
+ if(selection.filter!=='visible'||loading.value)throw Error('scope')
+ const readPage=async n=>$fetch(endpoint,{query:{month:selection.month,page:n,filter:'visible',...(selection.shop?{workshop:selection.shop}:{})},cache:'no-store',retry:0})
+ const first=await readPage(1)
+ if(first.month!==selection.month||first.page!==1||first.filter!=='visible'||!Array.isArray(first.allowed)||!Array.isArray(first.reports)||!Number.isSafeInteger(first.pageCount)||first.pageCount<1)throw Error('scope')
+ const last=Math.min(10,first.pageCount),reports=[...first.reports]
+ let partial=!!(first.truncated||first.invalid)
+ for(let n=2;n<=last;n++){
+  const p=await readPage(n)
+  if(p.month!==first.month||p.page!==n||p.pageCount!==first.pageCount||p.filter!=='visible'||p.today!==first.today||JSON.stringify(p.allowed)!==JSON.stringify(first.allowed)||!Array.isArray(p.reports))throw Error('scope')
+  reports.push(...p.reports);partial||=!!(p.truncated||p.invalid)
+ }
+ if(selection.month!==month.value||selection.shop!==shop.value||selection.filter!==filter.value||loading.value)throw Error('scope')
+ return {...first,reports,selectedShop:selection.shop,firstPage:1,lastPage:last,truncated:partial}
+}
 function pageChange(n){page.value=n;void refresh(false)}
 function openOwner(r,action){if(!data.value.owner||!r.canOwnerModify)return;approveSelected.value=null;ownerTarget.value={report:r,action};notice.value='';error.value=''}
 async function ownerSaved(result){ownerTarget.value=null;notice.value=result.mode==='proposal'?'درخواست تغییر ثبت شد؛ مقادیر تأییدشده بدون تغییر باقی ماند.':result.status==='voided'?'گزارش ابطال شد.':result.status==='deleted'?'گزارش حذف شد؛ سابقه آن محفوظ است.':'ویرایش گزارش ذخیره شد.';await refresh(false)}
@@ -37,6 +56,7 @@ const links=useState('survey-nav',()=>useRequestEvent()?.context.surveyLinks??nu
     <label v-if="shownWorkshops.length>1">کارگاه <select v-model="shop" :disabled="loading" @change="refresh"><option value="">همه کارگاه‌ها</option><option v-for="w in shownWorkshops" :key="w" :value="String(w)">کارگاه {{fa(w)}}</option></select></label>
     <label v-if="data.owner">وضعیت <select v-model="filter" :disabled="loading||busy" @change="refresh"><option value="visible">همه گزارش‌ها</option><option value="voided">باطل‌شده</option><option value="deleted">حذف‌شده</option></select></label><button class="light" type="button" :disabled="loading||busy||reviewLoading" @click="refresh">به‌روزرسانی</button>
    </div>
+   <SabaSavedViewControls v-if="data.filter==='visible'" kind="reports" :source="{...data,selectedShop:shop}" :allowed="initial.allowed" :disabled="loading||busy||reviewLoading" :load-source="savedReportSource"/>
    <p v-if="notice" role="status" class="ok">{{notice}}</p><p v-if="error" role="alert" class="error">{{error}}</p>
    <p v-else-if="loading" role="status">در حال دریافت گزارش‌ها…</p>
    <p v-else-if="!data.reports.length">هنوز گزارشی در این بازه ثبت نشده است.</p>
