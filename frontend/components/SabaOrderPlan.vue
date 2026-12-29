@@ -297,7 +297,7 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
 <template>
  <section class="order-plan" :class="{'manager-mode':settingsMode}" dir="rtl">
   <div class="hero" v-if="!settingsMode">
-   <div><p>توسعه تجهیز صبا</p><h2>برنامه تولید کارگاه {{f(shop)}} | {{f(month)}}</h2></div>
+   <div><p>تولیدیار</p><h2>برنامه تولید کارگاه {{f(shop)}} | {{f(month)}}</h2></div>
   </div>
   <section v-if="!settingsMode" class="calendar-panel" aria-labelledby="calendar-title">
    <header class="calendar-head"><div><p>تقویم تولید</p><h3 id="calendar-title">{{monthLabel}}</h3><span class="calendar-date">روز انتخابی: <bdi dir="ltr">{{f(day)}}</bdi></span></div><div class="calendar-legend"><span><i class="legend-work"></i>روز کاری</span><span><i class="legend-off"></i>تعطیل</span><span><i class="legend-report"></i>دارای گزارش</span><span><i class="legend-unknown"></i>بدون گزارش</span></div></header>
