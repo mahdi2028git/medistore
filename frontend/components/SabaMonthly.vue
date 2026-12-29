@@ -4,7 +4,6 @@ import {rankProducts} from '../shared/product-name-search.mjs'
 import {ref,computed,watch,onMounted,onBeforeUnmount,nextTick,useId} from 'vue'
 import SabaFields from './SabaFields.vue'
 import SabaOrderPlan from './SabaOrderPlan.vue'
-import SabaAllWorkshopsCalendar from './SabaAllWorkshopsCalendar.vue'
 import SabaTargetCalendarBoard from './SabaTargetCalendarBoard.vue'
 import {officialCalendarKnown} from '../shared/saba-period.mjs'
 import {digits,solar,tehranToday,monthDates} from '../shared/saba-survey.mjs'
@@ -46,15 +45,11 @@ const start=computed(()=>monthStart(month.value))
 const scope=computed(()=>monthlyScope(shop.value,start.value))
 if(props.publicSnapshot&&props.standalone&&scope.value){data.value={...initial(),start:start.value,monthlyScope:scope.value,days:monthDates(start.value).filter(day=>!isSabaHoliday(day))};editing.value=true}
 // Session-memory only: never store these drafts unencrypted on this device.
-const allowAll=computed(()=>props.standalone&&!props.settingsMode&&props.allowedShops?.length===2)
-const allMode=ref(allowAll.value&&props.initialAll===true)
-const sessionDrafts=new Map(),selectShop=ref(allMode.value?'all':shop.value||'1'),selectMonth=ref(month.value)
-const selectScope=computed(()=>monthlyScope(selectShop.value==='all'&&allowAll.value?shop.value||props.allowedShops[0]:selectShop.value,monthStart(selectMonth.value)))
+const sessionDrafts=new Map(),selectShop=ref(shop.value||'1'),selectMonth=ref(month.value)
+const selectScope=computed(()=>monthlyScope(selectShop.value,monthStart(selectMonth.value)))
 function rememberSession(){if(props.settingsMode&&editing.value&&scope.value)sessionDrafts.set(scope.value,clone({...data.value,monthlyStep:step.value}))}
 async function switchScope(){
  if(!selectScope.value||busy.value)return
- if(selectShop.value==='all'&&allowAll.value){allMode.value=true;return}
- allMode.value=false
  if(editing.value&&selectScope.value===scope.value)return
  if(boardDirty.value&&!confirm('تغییرات ذخیره نشده‌اند. ماه یا کارگاه عوض شود؟')){selectShop.value=shop.value;selectMonth.value=month.value;return}
  targetAssignments.value=[];targetAssignmentRevision.value=null;statusBoard.value=null;boardDirty.value=false
@@ -198,16 +193,17 @@ function printPlan(){window.print()}
 <section class="monthly" dir="rtl" ref="anchor">
  <div class="controls">
   <button v-if="!standalone" class="back" @click="leave">بازگشت به ثبت روزانه</button>
-  <h2>{{settingsMode?'تنظیمات برنامه تولید':standalone?'تقویم و برنامه تولید':'دریافت برنامهٔ ماهانه'}}</h2>
+  <h2 v-if="!standalone||settingsMode">{{settingsMode?'تنظیمات برنامه تولید':standalone?'تقویم و برنامه تولید':'دریافت برنامهٔ ماهانه'}}</h2>
   <div v-if="standalone" class="grid standalone-selectors" aria-label="انتخاب ماه و کارگاه">
-   <label>کارگاه<select v-model="selectShop" @change="switchScope" :disabled="busy"><option v-if="allowAll" value="all">همه کارگاه‌ها</option><option v-for="allowedShop in (allowedShops||['1','2'])" :key="allowedShop" :value="allowedShop">کارگاه {{fa(allowedShop)}}</option></select></label>
+   <label>کارگاه<select v-model="selectShop" @change="switchScope" :disabled="busy"><option v-for="allowedShop in (allowedShops||['1','2'])" :key="allowedShop" :value="allowedShop">کارگاه {{fa(allowedShop)}}</option></select></label>
    <label>ماه شمسی<input v-model="selectMonth" dir="ltr" inputmode="text" placeholder="۱۴۰۵/۱۰" @change="switchScope" :disabled="busy"><small v-if="!selectScope" role="status">ماه را مانند ۱۴۰۵/۱۰ وارد کنید.</small></label>
    <div class="buttons"><button type="button" class="back" @click="changeMonth(-1)" :disabled="busy">ماه قبل</button><button type="button" class="back" @click="changeMonth(1)" :disabled="busy">ماه بعد</button></div>
   </div>
   <template v-if="advanced&&!standalone"><b>گام {{fa(step+1)}} از ۶ · {{steps[step]}}</b>
   <progress :value="step+1" max="6"></progress></template>
   <p v-if="note" role="alert">{{note}}</p>
-  <SabaAllWorkshopsCalendar v-if="allMode&&selectScope" :month="monthStart(selectMonth).slice(0,7)" :allowed-shops="allowedShops" :status-snapshot="statusSnapshot||publicSnapshot"/><fieldset v-else :disabled="busy">
+  <div v-if="standalone&&!settingsMode" class="calendar-mode" role="group" aria-label="نوع تقویم"><button type="button" :class="{active:planView==='assign'}" :aria-pressed="planView==='assign'" @click="planView='assign'">تقویم برنامه‌ریزی</button><button type="button" :class="{active:planView==='actual'}" :aria-pressed="planView==='actual'" @click="planView='actual'">تقویم تولید</button></div>
+  <fieldset :disabled="busy">
    <div v-if="!editing||(!standalone&&advanced&&step===0)">
     <div v-if="!standalone" class="grid"><label>کارگاه<select v-model="shop" :disabled="editing"><option value="">انتخاب کنید</option><option value="1">کارگاه ۱</option><option value="2">کارگاه ۲</option></select></label>
     <label>ماه شمسی<input :disabled="editing" v-model="month" placeholder="۱۴۰۵/۰۱"></label></div>
@@ -232,7 +228,7 @@ function printPlan(){window.print()}
    <template v-if="editing">
     <button v-if="!standalone" type="button" class="back" @click="advanced=!advanced">{{advanced?'بازگشت به نمای برنامه و پیشرفت':'محاسبه تفصیلی ظرفیت و فرمول‌ها'}}</button>
     <template v-if="standalone||!advanced">
-     <div v-if="standalone&&!settingsMode" class="calendar-mode" role="group" aria-label="نمایش تقویم تولید"><button type="button" :class="{active:planView==='assign'}" :aria-pressed="planView==='assign'" @click="planView='assign'">برنامه‌ریزی</button><button type="button" :class="{active:planView==='actual'}" :aria-pressed="planView==='actual'" @click="planView='actual'">نمایش تولید</button></div>
+
      <SabaTargetCalendarBoard v-if="standalone&&!settingsMode" v-show="planView==='assign'" :key="'board-'+scope" :shop="String(shop)" :month="month" :allowed-shops="allowedShops" :status-snapshot="statusSnapshot||publicSnapshot" :visible="planView==='assign'" @loaded="onBoardLoaded" @dirty="boardDirty=$event"/>
      <SabaOrderPlan v-if="!standalone||settingsMode||planView==='actual'" :key="scope" :data="data" :catalog="catalog" :shop="String(shop)" :public-snapshot="publicSnapshot" :status-snapshot="statusSnapshot||publicSnapshot" :status-board="statusBoard" :allowed-shops="allowedShops" :read-only="readOnly" :settings-mode="settingsMode" :target-assignments="targetAssignments" :target-assignment-revision="targetAssignmentRevision" @saved="onPlanSaved"/>
     </template>
@@ -352,4 +348,6 @@ summary{cursor:pointer;color:#155a52;padding:8px;font-weight:bold}
 .standalone-selectors{background:#edf6f3;border:1px solid #d5e7e2;border-radius:15px;padding:12px;align-items:end;grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:14px}.standalone-selectors label{font-weight:700;color:#25564f;margin:0}.standalone-selectors .buttons{margin:0}.standalone-selectors input,.standalone-selectors select{border:1px solid #bdd6ce;border-radius:9px;padding:8px;min-height:44px;background:white}.standalone-selectors button{min-height:44px;margin:0;border-radius:9px}@media(max-width:600px){.standalone-selectors{grid-template-columns:1fr 1fr;padding:8px}.standalone-selectors .buttons{grid-column:1/-1}}
 
 .standalone-selectors label,.standalone-selectors input,.standalone-selectors select{min-width:0;box-sizing:border-box}.standalone-selectors input[dir=ltr]{text-align:center;direction:ltr;unicode-bidi:isolate}.standalone-selectors small{font-size:.72rem;color:#90651c;font-weight:500;overflow-wrap:anywhere}@media(max-width:600px){.standalone-selectors{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.calendar-mode{display:flex;gap:6px;padding:6px;background:#e8f3f0;border-radius:12px;width:fit-content;max-width:100%;margin-bottom:10px}.calendar-mode button{min-height:44px;margin:0;padding:7px 16px;border:0;border-radius:9px;background:transparent;color:#225c57;font-weight:700;font:inherit}.calendar-mode button.active{background:#176e64;color:#fff;box-shadow:0 2px 6px #235b4c30}</style>
+.calendar-mode{display:flex;gap:6px;padding:6px;background:#e8f3f0;border-radius:12px;width:fit-content;max-width:100%;margin-bottom:10px}.calendar-mode button{min-height:44px;margin:0;padding:7px 16px;border:0;border-radius:9px;background:transparent;color:#225c57;font-weight:700;font:inherit}.calendar-mode button.active{background:#176e64;color:#fff;box-shadow:0 2px 6px #235b4c30}
+.standalone-selectors{background:#fff;border:1px solid #d6e5e3;border-radius:12px;padding:10px;align-items:end;gap:8px;margin-bottom:10px}.standalone-selectors label{min-width:0}.standalone-selectors input,.standalone-selectors select{width:100%;min-height:44px;box-sizing:border-box;font:inherit}.standalone-selectors .buttons{display:flex;flex-wrap:wrap;gap:5px}.standalone-selectors .buttons button{flex:1;min-height:44px;margin:0}.calendar-mode{width:100%;box-sizing:border-box}.calendar-mode button{flex:1;min-width:0;padding:7px 4px}@media(max-width:600px){.standalone-selectors{grid-template-columns:repeat(2,minmax(0,1fr));padding:8px}.standalone-selectors .buttons{grid-column:1/-1}.standalone-selectors input,.standalone-selectors select{font-size:16px}.standalone-selectors label{font-size:.8rem}}
+</style>

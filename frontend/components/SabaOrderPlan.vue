@@ -44,7 +44,7 @@ const timeline=ref(null),timelineBusy=ref(false),timelineError=ref('')
 async function loadTimeline(){
  if(props.settingsMode||props.publicSnapshot)return
  timelineBusy.value=true;timelineError.value='';timeline.value=null
- try{const d=await $fetch('/api/admin/saba-production-timeline',{query:{month:month.value,workshop:String(props.shop)},cache:'no-store',retry:0});if(d.month!==month.value||d.workshop!==String(props.shop))throw Error('scope');timeline.value=d}
+ try{const d=await $fetch('/api/admin/saba-production-timeline',{query:{month:month.value,workshop:String(props.shop)},cache:'no-store',timeout:12000,retry:0});if(d.month!==month.value||d.workshop!==String(props.shop))throw Error('scope');timeline.value=d}
  catch{timelineError.value='سوابق تولید دریافت نشد؛ مقدار واقعی نامعلوم است.'}
  finally{timelineBusy.value=false}
 }
@@ -65,7 +65,7 @@ async function load(force=false){
  if(!props.settingsMode)void loadTimeline()
  busy.value=true;error.value='';history.value=[];receiptHistory.value=[];actual.value=[];actualHistory.value=[];loaded.value=false
  try{
-  const d=await $fetch('/api/admin/saba-monthly-orders',{query:{month:month.value,workshop:String(props.shop)},cache:'no-store',retry:0})
+  const d=await $fetch('/api/admin/saba-monthly-orders',{query:{month:month.value,workshop:String(props.shop)},cache:'no-store',timeout:12000,retry:0})
   if(d.month!==month.value||d.workshop!==String(props.shop)||d.truncated)throw Error('scope')
   manualRevision.value=d.manualTargets?.revision??0;manualTargets.value=d.manualTargets?.rows??[];effectiveManualTargets.value=d.manualTargets?.effective??[]
   history.value=d.history.filter(r=>items.value.some(g=>String(g.code)===String(r.code)&&g.basis===r.unit))
@@ -140,7 +140,7 @@ function calendarOrderModelCount(date){
  return {known:rows.length>0,count:dayCodes.size,total,declared,closedMonth,covered,unmatched:closedMonth?[...dayCodes].filter(code=>!produced.has(code)).length:0}
 }
 const confirmedDays=ref({}),recordedDates=ref([])
-async function loadRecordedDates(){const m=month.value,shop=String(props.shop);try{const x=await $fetch('/api/planning/saba-production-dates',{query:{month:m,workshop:shop},cache:'no-store',retry:0});if(x.month===month.value&&x.shop===String(props.shop)&&Array.isArray(x.dates))recordedDates.value=x.dates}catch{}}
+async function loadRecordedDates(){const m=month.value,shop=String(props.shop);try{const x=await $fetch('/api/planning/saba-production-dates',{query:{month:m,workshop:shop},cache:'no-store',timeout:12000,retry:0});if(x.month===month.value&&x.shop===String(props.shop)&&Array.isArray(x.dates))recordedDates.value=x.dates}catch{}}
 watch(()=>[month.value,props.shop],()=>{recordedDates.value=[];if(!props.settingsMode)void loadRecordedDates()},{immediate:true})
 function rememberActual(x){if(x.shop===String(props.shop)&&x.actual.length)confirmedDays.value={...confirmedDays.value,[x.date]:true}}
 const calendarGrid=computed(()=>planningCalendarGrid(start.value,report.value.calendar,plan.value.closed,withActual.value.rows,report.value.result,actual.value,today).map(c=>c.blank?c:{...c,ordered:calendarOrderModelCount(c.date),actualRecorded:recordedDates.value.includes(c.date)||!!confirmedDays.value[c.date]||(props.publicSnapshot?publicMonthRows.value.some(r=>r.date===c.date&&r.actualTotals?.some(x=>x.quantity>0)):(timeline.value?.historical?.receipts??[]).some(r=>r.receipt_date===c.date&&r.receipt_quantity>0)),historicalEvents:props.publicSnapshot?(publicMonthRows.value.some(r=>r.date===c.date)?1:0):(timeline.value?.historical?.orders??[]).filter(r=>r.order_date===c.date).length+(timeline.value?.historical?.receipts??[]).filter(r=>r.receipt_date===c.date).length,newReports:(timeline.value?.received?.reports??[]).filter(r=>r.date===c.date).length}))
@@ -238,7 +238,7 @@ async function loadStatusBoards(){
  if(!statusAlternate.value||props.publicSnapshot||statusBusy.value)return
  const missing=statusSelected.value.filter(w=>w!==String(props.shop)&&!statusBoardCache.value[w]);if(!missing.length)return
  statusBusy.value=true;statusFetchError.value=false
- try{for(const shop of missing){const data=await $fetch('/api/planning/saba-target-calendar',{query:{month:month.value,workshop:shop},cache:'no-store',retry:0});if(data?.month===month.value&&data.shop===shop&&data.canManage===true)statusBoardCache.value={...statusBoardCache.value,[shop]:data};else throw Error('scope')}}catch{statusFetchError.value=true}finally{statusBusy.value=false}
+ try{for(const shop of missing){const data=await $fetch('/api/planning/saba-target-calendar',{query:{month:month.value,workshop:shop},cache:'no-store',timeout:12000,retry:0});if(data?.month===month.value&&data.shop===shop&&data.canManage===true)statusBoardCache.value={...statusBoardCache.value,[shop]:data};else throw Error('scope')}}catch{statusFetchError.value=true}finally{statusBusy.value=false}
 }
 watch(statusShop,loadStatusBoards)
 const finishedSource=computed(()=>({map:finalMap.value,label:'تولید تأییدشده'}))
