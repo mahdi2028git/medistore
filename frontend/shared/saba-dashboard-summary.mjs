@@ -50,8 +50,8 @@ export function capacityDashboardRows(ranges,targets,month,recordedRanges=ranges
 }
 
 export function recordedDashboardProducts(ranges,names,month){
- return (ranges??[]).filter(r=>['cut','set','finished'].includes(r.stage)).flatMap(r=>{
-  const days=(r.days??[]).filter(d=>d.date.slice(0,7)===month&&Number.isFinite(d.quantity)&&d.quantity>=0)
+ return (ranges??[]).filter(r=>['cut','set','finished','intermediate'].includes(r.stage)).flatMap(r=>{
+  const days=(r.days??[]).filter(d=>(!month||d.date.slice(0,7)===month)&&Number.isFinite(d.quantity)&&d.quantity>=0)
   if(!days.length)return []
   return [{code:r.code,name:names.get(String(r.code))||String(r.code),stage:r.stage,unit:r.unit,total:days.reduce((s,d)=>s+d.quantity,0),recordedDays:days.length}]
  }).sort((a,b)=>a.stage.localeCompare(b.stage)||a.unit.localeCompare(b.unit)||b.total-a.total||String(a.code).localeCompare(String(b.code)))
