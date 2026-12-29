@@ -22,6 +22,7 @@ export function readNativeReport(raw,today=tehranToday()){
  if(!p||p.version!==reportVersion||typeof p.date!=='string'||solar(p.date)!==p.date||p.date>today||![1,2].includes(p.shop)||!Array.isArray(p.rows)||!p.rows.length||p.rows.length>12||!/^([a-f0-9]{64})$/.test(p.formulaSource??''))return null
  if(p.submittedVia==='account'){if(!Number.isSafeInteger(p.submittedBy)||p.submittedBy<=0||p.submitterScope!=='account-'+p.submittedBy)return null}
  else if(p.submittedVia==='workshop-link'){if(p.submittedBy!==null||p.submitterScope!=='workshop-link-'+p.shop)return null}
+ else if(p.submittedVia==='manager-paper'){if(p.submittedBy===null?p.submitterScope!=='manager-paper-admin':!Number.isSafeInteger(p.submittedBy)||p.submittedBy<=0||p.submitterScope!=='manager-paper-'+p.submittedBy)return null}
  else if(p.submittedVia==='public-form'){if(p.submittedBy!==null||p.submitterScope!=='public-workshop-'+p.shop)return null}
  else return null
  const seen=new Set()
