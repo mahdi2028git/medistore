@@ -14,8 +14,8 @@ export function partitionManualTargets(rows,catalog,shop){
  return {valid:rows.filter(r=>keys.has(String(r.code)+'|'+r.unit)),held:rows.filter(r=>!keys.has(String(r.code)+'|'+r.unit))}
 }
 export function manualTargetCatalog(catalog,shop){
- const eligible=allTargetGoods(catalog,shop)
- return eligible.map(g=>({code:String(g.code),name:g.name,group:g.group,kind:g.kind,shop:g.shop==null?null:String(g.shop),active:g.active===true,unit:g.unit,model:g.model??null,alternate:g.alternate??null,basis:g.basis,component:isSetComponent(shop,g.code),eligible:true}))
+ const eligible=allTargetGoods(catalog,shop),finalCodes=new Set(manualTargetGoods(catalog,shop).map(g=>String(g.code)))
+ return eligible.map(g=>({code:String(g.code),name:g.name,group:g.group,kind:g.kind,shop:g.shop==null?null:String(g.shop),active:g.active===true,unit:g.unit,model:g.model??null,alternate:g.alternate??null,basis:g.basis,component:isSetComponent(shop,g.code)&&!finalCodes.has(String(g.code)),eligible:true}))
 }
 export function normalizeManualTargets(rows,catalog,month,shop){
  if(!validPlanScope(month,shop)||!Array.isArray(rows)||rows.length>500)throw Error('فهرست هدف معتبر نیست.')

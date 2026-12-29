@@ -12,7 +12,7 @@ export function urgentDayEditable(day,today,closed=[]){
 // Only active mapped production models, including explicit component operations,
 // are selectable. Components are never commercial finished-product demand.
 export function dailySpecialCatalog(catalog,shop){
- const final=manualTargetCatalog(catalog,shop).map(g=>({...g,stage:'finished'})),keys=new Set(final.map(g=>g.code+'|'+g.basis))
+ const final=manualTargetCatalog(catalog,shop).map(g=>({...g,stage:g.component?'intermediate':'finished'})),keys=new Set(final.map(g=>g.code+'|'+g.basis))
  const operations=catalog.filter(g=>String(g.shop)===String(shop)&&g.active===true&&g.kind==='محصول تولیدی'&&g.basis==='عدد'&&isSetComponent(shop,g.code)&&!keys.has(g.code+'|'+g.basis))
   .map(g=>({code:String(g.code),name:g.name,group:g.group,kind:g.kind,shop:String(g.shop),active:true,unit:g.unit,model:g.model??null,alternate:g.alternate??null,basis:g.basis,eligible:true,stage:'intermediate'}))
  return [...final,...operations].sort((a,b)=>a.code.localeCompare(b.code))
