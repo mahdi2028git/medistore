@@ -2,6 +2,7 @@
 definePageMeta({layout:'production',path:'/production/reports',alias:['/surveys'],key:route=>route.fullPath})
 import {computed,ref} from 'vue'
 import SabaOwnerReportEditor from '../components/SabaOwnerReportEditor.vue'
+import SabaReportUploadCompare from '../components/SabaReportUploadCompare.vue'
 import {groupWorkshopReports} from '../shared/saba-report-day-groups.mjs'
 const route=useRoute(),endpoint='/api/planning/saba-report-history'
 const q={month:typeof route.query.month==='string'?route.query.month:'all',...(route.query.workshop===undefined?{}:{workshop:route.query.workshop})}
@@ -29,6 +30,7 @@ const links=useState('survey-nav',()=>useRequestEvent()?.context.surveyLinks??nu
   <div class="brand"><img src="/saba-surveys-company-logo.svg" width="1689" height="385" alt="نشان شرکت صبا"></div>
   <h1>گزارش‌های کارگاه‌ها</h1>
   <div class="choices"><a href="/production/report-entry">تقویم ثبت گزارش (بدون ورود)</a><a v-for="shop in shownWorkshops" :key="shop" :href="'/production/workshop-report?workshop='+shop">ثبت گزارش کارگاه {{fa(shop)}}</a></div>
+  <SabaReportUploadCompare v-if="data.manager" :allowed="initial.allowed" :owner="data.owner" :today="initial.today" @saved="refresh(false)"/>
   <section class="listing" aria-label="گزارش‌های ثبت‌شده">
    <h2>گزارش‌های ثبت‌شده</h2>
    <div class="filters">
