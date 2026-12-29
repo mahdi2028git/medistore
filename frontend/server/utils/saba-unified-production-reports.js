@@ -30,8 +30,8 @@ export function unifiedProductionReports(historical,received,month,workshop){
   if(ids.has(row.id))return
   ids.add(row.id);rows.push(row)
  }
- for(const r of historical?.receipts??[]){
-  add({id:'history:'+r.event_id,date:r.receipt_date,workshop:String(r.workshop),code:text(r.product_code,32),name:text(r.product_name),stage:historyStage(r),businessStage:String(r.workshop)==='1'&&String(r.center_code)==='1005'&&(r.display_unit||r.source_unit)==='عدد'?'intermediate':historyStage(r),stageLabel:text(r.stage),quantity:r.receipt_quantity,unit:text(r.display_unit||r.source_unit,16),source:'history',status:'recorded',sourceRef:text(r.event_id),sourceFile:text(r.source_file),sourceRow:r.source_row??null,sourceUnit:text(r.source_unit,16),orderNumber:text(r.order_number,32),receiptNumber:text(r.receipt_number,32),netMeters:null,wasteMeters:null,cutLengthMeters:null,cutLengths:null,rollCount:null})
+ for(const r of historical?.productionReceipts??historical?.receipts??[]){
+  add({id:'history:'+r.event_id,date:r.production_date??r.receipt_date,receiptDate:r.receipt_date,workshop:String(r.workshop),code:text(r.product_code,32),name:text(r.product_name),stage:historyStage(r),businessStage:String(r.workshop)==='1'&&String(r.center_code)==='1005'&&(r.display_unit||r.source_unit)==='عدد'?'intermediate':historyStage(r),stageLabel:text(r.stage),quantity:r.receipt_quantity,unit:text(r.display_unit||r.source_unit,16),source:'history',status:'recorded',sourceRef:text(r.event_id),sourceFile:text(r.source_file),sourceRow:r.source_row??null,sourceUnit:text(r.source_unit,16),orderNumber:text(r.order_number,32),receiptNumber:text(r.receipt_number,32),netMeters:null,wasteMeters:null,cutLengthMeters:null,cutLengths:null,rollCount:null})
  }
  for(const r of received?.reports??[]){
   const state=['approved','registered','pending','rejected'].includes(r.status)?r.status:'unknown'
@@ -55,3 +55,4 @@ export function unifiedProductionReports(historical,received,month,workshop){
  rows.sort((a,b)=>b.date.localeCompare(a.date)||a.code.localeCompare(b.code)||a.id.localeCompare(b.id))
  return {rows,invalid:invalid||!!historical?.invalid||!!received?.invalid,truncated:!!historical?.truncated||!!received?.truncated,aggregation:'source-separated'}
 }
+
