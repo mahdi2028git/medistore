@@ -34,7 +34,8 @@ test('daily urgent manager and calendar entry point render',()=>{
  const rendered=compileTemplate({source:descriptor.template.content,filename:'SabaDailyUrgentTargets.vue',id:'urgent-test'})
  assert.deepEqual(rendered.errors,[])
  assert.match(source,/state.editable/);assert.match(source,/ذخیره هدف ویژه روز/)
- for(const p of ['../pages/saba-product-targets.vue','../components/SabaOrderPlan.vue'])assert.match(readFileSync(new URL(p,import.meta.url),'utf8'),/<SabaDailyUrgentTargets/)
+ assert.match(readFileSync(new URL('../pages/saba-product-targets.vue',import.meta.url),'utf8'),/<SabaDailyUrgentTargets/)
+ const calendar=readFileSync(new URL('../components/SabaOrderPlan.vue',import.meta.url),'utf8');assert.doesNotMatch(calendar,/<SabaDailyUrgentTargets/);assert.match(calendar,/path:'\/production\/targets'/)
 })
 
 import {specialMonthTotals,mergeSpecialProgramTargets,previewSpecialImport} from '../shared/saba-urgent-target.mjs'

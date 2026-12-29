@@ -12,6 +12,7 @@ import SabaWorkshopDailyCapacity from '../components/SabaWorkshopDailyCapacity.v
 definePageMeta({layout:'production',path:'/production/targets',alias:['/dashboard/saba-product-targets']})
 useHead({title:'هدف تولید کالاها',meta:[{name:'robots',content:'noindex,nofollow'}]})
 const route=useRoute(),endpoint='/api/planning/saba-product-targets',today=ref(tehranToday().slice(0,7))
+const initialDay=typeof route.query.date==='string'?route.query.date:''
 const shop=ref(['1','2'].includes(route.query.workshop)?route.query.workshop:'all'),month=ref(typeof route.query.month==='string'&&/^14\d{2}\/\d{2}$/.test(route.query.month)?route.query.month:today.value)
 const emptyState=()=>({month:month.value,rows:[],catalog:[],byShop:{},heldCount:0})
 const workshops=['1','2']
@@ -116,10 +117,10 @@ function risk(g){const n=Number(targetEditText(draft.value[g.code]??''));return 
 <template>
  <main dir="rtl" class="targets">
   
-  <h1>هدف تولید کالاها</h1>
+  <h1>ثبت و تعیین اهداف تولید</h1>
   <p v-if="accessState==='checking'" role="status">در حال دریافت فهرست…</p><p v-else-if="accessState==='denied'" role="alert">دسترسی مدیر تولید لازم است. <NuxtLink to="/login">ورود به حساب</NuxtLink></p><p v-else-if="accessState==='error'" role="alert">{{message}} <button @click="load">تلاش مجدد</button></p><template v-else><p>هدف پیشنهادی میانگین حداقل و حداکثر ظرفیت ماهانه است. بدون سابقه کافی، هدف خالی می‌ماند. سفارش مشتری جداست.</p>
   <section class="controls"><label>ماه شمسی<input v-model="month" dir="ltr" @change="changeScope" :disabled="busy||proformaBusy" placeholder="۱۴۰۵/۱۰"></label><label>کارگاه<select v-model="shop" @change="changeWorkshop" :disabled="busy||excelBusy||proformaBusy"><option value="all">همه کارگاه‌ها</option><option value="1">کارگاه ۱</option><option value="2">کارگاه ۲</option></select></label><label>جستجوی کالا<input v-model="search" @input="page=1" placeholder="نام، مدل یا کد کالا"></label><label>فیلتر<select v-model="filter" @change="page=1"><option value="all">همه کالاهای تولیدی</option><option value="target">دارای هدف</option></select></label><label>گروه کالا<select v-model="category" @change="page=1"><option value="">همه گروه‌ها</option><option v-for="g in categories" :key="g">{{g}}</option></select></label></section>
-  <SabaDailyUrgentTargets v-for="w in visibleShops" :key="w+month" :shop="w" :month="month" choose-day/>
+  <SabaDailyUrgentTargets v-for="w in visibleShops" :key="w+month" :shop="w" :month="month" :initial-day="initialDay" choose-day/>
   <SabaWorkshopDailyCapacity v-for="w in visibleShops" :key="w" :shop="w" :summary="state.byShop[w]?.dailyCapacity?.workshopDaily" :loading="busy||dailyBusy"/>
   <SabaProformaTargets v-if="!isPast" :month="month" :shops="visibleShops" :catalog="state.catalog" :rows="state.rows" :by-shop="state.byShop" :disabled="busy||excelBusy||edits||conflict" @busy="proformaBusy=$event" @saved="load()"/>
   <section class="save-bar" v-if="!isPast"><h2>ورود هدف از اکسل</h2><p>ستون‌ها: کد، نام کالا و تعداد هدف. پیش‌نمایش را بررسی و ذخیره کنید.</p><input type="file" accept=".xlsx,.csv,.tsv,.xls" :disabled="busy||excelBusy" @change="readTargetFile"><details><summary>کپی سه ستون از Excel (از جمله فایل قدیمی xls)</summary><textarea v-model="excelPaste" rows="4" placeholder="کد کالا، نام محصول، تعداد هدف"></textarea><button type="button" :disabled="busy||proformaBusy||!excelPaste.trim()" @click="readTargetPaste">پیش‌نمایش متن</button></details><template v-if="excelPreview"><p v-for="e in excelPreview.errors" :key="e" class="risk">{{e}}</p><div v-if="excelPreview.rows.length" class="table-wrap"><table><thead><tr><th>کد / محصول</th><th>هدف فعلی</th><th>هدف فایل</th></tr></thead><tbody><tr v-for="r in excelPreview.rows" :key="r.code"><td>{{r.code}} · {{r.name}}<small>کارگاه {{fa(Number(state.catalog.find(g=>g.code===r.code)?.shop))}}</small></td><td>{{draft[r.code]||'—'}}</td><td>{{fa(r.quantity)}} {{r.unit}}</td></tr></tbody></table></div><button :disabled="!!excelPreview.errors.length||!excelPreview.rows.length||busy" @click="applyTargetFile">اعمال به پیش‌نویس</button><button class="secondary" @click="excelPreview=null">انصراف</button></template></section>
