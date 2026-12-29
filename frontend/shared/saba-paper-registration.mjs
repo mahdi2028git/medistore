@@ -25,7 +25,7 @@ export function paperRegistration(p,record={}){
  const kinds=new Set(rows.map(r=>r.status))
  return {rows,dailyConfirmed:rows.some(r=>r.confirmed),sepidarStatus:kinds.size===1?[...kinds][0]:'review'}
 }
-export const paperStatusLabel={registered:'ثبت‌شده در سپیدار',missing:'ثبت‌نشده در سپیدار',review:'وضعیت سپیدار نیازمند بررسی'}
+export const paperStatusLabel={registered:'در سپیدار هم ثبت شده',missing:'ثبت‌نشده در سپیدار',review:'وضعیت سپیدار نیازمند بررسی'}
 const stageFor=(p,r)=>p.stage==='cut'?'cut':p.stage==='pack'?'finished':p.stage==='work'?'intermediate':'other'
 const groupKey=r=>[r.shop,r.code,r.unit,r.stage].join('|')
 export function paperDailyProduction(records,date,shop,normalizeDate,activeAsOf,existing=[]){

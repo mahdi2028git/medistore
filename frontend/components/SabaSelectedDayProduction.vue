@@ -8,7 +8,7 @@ const filter=ref(props.shop),data=ref(null),busy=ref(false),error=ref(false)
 let seq=0,controller=null
 const fa=n=>n==null?'نیازمند بررسی':new Intl.NumberFormat('fa-IR',{maximumFractionDigits:3}).format(n)
 const stages={cut:'برش',intermediate:'دوخت / مرحله میانی',packing:'دوخت / بسته‌بندی',finished:'محصول نهایی',other:'سایر مراحل'}
-const sourceLabels={receipt:'رسید ثبت‌شده در سپیدار',order:'ثبت‌شده در سپیدار (سفارش تولید)',mixed:'ثبت‌شده در سپیدار؛ بخشی با رسید'}
+const sourceLabels={receipt:'در سپیدار هم ثبت شده',order:'در سپیدار هم ثبت شده (سفارش تولید)',mixed:'در سپیدار هم ثبت شده؛ بخشی با رسید'}
 const labels={pending:'در انتظار تأیید',registered:'ثبت‌شده، تأیید نشده',unknown:'نیازمند بررسی',paperPending:'گزارش در انتظار تأیید',paperChecked:'بازخوانی‌شده؛ هنوز در آمار نیست'}
 watch(()=>props.shop,v=>filter.value=v)
 async function load(background=false){
