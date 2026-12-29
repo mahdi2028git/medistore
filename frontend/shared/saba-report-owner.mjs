@@ -94,7 +94,7 @@ export function historyOwnerProjection(reports,states,scope,filter='visible'){
   if(status!=='active'&&!scope.admin)continue
   if(filter==='deleted'?status!=='deleted':filter==='voided'?status!=='voided':status==='deleted')continue
   let effective=r
-  if(state?.display_payload&&r.source==='paper')try{const d=JSON.parse(state.display_payload);effective={...r,date:d.date,month:d.month,precision:d.precision,rows:d.rows}}catch{}
+  if(state?.display_payload&&r.source==='paper')try{const d=JSON.parse(state.display_payload);effective={...r,date:d.date,month:d.month,precision:d.precision,sepidarStatus:'review',dailyConfirmed:false,rows:d.rows.map(x=>({...x,sepidarStatus:'review',dailyConfirmed:false}))}}catch{}
   out.push({...effective,...(status==='voided'||status==='deleted'?{status}:{}),canOwnerModify:scope.admin===true&&status==='active'&&!!key,ownerRevision:scope.admin===true?(state?.revision??0):undefined,ownerCorrection:scope.admin===true&&!!state?.proposal_payload,canApprove:status==='active'&&r.canApprove,canVoid:false})
  }
  // Voided/deleted native reports are no longer in the operational projection;

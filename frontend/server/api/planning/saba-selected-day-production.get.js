@@ -5,6 +5,7 @@ import {readProductionReceipts} from '../../utils/saba-production-receipt-dates.
 import {calendarSepidarRegistration,paperMatchesRegistered} from '../../utils/saba-calendar-sepidar-registration.js'
 import {unifiedProductionReports} from '../../utils/saba-unified-production-reports.js'
 import {selectedDayProduction,paperPendingRows} from '../../../shared/saba-selected-day-production.mjs'
+import {paperDailyProduction} from '../../../shared/saba-paper-registration.mjs'
 export default defineEventHandler(async event=>{
  const scope=await requireInternalProduction(event),q=getQuery(event),date=typeof q.date==='string'?q.date:'',today=tehranToday()
  if(solar(date)!==date)throw createError({statusCode:400,statusMessage:'تاریخ معتبر لازم است'})
@@ -14,7 +15,8 @@ export default defineEventHandler(async event=>{
  if(date>today)return {date,shop,actual:[],pending:[],partial:false,future:true}
  const db=event.context.cloudflare?.env?.DB;if(!db)throw createError({statusCode:503,statusMessage:'گزارش‌ها در دسترس نیستند'})
  const names=new Set((await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('saba_sepidar_daily_receipts','saba_sepidar_daily_orders','saba_cutting_daily','saba_daily_inbox','saba_google_approved','saba_operator_report_review_audit','saba_paper_report_inbox_v1','saba_report_owner_state_v1','saba_paper_sepidar_match_v1','saba_sepidar_order_header_v1','saba_sepidar_order_import_v1')").all()).results.map(r=>r.name)),actual=[],pending=[]
- let partial=false
+ let partial=false,activeAsOf=null
+ if(names.has('saba_sepidar_order_import_v1'))try{activeAsOf=(await db.prepare("SELECT MAX(source_as_of) AS asof FROM saba_sepidar_order_import_v1 WHERE status='active'").first())?.asof??null}catch{partial=true}
  for(const w of shops){
   let receipts=[],truncated=false,received={reports:[]},registeredOrders=[]
   if(names.has('saba_sepidar_daily_receipts'))try{
@@ -35,8 +37,12 @@ export default defineEventHandler(async event=>{
    const matching=names.has('saba_paper_sepidar_match_v1')
    const sourceJoin=matching?join.replace(' WHERE '," LEFT JOIN saba_paper_sepidar_match_v1 m ON m.source_sha=i.source_sha AND m.page=i.page WHERE "):join
    const sql="WITH source AS (SELECT i.source_sha||':'||i.page AS id,i.status,"+payload+" AS p,"+(matching?"m.match_payload,m.match_orders":"NULL AS match_payload,NULL AS match_orders")+" FROM saba_paper_report_inbox_v1 i"+sourceJoin+") SELECT id,status,json_extract(p,'$.date') AS date,json_extract(p,'$.shop') AS shop,json_extract(p,'$.stage') AS stage,json_extract(p,'$.rows') AS rows,p AS effective_payload,match_payload,match_orders FROM source WHERE json_valid(p) AND CAST(json_extract(p,'$.shop') AS TEXT)=? AND replace(json_extract(p,'$.date'),'-','/')=? AND COALESCE(json_extract(p,'$.precision'),'day')='day' ORDER BY id LIMIT 1001"
-   const {results}=await db.prepare(sql).bind(w,date).all(),paper=paperPendingRows(results.slice(0,1000).filter(r=>!paperMatchesRegistered(r,registeredOrders)),date,w,solar)
-   pending.push(...paper.pending);partial=partial||paper.partial||results.length>1000
+   const {results}=await db.prepare(sql).bind(w,date).all()
+   const remaining=results.slice(0,1000).filter(r=>!paperMatchesRegistered(r,registeredOrders))
+   const confirmed=paperDailyProduction(remaining,date,w,solar,activeAsOf,view.actual)
+   actual.push(...confirmed.actual)
+   const paper=paperPendingRows(confirmed.pendingRecords,date,w,solar)
+   pending.push(...paper.pending);partial=partial||confirmed.partial||paper.partial||results.length>1000
   }catch{partial=true}
  }
  return {date,shop,actual,pending,partial,future:false}

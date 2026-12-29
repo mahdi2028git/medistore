@@ -29,3 +29,12 @@ test('reviewed paper link hides only the unchanged form with currently verified 
  const p={match_payload:'original',effective_payload:'original',match_orders:JSON.stringify([{orderId:'1023',orderNumber:'392',code:'2040027',unit:'عدد',actual:7385,stage:'برش'}])}
  assert.equal(paperMatchesRegistered(p,x.orders),true);assert.equal(paperMatchesRegistered({...p,effective_payload:'corrected'},x.orders),false);assert.equal(paperMatchesRegistered(p,[{...x.orders[0],actual:7386}]),false)
 })
+
+test('an explicitly confirmed paper production date moves the order, never counts it on both dates',async()=>{
+ const registered='1405/10/06',physical='1405/10/05',o={...row,workshop:'2',order_id:'1007',order_number:'378',order_date:registered,product_code:'4200011',actual_production:250,stage:'دوخت و بسته‌بندی کیف'}
+ const linked={order_id:o.order_id,paper_date:physical,registered_date:registered,order_number:o.order_number,code:o.product_code,unit:o.display_unit,actual:o.actual_production,stage:o.stage}
+ const n=new Set([...names,'saba_paper_sepidar_match_v1','saba_paper_report_inbox_v1'])
+ const d={prepare(sql){return {bind(){return {all:async()=>({results:sql.includes('json_each(m.match_orders)')?[linked]:[o]})}}}}}
+ const a=await calendarSepidarRegistration(d,n,'2',physical,today,[]);assert.equal(a.receipts.length,1);assert.equal(a.receipts[0].production_date,physical);assert.equal(a.receipts[0].receipt_date,registered)
+ const b=await calendarSepidarRegistration(d,n,'2',registered,today,[]);assert.equal(b.receipts.length,0)
+})

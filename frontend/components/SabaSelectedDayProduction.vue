@@ -1,5 +1,6 @@
 <script setup>
 import {computed,ref,watch,onBeforeUnmount} from 'vue'
+import {paperStatusLabel} from '../shared/saba-paper-registration.mjs'
 const props=defineProps({date:String,shop:String,allowedShops:Array,enabled:{type:Boolean,default:true}})
 const shops=computed(()=>props.allowedShops?.length?props.allowedShops:[props.shop])
 const filter=ref(props.shop),data=ref(null),busy=ref(false),error=ref(false)
@@ -22,7 +23,7 @@ useVisibleLiveRefresh(async()=>{await load(true);return !error.value},{enabled:(
 </script>
 <template>
  <section class="day-production" aria-label="تولید روز">
-  <header><div><h3>تولید ثبت‌شده روز</h3><span dir="ltr">{{date}}</span></div><div><label v-if="shops.length===2">کارگاه<select v-model="filter" aria-label="کارگاه"><option value="all">همه کارگاه‌ها</option><option v-for="w in shops" :key="w" :value="w">کارگاه {{fa(Number(w))}}</option></select></label></div></header>
+  <header><div><h3>محصولات تولیدشده</h3><span dir="ltr">{{date}}</span></div><div><label v-if="shops.length===2">کارگاه<select v-model="filter" aria-label="کارگاه"><option value="all">همه کارگاه‌ها</option><option v-for="w in shops" :key="w" :value="w">کارگاه {{fa(Number(w))}}</option></select></label></div></header>
   <p v-if="busy&&!data" role="status">در حال دریافت تولید روز…</p>
   <p v-else-if="error" role="alert">گزارش‌ها دریافت نشد؛ دوباره تلاش کنید.</p>
   <template v-else-if="data">
@@ -30,7 +31,7 @@ useVisibleLiveRefresh(async()=>{await load(true);return !error.value},{enabled:(
    <template v-else>
     <p v-if="data.partial" class="caution">بخشی از گزارش‌ها نیازمند بررسی است.</p>
     <p v-if="!data.actual.length">تولید ثبت‌شده‌ای برای این روز پیدا نشد.</p>
-    <div v-else class="actual-list"><article v-for="(r,i) in data.actual" :key="i" class="actual-row"><div><strong>{{r.name}}</strong><small>{{r.code}} · {{stages[r.stage]||stages.other}} · کارگاه {{fa(Number(r.shop))}}</small><span v-if="r.registrationEvidence" class="registered-badge">{{sourceLabels[r.registrationEvidence]}}</span><small v-if="r.registrationMismatch" class="caution">مقدار سفارش و رسید متفاوت است؛ مقدار رسید نمایش داده شده.</small></div><b>{{fa(r.quantity)}} <span v-if="r.quantity!=null">{{r.unit}}</span></b></article></div>
+    <div v-else class="actual-list"><article v-for="(r,i) in data.actual" :key="i" class="actual-row"><div><strong>{{r.name}}</strong><small>{{r.code}} · {{stages[r.stage]||stages.other}} · کارگاه {{fa(Number(r.shop))}}</small><span v-if="r.sepidarStatus" :class="['registered-badge','sepidar-'+r.sepidarStatus]">{{paperStatusLabel[r.sepidarStatus]}}</span><span v-else-if="r.registrationEvidence" class="registered-badge">{{sourceLabels[r.registrationEvidence]}}</span><small v-if="r.registrationMismatch" class="caution">مقدار سفارش و رسید متفاوت است؛ مقدار رسید نمایش داده شده.</small></div><b>{{fa(r.quantity)}} <span v-if="r.quantity!=null">{{r.unit}}</span></b></article></div>
     <div v-if="data.pending.length" class="pending-list"><h4>گزارش‌های در انتظار تأیید</h4><article v-for="(r,i) in data.pending" :key="i" class="actual-row"><div><strong>{{r.name}}</strong><small>{{r.code}} · {{stages[r.stage]||stages.other}} · کارگاه {{fa(Number(r.shop))}} · {{labels[r.status]}}</small></div><b>{{fa(r.quantity)}} <span v-if="r.quantity!=null">{{r.unit}}</span></b></article><small>این موارد در تولید ثبت‌شده شمرده نشده‌اند.</small></div>
    </template>
   </template>
@@ -39,4 +40,5 @@ useVisibleLiveRefresh(async()=>{await load(true);return !error.value},{enabled:(
 <style scoped>
 .day-production{margin:14px 0;padding:16px;border:1px solid #d5e8e1;border-radius:16px;background:#fcfffd;color:#16473f;min-width:0}.day-production header,.day-production header>div{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:space-between}.day-production h3,.day-production h4{margin:0;font:inherit;font-weight:800}.day-production header span,.actual-row small,.pending-list>small{font-size:.77rem;color:#557267}.day-production label{font-size:.8rem;display:flex;align-items:center;gap:6px}.day-production select,.refresh{font:inherit;padding:8px;border:1px solid #cfe0d9;border-radius:8px;background:#fff;color:#16473f;min-height:44px}.refresh{cursor:pointer}.actual-list,.pending-list{display:grid;gap:8px;margin-top:12px}.actual-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px;border:1px solid #e0eee6;border-radius:10px;background:#fff;min-width:0}.actual-row>div{min-width:0;overflow-wrap:anywhere}.actual-row small{display:block;line-height:1.6}.actual-row b{text-align:end;white-space:nowrap;font-size:.95rem;color:#177453}.pending-list{padding:10px;background:#fffbef;border:1px solid #f1e4be;border-radius:10px}.pending-list .actual-row b,.caution{color:#94641b}@media(max-width:480px){.day-production{padding:10px}.actual-row{gap:7px}.actual-row b{white-space:normal;min-width:72px}}
 .registered-badge{display:inline-block;margin-top:4px;padding:3px 8px;border-radius:20px;background:#dff4e8;color:#146b42;font-size:.73rem;font-weight:700}
+.registered-badge.sepidar-missing{background:#ffe5e5;color:#9e2626}.registered-badge.sepidar-review{background:#fff1ce;color:#784a00}
 </style>

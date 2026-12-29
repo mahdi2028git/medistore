@@ -13,7 +13,7 @@ export function groupWorkshopReports(reports=[]){
   const key=(date??'unknown')+'|'+(shop??'unknown')+'|'+precision
   if(!groups.has(key))groups.set(key,{key,date,precision,shop,reports:[],approved:0,pending:0,rejected:0,registered:0,unknown:0,paper:0,paperPending:0})
   const g=groups.get(key);g.reports.push(report)
-  if(paper){g.paper++;if(report.status==='pending')g.paperPending++;continue}
+  if(paper){g.paper++;if(report.dailyConfirmed||report.sepidarStatus==='registered')g.registered++;else if(report.status==='pending')g.paperPending++;continue}
   const status=['approved','pending','rejected','registered'].includes(report.status)?report.status:'unknown';g[status]++
  }
  return [...groups.values()].sort((a,b)=>(b.date??'').localeCompare(a.date??'')||(a.shop??'').localeCompare(b.shop??''))

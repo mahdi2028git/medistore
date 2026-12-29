@@ -144,9 +144,10 @@ useVisibleLiveRefresh(async()=>{if(!mayRead())return;const id=epoch,revision=sta
         </div>
        </template>
       </div>
+      <SabaSelectedDayProduction v-if="activeDay" :date="activeDay" :shop="shop" :allowed-shops="allowedShops" :enabled="visible"/>
       <section v-if="activeDay" class="selected-day" aria-live="polite">
-       <div class="selected-heading"><div><h3>محصولات تولیدی روز {{activeDay.replace(/[0-9]/g,x=>'۰۱۲۳۴۵۶۷۸۹'[+x])}}</h3><small>{{activeCell?.past?'سوابق روز گذشته':!activeCell?.working?'تعطیل':'برنامه همین روز'}}</small></div><span class="selected-count">{{fa(selectedDayProducts.length+specialDayRows.length)}} ردیف</span></div>
-       <p v-if="!selectedDayProducts.length&&!specialDayRows.length" class="day-empty">{{activeCell?.past?'تولید یا برنامه ثبت‌شده‌ای برای هدف‌های این روز در دسترس نیست.':!activeCell?.working?'روز تعطیل است.':'برنامه‌ای برای این روز تعیین نشده است.'}}</p>
+       <div class="selected-heading"><div><h3>برنامه و اهداف روز {{activeDay.replace(/[0-9]/g,x=>'۰۱۲۳۴۵۶۷۸۹'[+x])}}</h3><small>{{activeCell?.past?'سوابق روز گذشته':!activeCell?.working?'تعطیل':'برنامه همین روز'}}</small></div><span class="selected-count">{{fa(selectedDayProducts.length+specialDayRows.length)}} ردیف</span></div>
+       <p v-if="!selectedDayProducts.length&&!specialDayRows.length" class="day-empty">{{activeCell?.past?'برنامه یا هدفی برای این روز تعیین نشده است.':!activeCell?.working?'روز تعطیل است.':'برنامه‌ای برای این روز تعیین نشده است.'}}</p>
        <div v-if="selectedDayProducts.length" class="day-list">
         <div class="day-list-head" aria-hidden="true"><span>کالا</span><span>مقدار برنامه</span><span v-if="activeDay<=state.today">تولید ثبت‌شده</span><span>نوع برنامه</span><span v-if="canManage">عملیات</span></div>
         <article v-for="r in selectedDayProducts" :key="targetKey(r)" class="day-product-row" :class="tone(r.code)">
@@ -165,7 +166,7 @@ useVisibleLiveRefresh(async()=>{if(!mayRead())return;const id=epoch,revision=sta
        <small v-if="canManage&&selectedDayProducts.some(r=>r.kind==='suggested')" class="small-note">پیشنهادها هنوز ذخیره نشده‌اند. برای تغییرشان روز و تعداد را انتخاب کنید.</small>
        <small v-if="canManage&&selectedDayProducts.some(r=>r.assignment)" class="small-note">حذف فقط تخصیص همان روز را برمی‌دارد؛ هدف ماه باقی می‌ماند.</small>
       </section>
-      <SabaSelectedDayProduction v-if="activeDay" :date="activeDay" :shop="shop" :allowed-shops="allowedShops" :enabled="visible"/>
+
       <p v-if="!openDays.length" class="small-note">روز کاری قابل تخصیص در این ماه باقی نمانده یا تقویم تأیید نشده است.</p>
     </div>
    </div>
