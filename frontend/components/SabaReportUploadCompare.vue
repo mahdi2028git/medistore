@@ -1,7 +1,7 @@
 <script setup>
 import {computed,ref,onBeforeUnmount} from 'vue'
 import {solar} from '../shared/saba-survey.mjs'
-import {reportSheetRows,parseReportComparison} from '../shared/saba-report-upload.mjs'
+import {reportSheetRows,reportPdfPositionedRows,parseReportComparison} from '../shared/saba-report-upload.mjs'
 import {csvOrSheetPaste} from '../shared/saba-commercial-manager-inputs.mjs'
 const props=defineProps({allowed:{type:Array,required:true},owner:Boolean,today:{type:String,required:true}})
 const emit=defineEmits(['saved'])
@@ -32,7 +32,7 @@ async function pdfPages(bytes){
  try{const doc=await task.promise;if(doc.numPages>30)throw Error('حداکثر ۳۰ صفحه در هر سند.')
  const out=[];for(let i=1;i<=doc.numPages;i++){const p=await doc.getPage(i),t=await p.getTextContent(),lines=[]
   for(const item of t.items){if(!item.str?.trim()||!Array.isArray(item.transform))continue;const y=item.transform[5],x=item.transform[4]+(item.width??0)/2;let l=lines.find(r=>Math.abs(r.y-y)<=2.5);if(!l){l={y,items:[]};lines.push(l)}l.items.push({x,s:item.str.trim()})}
-  lines.sort((a,b)=>b.y-a.y);const sheet=lines.map(r=>r.items.sort((a,b)=>b.x-a.x).map(i=>i.s));out.push({rows:sheet,text:sheet.map(r=>r.join('\t')).join('\n')});p.cleanup()
+  lines.sort((a,b)=>b.y-a.y);const sheet=lines.map(r=>r.items.sort((a,b)=>b.x-a.x).map(i=>i.s));out.push({rows:reportPdfPositionedRows(lines)??sheet,text:sheet.map(r=>r.join('\t')).join('\n')});p.cleanup()
  }return out}finally{await task.destroy()}
 }
 async function selectFile(e){if(busy.value)return;resetPreview();error.value='';file.value=null;fileHash.value='';const f=e.target.files?.[0];if(!f)return
