@@ -51,7 +51,6 @@ useVisibleLiveRefresh(async()=>{if(!mayReadReports())return;const before=reportE
   <a v-if="!initial.manager" class="back" :href="links?.planner??'/production'">بازگشت به برنامه تولید</a>
   <h1>گزارش‌های کارگاه‌ها</h1>
   <div class="choices"><a href="/production/report-entry">تقویم ثبت گزارش (بدون ورود)</a><a v-for="shop in shownWorkshops" :key="shop" :href="'/production/workshop-report?workshop='+shop">ثبت گزارش کارگاه {{fa(shop)}}</a></div>
-  <SabaReportUploadCompare v-if="data.manager" :allowed="initial.allowed" :owner="data.owner" :today="initial.today" @saved="refresh(false)"/>
   <section class="listing" aria-label="گزارش‌های ثبت‌شده">
    <h2>گزارش‌های ثبت‌شده</h2>
    <div class="filters">
@@ -80,6 +79,8 @@ useVisibleLiveRefresh(async()=>{if(!mayReadReports())return;const before=reportE
    </div>
   </section>
  
+
+  <SabaReportUploadCompare v-if="data.manager" :allowed="initial.allowed" :owner="data.owner" :today="initial.today" @saved="refresh(false)"/>
  </main>
 </template>
 <style scoped>
