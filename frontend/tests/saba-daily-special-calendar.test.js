@@ -47,10 +47,15 @@ test('monthly read of existing special day rows retains per-day revision and sco
  assert.equal(s.revisions[day],2);assert.equal(s.rows[0].date,day);assert.equal(s.rows[0].stage,'intermediate')
  assert.deepEqual(await readUrgentMonth(db,'1',month),s.rows)
 })
-test('board compiles all-product combobox and day CRUD while fixed goal writes stay separate',()=>{
+test('board shows saved special goals and links to the separate target editor',()=>{
  const board=read('components/SabaTargetCalendarBoard.vue'),{descriptor,errors}=parse(board);assert.deepEqual(errors,[])
  const compiled=compileScript(descriptor,{id:'special-board'});assert.deepEqual(compileTemplate({source:descriptor.template.content,filename:'board.vue',id:'special-board',compilerOptions:{bindingMetadata:compiled.bindings}}).errors,[])
- assert.match(board,/id="special-production-product"/);assert.match(board,/افزودن و ذخیره در روز/);assert.match(board,/حذف برنامه ویژه/)
+ assert.doesNotMatch(board,/id="special-production-product"|saveSpecial\(|editSpecial\(|deleteSpecial\(|\/api\/planning\/saba-urgent-targets/)
+ assert.match(board,/:to="targetPage"/);assert.match(board,/ثبت و تغییر اهداف/)
+ const targets=read('pages/saba-product-targets.vue'),editor=read('components/SabaDailyUrgentTargets.vue')
+ assert.match(targets,/<SabaDailyUrgentTargets/);assert.match(targets,/:initial-day=/)
+ assert.match(editor,/ذخیره هدف ویژه روز/);assert.match(editor,/props.initialDay/);assert.match(editor,/method:'PUT'/)
+ const actual=read('components/SabaOrderPlan.vue');assert.doesNotMatch(actual,/<SabaDailyUrgentTargets/);assert.match(actual,/path:'\/production\/targets'/)
  assert.match(board,/const specialRows=d=>/);assert.match(board,/assignedRows:rows.value/);assert.doesNotMatch(board,/assignedRows:.*specialRows/)
  const api=read('server/api/planning/saba-urgent-targets.js')
  assert.match(api,/scope.manager===true&&scope.staffReadOnly!==true/);assert.match(api,/expectedRevision!==stored.revision/)

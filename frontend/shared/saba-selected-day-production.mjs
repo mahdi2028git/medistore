@@ -10,14 +10,15 @@ export function selectedDayProduction(rows,date,shop){
   const base={code:r.code,name:r.name||r.code,unit:r.unit,stage,shop,quantity:r.quantity}
   if(['pending','registered','unknown'].includes(r.status)){pending.push({...base,status:r.status});continue}
   if(r.status!=='recorded'&&r.status!=='approved')continue
-  const k=[r.code,r.unit,stage].join('|');if(!confirmed.has(k))confirmed.set(k,{...base,sources:new Map()})
+  const k=[r.code,r.unit,stage].join('|');if(!confirmed.has(k))confirmed.set(k,{...base,sources:new Map(),evidence:new Set(),mismatch:false})
   const g=confirmed.get(k);g.sources.set(r.source,(g.sources.get(r.source)??0)+r.quantity)
+  if(r.source==='history'){g.evidence.add(r.registrationEvidence==='order'?'order':'receipt');g.mismatch||=r.registrationMismatch===true}
  }
  const actual=[]
- for(const {sources,...row} of confirmed.values()){
+ for(const {sources,evidence,mismatch,...row} of confirmed.values()){
   const source=sources.has('history')?'history':sources.size===1?sources.keys().next().value:null
   if(!source){partial=true;actual.push({...row,quantity:null,review:true});continue}
-  actual.push({...row,quantity:sources.get(source)})
+  actual.push({...row,quantity:sources.get(source),...(source==='history'?{registrationEvidence:evidence.size===2?'mixed':evidence.has('order')?'order':'receipt',...(mismatch?{registrationMismatch:true}:{})}:{})})
  }
  const compare=(a,b)=>a.stage.localeCompare(b.stage)||a.name.localeCompare(b.name,'fa')||a.code.localeCompare(b.code)
  return {actual:actual.sort(compare),pending:pending.sort(compare),partial}

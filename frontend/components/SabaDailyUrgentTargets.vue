@@ -5,7 +5,7 @@ import {csvOrSheetPaste} from '../shared/saba-commercial-manager-inputs.mjs'
 import {previewSpecialImport} from '../shared/saba-urgent-target.mjs'
 import {quantity} from '../shared/saba-order-plan.mjs'
 import {rankProducts} from '../shared/product-name-search.mjs'
-const props=defineProps({shop:String,month:String,day:String,chooseDay:Boolean})
+const props=defineProps({shop:String,month:String,day:String,chooseDay:Boolean,initialDay:String})
 const category=ref('urgent'),preview=ref(null),paste=ref(''),importBusy=ref(false)
 const categories={urgent:'فوری',custom:'اختصاصی',website:'سایت'}
 const selected=ref(''),state=ref(null),draft=ref([]),search=ref(''),note=ref(''),busy=ref(false),failed=ref(false),dirty=ref(false)
@@ -13,12 +13,12 @@ const dates=computed(()=>monthDates(props.month+'/01')),date=computed(()=>props.
 const options=computed(()=>rankProducts(state.value?.catalog??[],search.value).slice(0,20))
 const fa=v=>v==null?'نیازمند بررسی':new Intl.NumberFormat('fa-IR').format(v)
 let seq=0
-function resetDate(){selected.value=dates.value.includes(tehranToday())?tehranToday():dates.value[0]??''}
+function resetDate(){selected.value=dates.value.includes(props.initialDay)?props.initialDay:dates.value.includes(tehranToday())?tehranToday():dates.value[0]??''}
 async function load(){const n=++seq;state.value=null;draft.value=[];preview.value=null;dirty.value=false;failed.value=false;note.value='';if(!date.value)return
  try{const data=await $fetch('/api/planning/saba-urgent-targets',{query:{workshop:props.shop,date:date.value},retry:0,cache:'no-store'});if(n!==seq||data.date!==date.value||data.shop!==props.shop)return;state.value=data;draft.value=(data.targets??[]).map(r=>({...r,category:r.category??'urgent',priority:r.priority??'urgent',covered:r.covered??''}))}
  catch(e){if(n===seq)failed.value=!([401,403].includes(e.statusCode??e.response?.status))}}
 onMounted(()=>{resetDate();load()})
-watch(()=>[props.shop,props.month,props.day],()=>{resetDate();load()})
+watch(()=>[props.shop,props.month,props.day,props.initialDay],()=>{resetDate();load()})
 function add(g){const intermediate=g.stage==='intermediate',kind=intermediate?'custom':category.value;if(!draft.value.some(r=>r.code===g.code&&r.category===kind))draft.value.push({code:g.code,name:g.name,unit:g.basis,quantity:'',category:kind,priority:kind==='urgent'?'urgent':'normal',covered:'',...(intermediate?{stage:'intermediate'}:{})});search.value='';dirty.value=true}
 function previewRows(rows){preview.value=previewSpecialImport(rows,state.value?.catalog??[],props.shop,date.value)}
 async function importFile(e){importBusy.value=true;preview.value=null;try{const file=e.target.files?.[0];if(!file||file.size>3000000)throw Error();if(/\.xlsx$/i.test(file.name)){const mod=await import('read-excel-file/browser');previewRows(await mod.default(file))}else if(/\.(csv|tsv|txt)$/i.test(file.name))previewRows(csvOrSheetPaste(await file.text()));else throw Error()}catch{preview.value={rows:[],errors:['فایل معتبر نیست؛ از xlsx یا کپی سلول‌ها استفاده کنید.']}}finally{importBusy.value=false}}
@@ -28,7 +28,7 @@ async function save(){
  const rows=draft.value.filter(r=>String(r.quantity).trim()!=='').map(r=>({...r,quantity:quantity(r.quantity)}))
  if(rows.some(r=>r.quantity===null||String(r.covered??'').trim()!==''&&(quantity(r.covered)===null||quantity(r.covered)>r.quantity))){note.value='تعداد را صحیح وارد کنید.';return}
  const day=date.value,shop=props.shop,n=seq;busy.value=true;note.value=''
- try{await $fetch('/api/planning/saba-urgent-targets',{method:'PUT',query:{workshop:shop,date:day},body:{rows,expectedRevision:state.value.revision},retry:0});if(n===seq){await load();note.value='هدف ویژه روز ذخیره شد؛ تخصیص ظرفیت نیازمند بررسی است.'}}
+ try{await $fetch('/api/planning/saba-urgent-targets',{method:'PUT',query:{workshop:shop,date:day},body:{rows,expectedRevision:state.value.revision},retry:0});if(n===seq){await load();notifyVisibleLiveChange('production-plan');note.value='هدف ویژه روز ذخیره شد؛ تخصیص ظرفیت نیازمند بررسی است.'}}
  catch(e){if(n===seq)note.value=(e.statusCode??e.response?.status)===409?'هدف تغییر کرده است؛ ورودی شما حفظ شده. نسخه جدید را بررسی کنید.':'ذخیره انجام نشد؛ دوباره تلاش کنید.'}
  finally{busy.value=false}
 }

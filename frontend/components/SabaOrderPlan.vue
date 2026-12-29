@@ -1,7 +1,6 @@
 <script setup>
 import SabaHistoricalOrderEvidence from './SabaHistoricalOrderEvidence.vue'
 import SabaSearchCombobox from './SabaSearchCombobox.vue'
-import SabaDailyUrgentTargets from './SabaDailyUrgentTargets.vue'
 import SabaScopedProductTargets from './SabaScopedProductTargets.vue'
 import SabaCommercialPlan from './SabaCommercialPlan.vue'
 import SabaForecastPlan from './SabaForecastPlan.vue'
@@ -17,6 +16,7 @@ import {finalPlannerGoods,isSetComponent} from '../shared/saba-production-settin
 import {stagePeriodMetrics,periodBounds,finalProductionEvents,finalProductionEventMap,eventKey,intermediatePeriodMetrics,periodProductProgress,actualOnlyStageMetrics,actualOnlyStageProducts} from '../shared/saba-production-period-summary.mjs'
 import SabaProductionTimeline from './SabaProductionTimeline.vue'
 import SabaSelectedDayProduction from './SabaSelectedDayProduction.vue'
+const productionScope=useState('saba-production-layout-scope',()=>({manager:false}))
 
 const productPickerId='order-plan-product-'+useId()
 const props=defineProps({data:{type:Object,required:true},catalog:{type:Array,required:true},shop:{type:String,required:true},publicSnapshot:Object,statusSnapshot:Object,statusBoard:Object,allowedShops:Array,readOnly:Boolean,settingsMode:Boolean,targetAssignments:Array,targetAssignmentRevision:Number})
@@ -357,7 +357,7 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
    <p v-if="!activePeriod.asOf" class="calendar-hint">این بازه هنوز شروع نشده است.</p>
   </section>
   <SabaProductionTimeline v-if="!settingsMode&&!publicSnapshot&&!selectedCell?.closure" :timeline="timeline" :month="month" :shop="shop" :day="day" :busy="timelineBusy" :error="timelineError"/>
-  <SabaDailyUrgentTargets v-if="!settingsMode&&!selectedCell?.closure&&day" :month="month" :shop="shop" :day="day"/>
+  <NuxtLink v-if="!settingsMode&&!publicSnapshot&&day&&allowedShops?.length&&productionScope.manager&&productionScope.staffReadOnly!==true" :to="{path:'/production/targets',query:{workshop:shop,month,date:day}}" class="calendar-target-link">مشاهده و ثبت اهداف در صفحه اهداف</NuxtLink>
   <SabaScopedProductTargets :month="month" :shop="shop" :day="day" :target-assignments="targetAssignments" :target-assignment-revision="targetAssignmentRevision" @baseline="scopedBaseline=$event"/>
   <SabaForecastPlan v-if="allowLegacyForecast&&!publicSnapshot&&loaded&&!error" :historical="historicalDay" :month="month" :shop="shop" :day="day" :history="history" :receipt-history="receiptHistory" :goods="items.filter(g=>!manualTargets.some(t=>t.code===String(g.code)&&t.unit===g.basis))" :closed="plan.closed"/>
   <SabaCommercialPlan v-if="!publicSnapshot&&(settingsMode||!selectedCell?.closure)" :month="month" :shop="shop" :day="day" :settings-mode="settingsMode" :actual-rows="timeline?.productionReports?.rows??[]"/>
@@ -497,4 +497,5 @@ watch(()=>JSON.stringify([plan.value.closed,plan.value.from]),()=>{
 .order-plan:not(.manager-mode) .calendar-day:hover:not(.selected):not(.closed){background:#e8f5ed;color:#174c3d}
 .order-plan:not(.manager-mode) .calendar-day.selected:not(.closed),.order-plan:not(.manager-mode) .calendar-day.selected:not(.closed) .day-top b,.order-plan:not(.manager-mode) .calendar-day.selected:not(.closed) .day-state,.order-plan:not(.manager-mode) .calendar-day.selected:not(.closed) .day-report,.order-plan:not(.manager-mode) .calendar-day.selected:not(.closed) small{color:#fff}
 .order-plan:not(.manager-mode) .calendar-day.closed .day-state,.order-plan:not(.manager-mode) .calendar-day.closed .day-report,.order-plan:not(.manager-mode) .calendar-day.closed small{color:#833d3d}
-.status-filters{display:flex;align-items:end;gap:12px;flex-wrap:wrap}.status-filters .scope-select{min-width:145px;flex:0 1 190px}.status-filters select{min-width:0;width:100%}@media(max-width:520px){.status-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.status-filters .scope-select{min-width:0}}</style>
+.status-filters{display:flex;align-items:end;gap:12px;flex-wrap:wrap}.status-filters .scope-select{min-width:145px;flex:0 1 190px}.status-filters select{min-width:0;width:100%}@media(max-width:520px){.status-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.status-filters .scope-select{min-width:0}}.calendar-target-link{display:inline-flex;margin:12px 0;padding:10px 14px;min-height:44px;border:1px solid #cfe0d9;border-radius:10px;color:#087b75;font-weight:700;align-items:center;text-decoration:none}
+</style>

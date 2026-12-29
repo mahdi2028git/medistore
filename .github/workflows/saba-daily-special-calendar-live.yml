@@ -24,7 +24,7 @@ jobs:
           }
           console.log('Anonymous target read/write denied; no production writes.')
           JS
-      - name: Synthetic manager add edit reload delete on actual production URL; workshop readonly
+      - name: Synthetic calendar shows saved special goals and links to target registration
         run: |
           set -eu
           npm install --prefix "$RUNNER_TEMP/special-board" --no-save --package-lock=false playwright-core
@@ -40,7 +40,7 @@ jobs:
           const target={code:'4010001',name:'هدف ثابت فرضی',unit:'ست',quantity:100,actual:null}
           async function context(width,manager){
             const ctx=await b.newContext({viewport:{width,height:900},serviceWorkers:'block'}),p=await ctx.newPage(),writes=[]
-            let specialRows=manager?[]:[{code:component.code,name:component.name,unit:'عدد',quantity:200,category:'custom',priority:'normal',covered:null,stage:'intermediate',date:today}],revision=manager?0:1
+            let specialRows=[{code:component.code,name:component.name,unit:'عدد',quantity:200,category:'custom',priority:'normal',covered:null,stage:'intermediate',date:today}],revision=1
             await p.route('**/api/**',async route=>{
               const u=new URL(route.request().url()),path=u.pathname,method=route.request().method()
               const reply=(status,data)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(data)})
@@ -63,26 +63,23 @@ jobs:
           try{
             for(const width of [375,1366]){
               const {ctx,p,writes}=await context(width,true)
-              const search=p.getByRole('combobox',{name:/جستجوی کالای تولیدی/})
-              await search.fill('ام‌آر‌آی');await p.getByRole('option',{name:/شلوار بیمار MRI/}).click()
-              await p.getByLabel('تعداد برنامه اختصاصی').fill('200');await p.getByRole('button',{name:'افزودن و ذخیره در روز',exact:true}).click()
               await p.locator('.day-special-list .special-row').waitFor()
-              assert.equal(writes.length,1);assert.equal(writes[0].rows[0].code,'3020014');assert.equal(writes[0].rows[0].stage,'intermediate');assert.equal(writes[0].rows[0].quantity,200)
+              assert.ok((await p.locator('.day-special-list .special-row').first().innerText()).includes('۲۰۰'))
+              const link=p.getByRole('link',{name:'ثبت و تغییر اهداف',exact:true});await link.waitFor()
+              const dest=new URL(await link.getAttribute('href'),base);assert.equal(dest.pathname,'/production/targets');assert.equal(dest.searchParams.get('workshop'),shop);assert.equal(dest.searchParams.get('date'),today)
+              assert.equal(await p.getByRole('combobox',{name:/جستجوی کالای تولیدی/}).count(),0)
+              assert.equal(await p.getByRole('button',{name:'ویرایش برنامه ویژه'}).count(),0)
+              assert.equal(await p.getByRole('button',{name:'حذف برنامه ویژه'}).count(),0)
+              assert.equal(writes.length,0)
               assert.ok((await p.locator('.target-card').first().innerText()).includes('۱۰۰'))
-              await p.reload({waitUntil:'domcontentloaded'});await p.locator('.day-special-list .special-row').waitFor()
-              await p.getByRole('button',{name:'ویرایش برنامه ویژه'}).click();await p.getByLabel('تعداد برنامه اختصاصی').fill('250');await p.getByRole('button',{name:'ذخیره ویرایش روز'}).click()
-              await p.waitForFunction(()=>document.querySelector('.day-special-list')?.innerText.includes('۲۵۰'))
-              assert.equal(writes.length,2);assert.equal(writes[1].rows[0].quantity,250)
-              p.once('dialog',d=>d.accept());await p.getByRole('button',{name:'حذف برنامه ویژه'}).click();await p.locator('.day-special-list').waitFor({state:'detached'})
-              assert.equal(writes.length,3);assert.deepEqual(writes[2].rows,[])
               const dims=await p.evaluate(()=>[document.documentElement.clientWidth,document.documentElement.scrollWidth]);assert.ok(dims[1]<=dims[0]+1)
-              await ctx.close();console.log('Verified synthetic manager special CRUD at '+width)
+              await ctx.close();console.log('Verified synthetic calendar target link at '+width)
             }
             const {ctx,p,writes}=await context(375,false);await p.locator('.day-special-list .special-row').waitFor()
             assert.equal(await p.getByRole('combobox',{name:/جستجوی کالای تولیدی/}).count(),0)
             assert.equal(await p.getByRole('button',{name:'ویرایش برنامه ویژه'}).count(),0)
             assert.equal(await p.getByRole('button',{name:'حذف برنامه ویژه'}).count(),0)
-            assert.equal(writes.length,0);await ctx.close()
+            assert.equal(await p.getByRole('link',{name:'ثبت و تغییر اهداف',exact:true}).count(),0);assert.equal(writes.length,0);await ctx.close()
             console.log('Verified workshop readonly saved day plan')
           }finally{await b.close()}
           JS
