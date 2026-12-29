@@ -49,7 +49,11 @@ const assert=require('node:assert/strict'),http=require('node:http'),fs=require(
   assert.equal(await page.locator('form').count(),0)
   await page.locator('#lock').click();assert.equal(await page.locator('#result').isVisible(),false)
   try{const response=await page.goto(root+'/api/planning/saba-report-history');assert.fail('Private API unexpectedly responded '+response?.status())}catch(e){assert.match(String(e),/ERR_INTERNET_DISCONNECTED|ERR_FAILED|ERR_ABORTED/)}
-  await c.setOffline(false);await page.goto(root+'/production');assert.match(await page.locator('h1').innerText(),/LIVE PRIVATE PAGE/)
+  await c.setOffline(false)
+  // Chromium network emulation can take a moment to propagate to the service worker.
+  // Retry a real navigation until connectivity has returned, then require the live response.
+  let recovered='';for(let attempt=0;attempt<10;attempt++){await page.goto(root+'/production');recovered=await page.locator('h1').innerText();if(recovered.includes('LIVE PRIVATE PAGE'))break;await page.waitForTimeout(300)}
+  assert.match(recovered,/LIVE PRIVATE PAGE/)
   deny=true;const response=await page.goto(root+'/production/reports');assert.equal(response.status(),403);assert.match(await page.locator('h1').innerText(),/DENIED/)
   deny=false;await page.goto(root+'/production')
   await page.evaluate(async()=>{const m=await import('/saba-saved-production-v1.mjs');m.clearSavedViews()})
