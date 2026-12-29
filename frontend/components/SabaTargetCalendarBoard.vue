@@ -5,7 +5,6 @@ import {targetGrid,targetBalance,targetKey,assignmentKey,totalsByUnit,changeTarg
 import {statusSnapshotRows} from '../shared/saba-status-filter.mjs'
 import {normalizeProductName} from '../shared/product-name-search.mjs'
 import SabaSelectedDayProduction from './SabaSelectedDayProduction.vue'
-import SabaSavedViewControls from './SabaSavedViewControls.vue'
 const props=defineProps({month:String,shop:String,allowedShops:Array,statusSnapshot:Object,allocationMode:{type:Boolean,default:false},catalog:Array,disabled:Boolean,visible:{type:Boolean,default:true}})
 const emit=defineEmits(['loaded','dirty'])
 const state=ref(null),rows=ref([]),busy=ref(false),saving=ref(false),error=ref(''),notice=ref(''),query=ref(''),selected=ref(''),quantity=ref(null),date=ref(''),editing=ref(null),drag=ref(null),hover=ref(''),expanded=ref('')
@@ -129,7 +128,6 @@ useVisibleLiveRefresh(async()=>{if(!mayRead())return;const id=epoch,revision=sta
   <p v-if="busy" role="status">در حال دریافت هدف‌ها…</p>
   <p v-if="error" class="alert" role="alert">{{error}}</p><p v-if="notice" class="notice" role="status">{{notice}}</p>
   <template v-if="state&&!busy">
-   <SabaSavedViewControls kind="plan" :source="state" :allowed="allowedShops||[String(shop)]" :disabled="saving"/>
    <p v-if="!canManage" class="notice">برنامه ذخیره‌شده کارگاه؛ فقط مشاهده.</p>
    <p v-if="state.stale||invalidUpcoming.length||stats.some(s=>s.over)" class="alert">هدف یا روزهای کاری تغییر کرده‌اند؛ قبل از ذخیره، تخصیص‌های ناسازگار را اصلاح کنید. چیزی خودکار حذف نشده است.</p>
    <p v-if="state.receiptIssue" class="notice">بخشی از ثبت‌های تولید در دسترس نیست؛ مقدار واقعی ممکن است بیشتر باشد.</p><p v-if="state.proposedTargets?.length" class="notice">هدف ذخیره‌شده برای این ماه نداریم؛ برنامه پیشنهادی از سابقه همان کالا در ماه‌های قبل نمایش داده می‌شود و هنوز قابل تخصیص نیست.</p><p v-if="advisory?.drape" class="small-note">اولویت شان: {{fa(advisory.drape.evidence.daily)}} عدد در روز از {{fa(advisory.drape.evidence.days)}} روز کاری ثبت‌شده {{advisory.drape.evidence.month}} · تا پایان دهه اول {{fa(advisory.drape.firstDecade)}} · پس از آن {{fa(advisory.drape.spill)}}. کارهای دیگر موازی‌اند؛ ظرفیت مشترک تأیید نشده است.</p><p v-if="advisory?.conflict" class="alert">برخی تخصیص‌های دستی از مانده یا برآورد ظرفیت بیشترند؛ پیشنهاد اضافی برای آن‌ها لحاظ نشده است.</p><p v-if="state.catalogIssue" class="notice">وضعیت فعال کالاها در دسترس نیست؛ تخصیص‌ها فقط برنامه‌ای هستند.</p>
