@@ -3,7 +3,7 @@ import {readOperatorBom} from '../../utils/saba-operator-bom.js'
 import {tehranToday} from '../../../shared/saba-survey.mjs'
 import {workingReportDay,reportVersion} from '../../../shared/saba-operator-report.mjs'
 import {schema,indexSql} from '../../../shared/saba-public-daily.mjs'
-import {publicOperatorCatalog,parsePublicOperatorReport} from '../../../shared/saba-public-operator-report.mjs'
+import {publicOperatorCatalog,parsePublicOperatorReport,publicConsumptionProposal} from '../../../shared/saba-public-operator-report.mjs'
 import {issuePublicReportToken,verifyPublicReportToken,publicReportRate} from '../../utils/saba-public-report-security.js'
 const fail=(statusCode,message)=>{throw createError({statusCode,message})}
 const shops=['1','2']
@@ -32,10 +32,17 @@ export default defineEventHandler(async event=>{
   const declared=getRequestHeader(event,'content-length');if(declared&&(!/^\d+$/.test(declared)||Number(declared)>40960))fail(413,'گزارش بیش از حد بزرگ است.')
   const raw=await readRawBody(event,false);if(!raw||raw.length<2||raw.length>40960||declared&&Number(declared)!==raw.length)fail(413,'اندازه گزارش معتبر نیست.')
   let body;try{body=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(raw))}catch{fail(400,'گزارش معتبر نیست.')}
-  if(!body||Object.keys(body).sort().join('|')!=='report|token|website'||body.website!==''||!shops.includes(body.report?.shop))fail(400,'گزارش معتبر نیست.')
-  const shop=body.report.shop
+  const isProposal=body&&Object.keys(body).sort().join('|')==='proposal|token|website'
+  if(!body||(!isProposal&&Object.keys(body).sort().join('|')!=='report|token|website')||body.website!==''||!shops.includes((isProposal?body.proposal:body.report)?.shop))fail(400,'گزارش معتبر نیست.')
+  const shop=(isProposal?body.proposal:body.report).shop
   if(!verifyPublicReportToken(secret(shop),body.token,shop,today,now))fail(403,'فرم منقضی یا نامعتبر است؛ دوباره روز را انتخاب کنید.')
   const daysClosed=await closed(shop);if(!workingReportDay(today,daysClosed))fail(409,'امروز روز کاری این کارگاه نیست.')
+  if(isProposal){
+   if(!await publicReportRate(db,secret(shop),'proposal-'+shop,ip,now,24))fail(429,'لطفاً مقدار واقعی را دستی وارد کنید.')
+   const result=publicConsumptionProposal(body.proposal,{snapshot:await readOperatorBom(db),shop})
+   if(!result)fail(400,'محصول و مقدار معتبر لازم است.')
+   return result
+  }
   const snapshot=await readOperatorBom(db),data=parsePublicOperatorReport(body.report,{snapshot,shop,today,closed:daysClosed})
   if(!data)fail(400,'محصول، مرحله و مقادیر گزارش را بررسی کنید.')
   const {id,...report}=data,submitterScope='public-workshop-'+shop,payload=JSON.stringify({...report,submittedBy:null,submittedVia:'public-form',submitterScope})
