@@ -28,7 +28,7 @@ async function apply(){
 onMounted(()=>load())
 </script>
 <template>
- <main class="review-shell" dir="rtl"><h1>بررسی گزارش‌های روزانه تولید</h1><p>گزارش‌ها را اینجا تأیید یا رد کنید. تأیید، فقط تولید واقعی است؛ سفارش و انبار تغییر نمی‌کنند.</p>
+ <main class="review-shell" dir="rtl"><h1>بررسی گزارش‌های روزانه تولید</h1><p>گزارش‌های ارسالی در این صفحه بررسی می‌شوند. تأیید مدیر تولید واقعی را تأیید می‌کند، نه سفارش مشتری یا تغییر موجودی انبار.</p>
  <div class="scope"><label>کارگاه<select v-model="shop" :disabled="saving"><option value="1">کارگاه ۱</option><option value="2">کارگاه ۲</option></select></label><label>تاریخ شمسی<input v-model="date" :disabled="saving" dir="ltr"></label><button type="button" :disabled="loading||saving" @click="load()">دریافت گزارش‌ها</button></div>
  <p v-if="loading" role="status">در حال دریافت…</p><p v-if="notice" role="status" class="ok">{{notice}}</p><p v-if="error" role="alert" class="error">{{error}}</p>
  <template v-if="data"><p v-if="data.truncated||data.invalid" class="error">بخشی از گزارش‌ها نیازمند بررسی جداگانه است.</p><p v-if="!data.reports.length">برای این کارگاه و تاریخ گزارش ثبت نشده است.</p>

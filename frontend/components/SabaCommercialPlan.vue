@@ -52,7 +52,7 @@ async function pdf(){if(!plan.value?.ready)return;const win=window.open('','_bla
    <p v-if="!plan.targets?.length">سفارش تأییدشده با موعد این ماه ثبت نشده است.</p>
    <div v-for="r in plan.targets" :key="r.code+'|'+r.unit" class="entry"><span>{{r.name}}</span><b>{{f(r.quantity)}} {{r.unit}}</b></div>
    <template v-if="plan.backlog?.length"><h4>اصل سفارش ماه‌های قبل (پیش از کسر تخصیص)</h4><div v-for="r in plan.backlog" :key="r.code+'|'+r.unit" class="entry"><span>{{r.name}}</span><b>{{f(r.quantity)}} {{r.unit}}</b></div></template>
-   <h4>هدف پیشنهادی درخواست‌های خرید سایت</h4>
+   <h4>هدف پیشنهادی از درخواست‌های خرید سایت (ماه ثبت)</h4>
    <p v-if="!storefront?.known" class="warn">درخواست‌های خرید سایت در دسترس نیستند؛ هدف نامعلوم است.</p>
    <template v-else>
     <p v-if="storefront.unmatched" class="warn">{{f(storefront.unmatched)}} کالا باید تطبیق داده شود؛ هنوز در هدف نیامده است.</p>

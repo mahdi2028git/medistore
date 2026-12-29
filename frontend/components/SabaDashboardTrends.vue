@@ -29,7 +29,7 @@ const periodLabel=d=>period.value==='daily'?fa(Number(d.period.slice(-2))):d.per
    <label>مرحله و واحد<select v-model="kind"><option value="all">همه مراحل (نمودار جداگانه)</option><option v-for="c in choices" :key="c.key" :value="c.key">{{c.label}}</option></select></label>
    <label>بازه نمودار<select v-model="period"><option value="daily">روزانه · ماه {{state.month}}</option><option value="monthly">ماهانه · دوره‌های دارای ثبت</option></select></label>
   </div>
-  <p class="trend-note">روزانه: ماه انتخابی. ماهانه: ماه‌های کامل ثبت‌شده. کمترین ثبت به معنی کمترین ظرفیت نیست؛ نبود رسید هم تولید صفر نیست.</p>
+  <p class="trend-note">روزانه: ماه انتخاب‌شده در ابتدای داشبورد. ماهانه: ماه‌های ثبت‌شده؛ ماه جاری هنوز کامل نیست و در اوج/کف ماهانه لحاظ نمی‌شود. کمترین وصول ثبت‌شده، کف ظرفیت نیست. روز یا ماه فاقد رسید به معنی تولید صفر نیست.</p>
   <div class="legend"><span><i class="legend-high"></i> بیشترین ثبت</span><span><i class="legend-low"></i> کمترین ثبت</span><span><i class="legend-missing"></i> فاقد ثبت</span><span><i class="legend-open"></i> دوره جاری</span></div>
   <article v-for="w in cards" :key="w.shop" class="trend-shop">
    <h3>کارگاه {{fa(Number(w.shop))}}</h3>
@@ -57,7 +57,7 @@ const periodLabel=d=>period.value==='daily'?fa(Number(d.period.slice(-2))):d.per
       <p v-if="period==='daily'&&detail(w,s).outage" class="observed">در گزارش تأییدشده همین کارگاه، بیشترین مدت قطعی برق ثبت‌شده: {{fa(detail(w,s).outage.maximumMinutes)}} دقیقه ({{fa(detail(w,s).outage.reports)}} گزارش؛ جمع نشده).</p>
       <p v-else-if="period==='daily'">گزارش تأییدشده قطعی برق برای این روز {{w.outagePartial?'در پوشش فعلی کامل نیست':'یافت نشد'}}.</p>
       <p v-if="period==='monthly'&&detail(w,s).quantity!=null" class="observed">{{detail(w,s).outageReportedDays?fa(detail(w,s).outagePositiveDays)+' روز با قطعی برق از '+fa(detail(w,s).outageReportedDays)+' روز دارای گزارش تأییدشده':(w.outagePartial?'پوشش گزارش تأییدشده قطعی برق ناقص است.':'گزارش تأییدشده قطعی برق در این ماه یافت نشد.')}}</p>
-      <p class="unknown">علت افزایش یا کاهش تولید هنوز معلوم نیست. اطلاعات بالا فقط سوابق ثبت‌شده‌اند.</p>
+      <p class="unknown">دلیل قطعی اوج یا کف، از جمله وضعیت دستگاه، مواد یا نیروی انسانی، از اطلاعات موجود اثبات نشده است. موارد بالا فقط زمینه ثبت‌شده‌اند.</p>
      </div>
     </article>
    </div>

@@ -40,7 +40,7 @@ function setMonth(event){const x=solar(digits(event.target.value).trim()+'/01');
   <section class="selected-summary"><div><bdi dir="ltr">{{fa(selected)}}</bdi><p>{{known?(picked?.closed?'تعطیل':'روز کاری'):'روز نامشخص'}}</p></div><a v-if="known&&picked&&!picked.closed" :href="'/production/workshop-report?workshop='+workshop+'&date='+encodeURIComponent(selected)">ثبت گزارش تولید</a></section>
   <section class="summary-block"><h3>محصولات تولیدی</h3><div v-if="dayTotals.length" class="cards"><article v-for="r in dayTotals" :key="r.stage+'|'+r.unit"><h4>{{stageLabels[r.stage]||stageLabels.other}}</h4><span>تعداد ثبت‌شده</span><strong>{{number(r.quantity)}} {{r.unit}}</strong></article></div><p v-else>هنوز گزارش نداریم.</p></section>
   <section class="summary-block"><label class="period-selector">وضعیت بر اساس<select v-model="statusScope"><option value="month">ماه</option><option value="1">دهه اول</option><option value="2">دهه دوم</option><option value="3">دهه سوم</option></select></label><h3>{{periodTitle}}</h3><div v-if="periodTotals.length" class="cards"><article v-for="r in periodTotals" :key="r.stage+'|'+r.unit"><h4>{{stageLabels[r.stage]||stageLabels.other}}</h4><span>تعداد ثبت‌شده</span><strong>{{number(r.quantity)}} {{r.unit}}</strong></article></div><p v-else>هنوز گزارش نداریم.</p></section>
-  <p class="snapshot-note">سوابق عمومی تا {{fa(publicCalendarSnapshot.asOf)}}. گزارش‌های تازه هنوز در این صفحه نیستند.</p>
+  <p class="snapshot-note">سوابق عمومی تا {{fa(publicCalendarSnapshot.asOf)}}. گزارش‌های جدید در این نما هنوز دریافت نشده‌اند.</p>
  </section>
 </template>
 <style scoped>
