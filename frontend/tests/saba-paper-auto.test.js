@@ -1,7 +1,7 @@
 
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {analyzePaperIntake,nativePaperCandidate,structuredPaperText,visiblePaperTable,nativeConflict} from '../shared/saba-paper-auto.mjs'
+import {analyzePaperIntake,nativePaperCandidate,structuredPaperText,visiblePaperTable,nativeConflict,validPaperMeta} from '../shared/saba-paper-auto.mjs'
 import {readNativeReport,verifyNativeForApproval} from '../shared/saba-operator-report-review.mjs'
 import {DatabaseSync} from 'node:sqlite'
 import {readFileSync} from 'node:fs'
@@ -12,11 +12,14 @@ const row=(q,net,waste)=>({nameRaw:g.name,codeRaw:g.code,quantityRaw:String(q),u
 const page=(rows,date=today)=>({page:1,dateRaw:date,date,shop:'1',stage:'cut',rawText:'متن اصلی آزمایشی؛ بدون ثبت واقعی',rows,uncertainty:[]})
 const id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
 test('two actual paper lots preserve source amounts, separately compute supplier shortfalls and waste',()=>{
- const p=page([row(3657,5851.1,1),row(3728,5964.8,1)],'1405/10/07'),meta={power:0,station:'11',lots:[{row:0,laidLengthMeters:9.6,laidCount:609.5,supplierShortfallMeters:149,rollCount:3,rollLengthMeters:2000},{row:1,laidLengthMeters:9.6,laidCount:621.3,supplierShortfallMeters:35.2,rollCount:3,rollLengthMeters:2000}]}
+ const p=page([row(3657,5851.1,1),row(3728,5964.8,1)],'1405/10/07'),meta={power:0,station:'11',lots:[{row:0,laidLengthMeters:9.6,laidCount:609.5,rollCount:3,rollLengthMeters:2000,closedWithoutRemainder:true},{row:1,laidLengthMeters:9.6,laidCount:621+1/3,rollCount:3,rollLengthMeters:2000,closedWithoutRemainder:true}]}
  const a=analyzePaperIntake(p,snapshot,meta,today)
  assert.equal(a.calculations.rows[0].laidMeters,5851.2)
  assert.equal(a.calculations.rows[0].materials[0].net,5851.1)
- assert.equal(a.calculations.rows[0].lot.supplierShortfallMeters,149)
+ assert.equal(a.calculations.rows[0].rollVariance.shortfallMeters,147.9)
+ assert.equal(a.calculations.rows[1].laidMeters,5964.8)
+ assert.equal(a.calculations.rows[1].rollVariance.shortfallMeters,34.2)
+ assert.deepEqual(a.calculations.rollVariance,{nominalMeters:12000,grossMeters:11817.9,unaccountedMeters:182.1,shortfallMeters:182.1})
  assert.equal(a.calculations.totals[0].quantity,7385)
  assert.equal(a.calculations.totals[0].net,11815.9)
  assert.equal(a.calculations.totals[0].waste,2)
@@ -27,6 +30,20 @@ test('two actual paper lots preserve source amounts, separately compute supplier
  assert.ok(a.reasons.some(r=>r.includes('چند سری')))
  assert.equal(nativePaperCandidate(a,meta,snapshot,today,[],id),null)
  const confirmed=nativePaperCandidate(a,meta,snapshot,today,[],id,{confirmed:true});assert.ok(confirmed);assert.equal(confirmed.date,'1405/10/07');assert.equal(confirmed.rows[0].good,7385);assert.equal(confirmed.rows[0].materials[0].gross,11817.9);assert.equal(confirmed.rows[0].rollCount,6)
+})
+test('nominal roll difference stays unconfirmed if rolls are open, actual waste not inferred',()=>{
+ const p=page([row(3657,5851.1,1)]),base={row:0,laidLengthMeters:9.6,laidCount:609.5,rollCount:3,rollLengthMeters:2000}
+ let a=analyzePaperIntake(p,snapshot,{power:0,station:'11',lots:[{...base,supplierShortfallMeters:149}]},today)
+ assert.equal(a.calculations.rows[0].rollVariance.unaccountedMeters,147.9)
+ assert.equal(a.calculations.rows[0].rollVariance.shortfallMeters,null)
+ assert.equal(a.calculations.totals[0].waste,1)
+ a=analyzePaperIntake(p,snapshot,{power:0,station:'11',lots:[{...base,reusableRemainderMeters:147.9}]},today)
+ assert.equal(a.calculations.rows[0].rollVariance.varianceMeters,0);assert.equal(a.calculations.rollVariance.shortfallMeters,null)
+ const missing=row(100,160,1);missing.materials[0].waste=null
+ a=analyzePaperIntake(page([missing]),snapshot,{power:0,station:'11',lots:[base]},today)
+ assert.equal(a.calculations.rows[0].rollVariance.grossMeters,null);assert.equal(a.calculations.rollVariance,null)
+ assert.equal(validPaperMeta({lots:[{...base,closedWithoutRemainder:'true'}]}),false)
+ assert.equal(validPaperMeta({lots:[{...base,closedWithoutRemainder:true,reusableRemainderMeters:10}]}),false)
 })
 test('unambiguous exact structured report produces native pending candidate, missing actuals or conflicting name do not',()=>{
  const p=page([row(100,160,1)]),meta={power:0,station:'11',rollCount:1,rollLengthMeters:2000}
@@ -81,3 +98,4 @@ test('database predicate prevents another report for the same day, workshop and 
  assert.equal(add('e','1405/10/07','1','2040027'),1)
  db.close()
 })
+

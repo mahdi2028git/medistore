@@ -4,6 +4,7 @@ import {reportCatalog,expectedQuantity,parseOperatorReport} from './saba-operato
 import {validPaperPage} from './saba-paper-reports.mjs'
 import {csvOrSheetPaste} from './saba-commercial-manager-inputs.mjs'
 import {solar,digits} from './saba-survey.mjs'
+import {rollVariance,sumRollVariances} from './saba-roll-variance.mjs'
 
 const f=n=>Math.round(n*1e6)/1e6
 const eq=(a,b)=>Math.abs(a-b)<1e-6
@@ -26,7 +27,7 @@ export function validPaperMeta(meta){
  if(meta.station!==undefined&&!['11','12','13','13-W2','21','22','31','32','33','41'].includes(meta.station))return false
  if(meta.rollCount!==undefined&&(!Number.isSafeInteger(meta.rollCount)||meta.rollCount<1||meta.rollCount>1e6))return false
  if(meta.rollLengthMeters!==undefined&&(!num(meta.rollLengthMeters)||meta.rollLengthMeters<=0))return false
- if(meta.lots!==undefined&&(!Array.isArray(meta.lots)||meta.lots.length>40||meta.lots.some(x=>!x||typeof x!=='object'||Array.isArray(x)||Object.keys(x).some(k=>!['row','laidLengthMeters','laidCount','supplierShortfallMeters','rollCount','rollLengthMeters'].includes(k))||!Number.isInteger(x.row)||x.row<0||x.row>=40||Object.entries(x).some(([k,v])=>k!=='row'&&!num(v)))))return false
+ if(meta.lots!==undefined&&(!Array.isArray(meta.lots)||meta.lots.length>40||meta.lots.some(x=>!x||typeof x!=='object'||Array.isArray(x)||Object.keys(x).some(k=>!['row','laidLengthMeters','laidCount','supplierShortfallMeters','rollCount','rollLengthMeters','closedWithoutRemainder','reusableRemainderMeters'].includes(k))||!Number.isInteger(x.row)||x.row<0||x.row>=40||Object.entries(x).some(([k,v])=>k==='closedWithoutRemainder'?typeof v!=='boolean':k!=='row'&&!num(v))||x.closedWithoutRemainder===true&&num(x.reusableRemainderMeters)&&x.reusableRemainderMeters>0)))return false
  return true
 }
 // Review source quantities, not a reconstruction from nominal roll length.
@@ -57,7 +58,15 @@ export function analyzePaperIntake(page,snapshot,meta={},today){
   if(!single)need('مصرف واقعی یا فرمول دقیق ردیف '+(index+1)+' کامل و یکتا نیست.')
   mapped.push({...r,code:g.code,materials:mats})
   const lot=lotMap.get(index),calc={row:index+1,code:g.code,quantity:r.quantity,unit:r.unit,suggestedUnit,materials:[]}
-  if(lot){calc.lot={...lot};if(num(lot.laidLengthMeters)&&num(lot.laidCount)){calc.laidMeters=f(lot.laidLengthMeters*lot.laidCount);const m=mats.filter(m=>m.unit==='متر');if(m.length===1&&num(m[0].net)&&!eq(calc.laidMeters,m[0].net))need('اختلاف طول قد و مصرف نوشته‌شده در ردیف '+(index+1)+'.')}}
+  if(lot&&page.stage==='cut'){
+   calc.lot={...lot}
+   const metre=mats.filter(m=>m.unit==='متر')
+   if(metre.length===1){
+    const variance=rollVariance(lot,metre[0].net,metre[0].waste);calc.rollVariance=variance
+    if(variance.laidMeters!==null){calc.laidMeters=variance.laidMeters;if(num(metre[0].net)&&!eq(variance.laidMeters,metre[0].net))need('اختلاف طول قد و مصرف نوشته‌شده در ردیف '+(index+1)+'.')}
+    if(variance.overageMeters!==null)need('متراژ مصرف و باقی‌مانده از متراژ اسمی طاقه در ردیف '+(index+1)+' بیشتر است.')
+   }
+  }
   if(single){
    const {choice:c,variant:v}=single;calc.formula={key:v.key,outputQuantity:v.outputQuantity}
    for(const a of mats){const m=v.materials.find(m=>m.code===a.code),expected=expectedQuantity(r.quantity,v.outputQuantity,m.quantity)
@@ -76,13 +85,13 @@ export function analyzePaperIntake(page,snapshot,meta={},today){
  const totalCalcs=[...totals.values()].map(x=>({...x,gross:f(x.net+x.waste),orderEquivalent:f((x.net+x.waste)/x.coefficient),wasteEquivalent:f(x.waste/x.coefficient)}))
  if(new Set(native.map(r=>r.station+'|'+r.stage+'|'+r.productCode)).size!==native.length)need('چند سری از یک کالا وجود دارد؛ جمع و جزئیات باید بازبینی شوند.')
  if(!Number.isSafeInteger(meta?.power))need('مدت قطعی برق در فرم مشخص نیست.')
- return {page:{...page,rows:mapped},reasons:uniq(reasons).slice(0,50),calculations:{rows:calcs,totals:totalCalcs},nativeRows:native}
+ return {page:{...page,rows:mapped},reasons:uniq(reasons).slice(0,50),calculations:{rows:calcs,totals:totalCalcs,rollVariance:page.stage==='cut'&&calcs.length===page.rows.length?sumRollVariances(calcs.map(c=>c.rollVariance)):null},nativeRows:native}
 }
 export function nativePaperCandidate(analysis,meta,snapshot,today,closed,id,{confirmed=false}={}){
  if(!analysis||!analysis.page.shop||!analysis.nativeRows.length||analysis.nativeRows.length!==analysis.page.rows.length)return null
  const history=analysis.page.date!==today
  if(history&&(!confirmed||analysis.page.stage!=='cut'||!analysis.page.date||analysis.page.date>today))return null
- const reviewWarning=r=>/^اختلاف طول قد و مصرف نوشته‌شده|^مصرف نوشته‌شده با مقدار فرمول|^چند سری از یک کالا/.test(r)
+ const reviewWarning=r=>/^اختلاف طول قد و مصرف نوشته‌شده|^مصرف نوشته‌شده با مقدار فرمول|^چند سری از یک کالا|^متراژ مصرف و باقی‌مانده/.test(r)
  if(analysis.reasons.some(r=>!confirmed||!reviewWarning(r)))return null
  let rows=analysis.nativeRows
  if(new Set(rows.map(r=>r.station+'|'+r.stage+'|'+r.productCode)).size!==rows.length){
@@ -171,3 +180,4 @@ export const nativeConflict=` AND NOT EXISTS (SELECT 1 FROM saba_daily_inbox i,j
 export const reviewAttemptSchema=`CREATE TABLE IF NOT EXISTS saba_paper_auto_review_attempt_v1(
  attempt_id TEXT PRIMARY KEY,source_sha TEXT NOT NULL,page INTEGER NOT NULL,actor TEXT NOT NULL,
  received INTEGER NOT NULL,previous_analysis TEXT NOT NULL,reviewed_analysis TEXT NOT NULL)`
+
