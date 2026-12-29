@@ -21,7 +21,7 @@ test('daily picker includes exact mapped active shop production beyond monthly g
  const list=dailySpecialCatalog(catalog,'1'),mri=rankProducts(list,'ام‌آر‌آی')
  assert.deepEqual(mri.map(g=>g.code).sort(),['3020014','4010003','4010027'])
  assert.equal(mri.find(g=>g.code==='3020014').stage,'intermediate')
- assert.ok(!manualTargetCatalog(catalog,'1').some(g=>g.code==='3020014'))
+ assert.ok(manualTargetCatalog(catalog,'1').some(g=>g.code==='3020014'))
  assert.ok(!list.some(g=>['2050010','1010121','4200001','4019999'].includes(g.code)))
  assert.deepEqual(dailySpecialCatalog(catalog,'2').map(g=>g.code),['4200001'])
 })

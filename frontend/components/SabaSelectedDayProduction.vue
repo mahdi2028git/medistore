@@ -11,7 +11,7 @@ const fa=n=>n==null?'نیازمند بررسی':new Intl.NumberFormat('fa-IR',{m
 const kindTotals=computed(()=>productionKindTotals(data.value?.actual??[]))
 const stages={cut:'برش',intermediate:'دوخت / مرحله میانی',packing:'دوخت / بسته‌بندی',finished:'محصول نهایی',other:'سایر مراحل'}
 const sourceLabels={receipt:'در سپیدار هم ثبت شده',order:'در سپیدار هم ثبت شده (سفارش تولید)',mixed:'در سپیدار هم ثبت شده؛ بخشی با رسید'}
-const labels={pending:'در انتظار تأیید',registered:'ثبت‌شده، تأیید نشده',unknown:'نیازمند بررسی',paperPending:'گزارش در انتظار تأیید',paperChecked:'بازخوانی‌شده؛ هنوز در آمار نیست'}
+const labels={pending:'ثبت‌شده توسط کارگاه',registered:'ثبت‌شده',unknown:'ثبت‌شده؛ اطلاعات نیازمند تکمیل',paperPending:'ثبت‌شده؛ اطلاعات نیازمند تکمیل',paperChecked:'ثبت‌شده'}
 watch(()=>props.shop,v=>filter.value=v)
 async function load(background=false){
  if(import.meta.server)return
@@ -35,7 +35,7 @@ useVisibleLiveRefresh(async()=>{await load(true);return !error.value},{enabled:(
     <p v-if="data.partial" class="caution">بخشی از گزارش‌ها نیازمند بررسی است.</p>
     <p v-if="!data.actual.length">تولید ثبت‌شده‌ای برای این روز پیدا نشد.</p>
     <div v-else class="actual-list"><div v-if="kindTotals.length" class="kind-totals" aria-label="نوع محصولات تولیدشده"><span v-for="k in kindTotals" :key="k.label+k.unit"><b>{{k.label}}</b> {{fa(k.quantity)}} {{k.unit}}</span></div><article v-for="(r,i) in data.actual" :key="i" class="actual-row"><div><strong>{{r.name}}</strong><small>{{r.code}} · {{stages[r.stage]||stages.other}} · {{productionProductKind(r)}} · کارگاه {{fa(Number(r.shop))}}</small><span v-if="r.sepidarStatus" :class="['registered-badge','sepidar-'+r.sepidarStatus]">{{paperStatusLabel[r.sepidarStatus]}}</span><span v-else-if="r.registrationEvidence" class="registered-badge">{{sourceLabels[r.registrationEvidence]}}</span><small v-if="r.registrationMismatch" class="caution">مقدار سفارش و رسید متفاوت است؛ مقدار رسید نمایش داده شده.</small></div><b>{{fa(r.quantity)}} <span v-if="r.quantity!=null">{{r.unit}}</span></b></article></div>
-    <div v-if="data.pending.length" class="pending-list"><h4>گزارش‌های در انتظار تأیید</h4><article v-for="(r,i) in data.pending" :key="i" class="actual-row"><div><strong>{{r.name}}</strong><small>{{r.code}} · {{stages[r.stage]||stages.other}} · کارگاه {{fa(Number(r.shop))}} · {{labels[r.status]}}</small></div><b>{{fa(r.quantity)}} <span v-if="r.quantity!=null">{{r.unit}}</span></b></article><small>این موارد در تولید ثبت‌شده شمرده نشده‌اند.</small></div>
+    <div v-if="data.pending.length" class="pending-list"><h4>گزارش‌های ثبت‌شده کارگاه</h4><article v-for="(r,i) in data.pending" :key="i" class="actual-row"><div><strong>{{r.name}}</strong><small>{{r.code}} · {{stages[r.stage]||stages.other}} · کارگاه {{fa(Number(r.shop))}} · {{labels[r.status]}}</small></div><b>{{fa(r.quantity)}} <span v-if="r.quantity!=null">{{r.unit}}</span></b></article><small>این گزارش‌ها در آمار قطعی دوباره جمع نشده‌اند.</small></div>
    </template>
   </template>
  </section>

@@ -15,6 +15,7 @@ export function paperHistoryProjection(records,scope,filter={}){
    const precision=date?'day':bucket?'month':'unknown',month=(date??bucket)?.slice(0,7)??null
    if(filter.month&&filter.month!==month)continue
    if(!Array.isArray(p.rows)||!['pending','checked'].includes(r.status)||!Number.isInteger(r.page))throw Error()
+   if(p.duplicateEvidence?.countAgain===false)continue
    const reg=paperRegistration(p,r)
    const rows=p.rows.map((x,i)=>({sepidarStatus:reg.rows[i]?.status??'review',dailyConfirmed:reg.rows[i]?.confirmed===true,code:safeText(x.code),name:safeText(x.nameRaw),quantity:qty(x.quantity,x.quantityRaw),unit:safeText(x.unit??x.unitRaw),materials:(x.materials??[]).map(m=>({code:safeText(m.code),name:safeText(m.nameRaw),net:qty(m.net,m.netRaw),waste:qty(m.waste,m.wasteRaw),unit:safeText(m.unit??m.unitRaw)}))}))
    reports.push({sepidarStatus:reg.sepidarStatus,dailyConfirmed:reg.dailyConfirmed,id:r.source_sha+':'+r.page,shop,date:date??bucket,month,precision,dateRaw:safeText(p.dateRaw),stage:allowedStages.has(p.stage)?p.stage:null,status:r.status,source:'paper',page:r.page,rows,uncertain:r.status!=='checked'||(p.uncertainty?.length??0)>0,productionEffect:false,...(scope.manager?{sourceSha256:r.source_sha,sourceName:safeText(r.source_name)}:{})})

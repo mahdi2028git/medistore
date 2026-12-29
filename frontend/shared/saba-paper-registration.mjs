@@ -25,14 +25,15 @@ export function paperRegistration(p,record={}){
  const kinds=new Set(rows.map(r=>r.status))
  return {rows,dailyConfirmed:rows.some(r=>r.confirmed),sepidarStatus:kinds.size===1?[...kinds][0]:'review'}
 }
-export const paperStatusLabel={registered:'در سپیدار هم ثبت شده',missing:'ثبت‌نشده در سپیدار',review:'وضعیت سپیدار نیازمند بررسی'}
-const stageFor=(p,r)=>p.stage==='cut'?'cut':p.stage==='pack'?'finished':p.stage==='work'?'intermediate':'other'
+export const paperStatusLabel={registered:'در سپیدار هم ثبت شده',missing:'در سپیدار ثبت نشده',review:'وضعیت سپیدار نیازمند بررسی'}
+const stageFor=(p,r)=>p.operationOnly||r.operationOnly?'other':p.stage==='cut'?'cut':p.stage==='pack'?'finished':p.stage==='work'?'intermediate':'other'
 const groupKey=r=>[r.shop,r.code,r.unit,r.stage].join('|')
 export function paperDailyProduction(records,date,shop,normalizeDate,activeAsOf,existing=[]){
  const actual=[],pendingRecords=[],group=new Map(),existingByKey=new Map(existing.map(r=>[groupKey(r),r]));let partial=false
  for(const raw of records??[]){
   let p;try{p=JSON.parse(raw.effective_payload)}catch{pendingRecords.push(raw);partial=true;continue}
   if(normalizeDate(p.date)!==date||String(p.shop)!==shop||!Array.isArray(p.rows)){pendingRecords.push(raw);continue}
+  if(p.duplicateEvidence?.countAgain===false)continue
   const reviewed=paperRegistration(p,{active_as_of:activeAsOf})
   const left=[]
   for(const [i,x] of p.rows.entries()){
