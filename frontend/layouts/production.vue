@@ -1,4 +1,5 @@
 <script setup>
+import OwnerEnrollmentNotice from '../components/OwnerEnrollmentNotice.vue'
 import SabaManagerNav from '../components/SabaManagerNav.vue'
 import {clearOperatorDrafts} from '../shared/saba-operator-draft.mjs'
 import {leaveProductionSession} from '../shared/saba-production-logout.mjs'
@@ -33,7 +34,7 @@ onBeforeUnmount(()=>{scope.value=empty();window.removeEventListener('pageshow',r
 </script>
 <template>
  <div class="production-layout" dir="rtl">
-  <header v-if="scope?.allowed?.length||scope?.manager" class="production-navigation"><div class="production-heading"><div class="production-brand">تولیدیار صبا</div><button type="button" class="production-logout" :disabled="leaving" @click="signOut">{{leaving?'در حال خروج…':'خروج از حساب'}}</button></div><p v-if="leaveError" role="alert" class="logout-error">{{leaveError}}</p><SabaManagerNav v-if="!legacyApp" :scope="scope" compact/></header>
+  <header v-if="scope?.allowed?.length||scope?.manager" class="production-navigation"><div class="production-heading"><div class="production-brand">تولیدیار صبا</div><button type="button" class="production-logout" :disabled="leaving" @click="signOut">{{leaving?'در حال خروج…':'خروج از حساب'}}</button></div><p v-if="leaveError" role="alert" class="logout-error">{{leaveError}}</p><OwnerEnrollmentNotice v-if="scope.admin&&!legacyApp"/><SabaManagerNav v-if="!legacyApp" :scope="scope" compact/></header>
   <slot v-if="!signedOut"/><p v-else role="status" class="signed-out">از حساب خارج شدید.</p>
   <footer v-if="!legacyApp&&(scope?.allowed?.length||scope?.manager)" class="production-navigation production-footer"><SabaManagerNav :scope="scope" compact mode="footer"/></footer>
  </div>
