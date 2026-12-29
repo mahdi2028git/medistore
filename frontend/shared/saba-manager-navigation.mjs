@@ -6,7 +6,7 @@ export function sabaManagerGroups(scope){
  return [
   {title:'تولید',items:[
    link('سفارش‌های تولید','/production/evidence?kind=order-bom','▤'),link('تقویم کارگاه ۱','/production?workshop=1','▦'),link('تقویم کارگاه ۲','/production?workshop=2','▦'),
-   link('تعیین هدف','/production/targets','◎'),link('ظرفیت ساعتی','/production/hourly-capacity','◷'),link('ظرفیت تولید کالاها','/production/set-capacity','▥'),link('تنظیمات برنامه','/production/settings','⚙')
+   link('تعیین هدف','/production/targets','◎'),link('ظرفیت ساعتی','/production/hourly-capacity','◷'),link('ظرفیت تولید مدل‌ها','/production/set-capacity','▥'),link('تنظیمات برنامه','/production/settings','⚙')
   ]},
   {title:'گزارش‌ها',items:[link('ثبت و بررسی گزارش','/production/reports','▤'),link('مستندات تولید','/production/evidence','▤'),...(admin?[link('ظرفیت و منابع','/production/capacity-report','▥'),link('برنامه ماهانه تفصیلی','/production/capacity-survey?monthly=1','▦')]:[link('عملکرد واقعی','/production/review','▥')])]},
   {title:'هزینه و سفارش',items:[link('هزینه و زمان','/production/cost','▤'),...(admin?[link('سفارش مشتریان','/production/orders','▤')]:[])]},
