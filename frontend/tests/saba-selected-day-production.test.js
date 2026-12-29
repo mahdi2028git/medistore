@@ -28,7 +28,7 @@ test('one scoped selected-date component on both private calendar modes, all-wor
  const read=p=>readFileSync(new URL(p,import.meta.url),'utf8'),s=read('../components/SabaSelectedDayProduction.vue'),{descriptor,errors}=parse(s);assert.deepEqual(errors,[]);const script=compileScript(descriptor,{id:'day'});assert.deepEqual(compileTemplate({source:descriptor.template.content,filename:'SabaSelectedDayProduction.vue',id:'day',compilerOptions:{bindingMetadata:script.bindings}}).errors,[])
  assert.match(read('../components/SabaTargetCalendarBoard.vue'),/<SabaSelectedDayProduction v-if="activeDay"/)
  assert.match(read('../components/SabaOrderPlan.vue'),/<SabaSelectedDayProduction v-if="!settingsMode&&day&&allowedShops\?\.length"/)
- const api=read('../server/api/planning/saba-selected-day-production.get.js');assert.match(api,/await requireInternalProduction\(event\)/);assert.match(api,/shop==='all'&&shops.length!==2/);assert.match(api,/receipt_date=\?/);assert.doesNotMatch(read('../components/SabaPublicReportCalendars.vue'),/SabaSelectedDayProduction/)
+ const api=read('../server/api/planning/saba-selected-day-production.get.js');assert.match(api,/await requireInternalProduction\(event\)/);assert.match(api,/shop==='all'&&shops.length!==2/);assert.match(api,/readProductionReceipts\(db,names,w,date,date,1000,today\)/);assert.doesNotMatch(read('../components/SabaPublicReportCalendars.vue'),/SabaSelectedDayProduction/)
 })
 
 test('paper effective checked transcription stays advisory, normalizes exact date, no raw text/materials leakage',()=>{
@@ -36,3 +36,4 @@ test('paper effective checked transcription stays advisory, normalizes exact dat
  assert.equal(rows.pending.length,2);assert.equal(rows.pending[0].status,'paperPending');assert.equal(rows.pending[0].quantity,50);assert.equal(rows.pending[1].status,'paperChecked');assert.equal(rows.pending[1].quantity,null);assert.ok(!JSON.stringify(rows).includes('خصوصی'))
  const api=readFileSync(new URL('../server/api/planning/saba-selected-day-production.get.js',import.meta.url),'utf8');assert.match(api,/COALESCE\(o.display_payload,i.checked_payload,i.original_payload\)/);assert.match(api,/COALESCE\(o.state,'active'\)='active'/);assert.match(api,/replace\(json_extract\(p,'\$\.date'\),'-','\/'\)=\?/);assert.match(api,/saba_paper_report_inbox_v1/)
 })
+
