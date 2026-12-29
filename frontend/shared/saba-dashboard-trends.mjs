@@ -1,7 +1,7 @@
 import {solar} from './saba-survey.mjs'
 import {monthDays} from './saba-period.mjs'
 import {isPlanningHoliday} from './saba-order-plan.mjs'
-const stages=new Set(['cut','set','finished'])
+const stages=new Set(['cut','set','finished','intermediate'])
 const fmtDay=(month,n)=>month+'/'+String(n).padStart(2,'0')
 function extremes(rows){
  const valid=rows.filter(r=>Number.isFinite(r.quantity)&&!r.inProgress)
