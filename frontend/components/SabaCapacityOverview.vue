@@ -11,10 +11,11 @@ const stageTitle=s=>({cut:'برش ثبت‌شده',set:'ست نهایی',finishe
 const stageTone=s=>({cut:'blue',set:'violet',finished:'green'}[s]??'blue')
 const stageIcon=s=>({cut:'✂',set:'▦',finished:'✓'}[s]??'•')
 const stageKey=r=>r.stage+'|'+r.unit
+const dashboardFamily=p=>p.stage==='cut'?productionProductKind({...p,stage:'other',code:'',name:String(p.name??'').replace(/برش/g,'')}) : productionProductKind(p)
 const familyKey=r=>r.family+'|'+stageKey(r)
 const plural={برش:'برش‌ها',ست:'ست‌ها',گان:'گان‌ها',شان:'شان‌ها',ملحفه:'ملحفه‌ها',روبالشی:'روبالشی‌ها',کیف:'کیف‌ها','لباس پارچه‌ای':'لباس‌های پارچه‌ای',کلاه:'کلاه‌ها',شلوار:'شلوارها','سایر محصولات':'سایر محصولات'}
-const familyLabel=r=>(r.stage==='intermediate'?'نیمه‌ساخته · ':'')+(plural[r.family]??r.family)
-function familyMetrics(workshops){const map=new Map();for(const w of workshops??[])for(const p of w.products??[]){if(!Number.isFinite(p.total)||p.total<0||!p.unit)continue;const family=productionProductKind(p),k=familyKey({...p,family}),g=map.get(k)??{family,stage:p.stage,unit:p.unit,total:0,codes:new Set()};g.total+=p.total;g.codes.add(p.code);map.set(k,g)}return [...map.values()].map(({codes,...g})=>({...g,productCount:codes.size})).sort((a,b)=>(a.family==='برش'?-1:b.family==='برش'?1:a.family.localeCompare(b.family,'fa'))||a.stage.localeCompare(b.stage))}
+const familyLabel=r=>(r.stage==='intermediate'?'نیمه‌ساخته · ':r.stage==='cut'?'برش · ':'')+(plural[r.family]??r.family)
+function familyMetrics(workshops){const map=new Map();for(const w of workshops??[])for(const p of w.products??[]){if(!Number.isFinite(p.total)||p.total<0||!p.unit)continue;const family=dashboardFamily(p),k=familyKey({...p,family}),g=map.get(k)??{family,stage:p.stage,unit:p.unit,total:0,codes:new Set()};g.total+=p.total;g.codes.add(p.code);map.set(k,g)}return [...map.values()].map(({codes,...g})=>({...g,productCount:codes.size})).sort((a,b)=>(a.family==='برش'?-1:b.family==='برش'?1:a.family.localeCompare(b.family,'fa'))||a.stage.localeCompare(b.stage))}
 const monthFamilies=computed(()=>familyMetrics(state.value?.workshops))
 const allFamilies=computed(()=>familyMetrics(state.value?.overall?.workshops))
 const stageFamilies=rows=>['cut','intermediate','finished','set'].flatMap(stage=>{const items=rows.filter(r=>r.stage===stage);return items.length?[{stage,items}]:[]})
@@ -40,7 +41,7 @@ const productGroups=computed(()=>{
   for(const p of w.products??[]){
    if(productStage.value!=='all'&&p.stage!==productStage.value)continue
    if(q&&!normalize(p.name+' '+p.code).includes(q))continue
-   const family=productionProductKind(p),key=familyKey({...p,family})
+   const family=dashboardFamily(p),key=familyKey({...p,family})
    if(!groups.has(key))groups.set(key,{family,stage:p.stage,unit:p.unit,items:[]})
    groups.get(key).items.push({...p,shop:w.shop})
   }
@@ -48,7 +49,7 @@ const productGroups=computed(()=>{
  return [...groups.values()].map(g=>({...g,total:g.items.reduce((n,p)=>n+p.total,0),items:g.items.sort((a,b)=>b.total-a.total||String(a.code).localeCompare(String(b.code))),max:Math.max(1,...g.items.map(p=>p.total))})).sort((a,b)=>a.stage.localeCompare(b.stage)||a.unit.localeCompare(b.unit))
 })
 const overallDates=computed(()=>{
- const rows=state.value?.overall?.rows??[],first=rows.map(r=>r.first).filter(Boolean).sort()[0],last=rows.map(r=>r.last).filter(Boolean).sort().at(-1)
+ const rows=state.value?.overall?.rows??[],first=state.value?.overall?.first??rows.map(r=>r.first).filter(Boolean).sort()[0],last=state.value?.overall?.last??rows.map(r=>r.last).filter(Boolean).sort().at(-1)
  return first&&last?first+' تا '+last:'بازه ثبت‌شده در دسترس نیست'
 })
 function shopTotal(w,r){return w.rows?.find(x=>stageKey(x)===stageKey(r))?.total??null}
@@ -80,20 +81,20 @@ useVisibleLiveRefresh(async()=>{await load();return !error.value},{enabled:()=>!
 </script>
 <template>
  <section class="capacity-overview" dir="rtl" aria-labelledby="capacity-graph-title">
-  <header class="overview-hero"><div><p class="eyebrow"><span class="live-dot"></span> گزارش مدیریتی صبا</p><h2 id="capacity-graph-title">آمار تولید ماهانه</h2><p>آمار کالاها و مقایسه کارگاه‌ها برای ماه انتخابی. پیش‌فرض: ماه جاری.</p></div><a href="/production" class="calendar-link">تقویم تولید <span aria-hidden="true">‹</span></a></header>
+  <header class="overview-hero"><div><p class="eyebrow"><span class="live-dot"></span> گزارش مدیریتی صبا</p><h2 id="capacity-graph-title">آمار تولید ماهانه</h2><p>تولید واقعی ثبت‌شده، به تفکیک گروه کالا و کارگاه.</p></div><a href="/production" class="calendar-link">تقویم تولید <span aria-hidden="true">‹</span></a></header>
   <header class="month-head"><div><p class="eyebrow dark">گزارش تفکیکی</p><h3>انتخاب ماه و عملکرد کارگاه‌ها</h3></div><form @submit.prevent="load"><label>ماه شمسی <select v-model="month" :disabled="busy" @change="load"><option v-for="m in months" :key="m" :value="m">{{monthLabel(m)}}</option></select></label></form></header>
   <p v-if="busy" role="status" class="notice-line">در حال دریافت اطلاعات…</p><p v-else-if="error" role="alert" class="warning">{{error}}</p>
   <template v-else-if="state"><p class="period">ماه {{monthLabel(state.month)}} · آخرین تاریخ بررسی {{state.today}}. روز بدون رسید به معنی تولید صفر نیست.</p>
-   <div class="summary-label"><strong>آمار {{monthLabel(state.month)}}</strong><span>بازهٔ انتخاب‌شده</span></div>
-   <div v-if="state.monthly?.partial" class="warning">بخشی از اطلاعات این ماه کامل نیست.</div>
+   <div class="summary-label"><strong>آمار {{monthLabel(state.month)}}</strong><span>فرم‌ها و سپیدار، بدون شمارش دوباره</span></div>
+   <div v-if="state.workshops.some(w=>w.productionPartial)" class="warning">بخشی از داده‌ها کامل یا منطبق نیست؛ مقادیر معتبر یک بار محاسبه شده‌اند.</div>
    <section v-for="stage in monthFamilyStages" :key="stage.stage" class="family-section"><h3>{{stageTitle(stage.stage)}}</h3><div class="overview-metrics">
     <article v-for="r in stage.items" :key="familyKey(r)" class="hero-metric" :class="stageTone(r.stage)"><div class="metric-heading"><span class="metric-symbol" aria-hidden="true">{{stageIcon(r.stage)}}</span><span>{{familyLabel(r)}}</span></div><div class="metric-number"><strong>{{fa(r.total)}}</strong><span>{{r.unit}}</span></div><small>{{fa(r.productCount)}} قلم کالا</small></article>
    </div></section>
    <section class="product-section" aria-labelledby="product-graph-title">
-    <header class="product-head"><div><h3 id="product-graph-title">نمودار کالاهای ماه {{monthLabel(state.month)}}</h3><small>بر اساس مقدار واقعی رسیدها، به تفکیک مرحله و واحد.</small></div>
+    <header class="product-head"><div><h3 id="product-graph-title">نمودار کالاهای ماه {{monthLabel(state.month)}}</h3><small>ثبت‌های تولید کارگاه و سپیدار، با تفکیک مرحله و واحد.</small></div>
      <div class="product-filters"><label>کارگاه<select v-model="productShop"><option value="all">همه کارگاه‌ها</option><option v-for="w in state.workshops" :key="w.shop" :value="w.shop">کارگاه {{fa(Number(w.shop))}}</option></select></label><label>مرحله<select v-model="productStage"><option value="all">همه مراحل</option><option value="cut">برش</option><option value="set">ست نهایی</option><option value="finished">محصول کامل</option><option value="intermediate">نیمه‌ساخته</option></select></label><label>جستجوی کالا<input v-model="productSearch" placeholder="نام یا کد کالا"></label></div>
     </header>
-    <p v-if="!productGroups.length" class="empty-chart">کالایی با رسید معتبر در این فیلتر یافت نشد.</p>
+    <p v-if="!productGroups.length" class="empty-chart">تولید ثبت‌شده‌ای برای این فیلتر یافت نشد.</p>
     <div v-else class="product-chart-grid">
      <article v-for="g in productGroups" :key="familyKey(g)" class="product-group" :class="stageTone(g.stage)">
       <h4><span class="stage-icon" aria-hidden="true">{{stageIcon(g.stage)}}</span>{{familyLabel(g)}} <small>{{fa(g.total)}} {{g.unit}} · {{fa(g.items.length)}} ردیف</small></h4>
@@ -112,7 +113,7 @@ useVisibleLiveRefresh(async()=>{await load();return !error.value},{enabled:()=>!
      <div v-for="s in w.stages||[]" :key="stageKey(s)" class="stage-card" :class="stageTone(s.stage)">
       <div class="stage-heading"><div><span class="stage-icon" aria-hidden="true">{{stageIcon(s.stage)}}</span> {{stageTitle(s.stage)}}</div><strong>{{fa(s.total)}} <small>{{s.unit}}</small></strong></div>
       <div class="stage-kpis"><div><small>روز دارای رسید</small><b>{{fa(s.recordedDays)}}</b></div><div><small>میانگین روز ثبت‌شده</small><b>{{fa(s.total/s.recordedDays)}}</b></div><div><small>تنوع کالا</small><b>{{fa(s.productCount)}}</b></div></div>
-      <div class="chart-label"><strong>روند روزانه</strong><small>مقیاس مستقل برای {{s.unit}}</small></div>
+      <div class="chart-label"><strong>روند روزانه رسیدهای انبار</strong><small>مقیاس مستقل برای {{s.unit}}</small></div>
       <div class="daily-chart" role="img" :aria-label="stageTitle(s.stage)+' کارگاه '+fa(Number(w.shop))+'؛ '+fa(s.total)+' '+s.unit">
        <div v-for="d in daySlots(s)" :key="d.day" class="day-column" :title="fa(d.day)+' روز ماه: '+(d.quantity==null?'فاقد رسید':fa(d.quantity)+' '+s.unit)">
         <div class="bar-slot"><span v-if="d.quantity!=null" class="daily-bar" :style="{height:d.height}" :class="{zero:d.quantity===0}"></span></div>
@@ -135,7 +136,7 @@ useVisibleLiveRefresh(async()=>{await load();return !error.value},{enabled:()=>!
   </template>
   <div v-if="state?.overall" class="all-panel all-bottom">
    <div class="summary-label"><strong>آمار کلی تمام دوره‌های ثبت‌شده</strong><span>{{overallDates}}</span></div>
-   <div v-if="state.overall.partial" class="warning" role="status">اطلاعات ناقص است؛ فقط رسیدهای معتبر موجود محاسبه شده‌اند.</div>
+   <div v-if="state.overall.productionPartial" class="warning" role="status">بخشی از داده‌ها ناقص است؛ فقط ثبت‌های معتبر محاسبه شده‌اند.</div>
    <section v-for="stage in allFamilyStages" :key="stage.stage" class="family-section"><h3>{{stageTitle(stage.stage)}}</h3><div class="overview-metrics">
     <article v-for="r in stage.items" :key="familyKey(r)" class="hero-metric" :class="stageTone(r.stage)"><div class="metric-heading"><span class="metric-symbol" aria-hidden="true">{{stageIcon(r.stage)}}</span><span>{{familyLabel(r)}}</span></div><div class="metric-number"><strong>{{fa(r.total)}}</strong><span>{{r.unit}}</span></div><small>{{fa(r.productCount)}} قلم کالا</small></article>
    </div></section>
