@@ -3,7 +3,7 @@ import {alignTrendMonths} from '../shared/saba-dashboard-trends.mjs'
 const props=defineProps({state:{type:Object,required:true}})
 const shop=ref('all'),kind=ref('all'),period=ref('daily'),selected=ref({})
 const fa=v=>v==null?'—':new Intl.NumberFormat('fa-IR',{maximumFractionDigits:2}).format(v)
-const stageTitle=s=>({cut:'برش',set:'ست نهایی',finished:'محصول نهایی'}[s]??s)
+const stageTitle=s=>({cut:'برش',set:'ست نهایی',finished:'محصول تکی'}[s]??s)
 const stageTone=s=>({cut:'blue',set:'purple',finished:'teal'}[s]??'blue')
 const key=s=>s.stage+'|'+s.unit
 const choices=computed(()=>[...new Map((props.state.workshops??[]).flatMap(w=>(w.trend??[]).map(s=>[key(s),{key:key(s),label:stageTitle(s.stage)+' · '+s.unit}]))).values()])
@@ -52,7 +52,7 @@ const periodLabel=d=>period.value==='daily'?fa(Number(d.period.slice(-2))):d.per
      </div>
      <div v-if="detail(w,s)" class="detail">
       <strong>{{detail(w,s).period}} · {{detail(w,s).quantity==null?'فاقد رسید':fa(detail(w,s).quantity)+' '+s.unit}}</strong>
-      <template v-if="detail(w,s).quantity!=null"><p>{{fa(detail(w,s).recordedDays)}} روز ثبت‌شده · {{fa(detail(w,s).productCount)}} کالای متفاوت</p><p v-if="detail(w,s).topProduct">ترکیب تولید: بیشترین مقدار ثبت‌شده برای {{detail(w,s).topProduct.name}} ({{fa(detail(w,s).topProduct.quantity)}} {{s.unit}})</p></template>
+      <template v-if="detail(w,s).quantity!=null"><p>{{fa(detail(w,s).recordedDays)}} روز ثبت‌شده · {{fa(detail(w,s).productCount)}} کالای متفاوت</p><p v-if="detail(w,s).topProduct">مدل با بیشترین تولید: {{detail(w,s).topProduct.name}} ({{fa(detail(w,s).topProduct.quantity)}} {{s.unit}})</p><p v-else>مدل دارای بیشترین تولید در این بازه مشخص نیست.</p></template>
       <p v-if="period==='daily'&&detail(w,s).calendarClosed">این روز تعطیل بوده است؛ علت مقدار تولید هنوز قطعی نیست.</p>
       <p v-if="period==='daily'&&detail(w,s).outage" class="observed">در گزارش تأییدشده همین کارگاه، بیشترین مدت قطعی برق ثبت‌شده: {{fa(detail(w,s).outage.maximumMinutes)}} دقیقه ({{fa(detail(w,s).outage.reports)}} گزارش؛ جمع نشده).</p>
       <p v-else-if="period==='daily'">گزارش تأییدشده قطعی برق برای این روز {{w.outagePartial?'در پوشش فعلی کامل نیست':'یافت نشد'}}.</p>

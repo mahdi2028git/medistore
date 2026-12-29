@@ -49,3 +49,5 @@ test('trend component compiles and uses separate workshop scope, responsive acce
  assert.match(c,/shop=ref\('all'\)/);assert.match(c,/v-model="period"/);assert.match(c,/دلیل قطعی اوج یا کف/)
  assert.match(c,/فاقد رسید به معنی تولید صفر نیست/);assert.match(c,/@media\(max-width:480px\)/)
 })
+
+test('monthly trend includes actual highest-volume model by accumulated quantity',()=>{const rows=[{code:'a',stage:'finished',unit:'عدد',days:[{date:'1405/10/01',quantity:8},{date:'1405/10/02',quantity:8}]},{code:'b',stage:'finished',unit:'عدد',days:[{date:'1405/10/01',quantity:10}]}];const m=dashboardTrendSeries(rows,new Map([['a','گان'],['b','شان']]),'1405/10','1405/10/03')[0].monthly[0];assert.deepEqual(m.topProduct,{name:'گان',quantity:16});assert.equal(m.productCount,2)})
