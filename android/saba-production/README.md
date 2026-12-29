@@ -1,0 +1,2 @@
+# توليديار Android
+Standalone production shell, package ir.saba.production. Launches https://meditoos.ir/production directly, uses the current site for all access and data, no embedded credentials or private data. Existing ir.saba.workshop app and storefront APKs remain unchanged. The main-branch CI assembles and signs using the existing Saba Android signing configuration, verifies the APK, and publishes only the new production APK to its dedicated database tables. Existing site access rules apply inside the app. Android file picker supports report attachment uploads.

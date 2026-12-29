@@ -39,7 +39,11 @@ onMounted(loadPlanner)
   </section>
   <SabaMonthly v-else :catalog="[]" :snapshot="{jobs:[]}" :account="null" :initial-shop="workshop" :initial-month="initialMonth" :standalone="true" :allowed-shops="access.allowed" :status-snapshot="access.snapshot" :public-snapshot="access.snapshot"/>
  </main>
+ <footer class="production-download" dir="rtl">
+  <a href="/downloads/production.apk" download="saba-production.apk">دانلود اپ اندروید تولیدیار</a>
+ </footer>
 </template>
 <style scoped>
 .prod{max-width:760px;margin:0 auto;padding:1rem .75rem 3rem;font-family:system-ui,Tahoma,sans-serif;background:#f7f8fa;min-height:100vh;box-sizing:border-box}.prod.wide{width:100%;max-width:1680px;padding-inline:clamp(8px,2vw,28px)}.prod button{margin:8px;min-height:44px;padding:8px 12px}.prod a{color:#17665b}
+.production-download{display:flex;justify-content:center;padding:16px 12px 32px;background:#f7f8fa}.production-download a{background:#087b75;color:#fff;text-decoration:none;padding:12px 20px;font-weight:700;border-radius:12px;text-align:center;min-height:44px;box-sizing:border-box}.production-download a:focus-visible{outline:2px solid #087b75;outline-offset:3px}
 </style>
