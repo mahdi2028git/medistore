@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {reportSheetRows,parseReportComparison,compareProductionReport,sourceStage,websiteStage} from '../shared/saba-report-upload.mjs'
+import {reportSheetRows,reportPdfPositionedRows,parseReportComparison,compareProductionReport,sourceStage,websiteStage} from '../shared/saba-report-upload.mjs'
 const today='1405/10/08',catalog=[{code:'2040027',name:'برش گان بیمار (MRI) آبی نفتی 25 گرم',unit:'عدد'},{code:'2040026',name:'برش گان بیمار تک صورتی 38 گرم',unit:'عدد'},{code:'2130018',name:'برش شان 150*150 آبی روشن تک لایه 50 گرم',unit:'عدد'}]
 const row={name:catalog[0].name,code:null,quantity:2475,unit:'عدد'}
 const report=(rows=[row])=>parseReportComparison({date:'1405/10/06',shop:'1',stage:'cut',rows},today)
@@ -44,4 +44,14 @@ test('source stage classification preserves workshop and intermediate/final dist
 test('actual production on Sepidar order is independent from requested quantity and receipt',()=>{
  const r=compareProductionReport(report(),catalog,{...src([], [order]),actualOrders:[{...receipt,requested:2500,quantity:2475}]})[0]
  assert.equal(r.actualOrder.status,'exact');assert.equal(r.order.status,'different');assert.equal(r.receipt.status,'not-found')
+})
+
+test('positioned PDF table recovers split names, explicit metadata above header',()=>{
+ const lines=[
+  {items:[{x:500,s:'تاریخ: ۱۴۰۵/۱۰/۰۶'},{x:300,s:'کارگاه: ۱'},{x:100,s:'مرحله: برش'}]},
+  {items:[{x:500,s:'نام کالا'},{x:250,s:'تعداد'},{x:100,s:'واحد'}]},
+  {items:[{x:520,s:'برش گان'},{x:480,s:'بیمار MRI'},{x:250,s:'2475'},{x:100,s:'عدد'}]}
+ ]
+ const parsed=reportSheetRows(reportPdfPositionedRows(lines))
+ assert.deepEqual(parsed,{date:'1405/10/06',shop:'1',stage:'cut',rows:[{name:'برش گان بیمار MRI',code:'',quantity:2475,unit:'عدد'}]})
 })
