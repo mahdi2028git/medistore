@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; object-src 'none'">
+<meta name="robots" content="noindex,nofollow">
+<title>تولیدیار | نسخه ذخیره‌شده</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#163d39;background:#f2f7f6;font:16px/1.85 Tahoma,Arial,sans-serif}main{max-width:980px;margin:auto;padding:16px}header{background:#123d4c;color:#fff;padding:18px;border-radius:12px}h1{font-size:23px;margin:0}h2{font-size:20px;margin-top:8px}section{margin:12px 0;padding:16px;border:1px solid #d5e5e0;border-radius:12px;background:white}button,input,select{font:inherit;padding:9px 13px;border:1px solid #9dbbb5;border-radius:9px;min-height:44px;background:white;color:#163d39}button{cursor:pointer}button.primary{background:#087d79;color:white;border:0}button[disabled]{opacity:.5;cursor:default}input{width:min(100%,400px)}label{display:block;font-weight:bold}.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}a{color:#17665b;text-decoration:underline}header a{color:white}p{margin:8px 0}.notice{color:#7b5108;background:#fff8df;border:1px solid #e8d6a1;padding:10px;border-radius:8px}.status{min-height:1.6em}.row{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;padding:10px 0;border-top:1px solid #e3ebe9}.row small{display:block;color:#546a68}.group{border:1px solid #dbe8e4;padding:12px;border-radius:10px;margin-bottom:12px}.group h3{margin:0 0 8px}details{margin-top:5px}summary{cursor:pointer;font-size:14px}.muted{color:#516762}.badge{display:inline-block;background:#d6ede8;color:#175d53;padding:3px 8px;border-radius:20px;font-size:13px}[hidden]{display:none!important}
+</style>
+<main>
+<header><h1>تولیدیار</h1><p>نسخه ذخیره‌شده · فقط مشاهده</p></header>
+<section class="notice"><strong>این اطلاعات لحظه‌ای نیستند.</strong><p>تنها نسخه‌ای را می‌بینید که قبلاً روی همین دستگاه ذخیره کرده‌اید. ثبت تولید، ویرایش یا ارسال اطلاعات در این صفحه امکان‌پذیر نیست.</p></section>
+<section>
+<h2>باز کردن نسخه ذخیره‌شده</h2>
+<label for="kind">بخش</label><select id="kind"><option value="plan">برنامه تولید</option><option value="reports">گزارش‌های ثبت‌شده</option></select>
+<p id="availability" class="muted" role="status"></p>
+<label for="phrase">رمز نسخه ذخیره‌شده</label><input id="phrase" type="password" maxlength="256" autocomplete="off" spellcheck="false">
+<div class="actions"><button id="unlock" class="primary" type="button">باز کردن</button><button id="lock" type="button">قفل کردن</button></div>
+<p id="message" class="status" role="status"></p>
+</section>
+<section id="result" hidden aria-live="polite"></section>
+<section><h2>بازگشت به تولیدیار</h2><p><a href="/production">برنامه تولید</a> · <a href="/production/reports">گزارش‌های ثبت‌شده</a></p><p class="muted">پس از برقرار شدن اتصال، صفحه اصلی تازه بارگذاری خواهد شد. هیچ داده‌ای از این نسخه ارسال نمی‌شود.</p><button id="erase" type="button">حذف نسخه‌های ذخیره‌شده از این دستگاه</button></section>
+</main>
+<script type="module" src="/saba-saved-viewer-v1.mjs"></script>
+</html>

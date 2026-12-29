@@ -1,6 +1,17 @@
 // Refresh the improved inline name-search offline shell on install, preserving existing cache data.
 const CACHE='meditoos-public-offline-v1';
 const FALLBACK='/offline';
+// Production only: immutable, non-private shell. The opt-in device copy
+// caches these public files; private HTML, API responses and auth data are
+// never written to CacheStorage.
+const SAVED_VIEW_CACHE='saba-saved-view-shell-v1';
+const SAVED_VIEW_HTML='/saba-saved-production.html';
+const SAVED_VIEW_ASSETS=new Set([SAVED_VIEW_HTML,'/saba-saved-production-v1.mjs','/saba-saved-viewer-v1.mjs']);
+const SAVED_VIEW_ROUTES=new Set(['/production','/dashboard/production','/production/reports','/surveys']);
+self.addEventListener('message',event=>{
+ if(event.data?.type==='saba-saved-view-version')event.ports?.[0]?.postMessage({savedView:1});
+});
+
 // A failed or slow public asset must not pin existing browsers to the old worker.
 const WARMUP_LIMIT_MS=3000;
 async function warmPublicCache(cache,signal){
@@ -24,6 +35,25 @@ self.addEventListener('install',event=>event.waitUntil((async()=>{
 })()));
 self.addEventListener('activate',event=>event.waitUntil(self.clients.claim()));
 self.addEventListener('fetch',event=>{const r=event.request,u=new URL(r.url);if(r.method!=='GET'||u.origin!==self.location.origin)return;
+
+ // Network first for exactly the two read-only production views and their
+ // aliases; never serve a saved copy in place of a live 401/403 or redirect.
+ if(r.mode==='navigate'&&SAVED_VIEW_ROUTES.has(u.pathname.replace(/\/+$/,''))){
+  event.respondWith((async()=>{
+   try{return await fetch(r,{cache:'no-store'})}catch{
+    let cached;try{cached=await caches.match(SAVED_VIEW_HTML,{cacheName:SAVED_VIEW_CACHE})}catch{}
+    return cached||new Response('<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><h1>نسخه ذخیره‌شده موجود نیست</h1><p>پس از برقرار شدن اتصال، می‌توانید نسخه رمزدار را برای مشاهده بعدی ذخیره کنید.</p><a href="/production">تلاش دوباره</a></html>',{status:503,headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}});
+   }
+  })());
+  return;
+ }
+ // Only static viewer assets are accessible from the separate shell cache.
+ if(!u.search&&SAVED_VIEW_ASSETS.has(u.pathname)){
+  event.respondWith((async()=>{
+   if(r.cache!=='reload'){try{const cached=await caches.match(u.pathname,{cacheName:SAVED_VIEW_CACHE});if(cached)return cached}catch{}}
+   return fetch(r,{credentials:'omit'});
+  })());return;
+ }
  if(u.pathname==='/api/products'&&!u.search){
   const key='/api/products';
   const cache=Promise.resolve().then(()=>caches.open(CACHE)).catch(()=>null);

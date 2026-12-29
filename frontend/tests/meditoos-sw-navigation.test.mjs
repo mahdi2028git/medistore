@@ -4,10 +4,10 @@ import {readFileSync} from 'node:fs'
 import {runInNewContext} from 'node:vm'
 
 const sw=readFileSync(new URL('../public/meditoos-sw.js',import.meta.url),'utf8')
-function sandbox(online,{network=()=>{throw new Error('Offline')}, hasCache=true, expires=false}={}){
+function sandbox(online,{network=()=>{throw new Error('Offline')}, hasCache=true, hasSaved=true, expires=false}={}){
   const origin='https://meditoos.ir', events={}
-  const fallback=new Response('offline page',{status:200})
-  runInNewContext(sw,{URL,Response,AbortController,setTimeout:expires?()=>{throw new Error('Navigation must not impose an artificial deadline')}:setTimeout,clearTimeout,caches:{match:path=>Promise.resolve(hasCache&&path==='/offline'?fallback:undefined)},
+  const fallback=new Response('offline page',{status:200}),savedView=new Response('saved view',{status:200})
+  runInNewContext(sw,{URL,Response,AbortController,setTimeout:expires?()=>{throw new Error('Navigation must not impose an artificial deadline')}:setTimeout,clearTimeout,caches:{match:path=>Promise.resolve(hasCache&&path==='/offline'?fallback.clone():hasSaved&&path==='/saba-saved-production.html'?savedView.clone():undefined)},
     self:{location:{origin},navigator:{onLine:online},addEventListener:(type,fn)=>{events[type]=fn}},
     fetch:network})
   return (path,mode='navigate',method='GET')=>{
@@ -26,7 +26,7 @@ test('actual offline home can still open the cached public fallback',async()=>{
 })
 test('offline worker does not intercept admin, authentication, customer data or survey writes',()=>{
   const send=sandbox(false)
-  for(const path of ['/dashboard','/dashboard/imed-manager','/login','/api/orders','/surveys?workshop=1','/production','/production/targets','/production/workshop-report?workshop=1','/production/calculator/'])assert.equal(send(path),undefined)
+  for(const path of ['/dashboard','/dashboard/imed-manager','/login','/api/orders','/production/register','/production/targets','/production/workshop-report?workshop=1','/production/calculator/'])assert.equal(send(path),undefined)
   assert.equal(send('/api/saba-daily-inbox','cors','POST'),undefined)
   assert.equal(send('https://example.test/'),undefined)
 })
@@ -148,4 +148,18 @@ test('warm catalog retains bounded background refresh when a copy exists',async(
  assert.equal(await (await c.response).text(),'["saved"]')
  assert.equal(c.hasTimer(8000),true)
  c.tick(8000);await c.background;assert.equal(signal.aborted,true)
+})
+
+test('saved production navigation is network first, only exact viewers fall back on genuine connection failure',async()=>{
+ const offline=sandbox(false)
+ for(const route of ['/production','/production?workshop=1','/dashboard/production/','/production/reports?month=all','/surveys?workshop=1'])assert.equal(await (await offline(route)).text(),'saved view')
+ const returned=await sandbox(false,{network:()=>Promise.resolve(new Response('live private response',{status:200}))})('/production/reports')
+ assert.equal(await returned.text(),'live private response')
+ const refused=await sandbox(false,{network:()=>Promise.resolve(new Response('access denied',{status:403}))})('/production/reports')
+ assert.equal(refused.status,403);assert.equal(await refused.text(),'access denied')
+ assert.equal(offline('/production/workshop-report'),undefined)
+ assert.equal(offline('/api/planning/saba-report-history','cors'),undefined)
+ assert.equal(offline('/production/reports','navigate','POST'),undefined)
+ const empty=await sandbox(false,{hasSaved:false})('/production')
+ assert.equal(empty.status,503);assert.match(await empty.text(),/نسخه ذخیره‌شده موجود نیست/)
 })
