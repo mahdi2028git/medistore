@@ -3,7 +3,6 @@ definePageMeta({layout:'production',path:'/production/reports',alias:['/surveys'
 import {computed,ref} from 'vue'
 import SabaOwnerReportEditor from '../components/SabaOwnerReportEditor.vue'
 import SabaReportUploadCompare from '../components/SabaReportUploadCompare.vue'
-import SabaSavedViewControls from '../components/SabaSavedViewControls.vue'
 import {groupWorkshopReports} from '../shared/saba-report-day-groups.mjs'
 import {paperStatusLabel} from '../shared/saba-paper-registration.mjs'
 const route=useRoute(),endpoint='/api/planning/saba-report-history'
@@ -18,24 +17,6 @@ const stages={cut:'برش',work:'دوخت',pack:'بسته‌بندی'}
 const monthNames=['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور','مهر','آبان','آذر','دی','بهمن','اسفند']
 const months=computed(()=>{let [y,m]=initial.today.split('/').map(Number);return Array.from({length:24},()=>{const value=y+'/'+String(m).padStart(2,'0'),label=monthNames[m-1]+' '+fa(y);if(--m===0){m=12;y--}return{value,label}})})
 async function refresh(reset=true){reportEpoch++;if(reset)page.value=1;ownerTarget.value=null;approveSelected.value=null;approveConfirm.value=false;loading.value=true;error.value='';try{data.value=await $fetch(endpoint,{query:{month:month.value,page:page.value,filter:filter.value,...(shop.value?{workshop:shop.value}:{})},cache:'no-store',retry:0});page.value=data.value.page??1}catch{error.value='گزارش‌ها دریافت نشد؛ دوباره تلاش کنید.';data.value={...data.value,reports:[]}}finally{loading.value=false}}
-// Explicit device-copy action: fetch only the current selected scope, bounded
-// to the first ten pages. It never writes/reviews a production report.
-async function savedReportSource(){
- const selection={month:month.value,shop:shop.value,filter:filter.value}
- if(selection.filter!=='visible'||loading.value)throw Error('scope')
- const readPage=async n=>$fetch(endpoint,{query:{month:selection.month,page:n,filter:'visible',...(selection.shop?{workshop:selection.shop}:{})},cache:'no-store',retry:0})
- const first=await readPage(1)
- if(first.month!==selection.month||first.page!==1||first.filter!=='visible'||!Array.isArray(first.allowed)||!Array.isArray(first.reports)||!Number.isSafeInteger(first.pageCount)||first.pageCount<1)throw Error('scope')
- const last=Math.min(10,first.pageCount),reports=[...first.reports]
- let partial=!!(first.truncated||first.invalid)
- for(let n=2;n<=last;n++){
-  const p=await readPage(n)
-  if(p.month!==first.month||p.page!==n||p.pageCount!==first.pageCount||p.filter!=='visible'||p.today!==first.today||JSON.stringify(p.allowed)!==JSON.stringify(first.allowed)||!Array.isArray(p.reports))throw Error('scope')
-  reports.push(...p.reports);partial||=!!(p.truncated||p.invalid)
- }
- if(selection.month!==month.value||selection.shop!==shop.value||selection.filter!==filter.value||loading.value)throw Error('scope')
- return {...first,reports,selectedShop:selection.shop,firstPage:1,lastPage:last,truncated:partial}
-}
 function pageChange(n){page.value=n;void refresh(false)}
 function openOwner(r,action){reportEpoch++;if(!data.value.owner||!r.canOwnerModify)return;approveSelected.value=null;ownerTarget.value={report:r,action};notice.value='';error.value=''}
 async function ownerSaved(result){notifyVisibleLiveChange('production-reports');ownerTarget.value=null;notice.value=result.mode==='proposal'?'درخواست تغییر ثبت شد؛ مقادیر تأییدشده بدون تغییر باقی ماند.':result.status==='voided'?'گزارش ابطال شد.':result.status==='deleted'?'گزارش حذف شد؛ سابقه آن محفوظ است.':'ویرایش گزارش ذخیره شد.';await refresh(false)}
@@ -59,7 +40,6 @@ useVisibleLiveRefresh(async()=>{if(!mayReadReports())return;const before=reportE
     <label v-if="shownWorkshops.length>1">کارگاه <select v-model="shop" :disabled="loading" @change="refresh"><option value="">همه کارگاه‌ها</option><option v-for="w in shownWorkshops" :key="w" :value="String(w)">کارگاه {{fa(w)}}</option></select></label>
     <label v-if="data.owner">وضعیت <select v-model="filter" :disabled="loading||busy" @change="refresh"><option value="visible">همه گزارش‌ها</option><option value="voided">باطل‌شده</option><option value="deleted">حذف‌شده</option></select></label>
    </div>
-   <SabaSavedViewControls v-if="data.filter==='visible'" kind="reports" :source="{...data,selectedShop:shop}" :allowed="initial.allowed" :disabled="loading||busy||reviewLoading" :load-source="savedReportSource"/>
    <p v-if="notice" role="status" class="ok">{{notice}}</p><p v-if="error" role="alert" class="error">{{error}}</p>
    <p v-else-if="loading" role="status">در حال دریافت گزارش‌ها…</p>
    <p v-else-if="!data.reports.length">هنوز گزارشی در این بازه ثبت نشده است.</p>
@@ -67,7 +47,7 @@ useVisibleLiveRefresh(async()=>{if(!mayReadReports())return;const before=reportE
    <details v-for="(day,index) in dailyGroups" :key="day.key" class="day-group" :open="index===0">
     <summary class="daily-heading"><strong>{{day.shop?'کارگاه '+fa(day.shop):'کارگاه نامشخص'}} · {{day.precision==='unknown'?'تاریخ نامشخص':fa(day.date)}}<small v-if="day.precision==='month'"> · فقط ماه مشخص است</small></strong><span>{{fa(day.reports.length)}} گزارش · {{fa(day.approved+day.registered+day.pending+day.paperPending)}} ثبت‌شده</span></summary>
     <article v-for="r in day.reports" :key="r.shop+'|'+r.source+'|'+r.id" class="report">
-    <div class="row"><strong>{{fa(r.rows.length)}} قلم کالا </strong><span v-if="r.source==='paper'&&r.sepidarStatus" :class="['status','sepidar-'+r.sepidarStatus]">{{paperStatusLabel[r.sepidarStatus]}}</span><span :class="['status',r.status]">{{statusLabel(r.status)}}</span></div>
+    <div class="row"><strong>{{fa(r.rows.length)}} قلم کالا · {{r.precision==='unknown'?'تاریخ نامشخص':fa(r.date)}} </strong><span v-if="r.source==='paper'&&r.sepidarStatus" :class="['status','sepidar-'+r.sepidarStatus]">{{paperStatusLabel[r.sepidarStatus]}}</span><span :class="['status',r.status]">{{statusLabel(r.status)}}</span></div>
     <details><summary>{{fa(r.rows.length)}} قلم کالا · دیدن جزئیات</summary><ul><li v-for="(item,i) in r.rows" :key="i"><span>{{item.name||item.code||'نام نامشخص'}} <small v-if="r.source==='paper'&&item.sepidarStatus" :class="['status','sepidar-'+item.sepidarStatus]"> · {{paperStatusLabel[item.sepidarStatus]}}</small><small v-if="stages[item.stage??r.stage]">· {{stages[item.stage??r.stage]}}</small><small v-if="item.rollCount!=null||item.rollLengthMeters!=null"> · {{fa(item.rollCount)}} طاقه، قد {{fa(item.rollLengthMeters)}} متر</small><span v-if="item.materials?.length" class="materials"><small v-for="(m,j) in item.materials" :key="j">{{m.name||'ماده نامشخص'}} · مصرف {{fa(m.net)}} {{m.unit||''}} · ضایعات {{fa(m.waste)}}</small></span></span><b>{{fa(item.quantity)}} {{item.unit}}</b></li></ul></details>
     <p v-if="r.unverifiedForm" class="notice">ثبت بدون ورود؛ نیازمند بررسی سرپرست.</p><p v-if="r.ownerCorrection" class="notice">درخواست تغییر ثبت شده است.</p><div class="report-actions"><button v-if="r.canApprove" class="approve" type="button" :disabled="busy||reviewLoading" @click="beginApprove(r)">تأیید گزارش</button><template v-if="data.owner&&r.canOwnerModify"><button type="button" class="light" @click="openOwner(r,'edit')">ویرایش</button><button type="button" class="void" @click="openOwner(r,'void')">ابطال</button><button type="button" class="void" @click="openOwner(r,'delete')">حذف</button></template></div>
    </article></details>

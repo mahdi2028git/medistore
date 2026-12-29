@@ -68,5 +68,5 @@ test('viewer has no write/network channel and uses neutral saved-view text; new 
  const board=readFileSync(new URL('../components/SabaTargetCalendarBoard.vue',import.meta.url),'utf8')
  assert.doesNotMatch(board,/SabaSavedViewControls kind="plan" :source="state"/)
  const hub=readFileSync(new URL('../pages/surveys.vue',import.meta.url),'utf8')
- assert.match(hub,/Math\.min\(10,first\.pageCount\)/);assert.match(hub,/:load-source="savedReportSource"/)
+ assert.doesNotMatch(hub,/SabaSavedViewControls|savedReportSource/)
 })
