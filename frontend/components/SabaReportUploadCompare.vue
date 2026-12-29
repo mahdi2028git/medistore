@@ -7,7 +7,7 @@ import {structuredPaperText,visiblePaperTable} from '../shared/saba-paper-auto.m
 import {csvOrSheetPaste} from '../shared/saba-commercial-manager-inputs.mjs'
 const props=defineProps({allowed:{type:Array,required:true},owner:Boolean,today:{type:String,required:true}})
 const emit=defineEmits(['saved'])
-const empty=()=>({name:'',code:'',quantity:'',unit:'عدد',materials:[]})
+const empty=()=>({name:'',code:'',quantity:'',unit:'',materials:[]})
 const file=ref(null),fileHash=ref(''),imageUrl=ref(''),rawText=ref(''),originalPage=ref(null),sourcePages=ref([]),pageIndex=ref(0),date=ref(''),shop=ref(props.allowed.length===1?props.allowed[0]:''),stage=ref(''),rows=ref([empty()]),result=ref(null),busy=ref(false),error=ref(''),notice=ref(''),confirmed=ref(false)
 const autoAnswers=ref({}),queue=ref([]),sourceText=ref(''),sourceMode=ref('extracted'),meta=ref({}),reviewConfirm=ref(false),reviewNote=ref(''),queueError=ref(''),queueLoading=ref(false);let queueEpoch=0
 const intakeEndpoint='/api/planning/saba-paper-auto-intake'
@@ -25,7 +25,7 @@ onBeforeUnmount(()=>{if(imageUrl.value)URL.revokeObjectURL(imageUrl.value)})
 function applyParsed(parsed){if(!parsed)return false;rows.value=parsed.rows.map(r=>({...r,materials:r.materials??[]}));date.value=parsed.date||'';shop.value=props.allowed.includes(parsed.shop)?parsed.shop:props.allowed.length===1?props.allowed[0]:'';stage.value=parsed.stage||'';return true}
 function loadPage(i){pageIndex.value=Number(i);invalidate();meta.value={};originalPage.value=null;rows.value=[empty()];date.value='';stage.value='';shop.value=props.allowed.length===1?props.allowed[0]:''
  const p=sourcePages.value[pageIndex.value];if(!p)return
- if(p.json){const j=p.json;originalPage.value=j;meta.value={...(p.meta??j.meta??{})};rawText.value=String(j.rawText||'').slice(0,18000);date.value=solar(j.date)||'';shop.value=props.allowed.includes(j.shop)?j.shop:'';stage.value=Object.hasOwn(stages,j.stage)?j.stage:'';rows.value=j.rows.slice(0,40).map(r=>({name:r.nameRaw??'',code:r.code??r.codeRaw??'',quantity:r.quantity??r.quantityRaw??'',unit:r.unit??r.unitRaw??'عدد',materials:(r.materials??[]).map(m=>({...m}))}))}
+ if(p.json){const j=p.json;originalPage.value=j;meta.value={...(p.meta??j.meta??{})};rawText.value=String(j.rawText||'').slice(0,18000);date.value=solar(j.date)||'';shop.value=props.allowed.includes(j.shop)?j.shop:'';stage.value=Object.hasOwn(stages,j.stage)?j.stage:'';rows.value=j.rows.slice(0,40).map(r=>({name:r.nameRaw??'',code:r.code??r.codeRaw??'',quantity:r.quantity??r.quantityRaw??'',unit:r.unit??r.unitRaw??'',materials:(r.materials??[]).map(m=>({...m}))}))}
  else{rawText.value=p.text.slice(0,18000);meta.value={...(p.meta??{})};const rich=visiblePaperTable(p.rows??[],props.today,p.text),plain=reportSheetRows(p.rows??[]);if(rich){date.value=rich.date||plain?.date||'';const w=rich.shop||plain?.shop;shop.value=props.allowed.includes(w)?w:props.allowed.length===1?props.allowed[0]:'';stage.value=rich.stage||plain?.stage||'';rows.value=rich.rows.map(r=>({quantityRaw:r.quantityRaw,name:r.nameRaw??'',code:r.code??r.codeRaw??'',quantity:r.quantity??r.quantityRaw??'',unit:r.unit??r.unitRaw??'',materials:r.materials??[]}))}else applyParsed(reportSheetRows(p.rows??[]))}
 }
 // Group positioned text into table columns. A PDF lacking explicit quantity/unit
