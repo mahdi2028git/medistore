@@ -7,7 +7,7 @@ const props=defineProps({initial:{type:Object,default:null}})
 const today=tehranToday(),month=ref(props.initial?.month??today.slice(0,7)),state=ref(props.initial),busy=ref(false),error=ref('')
 const names=['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور','مهر','آبان','آذر','دی','بهمن','اسفند']
 const fa=v=>v==null?'—':new Intl.NumberFormat('fa-IR',{maximumFractionDigits:1}).format(v)
-const stageTitle=s=>({cut:'برش ثبت‌شده',set:'ست نهایی',finished:'محصول نهایی',intermediate:'محصول نیمه‌ساخته'}[s]??s)
+const stageTitle=s=>({cut:'برش ثبت‌شده',set:'ست نهایی',finished:'محصول تکی',intermediate:'محصول نیمه‌ساخته'}[s]??s)
 const stageTone=s=>({cut:'blue',set:'violet',finished:'green'}[s]??'blue')
 const stageIcon=s=>({cut:'✂',set:'▦',finished:'✓'}[s]??'•')
 const stageKey=r=>r.stage+'|'+r.unit
