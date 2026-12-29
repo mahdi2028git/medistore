@@ -42,7 +42,7 @@ self.addEventListener('fetch',event=>{const r=event.request,u=new URL(r.url);if(
   event.respondWith((async()=>{
    try{return await fetch(r,{cache:'no-store'})}catch{
     let cached;try{cached=await caches.match(SAVED_VIEW_HTML,{cacheName:SAVED_VIEW_CACHE})}catch{}
-    return cached||new Response('<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><h1>نسخه ذخیره‌شده موجود نیست</h1><p>پس از برقرار شدن اتصال، می‌توانید نسخه رمزدار را برای مشاهده بعدی ذخیره کنید.</p><a href="/production">تلاش دوباره</a></html>',{status:503,headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}});
+    return cached||new Response('<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><h1>نسخه ذخیره‌شده موجود نیست</h1><p>پس از برقرار شدن اتصال، صفحه تولید را دوباره باز کنید.</p><a href="/production">تلاش دوباره</a></html>',{status:503,headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}});
    }
   })());
   return;

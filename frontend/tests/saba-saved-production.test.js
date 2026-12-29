@@ -62,7 +62,7 @@ test('viewer has no write/network channel and uses neutral saved-view text; new 
  const viewer=readFileSync(new URL('../public/saba-saved-viewer-v1.mjs',import.meta.url),'utf8')
  assert.match(html,/connect-src 'none'/);assert.match(html,/form-action 'none'/);assert.match(html,/فقط مشاهده/);assert.doesNotMatch(html+viewer,/آفلاین|\/api\/|fetch\(|method:['"](?:POST|PUT|DELETE)/i)
  const source=readFileSync(new URL('../components/SabaSavedViewControls.vue',import.meta.url),'utf8')
- assert.doesNotMatch(source,/آفلاین/);assert.match(source,/ذخیره برای مشاهده بعدی/)
+ assert.doesNotMatch(source,/آفلاین/);assert.doesNotMatch(source,/ذخیره برای مشاهده بعدی|saved-trigger|<button/)
  const {descriptor,errors}=parse(source);assert.deepEqual(errors,[])
  const script=compileScript(descriptor,{id:'saved-view'});assert.deepEqual(compileTemplate({source:descriptor.template.content,filename:'SabaSavedViewControls.vue',id:'saved-view',compilerOptions:{bindingMetadata:script.bindings}}).errors,[])
  const board=readFileSync(new URL('../components/SabaTargetCalendarBoard.vue',import.meta.url),'utf8')

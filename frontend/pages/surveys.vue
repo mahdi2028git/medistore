@@ -6,9 +6,9 @@ import SabaReportUploadCompare from '../components/SabaReportUploadCompare.vue'
 import {groupWorkshopReports} from '../shared/saba-report-day-groups.mjs'
 import {paperStatusLabel} from '../shared/saba-paper-registration.mjs'
 const route=useRoute(),endpoint='/api/planning/saba-report-history'
-const q={month:typeof route.query.month==='string'?route.query.month:'all',...(route.query.workshop===undefined?{}:{workshop:route.query.workshop})}
+const q={month:typeof route.query.month==='string'?route.query.month:'all',...(typeof route.query.sepidar==='string'?{sepidar:route.query.sepidar}:{}),...(route.query.workshop===undefined?{}:{workshop:route.query.workshop})}
 const initial=await useRequestFetch()(endpoint,{query:q,cache:'no-store',retry:0}).catch(e=>{throw createError({statusCode:e.statusCode??503,statusMessage:'دریافت گزارش‌ها ممکن نیست'})})
-const data=ref(initial),month=ref(initial.month),shop=ref(typeof q.workshop==='string'?q.workshop:''),loading=ref(false),error=ref(''),ownerTarget=ref(null),filter=ref(initial.filter??'visible'),page=ref(initial.page??1),busy=ref(false),approveSelected=ref(null),approveConfirm=ref(false),notice=ref(''),reviewLoading=ref(false)
+const data=ref(initial),month=ref(initial.month),shop=ref(typeof q.workshop==='string'?q.workshop:''),loading=ref(false),error=ref(''),ownerTarget=ref(null),filter=ref(initial.filter??'visible'),sepidar=ref(initial.sepidar??'all'),page=ref(initial.page??1),busy=ref(false),approveSelected=ref(null),approveConfirm=ref(false),notice=ref(''),reviewLoading=ref(false)
 const dailyGroups=computed(()=>groupWorkshopReports(data.value.reports))
 const shownWorkshops=computed(()=>initial.allowed.map(Number))
 const fa=v=>String(v??'—').replace(/\d/g,d=>'۰۱۲۳۴۵۶۷۸۹'[Number(d)])
@@ -17,7 +17,7 @@ const statusLabel=v=>({unreviewed:'بررسی‌نشده',approved:'تأییدش
 const stages={cut:'برش',work:'دوخت',pack:'بسته‌بندی'}
 const monthNames=['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور','مهر','آبان','آذر','دی','بهمن','اسفند']
 const months=computed(()=>{let [y,m]=initial.today.split('/').map(Number);return Array.from({length:24},()=>{const value=y+'/'+String(m).padStart(2,'0'),label=monthNames[m-1]+' '+fa(y);if(--m===0){m=12;y--}return{value,label}})})
-async function refresh(reset=true){reportEpoch++;if(reset)page.value=1;ownerTarget.value=null;approveSelected.value=null;approveConfirm.value=false;loading.value=true;error.value='';try{data.value=await $fetch(endpoint,{query:{month:month.value,page:page.value,filter:filter.value,...(shop.value?{workshop:shop.value}:{})},cache:'no-store',retry:0});page.value=data.value.page??1}catch{error.value='گزارش‌ها دریافت نشد؛ دوباره تلاش کنید.';data.value={...data.value,reports:[]}}finally{loading.value=false}}
+async function refresh(reset=true){reportEpoch++;if(reset)page.value=1;ownerTarget.value=null;approveSelected.value=null;approveConfirm.value=false;loading.value=true;error.value='';try{data.value=await $fetch(endpoint,{query:{month:month.value,page:page.value,filter:filter.value,sepidar:sepidar.value,...(shop.value?{workshop:shop.value}:{})},cache:'no-store',retry:0});page.value=data.value.page??1}catch{error.value='گزارش‌ها دریافت نشد؛ دوباره تلاش کنید.';data.value={...data.value,reports:[]}}finally{loading.value=false}}
 function pageChange(n){page.value=n;void refresh(false)}
 function openOwner(r,action){reportEpoch++;if(!data.value.owner||!r.canOwnerModify)return;approveSelected.value=null;ownerTarget.value={report:r,action};notice.value='';error.value=''}
 async function ownerSaved(result){notifyVisibleLiveChange('production-reports');ownerTarget.value=null;notice.value=result.mode==='proposal'?'درخواست تغییر ثبت شد؛ مقادیر تأییدشده بدون تغییر باقی ماند.':result.status==='voided'?'گزارش ابطال شد.':'ویرایش گزارش ذخیره شد.';await refresh(false)}
@@ -27,7 +27,7 @@ useHead({title:'گزارش‌های کارگاه‌ها | تولیدیار صب�
 const links=useState('survey-nav',()=>useRequestEvent()?.context.surveyLinks??null)
 let reportEpoch=0
 const mayReadReports=()=>!loading.value&&!busy.value&&!reviewLoading.value&&!ownerTarget.value&&!approveSelected.value
-useVisibleLiveRefresh(async()=>{if(!mayReadReports())return;const before=reportEpoch,scope=[month.value,shop.value,filter.value,page.value];try{const next=await $fetch(endpoint,{query:{month:scope[0],page:scope[3],filter:scope[2],...(scope[1]?{workshop:scope[1]}:{})},cache:'no-store',retry:0});if(before===reportEpoch&&mayReadReports()&&JSON.stringify(scope)===JSON.stringify([month.value,shop.value,filter.value,page.value])){data.value=next;page.value=next.page??1;error.value=''}return true}catch(e){if([401,403].includes(e?.statusCode??e?.response?.status)){data.value={...data.value,reports:[],owner:false};error.value='دسترسی به گزارش‌ها تغییر کرده است.'}return false}},{enabled:mayReadReports,interval:60000,scopes:['production-reports','production-plan']})
+useVisibleLiveRefresh(async()=>{if(!mayReadReports())return;const before=reportEpoch,scope=[month.value,shop.value,filter.value,page.value,sepidar.value];try{const next=await $fetch(endpoint,{query:{month:scope[0],page:scope[3],filter:scope[2],sepidar:scope[4],...(scope[1]?{workshop:scope[1]}:{})},cache:'no-store',retry:0});if(before===reportEpoch&&mayReadReports()&&JSON.stringify(scope)===JSON.stringify([month.value,shop.value,filter.value,page.value,sepidar.value])){data.value=next;page.value=next.page??1;error.value=''}return true}catch(e){if([401,403].includes(e?.statusCode??e?.response?.status)){data.value={...data.value,reports:[],owner:false};error.value='دسترسی به گزارش‌ها تغییر کرده است.'}return false}},{enabled:mayReadReports,interval:60000,scopes:['production-reports','production-plan']})
 </script>
 <template>
  <main class="hub" dir="rtl">
@@ -40,6 +40,7 @@ useVisibleLiveRefresh(async()=>{if(!mayReadReports())return;const before=reportE
     <label>ماه <select v-model="month" :disabled="loading||busy||reviewLoading" @change="refresh"><option value="all">همه تاریخ‌ها</option><option v-for="m in months" :key="m.value" :value="m.value">{{m.label}}</option></select></label>
     <label v-if="shownWorkshops.length>1">کارگاه <select v-model="shop" :disabled="loading" @change="refresh"><option value="">همه کارگاه‌ها</option><option v-for="w in shownWorkshops" :key="w" :value="String(w)">کارگاه {{fa(w)}}</option></select></label>
     <label>وضعیت <select v-model="filter" :disabled="loading||busy" @change="refresh"><option value="visible">همه گزارش‌ها</option><option value="approved">تأییدشده</option><option value="unreviewed">بررسی‌نشده</option><option v-if="data.owner" value="voided">باطل‌شده</option></select></label>
+    <label>سپیدار <select v-model="sepidar" :disabled="loading||busy" @change="refresh"><option value="all">همه</option><option value="registered">در سپیدار ثبت‌شده‌ها</option><option value="missing">در سپیدار ثبت‌نشده‌ها</option><option value="review">وضعیت سپیدار نامشخص</option></select></label>
    </div>
    <p v-if="notice" role="status" class="ok">{{notice}}</p><p v-if="error" role="alert" class="error">{{error}}</p>
    <p v-else-if="loading" role="status">در حال دریافت گزارش‌ها…</p>
