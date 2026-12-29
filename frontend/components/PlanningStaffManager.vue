@@ -10,7 +10,7 @@ function changeRole(p){if(p.roleDraft==='sales_manager')p.affiliationDraft='offi
 async function change(p,revoke=false){
  if(busy.value||(!revoke&&(!p.verified||!p.affiliationDraft)))return
  busy.value=true;message.value=''
- try{await $fetch('/api/planning/team',{method:'POST',body:revoke?{action:'member',userId:p.id,state:'revoked'}:{action:'staff-assign',userId:p.id,role:p.roleDraft,affiliation:p.affiliationDraft},retry:0});await load();message.value=revoke?'دسترسی غیرفعال شد.':'عضویت و مسئولیت ذخیره شد.'}
+ try{await $fetch('/api/planning/team',{method:'POST',body:revoke?{action:'member',userId:p.id,state:'revoked'}:{action:'staff-assign',userId:p.id,role:p.roleDraft,affiliation:p.affiliationDraft},retry:0});await load();notifyVisibleLiveChange('accounts');message.value=revoke?'دسترسی غیرفعال شد.':'عضویت و مسئولیت ذخیره شد.'}
  catch(e){message.value=(e?.statusCode??e?.response?.status)===409?'ابتدا شماره همراه یا ایمیل این حساب باید تأیید شود.':'تغییر دسترسی ذخیره نشد.'}finally{busy.value=false}
 }
 function resetLookup(){found.value=null;searched.value=false;lookupContact.value='';lookupMessage.value=''}
@@ -24,7 +24,7 @@ async function findStaff(){
 async function enrollStaff(){
  if(!found.value||lookupBusy.value)return
  const id=found.value.id;lookupBusy.value=true;lookupMessage.value=''
- try{const result=await $fetch('/api/planning/team',{method:'POST',body:{action:'staff-enroll',contact:lookupContact.value,userId:id},retry:0});if(result.id!==id)throw Error('شناسه نامعتبر');await load();filter.value='all';selectedStaff.value=id;resetLookup();contact.value='';message.value=result.state==='pending'?'کاربر به فهرست در انتظار تأیید اضافه شد. مسئولیت و محل فعالیت را مشخص کنید.':'کاربر در فهرست کارکنان انتخاب شد.';await nextTick();document.getElementById('staff-row-'+id)?.scrollIntoView({block:'center',behavior:'smooth'})}
+ try{const result=await $fetch('/api/planning/team',{method:'POST',body:{action:'staff-enroll',contact:lookupContact.value,userId:id},retry:0});if(result.id!==id)throw Error('شناسه نامعتبر');await load();notifyVisibleLiveChange('accounts');filter.value='all';selectedStaff.value=id;resetLookup();contact.value='';message.value=result.state==='pending'?'کاربر به فهرست در انتظار تأیید اضافه شد. مسئولیت و محل فعالیت را مشخص کنید.':'کاربر در فهرست کارکنان انتخاب شد.';await nextTick();document.getElementById('staff-row-'+id)?.scrollIntoView({block:'center',behavior:'smooth'})}
  catch(e){lookupMessage.value=(e?.statusCode??e?.response?.status)===409?'حساب تأییدشده تغییر کرده؛ دوباره جستجو کنید.':'افزودن کاربر انجام نشد.'}finally{lookupBusy.value=false}
 }
 async function copyInvite(){
@@ -33,10 +33,11 @@ async function copyInvite(){
  catch{copyMessage.value='لینک را از کادر بالا انتخاب و کپی کنید.'}
 }
 onMounted(()=>{inviteLink.value=new URL('/production/register',window.location.origin).href;load()})
+useVisibleLiveRefresh(async()=>{await load();return !message.value},{enabled:()=>!busy.value&&!lookupBusy.value&&!rows.value.some(p=>p.roleDraft!==p.role||p.affiliationDraft!==(p.affiliation??'')),interval:120000,scopes:['accounts']})
 </script>
 <template>
  <section class="staff-panel" dir="rtl" aria-labelledby="staff-heading">
-  <header><div><h2 id="staff-heading">مدیریت کاربران</h2><p>ثبت‌نام کارکنان به‌تنهایی دسترسی ایجاد نمی‌کند. پس از تأیید شماره یا ایمیل، مدیر نقش و محل فعالیت را مشخص می‌کند. هیچ‌یک از این نقش‌ها مدیر کل سامانه نیست.</p></div><button :disabled="busy" @click="load">به‌روزرسانی</button></header>
+  <header><div><h2 id="staff-heading">مدیریت کاربران</h2><p>ثبت‌نام کارکنان به‌تنهایی دسترسی ایجاد نمی‌کند. پس از تأیید شماره یا ایمیل، مدیر نقش و محل فعالیت را مشخص می‌کند. هیچ‌یک از این نقش‌ها مدیر کل سامانه نیست.</p></div></header>
   <section class="staff-onboard" aria-labelledby="staff-onboard-title">
    <h3 id="staff-onboard-title">ثبت مدیر یا کاربر جدید</h3>
    <p>شماره همراه یا ایمیل تأییدشده فرد را وارد کنید. اگر قبلاً حساب ساخته باشد، او را به فهرست کارکنان اضافه کنید و مسئولیت و محل فعالیت را مشخص کنید.</p>
@@ -56,8 +57,8 @@ onMounted(()=>{inviteLink.value=new URL('/production/register',window.location.o
   <article v-for="p in visible" :key="p.id" :id="'staff-row-'+p.id" class="staff-row" :class="{selected:p.id===selectedStaff}">
    <div><strong>{{p.name}} · کد {{p.id}}</strong><span v-if="p.mobileHint" dir="rtl">شماره همراه: <bdi dir="ltr">••••{{p.mobileHint}}</bdi></span><span v-if="p.email" dir="ltr">{{p.email}}</span><small :class="{verified:p.verified}">{{p.verified?'راه ارتباطی تأیید شده':'راه ارتباطی هنوز تأیید نشده'}}</small><span class="state">{{states[p.state]}}</span></div>
    <form @submit.prevent="change(p)">
-    <label>مسئولیت<select v-model="p.roleDraft" @change="changeRole(p)" required><option v-for="(label,k) in roles" :key="k" :value="k">{{label}}</option></select></label>
-    <label>محل فعالیت<select v-model="p.affiliationDraft" required><option value="">انتخاب کنید</option><option v-for="(label,k) in affiliations" :key="k" :value="k" :disabled="p.roleDraft==='workshop_lead'&&k==='office'||p.roleDraft==='sales_manager'&&k!=='office'">{{label}}</option></select></label>
+    <label>مسئولیت<select :disabled="busy" v-model="p.roleDraft" @change="changeRole(p)" required><option v-for="(label,k) in roles" :key="k" :value="k">{{label}}</option></select></label>
+    <label>محل فعالیت<select :disabled="busy" v-model="p.affiliationDraft" required><option value="">انتخاب کنید</option><option v-for="(label,k) in affiliations" :key="k" :value="k" :disabled="p.roleDraft==='workshop_lead'&&k==='office'||p.roleDraft==='sales_manager'&&k!=='office'">{{label}}</option></select></label>
     <small v-if="p.roleDraft==='sales_manager'">این نقش فعلاً فقط برای مسئولیت فروش ثبت می‌شود و دسترسی مدیریت فروشگاه یا تولید ندارد.</small>
     <div class="actions"><button :disabled="busy||!p.verified||!p.affiliationDraft">{{p.state==='active'?'ذخیره مسئولیت':'تأیید عضویت و مسئولیت'}}</button><button v-if="p.state!=='revoked'" type="button" class="revoke" :disabled="busy" @click="change(p,true)">غیرفعال کردن</button></div>
    </form>

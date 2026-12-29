@@ -15,8 +15,8 @@ const draft=r=>r.kind==='rawIssue'?'خروج ماده مصرف‌شده':'تحو
 const status=r=>r.status==='pending_review'?'نیاز به تأیید مدیر':'منتظر تأیید دریافت'
 async function refresh(){
  busy.value=true;message.value=''
- try{const r=await $fetch(api,{cache:'no-store',retry:0});data.value=r.snapshot;revision.value=r.revision;today.value=r.today;pending.value=null;ready.value=true}
- catch{ready.value=false;data.value=null;pending.value=null;message.value='این بخش خصوصی فقط برای مدیر فعال برنامه‌ریزی صبا در دسترس است.'}finally{busy.value=false}
+ try{const r=await $fetch(api,{cache:'no-store',retry:0});if(!pending.value){data.value=r.snapshot;revision.value=r.revision;today.value=r.today;ready.value=true}}
+ catch{ready.value=false;data.value=null;message.value='این بخش خصوصی فقط برای مدیر فعال برنامه‌ریزی صبا در دسترس است.'}finally{busy.value=false}
 }
 onMounted(refresh)
 const basis=()=>{
@@ -46,10 +46,11 @@ async function save(){
  busy.value=true
  try{const r=await $fetch(api,{method:'POST',body:{snapshot:pending.value,revision:revision.value},retry:0});data.value=r.snapshot;revision.value=r.revision;pending.value=null;message.value='گزارش ذخیره شد؛ گردش واقعی انبار ثبت نشد.'}catch{message.value='ذخیره نشد؛ دسترسی، کدهای فعال، تاریخ مبنا و نسخه گزارش را بررسی کنید.'}finally{busy.value=false}
 }
+useVisibleLiveRefresh(async()=>{await refresh();return ready.value},{enabled:()=>!busy.value&&!pending.value&&!moveText.value&&!dailyText.value&&!patternText.value&&!confirmDaily.value,interval:180000,scopes:['production-reports','production-plan']})
 </script>
 <template><main class="flow-review" dir="rtl">
 <header><h1>گردش پیشنهادی انبار و برنامه ده‌روزه</h1><p>اطلاعات هر دو کارگاه مستقل از سپیدار و فروشگاه است. این صفحه سند واقعی یا تأیید دریافت ثبت نمی‌کند.</p></header>
-<p role="status">{{message}}</p><button :disabled="busy" @click="refresh">بارگیری گزارش</button>
+<p role="status">{{message}}</p>
 <template v-if="ready">
 <section><h2>ورود گردش پیشنهادی فرم</h2><p>از شیت «پیشنهاد گردش انبار صبا»، تمام ستون‌ها همراه سربرگ را کپی کنید. خروج مواد از برش و رسید پیشنهادی خروجی برش به دوخت جدا هستند.</p><textarea v-model="moveText" rows="5" placeholder="ردیف‌های شیت و سربرگ"></textarea><button :disabled="!moveText.trim()||busy" @click="addMovement">پیش‌نمایش و افزودن گردش</button></section>
 <section><h2>ورود خروجی واقعی روزانه</h2><p>شیت «گزارش روزانه کار و مصرف صبا» را با سربرگ کپی کنید. فقط پس از کنترل واقعی و کامل بودن گزارش، تأیید کنید. تعداد گزارش‌شده بسته‌بندی جایگزین تأیید نهایی نمی‌شود. خروجی برش و دوخت تولید نهایی شمرده نمی‌شوند.</p><textarea v-model="dailyText" rows="5" placeholder="گزارش روزانه همراه سربرگ"></textarea><label><input type="checkbox" v-model="confirmDaily"> گزارش روزانه به‌صورت کامل و مستقل با منبع تطبیق داده شده است</label><button :disabled="!confirmDaily||!dailyText.trim()||busy" @click="addDaily">پیش‌نمایش عملکرد روزانه</button><p>موجودی تأییدشده و تعطیلی استثنایی را نیز می‌توان در یک فایل ساختاریافتهٔ خصوصی وارد کرد.</p><input type="file" accept=".json,application/json" @change="upload" :disabled="busy"></section>

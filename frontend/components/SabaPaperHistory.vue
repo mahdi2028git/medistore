@@ -15,12 +15,13 @@ async function load(){
 }
 const groups=computed(()=>{const map=new Map();for(const r of data.value.reports){const key=r.precision+'|'+(r.date??'')+'|'+(r.shop??'');if(!map.has(key))map.set(key,{key,date:r.date,precision:r.precision,shop:r.shop,reports:[]});map.get(key).reports.push(r)}return [...map.values()]})
 onMounted(load)
+useVisibleLiveRefresh(async()=>{await load();return !error.value},{enabled:()=>!busy.value,interval:120000,scopes:['production-reports','production-plan']})
 </script>
 <template>
  <section class="paper-history" aria-label="گزارش‌های کاغذی تولید">
  <h2>گزارش‌های کاغذی تولید <small>({{fa(data.reports.length)}} صفحه)</small></h2>
  <p class="note">گزارش‌های کاغذی تا تأیید و تطبیق در آمار تولید نیستند.</p>
- <div class="filters"><label>ماه<select v-model="month" :disabled="busy" @change="load"><option value="">همه ماه‌ها</option><option v-for="m in months" :key="m" :value="m">{{fa(m)}}</option></select></label><label v-if="allowed.length>1">کارگاه<select v-model="shop" :disabled="busy" @change="load"><option value="">همه کارگاه‌ها</option><option v-for="w in allowed" :key="w" :value="w">کارگاه {{fa(w)}}</option></select></label><button type="button" :disabled="busy" @click="load">به‌روزرسانی</button></div>
+ <div class="filters"><label>ماه<select v-model="month" :disabled="busy" @change="load"><option value="">همه ماه‌ها</option><option v-for="m in months" :key="m" :value="m">{{fa(m)}}</option></select></label><label v-if="allowed.length>1">کارگاه<select v-model="shop" :disabled="busy" @change="load"><option value="">همه کارگاه‌ها</option><option v-for="w in allowed" :key="w" :value="w">کارگاه {{fa(w)}}</option></select></label></div>
  <p v-if="error" role="alert">{{error}}</p><p v-else-if="busy" role="status">در حال دریافت…</p><p v-else-if="!data.reports.length">گزارشی در این بازه ثبت نشده است.</p>
  <p v-if="data.truncated||data.invalid" class="note">بخشی از مستندات نیازمند بررسی است.</p>
  <details v-for="g in groups" :key="g.key" class="group"><summary><strong>{{g.shop?'کارگاه '+fa(g.shop):'کارگاه نامشخص'}} · {{g.precision==='month'?fa(g.date?.slice(0,7)):fa(g.date)}}</strong><span> {{labels[g.precision]}} · {{fa(g.reports.length)}} گزارش</span></summary>

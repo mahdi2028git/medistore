@@ -67,11 +67,12 @@ function daySlots(s){
   return {day,quantity,show,height:quantity==null?'0%':Math.max(quantity===0?2:4,quantity/max*100)+'%'}
  })
 }
+useVisibleLiveRefresh(async()=>{await load();return !error.value},{enabled:()=>!busy.value,interval:120000,scopes:['production-reports','production-plan']})
 </script>
 <template>
  <section class="capacity-overview" dir="rtl" aria-labelledby="capacity-graph-title">
   <header class="overview-hero"><div><p class="eyebrow"><span class="live-dot"></span> گزارش مدیریتی صبا</p><h2 id="capacity-graph-title">آمار تولید ماهانه</h2><p>آمار کالاها و مقایسه کارگاه‌ها برای ماه انتخابی. پیش‌فرض: ماه جاری.</p></div><a href="/production" class="calendar-link">تقویم تولید <span aria-hidden="true">‹</span></a></header>
-  <header class="month-head"><div><p class="eyebrow dark">گزارش تفکیکی</p><h3>انتخاب ماه و عملکرد کارگاه‌ها</h3></div><form @submit.prevent="load"><label>ماه شمسی <select v-model="month" :disabled="busy" @change="load"><option v-for="m in months" :key="m" :value="m">{{monthLabel(m)}}</option></select></label><button :disabled="busy" type="submit">به‌روزرسانی</button></form></header>
+  <header class="month-head"><div><p class="eyebrow dark">گزارش تفکیکی</p><h3>انتخاب ماه و عملکرد کارگاه‌ها</h3></div><form @submit.prevent="load"><label>ماه شمسی <select v-model="month" :disabled="busy" @change="load"><option v-for="m in months" :key="m" :value="m">{{monthLabel(m)}}</option></select></label></form></header>
   <p v-if="busy" role="status" class="notice-line">در حال دریافت اطلاعات…</p><p v-else-if="error" role="alert" class="warning">{{error}}</p>
   <template v-else-if="state"><p class="period">ماه {{monthLabel(state.month)}} · آخرین تاریخ بررسی {{state.today}}. روز بدون رسید به معنی تولید صفر نیست.</p>
    <div class="summary-label"><strong>آمار {{monthLabel(state.month)}}</strong><span>بازهٔ انتخاب‌شده</span></div>
