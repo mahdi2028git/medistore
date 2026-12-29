@@ -5,6 +5,7 @@ import {readOperatorBom} from '../../utils/saba-operator-bom.js'
 import {savedProductionPlan} from '../../utils/saba-production-settings.js'
 import {receivedWorkshopReports} from '../../utils/saba-received-reports.js'
 import {readPaperHistory} from '../../utils/saba-paper-history.js'
+import {normalizeProductName} from '../../../shared/product-name-search.mjs'
 import {solar,tehranToday} from '../../../shared/saba-survey.mjs'
 import {validPaperPage,paperSchema,paperInsertSql} from '../../../shared/saba-paper-reports.mjs'
 import {analyzePaperIntake,validPaperMeta,nativePaperCandidate,structuredPaperText,intakeSchema,intakeLookup,nativeConflict,reviewAttemptSchema} from '../../../shared/saba-paper-auto.mjs'
@@ -57,10 +58,10 @@ export default defineEventHandler(async event=>{
  if(original.date!==today&&!(promote&&original.stage==='cut'&&original.date&&original.date<today))extra.push('گزارش مربوط به روز جاری نیست؛ نیاز به بررسی دارد.')
  if(original.date&&original.shop&&analysis.page.rows.some(r=>r.code)){
   const names=new Set((await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('saba_sepidar_daily_receipts','saba_sepidar_daily_orders','saba_sepidar_order_header_v1','saba_sepidar_order_import_v1','saba_cutting_daily','saba_daily_inbox','saba_google_approved','saba_operator_report_review_audit')").all()).results.map(x=>x.name))
-  const codes=JSON.stringify(analysis.page.rows.filter(r=>r.code).map(r=>r.code)),match=new Set(JSON.parse(codes))
+  const codes=JSON.stringify(analysis.page.rows.filter(r=>r.code).map(r=>r.code)),match=new Set(JSON.parse(codes)),matchNames=new Set(snapshot.catalog.filter(g=>match.has(g.code)).map(g=>normalizeProductName(g.name)));const sameRow=x=>match.has(x.code)||!x.code&&typeof x.name==='string'&&matchNames.has(normalizeProductName(x.name))
   const [native,paper]=await Promise.all([receivedWorkshopReports(db,names,original.date.slice(0,7),original.shop,undefined,original.date),readPaperHistory(db,scope,{workshop:original.shop,month:original.date.slice(0,7)}).catch(()=>({reports:[],invalid:true}))])
   if(native.invalid||native.truncated||paper.invalid||paper.truncated)extra.push('سوابق موجود کامل نیست؛ ثبت نیاز به بررسی دارد.')
-  if(native.reports.some(r=>!['rejected','voided'].includes(r.status)&&r.rows.some(x=>match.has(x.code)))||paper.reports.some(r=>r.id!==sha+':'+pageNo&&r.date===original.date&&r.rows.some(x=>match.has(x.code))))extra.push('کالای این گزارش در سوابق سایت دیده شد؛ از ثبت تکراری جلوگیری شد.')
+  if(native.reports.some(r=>!['rejected','voided'].includes(r.status)&&r.rows.some(sameRow))||paper.reports.some(r=>r.id!==sha+':'+pageNo&&r.date===original.date&&r.rows.some(x=>match.has(x.code))))extra.push('کالای این گزارش در سوابق سایت دیده شد؛ از ثبت تکراری جلوگیری شد.')
   if(names.has('saba_sepidar_daily_receipts')&&await db.prepare("SELECT 1 AS found FROM saba_sepidar_daily_receipts WHERE workshop=? AND receipt_date=? AND product_code IN (SELECT value FROM json_each(?)) LIMIT 1").bind(original.shop,original.date,codes).first())extra.push('رسید همین کالا در سوابق سپیدار دیده شد؛ نیاز به بررسی تکرار.')
   if(['saba_sepidar_order_header_v1','saba_sepidar_order_import_v1'].every(t=>names.has(t))&&await db.prepare("SELECT 1 AS found FROM saba_sepidar_order_header_v1 h JOIN saba_sepidar_order_import_v1 i ON i.source_sha=h.import_sha AND i.status='active' WHERE h.workshop=? AND h.order_date=? AND h.actual_production>0 AND h.product_code IN (SELECT value FROM json_each(?)) LIMIT 1").bind(original.shop,original.date,codes).first())extra.push('تولید واقعی همین کالا در سفارش سپیدار ثبت شده؛ نیاز به بررسی تکرار.')
  }

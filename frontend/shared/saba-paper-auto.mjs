@@ -166,7 +166,7 @@ export function visiblePaperTable(sheet,today,sourceText=''){
  return {date,shop,stage,rows}
 }
 
-export const nativeConflict=` AND NOT EXISTS (SELECT 1 FROM saba_daily_inbox i,json_each(CASE WHEN json_valid(i.payload) THEN i.payload ELSE '{}' END,'$.rows') r WHERE json_valid(i.payload) AND i.status NOT IN ('rejected','voided') AND CAST(json_extract(i.payload,'$.shop') AS TEXT)=? AND json_extract(i.payload,'$.date')=? AND json_extract(r.value,'$.productCode') IN (SELECT value FROM json_each(?)))`
+export const nativeConflict=` AND NOT EXISTS (SELECT 1 FROM saba_daily_inbox i,json_each(CASE WHEN json_valid(i.payload) THEN i.payload ELSE '{}' END,'$.rows') r WHERE json_valid(i.payload) AND i.status NOT IN ('rejected','voided') AND CAST(json_extract(i.payload,'$.shop') AS TEXT)=? AND json_extract(i.payload,'$.date')=? AND COALESCE(json_extract(r.value,'$.productCode'),json_extract(r.value,'$.code')) IN (SELECT value FROM json_each(?)))`
 
 export const reviewAttemptSchema=`CREATE TABLE IF NOT EXISTS saba_paper_auto_review_attempt_v1(
  attempt_id TEXT PRIMARY KEY,source_sha TEXT NOT NULL,page INTEGER NOT NULL,actor TEXT NOT NULL,
