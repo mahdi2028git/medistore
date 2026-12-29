@@ -21,12 +21,12 @@ export const sabaQuickLinks=Object.freeze([sabaDashboardLink,link('اهداف','
 export function sabaProductionMenus(scope){
  if(scope?.manager===true){
   const all=sabaManagerGroups(scope).flatMap(g=>g.items),pick=paths=>paths.flatMap(href=>all.filter(x=>x.href===href))
-  const calendar='/production?workshop='+(['1','2'].includes(scope.workshop)?scope.workshop:'1')
+  const allWorkshops=scope.allowed?.includes('1')&&scope.allowed?.includes('2'),calendar=allWorkshops?'/production':'/production?workshop='+(['1','2'].includes(scope.workshop)?scope.workshop:'1')
   return [
-   {title:'تقویم',href:calendar,items:pick(['/production?workshop=1','/production?workshop=2'])},
-   {title:'گزارش‌ها',href:'/production/reports',items:[...pick(['/production/reports','/production/evidence','/production/capacity-survey']),link('ثبت گزارش تولید','/production/workshop-report'),link('بررسی گزارش تولید','/production/report-review')]},
-   {title:'تعیین اهداف',href:'/production/targets',items:pick(['/production/targets','/production/settings','/production/evidence?kind=order-bom','/production/orders','/production/capacity-survey?monthly=1'])},
-   {title:'داشبورد',href:'/production/management',items:[sabaDashboardLink,...pick(['/production/hourly-capacity','/production/set-capacity','/production/capacity-report','/production/cost','/production/review','/production/flow'])]}
+   {title:'داشبورد',href:'/production/management',items:[sabaDashboardLink,link('ثبت تولید امروز','/production/workshop-report'),...pick(['/production/hourly-capacity','/production/set-capacity','/production/capacity-report','/production/cost','/production/review','/production/flow'])]},
+   {title:'تقویم',href:calendar,items:[...(allWorkshops?[link('تقویم همه کارگاه‌ها','/production')]:[]),...pick(['/production?workshop=1','/production?workshop=2'])]},
+   {title:'گزارش‌ها',href:'/production/reports',items:[...pick(['/production/reports','/production/evidence','/production/capacity-survey']),link('بررسی گزارش تولید','/production/report-review')]},
+   {title:'تعیین اهداف',href:'/production/targets',items:pick(['/production/targets','/production/settings','/production/evidence?kind=order-bom','/production/orders','/production/capacity-survey?monthly=1'])}
   ]
  }
  const shops=[...new Set((scope?.allowed??[]).filter(w=>['1','2'].includes(w)))]
@@ -52,6 +52,8 @@ export function sabaMenuCurrent(href,route,scope,groups=[]){
  const url=new URL(href,'https://meditoos.ir'),path=canonical(url.pathname),current=canonical(route.path??'')
  if(path!==current)return false
  if(url.hash)return route.hash===url.hash
+ const allDefault=path==='/production'&&scope?.manager===true&&scope?.allowed?.includes('1')&&scope?.allowed?.includes('2')&&!route.query?.workshop
+ if(allDefault)return !url.search
  const matches=u=>[...u.searchParams].every(([key,value])=>String(route.query?.[key]??(path==='/production'&&key==='workshop'?scope?.workshop??scope?.allowed?.[0]??'':''))===value)
  if(url.search)return matches(url)&&!groups.flatMap(g=>g.items).some(l=>{const u=new URL(l.href,'https://meditoos.ir');return canonical(u.pathname)===path&&[...u.searchParams].length>[...url.searchParams].length&&matches(u)})
  if(route.hash&&groups.flatMap(g=>g.items).some(l=>{const u=new URL(l.href,'https://meditoos.ir');return canonical(u.pathname)===path&&u.hash===route.hash}))return false

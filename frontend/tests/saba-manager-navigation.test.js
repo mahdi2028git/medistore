@@ -44,7 +44,7 @@ test('manager dashboard protected before SSR: manager and legacy admin pass; ord
 
 test('production compact menus retain exactly manager destinations and no unauthorized controls',()=>{
  for(const scope of [{manager:true,admin:true},{manager:true,admin:false}]){
-  const groups=sabaProductionMenus(scope);assert.deepEqual(groups.map(g=>g.title),['تقویم','گزارش‌ها','تعیین اهداف','داشبورد']);assert.deepEqual(groups.map(g=>g.href),['/production?workshop=1','/production/reports','/production/targets','/production/management'])
+  const groups=sabaProductionMenus(scope);assert.deepEqual(groups.map(g=>g.title),['داشبورد','تقویم','گزارش‌ها','تعیین اهداف']);assert.deepEqual(groups.map(g=>g.href),['/production/management','/production?workshop=1','/production/reports','/production/targets'])
   const expected=[...sabaManagerGroups(scope).flatMap(g=>g.items.map(x=>x.href)),'/production/management','/production/workshop-report','/production/report-review','/production/workshop-report?mode=calculator'].sort()
   assert.deepEqual([...groups.flatMap(g=>g.items),...sabaProductionTools(scope)].map(x=>x.href).sort(),expected)
  }
@@ -77,3 +77,5 @@ test('production report menu has no separate paper review link',()=>{
   assert.ok(menu.flatMap(g=>g.items).every(x=>!x.href.includes('paper-reports')&&!x.text.includes('کاغذی')))
  }
 })
+
+test('manager full scope calendar defaults to all workshops and report entry belongs to dashboard',()=>{const scope={manager:true,admin:true,allowed:['1','2'],workshop:'1'},groups=sabaProductionMenus(scope);assert.deepEqual(groups.map(g=>g.title),['داشبورد','تقویم','گزارش‌ها','تعیین اهداف']);assert.equal(groups[1].href,'/production');assert.ok(sabaMenuCurrent('/production',{path:'/production',query:{}},scope,groups));assert.ok(!sabaMenuCurrent('/production?workshop=1',{path:'/production',query:{}},scope,groups));assert.ok(groups[0].items.some(x=>x.text==='ثبت تولید امروز'));assert.match(read('../pages/saba-management.vue'),/ثبت تولید امروز/);assert.doesNotMatch(read('../pages/production.vue'),/overview-actions/)})
