@@ -133,7 +133,7 @@ test('monthly goals stay in readable two-column metric rows, with mobile sidebar
  assert.match(src,/primary-figure remaining-figure/);assert.match(src,/secondary-figure/)
  assert.match(src,/\.goal-metrics\{display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/)
  assert.match(src,/\.board-layout\{grid-template-columns:minmax\(275px,340px\) minmax\(0,1fr\)/)
- assert.match(src,/:draggable="targetKey\(t\)===selected&&validQuantity&&!saving"/)
+ assert.match(src,/:draggable="allocationType===\'manual\'&&targetKey\(t\)===selected&&validQuantity&&!saving"/);assert.match(src,/board-layout:not\(\.has-picker\)/)
 })
 
 test('planning overview separates the four production categories and preserves units',()=>{const src=readFileSync(new URL('../components/SabaTargetCalendarBoard.vue',import.meta.url),'utf8');for(const label of ['برش','محصول تکی','محصول نیمه‌ساخته','ست'])assert.ok(src.includes("label:'"+label+"'"));assert.match(src,/byUnit\.set\(r.unit/);assert.match(src,/goal:ts.length\?/);assert.match(src,/statusSnapshotRows/);assert.match(src,/!\(r.date in local\)/)})
