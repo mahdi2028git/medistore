@@ -9,22 +9,25 @@ const event=useRequestEvent(),publicEntry=useState('production-public-entry',()=
 const plannerState=ref(publicEntry.value?'public':'checking'),plannerAccount=ref(null),plannerGoods=ref([]),view=ref('daily')
 if(publicEntry.value)scope.value={manager:false,admin:false,allowed:[]}
 const workshop=ref(''),initialMonth=typeof route.query.month==='string'?route.query.month:''
+let loadEpoch=0
 async function loadPlanner(){
+ const id=++loadEpoch
  if(plannerState.value!=='public')plannerState.value='checking';access.value=null
- // SSR middleware already verifies the user. Load actual calendar data only
- // in the browser so the free Worker need not render/serialize it twice.
+ const query=route.query.workshop===undefined?{}:{workshop:route.query.workshop}
  try{
-  const verified=await $fetch('/api/planning/saba-internal-calendar',{query:route.query.workshop===undefined?{}:{workshop:route.query.workshop},cache:'no-store',timeout:12000,retry:0})
-  if(!verified?.allowed?.includes(verified.workshop)||!verified.snapshot)throw Error('scope')
+  // Resolve the authenticated workshop with the lightweight access endpoint.
+  // Actual/monthly aggregate data and the catalogue must not block the two calendar tabs.
+  const verified=await $fetch('/api/planning/saba-internal-calendar',{query:{...query,access:'1'},cache:'no-store',timeout:12000,retry:0})
+  if(id!==loadEpoch)return
+  if(!verified?.allowed?.includes(verified.workshop))throw Error('scope')
   access.value=verified;publicEntry.value=false;workshop.value=verified.workshop
   scope.value={manager:verified.manager===true,admin:verified.admin===true,staffRoleManager:verified.staffRoleManager===true,staffReadOnly:verified.staffReadOnly===true,staffManagerRole:verified.staffManagerRole??null,allowed:verified.allowed,workshop:verified.workshop}
- }catch(e){scope.value={manager:false,admin:false,allowed:[]};const denied=[401,403].includes(e?.statusCode??e?.response?.status);if(denied){publicEntry.value=true;plannerState.value='public'}else if(plannerState.value!=='public')plannerState.value='error';return}
- if(!access.value.manager||!access.value.admin){plannerState.value='scoped';return}
+ }catch(e){if(id!==loadEpoch)return;scope.value={manager:false,admin:false,allowed:[]};const denied=[401,403].includes(e?.statusCode??e?.response?.status);if(denied){publicEntry.value=true;plannerState.value='public'}else if(plannerState.value!=='public')plannerState.value='error';return}
+ const snapshot=$fetch('/api/planning/saba-internal-calendar',{query,cache:'no-store',timeout:12000,retry:0}).then(x=>{if(id===loadEpoch&&x?.allowed?.includes(workshop.value)&&x.snapshot)access.value={...access.value,snapshot:x.snapshot}}).catch(()=>{})
+ if(!access.value.manager||!access.value.admin){await snapshot;if(id===loadEpoch)plannerState.value='scoped';return}
  plannerState.value='ready';view.value='planner'
- try{
-  const data=await $fetch('/api/admin/saba-planner-goods',{cache:'no-store',timeout:12000,retry:0})
-  plannerGoods.value=data.rows.filter(g=>[1,2].includes(g.shop))
- }catch{plannerGoods.value=[]}
+ const goods=$fetch('/api/admin/saba-planner-goods',{cache:'no-store',timeout:12000,retry:0}).then(x=>{if(id===loadEpoch&&Array.isArray(x.rows))plannerGoods.value=x.rows.filter(g=>[1,2].includes(g.shop))}).catch(()=>{})
+ await Promise.allSettled([snapshot,goods])
 }
 onMounted(loadPlanner)
 </script>
