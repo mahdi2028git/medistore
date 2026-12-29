@@ -14,18 +14,17 @@ async function loadPlanner(){
  // SSR middleware already verifies the user. Load actual calendar data only
  // in the browser so the free Worker need not render/serialize it twice.
  try{
-  const verified=await $fetch('/api/planning/saba-internal-calendar',{query:route.query.workshop===undefined?{}:{workshop:route.query.workshop},cache:'no-store',retry:0})
+  const verified=await $fetch('/api/planning/saba-internal-calendar',{query:route.query.workshop===undefined?{}:{workshop:route.query.workshop},cache:'no-store',timeout:12000,retry:0})
   if(!verified?.allowed?.includes(verified.workshop)||!verified.snapshot)throw Error('scope')
   access.value=verified;publicEntry.value=false;workshop.value=verified.workshop
   scope.value={manager:verified.manager===true,admin:verified.admin===true,staffRoleManager:verified.staffRoleManager===true,staffReadOnly:verified.staffReadOnly===true,staffManagerRole:verified.staffManagerRole??null,allowed:verified.allowed,workshop:verified.workshop}
  }catch(e){scope.value={manager:false,admin:false,allowed:[]};const denied=[401,403].includes(e?.statusCode??e?.response?.status);if(denied){publicEntry.value=true;plannerState.value='public'}else if(plannerState.value!=='public')plannerState.value='error';return}
  if(!access.value.manager||!access.value.admin){plannerState.value='scoped';return}
+ plannerState.value='ready';view.value='planner'
  try{
-  const data=await $fetch('/api/admin/saba-planner-goods',{cache:'no-store',retry:0})
+  const data=await $fetch('/api/admin/saba-planner-goods',{cache:'no-store',timeout:12000,retry:0})
   plannerGoods.value=data.rows.filter(g=>[1,2].includes(g.shop))
-  if(!plannerGoods.value.length){plannerState.value='scoped';return}
-  plannerState.value='ready';view.value='planner'
- }catch{plannerState.value='scoped'}
+ }catch{plannerGoods.value=[]}
 }
 onMounted(loadPlanner)
 </script>
@@ -33,7 +32,7 @@ onMounted(loadPlanner)
  <div class="production-page" dir="rtl">
  <SabaPublicReportCalendars v-if="plannerState==='public'" show-panel-link/>
  <main v-else class="prod wide" dir="rtl">
-  <header v-if="access" class="calendar-heading"><h1>تقویم تولید</h1></header>
+  <header v-if="access" class="calendar-heading"><h1>تقویم تولید و برنامه‌ریزی</h1></header>
   <p v-if="plannerState==='checking'" role="status">در حال دریافت تقویم تولید…</p>
   <div v-else-if="!access" role="alert"><p>دریافت تقویم ممکن نشد؛ دوباره تلاش کنید.</p><button type="button" @click="loadPlanner">تلاش مجدد</button><button type="button" @click="plannerState='public'">ثبت گزارش روزانه</button></div>
   <section v-else-if="plannerState==='ready'">

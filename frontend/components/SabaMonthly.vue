@@ -78,7 +78,7 @@ const flow=computed(()=>job.value&&pipeline(job.value,data.value.minutes))
 const stages=computed(()=>['آماده‌سازی مواد','برش','دوخت',...(patientWear(model.value)?[combined]:[]),'راسته','زیگزال / سردوز','زیگزاگ','نواردوزی','کش‌دوزی','اتو','رول‌کردن','کنترل کیفیت','بسته‌بندی'])
 let handle=null,timer,seq=0,dirty=false
 onMounted(async()=>{
- if(props.standalone&&scope.value&&!editing.value)await begin()
+ if(props.standalone&&!allMode.value&&scope.value&&!editing.value)await begin()
  if(!props.standalone)try{const url=new URL('/saba-cut.mjs',location.origin).href;profile.value=await import(/* @vite-ignore */ url)}catch{note.value='محاسبه برش دریافت نشد. دوباره تلاش کنید.'}
  window.addEventListener('beforeunload',protect)
 })
@@ -198,7 +198,7 @@ function printPlan(){window.print()}
 <section class="monthly" dir="rtl" ref="anchor">
  <div class="controls">
   <button v-if="!standalone" class="back" @click="leave">بازگشت به ثبت روزانه</button>
-  <h2>{{settingsMode?'تنظیمات برنامه تولید':standalone?'تقویم و برنامه تولید':'دریافت برنامهٔ ماهانه'}}</h2>
+  <h2 v-if="!standalone||settingsMode">{{settingsMode?'تنظیمات برنامه تولید':standalone?'تقویم و برنامه تولید':'دریافت برنامهٔ ماهانه'}}</h2>
   <div v-if="standalone" class="grid standalone-selectors" aria-label="انتخاب ماه و کارگاه">
    <label>کارگاه<select v-model="selectShop" @change="switchScope" :disabled="busy"><option v-if="allowAll" value="all">همه کارگاه‌ها</option><option v-for="allowedShop in (allowedShops||['1','2'])" :key="allowedShop" :value="allowedShop">کارگاه {{fa(allowedShop)}}</option></select></label>
    <label>ماه شمسی<input v-model="selectMonth" dir="ltr" inputmode="text" placeholder="۱۴۰۵/۱۰" @change="switchScope" :disabled="busy"><small v-if="!selectScope" role="status">ماه را مانند ۱۴۰۵/۱۰ وارد کنید.</small></label>
@@ -352,4 +352,6 @@ summary{cursor:pointer;color:#155a52;padding:8px;font-weight:bold}
 .standalone-selectors{background:#edf6f3;border:1px solid #d5e7e2;border-radius:15px;padding:12px;align-items:end;grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:14px}.standalone-selectors label{font-weight:700;color:#25564f;margin:0}.standalone-selectors .buttons{margin:0}.standalone-selectors input,.standalone-selectors select{border:1px solid #bdd6ce;border-radius:9px;padding:8px;min-height:44px;background:white}.standalone-selectors button{min-height:44px;margin:0;border-radius:9px}@media(max-width:600px){.standalone-selectors{grid-template-columns:1fr 1fr;padding:8px}.standalone-selectors .buttons{grid-column:1/-1}}
 
 .standalone-selectors label,.standalone-selectors input,.standalone-selectors select{min-width:0;box-sizing:border-box}.standalone-selectors input[dir=ltr]{text-align:center;direction:ltr;unicode-bidi:isolate}.standalone-selectors small{font-size:.72rem;color:#90651c;font-weight:500;overflow-wrap:anywhere}@media(max-width:600px){.standalone-selectors{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.calendar-mode{display:flex;gap:6px;padding:6px;background:#e8f3f0;border-radius:12px;width:fit-content;max-width:100%;margin-bottom:10px}.calendar-mode button{min-height:44px;margin:0;padding:7px 16px;border:0;border-radius:9px;background:transparent;color:#225c57;font-weight:700;font:inherit}.calendar-mode button.active{background:#176e64;color:#fff;box-shadow:0 2px 6px #235b4c30}</style>
+.calendar-mode{display:flex;gap:6px;padding:6px;background:#e8f3f0;border-radius:12px;width:fit-content;max-width:100%;margin-bottom:10px}.calendar-mode button{min-height:44px;margin:0;padding:7px 16px;border:0;border-radius:9px;background:transparent;color:#225c57;font-weight:700;font:inherit}.calendar-mode button.active{background:#176e64;color:#fff;box-shadow:0 2px 6px #235b4c30}
+.standalone-selectors{background:#fff;border:1px solid #d6e5e3;border-radius:12px;padding:10px;align-items:end;gap:8px;margin-bottom:10px}.standalone-selectors label{min-width:0}.standalone-selectors input,.standalone-selectors select{width:100%;min-height:44px;box-sizing:border-box;font:inherit}.standalone-selectors .buttons{display:flex;flex-wrap:wrap;gap:5px}.standalone-selectors .buttons button{flex:1;min-height:44px;margin:0}.calendar-mode{width:100%;box-sizing:border-box}.calendar-mode button{flex:1;min-width:0;padding:7px 4px}@media(max-width:600px){.standalone-selectors{grid-template-columns:repeat(2,minmax(0,1fr));padding:8px}.standalone-selectors .buttons{grid-column:1/-1}.standalone-selectors input,.standalone-selectors select{font-size:16px}.standalone-selectors label{font-size:.8rem}}
+</style>

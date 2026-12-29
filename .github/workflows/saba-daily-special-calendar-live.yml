@@ -38,26 +38,28 @@ jobs:
           const component={code:'3020014',name:'شلوار بیمار MRI آبی نفتی 25 گرم',basis:'عدد',stage:'intermediate',shop:1,active:true,kind:'محصول تولیدی'}
           const final={code:'4010027',name:'ست گان کلاه شلوار M R I آبی نفتی 25 گرم',basis:'ست',stage:'finished',shop:1,active:true,kind:'محصول تولیدی'}
           const target={code:'4010001',name:'هدف ثابت فرضی',unit:'ست',quantity:100,actual:null}
-          async function context(width,manager){
+          async function context(width,manager,combined=false){
             const ctx=await b.newContext({viewport:{width,height:900},serviceWorkers:'block'}),p=await ctx.newPage(),writes=[]
             let specialRows=[{code:component.code,name:component.name,unit:'عدد',quantity:200,category:'custom',priority:'normal',covered:null,stage:'intermediate',date:today}],revision=1
             await p.route('**/api/**',async route=>{
-              const u=new URL(route.request().url()),path=u.pathname,method=route.request().method()
+              const u=new URL(route.request().url()),path=u.pathname,method=route.request().method(),requestedShop=u.searchParams.get('workshop')||shop
               const reply=(status,data)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(data)})
               if(path==='/api/planning/saba-internal-calendar')return reply(200,{allowed:manager?['1','2']:['1'],manager,admin:manager,workshop:shop,snapshot:{rows:[],months:[]}})
               if(path==='/api/admin/saba-planner-goods')return reply(200,{rows:[component,final,{...target,basis:'ست',shop:1}]})
-              if(path==='/api/planning/saba-target-calendar'&&method==='GET')return reply(200,{month,shop,today,closed:[],canManage:manager,revision:0,targetRevision:1,closureRevision:0,targets:[target],actualEvents:[],rows:[],specialRows,specialRevisions:{[today]:revision},specialIssue:false,...(manager?{specialCatalog:[component,final]}:{})})
+              if(path==='/api/planning/saba-target-calendar'&&method==='GET')return reply(200,{month,shop:requestedShop,today,closed:[],canManage:manager,revision:0,targetRevision:1,closureRevision:0,targets:[target],actualEvents:[],rows:combined&&requestedShop==='1'?[{code:target.code,unit:'ست',quantity:100,date:'1405/10/07'}]:[],specialRows,specialRevisions:{[today]:revision},specialIssue:false,...(manager?{specialCatalog:[component,final]}:{})})
               if(path==='/api/planning/saba-urgent-targets'&&method==='PUT'){
                 assert.ok(manager);const body=route.request().postDataJSON();assert.equal(body.expectedRevision,revision);assert.equal(u.searchParams.get('date'),today);assert.equal(u.searchParams.get('workshop'),shop)
                 writes.push(body);specialRows=body.rows.map(r=>({...r,date:today}));revision++;return reply(200,{saved:true,shop,date:today,revision,targets:body.rows})
               }
+              if(path==='/api/planning/saba-production-dates')return reply(200,{month,shop:requestedShop,dates:requestedShop==='1'?['1405/10/07']:[],partial:false})
+              if(path==='/api/planning/saba-selected-day-production'){const date=u.searchParams.get('date');return reply(200,{date,shop:requestedShop,actual:date==='1405/10/07'&&requestedShop!=='2'?[{shop:'1',code:'3060005',name:'ملحفه بدون کش ۱۲۰×۲۲۰',unit:'عدد',stage:'finished',quantity:900,registrationEvidence:'order'}]:[],pending:[],partial:false,future:false})}
               if(path==='/api/planning/saba-public-operator-report')return reply(200,{today,workshops:[{shop:'1',working:true},{shop:'2',working:true}]})
               // Never send real writes or actual manager credentials.
               return reply(403,{message:'Synthetic blocked'})
             })
-            await p.goto(base+'/production?workshop=1&month=1405%2F10',{waitUntil:'domcontentloaded'})
+            await p.goto(base+(combined?'/production?month=1405%2F10':'/production?workshop=1&month=1405%2F10'),{waitUntil:'domcontentloaded'})
             if(!manager){await p.getByRole('button',{name:'برنامه‌ریزی',exact:true}).click()}
-            await p.locator('.target-board .calendar-grid').waitFor()
+            await p.locator(combined?'.all-board .all-grid':'.target-board .calendar-grid').waitFor()
             return {ctx,p,writes}
           }
           try{
@@ -73,6 +75,19 @@ jobs:
               assert.ok((await p.locator('.target-card').first().innerText()).includes('۱۰۰'))
               const dims=await p.evaluate(()=>[document.documentElement.clientWidth,document.documentElement.scrollWidth]);assert.ok(dims[1]<=dims[0]+1)
               await ctx.close();console.log('Verified synthetic calendar target link at '+width)
+            }
+            for(const width of [375,1366]){
+              const {ctx,p,writes}=await context(width,true,true)
+              await p.getByRole('button',{name:'تقویم تولید',exact:true}).waitFor()
+              assert.ok(await p.getByRole('button',{name:'تقویم برنامه‌ریزی',exact:true}).isVisible())
+              await p.locator('.all-board button.day[aria-label^="۱۴۰۵/۱۰/۰۷"]').click()
+              await p.getByText('ملحفه بدون کش ۱۲۰×۲۲۰',{exact:true}).waitFor()
+              assert.equal(await p.locator('.target-board .board-title').count(),0)
+              await p.getByRole('button',{name:'تقویم برنامه‌ریزی',exact:true}).click()
+              assert.equal(await p.getByRole('button',{name:'تقویم برنامه‌ریزی',exact:true}).getAttribute('aria-pressed'),'true')
+              assert.ok((await p.locator('.all-board .all-goals').innerText()).includes('۱۰۰'))
+              const dims=await p.evaluate(()=>[document.documentElement.clientWidth,document.documentElement.scrollWidth]);assert.ok(dims[1]<=dims[0]+1)
+              assert.equal(writes.length,0);await ctx.close()
             }
             const {ctx,p,writes}=await context(375,false);await p.locator('.day-special-list .special-row').waitFor()
             assert.equal(await p.getByRole('combobox',{name:/جستجوی کالای تولیدی/}).count(),0)
