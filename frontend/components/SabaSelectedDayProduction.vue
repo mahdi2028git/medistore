@@ -26,7 +26,7 @@ useVisibleLiveRefresh(async()=>{await load(true);return !error.value},{enabled:(
 </script>
 <template>
  <section class="day-production" aria-label="تولید روز">
-  <header><div><h3>محصولات تولیدشده</h3><span dir="ltr">{{date}}</span></div><div><label v-if="shops.length===2">کارگاه<select v-model="filter" aria-label="کارگاه"><option value="all">همه کارگاه‌ها</option><option v-for="w in shops" :key="w" :value="w">کارگاه {{fa(Number(w))}}</option></select></label></div></header>
+  <header><div><h3>محصولات تولیدشده</h3><span dir="ltr">{{date}}</span></div><div><label v-if="props.shop==='all'&&shops.length===2">کارگاه<select v-model="filter" aria-label="کارگاه"><option value="all">همه کارگاه‌ها</option><option v-for="w in shops" :key="w" :value="w">کارگاه {{fa(Number(w))}}</option></select></label></div></header>
   <p v-if="busy&&!data" role="status">در حال دریافت تولید روز…</p>
   <div v-else-if="error" class="retry-line" role="alert"><span>گزارش‌ها دریافت نشد.</span><button type="button" class="refresh" @click="load()">تلاش مجدد</button></div>
   <template v-else-if="data">
