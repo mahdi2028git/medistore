@@ -1,3 +1,4 @@
+import {prepareFinalCutGuard,runFinalCutInsert,finalCutAvailable,finalCutError} from '../../utils/saba-final-cut-guard.js'
 import {issueReportSession,verifyReportSession,accountDraftContext,capabilityDraftContext,reportSessionCookieName,reportSessionPath} from '../../utils/saba-operator-draft.js'
 import {validReportTab} from '../../../shared/saba-operator-draft.mjs'
 import {boundedWorkshopSearch} from '../../utils/workshop-semantic-search.mjs'
@@ -56,12 +57,13 @@ export default defineEventHandler(async event=>{
  try{
   await db.prepare(schema).run();await db.prepare(indexSql).run()
   const prior=await db.prepare('SELECT status,payload FROM saba_daily_inbox WHERE request_id=?').bind(id).first();if(prior){if(prior.payload!==payload)fail(409,'شناسه گزارش قبلاً استفاده شده است.');return {ok:true,receipt:id,status:prior.status}}
+  const guard=await prepareFinalCutGuard(db,data);if(guard.error)throw finalCutError(guard.error)
   const now=Math.floor(Date.now()/1000),gate="EXISTS (SELECT 1 FROM planning_team_members WHERE user_id=? AND state='active') AND (EXISTS (SELECT 1 FROM planning_daily_roles WHERE user_id=? AND role='planning_manager') OR EXISTS (SELECT 1 FROM planning_daily_profiles WHERE user_id=? AND affiliation=?))"
   const quota=" AND (SELECT count(*) FROM saba_daily_inbox WHERE received>? AND CASE WHEN json_valid(payload) THEN json_extract(payload,'$.submitterScope') END=? AND CASE WHEN json_valid(payload) THEN json_extract(payload,'$.version') END=?)<?"
   const sql="INSERT INTO saba_daily_inbox(request_id,received,status,payload) SELECT ?,?,'pending',? WHERE "+(via==='account'?gate:"1=1")+quota+quota+" ON CONFLICT(request_id) DO NOTHING"
   const gateArgs=via==='account'?[who,who,who,'workshop'+data.shop]:[]
-  const result=await db.prepare(sql).bind(id,now,payload,...gateArgs,now-60,submitterScope,reportVersion,10,now-86400,submitterScope,reportVersion,via==='account'?30:100).run()
-  if(result?.meta?.changes!==1){const again=await db.prepare('SELECT status,payload FROM saba_daily_inbox WHERE request_id=?').bind(id).first();if(again?.payload===payload)return {ok:true,receipt:id,status:again.status};fail(409,'ثبت انجام نشد؛ دسترسی، شناسه و سقف گزارش روزانه را بررسی کنید.')}
+  const result=await runFinalCutInsert(db,sql,[id,now,payload,...gateArgs,now-60,submitterScope,reportVersion,10,now-86400,submitterScope,reportVersion,via==='account'?30:100],guard,id,payload)
+  if(result?.meta?.changes!==1){const again=await db.prepare('SELECT status,payload FROM saba_daily_inbox WHERE request_id=?').bind(id).first();if(again?.payload===payload)return {ok:true,receipt:id,status:again.status};if(!again&&guard.items.length&&!await finalCutAvailable(db,guard))throw finalCutError('cut-stock',guard.source.received_date);fail(409,'ثبت انجام نشد؛ دسترسی، شناسه و سقف گزارش روزانه را بررسی کنید.')}
   setResponseStatus(event,202);return {ok:true,receipt:id,status:'pending'}
  }catch(error){if(error?.statusCode===409)throw error;fail(503,'ذخیره گزارش تأیید نشد؛ همین گزارش را دوباره امتحان کنید.')}
 })

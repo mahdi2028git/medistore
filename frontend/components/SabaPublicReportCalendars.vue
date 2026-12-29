@@ -72,7 +72,7 @@ async function submit(){
  busy.value=true;error.value=''
  try{const r=await $fetch(endpoint,{method:'POST',body:{token:config.value.token,website:website.value,report:pending.value},retry:0,cache:'no-store'});if(!r?.ok||r.receipt!==pending.value.id||r.status!=='pending')throw Error();receipt.value=r;pending.value=null}
  catch(e){const status=e.statusCode??e.response?.status
-  if(status===400){pending.value=null;step.value=1;error.value='گزارش معتبر نیست. مقادیر را بررسی کنید.'}
+  const guard=e.data?.data??e.data;const cutError=status===409&&['cut-model','cut-quantity','cut-source','cut-stock'].includes(guard?.code);if(cutError){pending.value=null;step.value=2;error.value=guard.code==='cut-model'?'برش مربوط به این مدل هنوز مشخص نیست.':guard.code==='cut-quantity'?'مصرف و ضایعات برش را مشخص کنید.':guard.code==='cut-source'?'موجودی برش قابل بررسی نیست.':'موجودی برش کافی نیست یا قابل تأیید نیست.';if(/^\d{4}\/\d{2}\/\d{2}$/.test(guard.sourceDate??''))error.value+=' مبنا: کاردکس '+guard.sourceDate+'.';}else if(status===400){pending.value=null;step.value=1;error.value='گزارش معتبر نیست. مقادیر را بررسی کنید.'}
   else if(status===403){try{const d=await $fetch(endpoint,{query:{workshop:shop.value},retry:0,cache:'no-store'});if(d?.today===config.value.today&&d.token){config.value.token=d.token;error.value='فرم به‌روز شد. همین گزارش را دوباره ارسال کنید.'}else error.value='مهلت ثبت امروز پایان یافته است.'}catch{error.value='مهلت فرم تمام شد. برای تلاش دوباره همین صفحه را باز نگه دارید.'}}
   else if(status===429)error.value='ارسال زیاد است. کمی بعد همین گزارش را دوباره ارسال کنید.'
   else error.value='ثبت گزارش تأیید نشد. برای جلوگیری از تکرار، همین گزارش را دوباره ارسال کنید.'
