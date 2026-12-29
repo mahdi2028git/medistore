@@ -51,7 +51,7 @@ async function send(){
   go(2);return
  }
  const data=parseDaily(value)
- if(!data){message.value='تاریخ، کارگاه، شیفت، کد کالا، واحد و تعداد سالم را بررسی کنید. زمان‌ها نباید از یک روز بیشتر شوند.';return}
+ if(!data){message.value='تاریخ، کارگاه، شیفت، کد کالا، واحد و تعداد را بررسی کنید. اندازه بسته را هم وارد کنید. مجموع زمان بیش از یک روز نباشد.';return}
  if(step.value!==3){go(3);return}
  busy.value=true;message.value=''
  try{

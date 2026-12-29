@@ -248,7 +248,7 @@ function printPlan(){window.print()}
      <p>میانگین سالم روز مشابه {{fa(sample.mean)}} {{job.unit}} · {{fa(sample.count)}} روز · {{fa(sample.from)}} تا {{fa(sample.to)}}</p>
      <SabaFields :row="data" :fields="[numeric('minutes','دقایق مفید روز پس از استراحت و توقف غیربرقی'),numeric('power','دقیقهٔ روزانه از دست رفته به علت برق')]"/>
      <p>زمان قطعی برق را فقط اینجا وارد کنید. بدون قطعی: صفر.</p>
-     <SabaFields :row="job" :fields="[numeric('estimate','تولید سالم یک روز معمول بدون قطعی برق'),numeric('present','نفر حاضر'),numeric('active','چرخ سالم فعال')]"/>
+     <SabaFields :row="job" :fields="[numeric('estimate','تولید سالم روز معمول بدون قطعی برق (اگر نمونه ندارید)'),numeric('present','نفر حاضر'),numeric('active','چرخ سالم فعال')]"/>
     </div>
     <div v-if="step===3&&job">
      <template v-if="job.unit==='ست'">

@@ -39,7 +39,7 @@ async function save(){
 <label v-if="chooseDay">روز کاری<select v-model="selected" :disabled="busy" @change="load"><option v-for="d in dates" :key="d" :value="d">{{d}}</option></select></label>
 <p v-if="failed">اطلاعات دریافت نشد. <button @click="load">تلاش مجدد</button></p>
 <template v-if="state">
-<p>اولویت داخل هدف ماه است؛ تولید یا سفارش اضافه نیست. سفارش قطعی فوری اولویت دارد؛ مقدار مازاد فقط پیشنهاد است.</p>
+<p>اولویت داخل هدف ماه است؛ تولید یا سفارش اضافه نیست. سفارش قطعی فوری اولویت دارد؛ مازاد پیشنهادی است و تحویل تضمین نشده.</p>
 <p v-if="!state.current" class="warning">برنامه به‌روز و تأییدشده در دسترس نیست؛ ظرفیت، مواد و زمان آزاد نامعلوم است.</p>
 <p v-if="!state.known">اطلاعات سفارش‌های قطعی در دسترس نیست.</p>
 <p v-if="!state.rows.length">برای این روز هدف ویژه ثبت نشده است.</p>
