@@ -10,13 +10,14 @@ const maskedEmail=email=>{
  return name.slice(0,2)+'•••@'+domain
 }
 export async function listOwnerAccounts(db,body={}){
- const q=typeof body.q==='string'?normalize(body.q).slice(0,160):'',filter=['all','customer','staff','not_staff'].includes(body.filter)?body.filter:'all'
+ const q=typeof body.q==='string'?normalize(body.q).slice(0,160):'',filter=['all','customer','staff','not_staff','pending'].includes(body.filter)?body.filter:'all'
  const requestedPage=Number.isSafeInteger(body.page)&&body.page>0?Math.min(body.page,1000000):1,pageSize=25
  const present=new Set((await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ("+tablesAllowed.map(()=>'?').join(',')+")").bind(...tablesAllowed).all()).results.map(x=>x.name))
  const has=x=>present.has(x),phone=has('sms_customer_phones'),email=has('customer_email_verified'),google=has('customer_google_identities'),member=has('planning_team_members'),profile=member&&has('planning_daily_profiles'),role=member&&has('planning_daily_roles'),sales=member&&has('planning_sales_staff'),delegation=member&&has('planning_staff_delegation_v1')
  const joins=[phone?'LEFT JOIN sms_customer_phones s ON s.user_id=u.id':'',member?'LEFT JOIN planning_team_members m ON m.user_id=u.id':'',profile?'LEFT JOIN planning_daily_profiles p ON p.user_id=u.id':'',role?'LEFT JOIN planning_daily_roles r ON r.user_id=u.id':'',sales?'LEFT JOIN planning_sales_staff a ON a.user_id=u.id':'',delegation?'LEFT JOIN planning_staff_delegation_v1 d ON d.user_id=u.id':''].filter(Boolean).join(' ')
  const where=[],args=[]
  if(filter==='customer')where.push("u.role='customer'")
+ if(filter==='pending')where.push(member?"u.role='customer' AND m.state='pending'":'0')
  if(filter==='staff')where.push(member?'m.user_id IS NOT NULL':'0')
  if(filter==='not_staff')where.push(member?'m.user_id IS NULL':'1')
  if(q){
@@ -29,6 +30,7 @@ export async function listOwnerAccounts(db,body={}){
  }
  const from=' FROM users u '+joins+(where.length?' WHERE '+where.join(' AND '):'')
  const total=Number((await db.prepare('SELECT COUNT(*) AS n'+from).bind(...args).first())?.n)||0
+ if(filter==='pending'&&body.countOnly===true)return {total}
  const page=Math.min(requestedPage,Math.max(1,Math.ceil(total/pageSize)))
  const select=["u.id","u.name","u.role AS account_role","CASE WHEN u.email LIKE '%@sms.meditoos.invalid' THEN NULL ELSE u.email END email",
   phone?'substr(s.mobile,-4) AS mobile_hint':'NULL AS mobile_hint',
