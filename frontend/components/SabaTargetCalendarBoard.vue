@@ -61,7 +61,7 @@ async function persistSpecial(next,day){
   emit('loaded',state.value)
   resetSpecial();specialMessage.value='برنامه اختصاصی روز ذخیره شد؛ هدف ثابت ماه و تولید واقعی تغییر نکرد.'
   return true
- }catch(e){if(id===epoch)specialMessage.value=(e?.statusCode??e?.response?.status)===409?'برنامه روز تغییر کرده است؛ پیش از تلاش مجدد به‌روزرسانی کنید.':'ذخیره انجام نشد؛ مقادیر را بررسی و دوباره تلاش کنید.';return false}
+ }catch(e){if(id===epoch)specialMessage.value=(e?.statusCode??e?.response?.status)===409?'برنامه روز تغییر کرده است؛ پیش از ذخیره مجدد، ویرایش را کنار بگذارید تا نسخه جدید دریافت شود.':'ذخیره انجام نشد؛ مقادیر را بررسی و دوباره تلاش کنید.';return false}
  finally{specialBusy.value=false}
 }
 function saveSpecial(){
@@ -140,13 +140,15 @@ async function save(){
   const result=await $fetch('/api/planning/saba-target-calendar',{method:'PUT',query:{month:props.month,workshop:props.shop},body:{revision:state.value.revision,targetRevision:state.value.targetRevision,closureRevision:state.value.closureRevision,rows:rows.value},retry:0})
   if(result.month!==props.month||result.shop!==props.shop||!Array.isArray(result.rows))throw Error('scope')
   state.value=result;rows.value=result.rows.map(r=>({...r}));emit('loaded',result);notice.value='برنامه ذخیره شد؛ این برنامه ثبت تولید واقعی نیست.'
- }catch(e){error.value=e?.statusCode===409?'هدف یا برنامه توسط شخص دیگری تغییر کرده است. ابتدا اطلاعات را تازه کنید؛ پیش‌نویس فعلی هنوز اینجاست.':e?.statusCode===400?'تعداد، هدف یا روز کاری را بررسی کنید؛ برنامه ذخیره نشد.':'ذخیره ممکن نشد؛ پیش‌نویس محفوظ است.'}
+ }catch(e){error.value=e?.statusCode===409?'هدف یا برنامه توسط شخص دیگری تغییر کرده است. پیش‌نویس فعلی محفوظ است؛ تغییرات را بررسی کنید.':e?.statusCode===400?'تعداد، هدف یا روز کاری را بررسی کنید؛ برنامه ذخیره نشد.':'ذخیره ممکن نشد؛ پیش‌نویس محفوظ است.'}
  finally{saving.value=false}
 }
+const mayRead=()=>props.visible&&!busy.value&&!saving.value&&!specialBusy.value&&!dirty.value&&!editing.value&&!drag.value&&!specialEditing.value&&!specialCode.value&&quantity.value==null
+useVisibleLiveRefresh(async()=>{if(!mayRead())return;const id=epoch,revision=state.value?.revision,specialRevisions=JSON.stringify(state.value?.specialRevisions),shop=props.shop,month=props.month;try{const next=await $fetch('/api/planning/saba-target-calendar',{query:{month,workshop:shop},cache:'no-store',retry:0});if(id===epoch&&revision===state.value?.revision&&specialRevisions===JSON.stringify(state.value?.specialRevisions)&&mayRead()&&next.shop===shop&&next.month===month&&Array.isArray(next.rows)&&Array.isArray(next.targets)){state.value=next;rows.value=next.rows.map(r=>({...r}));error.value='';emit('loaded',next)}return true}catch(e){if(id===epoch&&mayRead()&&[401,403].includes(e?.statusCode??e?.response?.status)){state.value=null;rows.value=[];error.value='دسترسی برنامه تغییر کرده است.'}return false}},{enabled:mayRead,interval:120000})
 </script>
 <template>
  <section class="target-board" dir="rtl" aria-label="تقویم برنامه تولید">
-  <header class="board-title"><div><small>کارگاه {{fa(Number(shop))}} · {{period}}</small><p>هدف و تعداد را انتخاب کنید. روی رایانه کارت را بکشید؛ در گوشی تاریخ را انتخاب و ثبت کنید.</p></div><div class="board-status"><span :class="{draft:dirty}">{{dirty?'پیش‌نویس ذخیره‌نشده':state?.revision?'برنامه ذخیره‌شده':'بدون تخصیص'}}</span><button type="button" class="quiet" :disabled="busy||saving||specialBusy" @click="load()">به‌روزرسانی</button></div></header>
+  <header class="board-title"><div><small>کارگاه {{fa(Number(shop))}} · {{period}}</small><p>هدف و تعداد را انتخاب کنید. روی رایانه کارت را بکشید؛ در گوشی تاریخ را انتخاب و ثبت کنید.</p></div><div class="board-status"><span :class="{draft:dirty}">{{dirty?'پیش‌نویس ذخیره‌نشده':state?.revision?'برنامه ذخیره‌شده':'بدون تخصیص'}}</span><button v-if="dirty" type="button" class="quiet" :disabled="busy||saving||specialBusy" @click="load()">انصراف از پیش‌نویس</button></div></header>
   <p v-if="busy" role="status">در حال دریافت هدف‌ها…</p>
   <p v-if="error" class="alert" role="alert">{{error}}</p><p v-if="notice" class="notice" role="status">{{notice}}</p>
   <template v-if="state&&!busy">
@@ -165,7 +167,7 @@ async function save(){
         <span class="goal-identity"><strong class="target-name">{{t.name}}<small v-if="targetKey(t)===selected&&validQuantity" class="drag-grip" aria-hidden="true">⠿</small></strong><span class="target-meta"><bdi>{{t.code}}</bdi><span>{{t.unit}}</span><small v-if="t.planningOnly" class="advisory">هدف برنامه‌ای</small></span></span><span class="goal-metrics"><span class="goal-figure primary-figure"><small>هدف ماه</small><bdi>{{fa(t.quantity)}}</bdi></span><span class="goal-figure primary-figure remaining-figure"><small>مانده</small><bdi>{{fa(t.unallocated)}}</bdi></span><span class="goal-figure secondary-figure"><small>ثبت‌شده</small><bdi>{{t.actual===null?'—':fa(t.actual)}}</bdi></span><span class="goal-figure secondary-figure"><small>تخصیص</small><bdi>{{fa(t.assigned)}}</bdi></span></span>
       </button><p v-if="!targetList.length">کالایی یافت نشد.</p></div><small v-if="targetList.some(t=>t.actual===null)" class="goal-legend">— تولید ثبت‌شده در دسترس نیست.</small>
       <section class="special-picker"><div class="picker-top"><div><h3>افزودن کالای تولیدی به روز</h3><p>همه کالاهای تولیدی کارگاه، مستقل از هدف ماه.</p></div><span class="picker-count">{{fa(specialCatalog.length)}} قلم</span></div>
-       <p v-if="state.specialIssue" class="alert">فهرست یا برنامه ویژه روز دریافت نشد؛ به‌روزرسانی کنید.</p>
+       <p v-if="state.specialIssue" class="alert">فهرست یا برنامه ویژه روز دریافت نشد؛ دریافت خودکار دوباره انجام می‌شود.</p>
        <template v-else><SabaSearchCombobox id="special-production-product" :query="specialQuery" :selected-name="specialChosen?.name||''" :selected-code="specialCode" :options="specialOptions" label="جستجوی کالای تولیدی" placeholder="نام یا کد، مثلاً MRI" :disabled="specialBusy||saving" @query="v=>specialQuery=v" @select="chooseSpecial" @clear="resetSpecial"/>
        <div v-if="specialChosen" class="special-form"><strong>{{specialChosen.name}} · {{specialChosen.stage==='intermediate'?'مرحله میانی':'محصول نهایی'}}</strong><label>روز انتخابی<select :value="activeDay" :disabled="specialBusy||!!specialEditing" @change="e=>{const d=days.find(d=>d.date===e.target.value);if(d)selectDay(d)}"><option v-if="!activeCell?.open" :value="activeDay">روز کاری را انتخاب کنید</option><option v-for="d in openDays" :key="d.date" :value="d.date">{{fa(d.n)}} {{period}}</option></select></label>
        <label>تعداد<input v-model.number="specialQuantity" aria-label="تعداد برنامه اختصاصی" type="number" inputmode="numeric" min="1" max="1000000" step="1"></label>

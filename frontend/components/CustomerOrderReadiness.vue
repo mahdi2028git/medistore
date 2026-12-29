@@ -10,6 +10,7 @@ async function load(){
  try{const x=await $fetch('/api/order-readiness',{query:{id:props.orderId},cache:'no-store',retry:0});if(active)result.value=x}catch{if(active){failed.value=true;result.value=null}}finally{if(active)busy.value=false}
 }
 onMounted(load);onBeforeUnmount(()=>{active=false;result.value=null})
+useVisibleLiveRefresh(async()=>{await load();return !failed.value},{enabled:()=>!busy.value&&result.value?.status!=='cancelled',interval:180000})
 </script>
 <template>
  <div class="order-readiness" aria-live="polite">
@@ -27,7 +28,7 @@ onMounted(load);onBeforeUnmount(()=>{active=false;result.value=null})
    <p v-if="result.sequentialHours!=null">جمع زمان تقریبی تولید در فرض انجام پشت‌سرهم: {{hoursText(result.sequentialHours)}}. ظرفیت آزاد، تولید موازی و صف سفارش مشخص نشده؛ این موعد تحویل نیست.</p>
    <p v-else-if="result.partialWorkHours!=null">بخش‌های دارای داده حدود {{hoursText(result.partialWorkHours)}} زمان تولید در فرض انجام پشت‌سرهم؛ زمان تکمیل و آماده‌سازی نهایی نیازمند بررسی است. موعد تحویل نیست.</p>
   </template>
-  <button v-if="result?.status!=='cancelled'&&!busy&&!failed" type="button" class="secondary" @click="load">بررسی دوباره زمان</button>
+  
  </div>
 </template>
 <style scoped>

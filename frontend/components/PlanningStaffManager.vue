@@ -33,10 +33,11 @@ async function copyInvite(){
  catch{copyMessage.value='لینک را از کادر بالا انتخاب و کپی کنید.'}
 }
 onMounted(()=>{inviteLink.value=new URL('/production/register',window.location.origin).href;load()})
+useVisibleLiveRefresh(async()=>{await load();return !message.value},{enabled:()=>!busy.value&&!lookupBusy.value&&!rows.value.some(p=>p.roleDraft!==p.role||p.affiliationDraft!==(p.affiliation??'')),interval:120000})
 </script>
 <template>
  <section class="staff-panel" dir="rtl" aria-labelledby="staff-heading">
-  <header><div><h2 id="staff-heading">مدیریت کاربران</h2><p>ثبت‌نام کارکنان به‌تنهایی دسترسی ایجاد نمی‌کند. پس از تأیید شماره یا ایمیل، مدیر نقش و محل فعالیت را مشخص می‌کند. هیچ‌یک از این نقش‌ها مدیر کل سامانه نیست.</p></div><button :disabled="busy" @click="load">به‌روزرسانی</button></header>
+  <header><div><h2 id="staff-heading">مدیریت کاربران</h2><p>ثبت‌نام کارکنان به‌تنهایی دسترسی ایجاد نمی‌کند. پس از تأیید شماره یا ایمیل، مدیر نقش و محل فعالیت را مشخص می‌کند. هیچ‌یک از این نقش‌ها مدیر کل سامانه نیست.</p></div></header>
   <section class="staff-onboard" aria-labelledby="staff-onboard-title">
    <h3 id="staff-onboard-title">ثبت مدیر یا کاربر جدید</h3>
    <p>شماره همراه یا ایمیل تأییدشده فرد را وارد کنید. اگر قبلاً حساب ساخته باشد، او را به فهرست کارکنان اضافه کنید و مسئولیت و محل فعالیت را مشخص کنید.</p>
@@ -56,8 +57,8 @@ onMounted(()=>{inviteLink.value=new URL('/production/register',window.location.o
   <article v-for="p in visible" :key="p.id" :id="'staff-row-'+p.id" class="staff-row" :class="{selected:p.id===selectedStaff}">
    <div><strong>{{p.name}} · کد {{p.id}}</strong><span v-if="p.mobileHint" dir="rtl">شماره همراه: <bdi dir="ltr">••••{{p.mobileHint}}</bdi></span><span v-if="p.email" dir="ltr">{{p.email}}</span><small :class="{verified:p.verified}">{{p.verified?'راه ارتباطی تأیید شده':'راه ارتباطی هنوز تأیید نشده'}}</small><span class="state">{{states[p.state]}}</span></div>
    <form @submit.prevent="change(p)">
-    <label>مسئولیت<select v-model="p.roleDraft" @change="changeRole(p)" required><option v-for="(label,k) in roles" :key="k" :value="k">{{label}}</option></select></label>
-    <label>محل فعالیت<select v-model="p.affiliationDraft" required><option value="">انتخاب کنید</option><option v-for="(label,k) in affiliations" :key="k" :value="k" :disabled="p.roleDraft==='workshop_lead'&&k==='office'||p.roleDraft==='sales_manager'&&k!=='office'">{{label}}</option></select></label>
+    <label>مسئولیت<select :disabled="busy" v-model="p.roleDraft" @change="changeRole(p)" required><option v-for="(label,k) in roles" :key="k" :value="k">{{label}}</option></select></label>
+    <label>محل فعالیت<select :disabled="busy" v-model="p.affiliationDraft" required><option value="">انتخاب کنید</option><option v-for="(label,k) in affiliations" :key="k" :value="k" :disabled="p.roleDraft==='workshop_lead'&&k==='office'||p.roleDraft==='sales_manager'&&k!=='office'">{{label}}</option></select></label>
     <small v-if="p.roleDraft==='sales_manager'">این نقش فعلاً فقط برای مسئولیت فروش ثبت می‌شود و دسترسی مدیریت فروشگاه یا تولید ندارد.</small>
     <div class="actions"><button :disabled="busy||!p.verified||!p.affiliationDraft">{{p.state==='active'?'ذخیره مسئولیت':'تأیید عضویت و مسئولیت'}}</button><button v-if="p.state!=='revoked'" type="button" class="revoke" :disabled="busy" @click="change(p,true)">غیرفعال کردن</button></div>
    </form>

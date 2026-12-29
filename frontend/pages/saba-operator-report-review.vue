@@ -26,10 +26,11 @@ async function apply(){
  finally{saving.value=false}
 }
 onMounted(()=>load())
+useVisibleLiveRefresh(async()=>{await load(true);return !error.value},{enabled:()=>!loading.value&&!saving.value&&!selected.value&&!!solar(date.value),interval:120000})
 </script>
 <template>
  <main class="review-shell" dir="rtl"><h1>بررسی گزارش‌های روزانه تولید</h1><p>گزارش‌های ارسالی در این صفحه بررسی می‌شوند. تأیید مدیر تولید واقعی را تأیید می‌کند، نه سفارش مشتری یا تغییر موجودی انبار.</p>
- <div class="scope"><label>کارگاه<select v-model="shop" :disabled="saving"><option value="1">کارگاه ۱</option><option value="2">کارگاه ۲</option></select></label><label>تاریخ شمسی<input v-model="date" :disabled="saving" dir="ltr"></label><button type="button" :disabled="loading||saving" @click="load()">دریافت گزارش‌ها</button></div>
+ <div class="scope"><label>کارگاه<select v-model="shop" :disabled="saving||loading||!!selected" @change="load()"><option value="1">کارگاه ۱</option><option value="2">کارگاه ۲</option></select></label><label>تاریخ شمسی<input v-model="date" :disabled="saving||loading||!!selected" dir="ltr" @change="load()"></label></div>
  <p v-if="loading" role="status">در حال دریافت…</p><p v-if="notice" role="status" class="ok">{{notice}}</p><p v-if="error" role="alert" class="error">{{error}}</p>
  <template v-if="data"><p v-if="data.truncated||data.invalid" class="error">بخشی از گزارش‌ها نیازمند بررسی جداگانه است.</p><p v-if="!data.reports.length">برای این کارگاه و تاریخ گزارش ثبت نشده است.</p>
  <section v-for="r in data.reports" :key="r.id" class="card"><h2>{{fa(r.date)}} · کارگاه {{fa(r.shop)}} <small>{{status(r.status)}}</small></h2><p v-if="r.unverifiedForm" class="notice">گزارش بدون ورود ارسال شده؛ آن را با کارگاه بررسی کنید.</p><p>قطعی برق {{fa(r.power)}} دقیقه · <bdi dir="ltr">{{r.id}}</bdi></p>

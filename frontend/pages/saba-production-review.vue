@@ -13,7 +13,7 @@ const predicted=computed(()=>summarizeProduction(selected.value?.forecasts||[]))
 const canImport=computed(()=>ready.value&&!!pending.value&&!busy.value)
 async function refresh(){
  busy.value=true;message.value=''
- try{const x=await $fetch(path,{cache:'no-store',retry:0});data.value=x.snapshot;revision.value=x.revision;ready.value=true;pending.value=null}catch{ready.value=false;data.value=null;pending.value=null;message.value='این گزارش فقط برای مدیر مجاز برنامه‌ریزی است.'}finally{busy.value=false}
+ try{const x=await $fetch(path,{cache:'no-store',retry:0});if(!pending.value){data.value=x.snapshot;revision.value=x.revision;ready.value=true}}catch{ready.value=false;data.value=null;message.value='این گزارش فقط برای مدیر مجاز برنامه‌ریزی است.'}finally{busy.value=false}
 }
 onMounted(refresh)
 async function upload(e){
@@ -26,12 +26,13 @@ async function save(){
  if(!confirm('گزارش جدید جایگزین نسخه ذخیره‌شده شود؟'))return
  busy.value=true;try{const x=await $fetch(path,{method:'POST',body:{snapshot:pending.value,revision:revision.value},retry:0});data.value=x.snapshot;revision.value=x.revision;pending.value=null;message.value='گزارش خصوصی ذخیره شد.'}catch{message.value='ذخیره انجام نشد. تاریخ، نسخه گزارش و دسترسی را بررسی کنید.'}finally{busy.value=false}
 }
+useVisibleLiveRefresh(async()=>{await refresh();return ready.value},{enabled:()=>!busy.value&&!pending.value,interval:180000})
 </script>
 <template>
 <main dir="rtl" class="review">
 <header><h1>عملکرد و برنامهٔ تولید صبا</h1><p>دادهٔ ثبت‌شدهٔ سپیدار و سناریوی ظرفیت، جدا از موجودی فروشگاه</p></header>
 <p role="status">{{message}}</p>
-<button type="button" :disabled="busy" @click="refresh">به‌روزرسانی گزارش</button>
+
 <template v-if="ready">
 <section><h2>ورود گزارش خصوصی</h2><p>فایل گزارش را انتخاب کنید، پیش‌نمایش را بررسی و ذخیره کنید. سپیدار و موجودی فروشگاه تغییر نمی‌کنند.</p><input type="file" accept=".json,application/json" :disabled="busy" @change="upload"><button :disabled="!canImport" @click="save">ذخیره گزارش خصوصی</button><button v-if="pending" @click="pending=null">لغو پیش‌نمایش</button></section>
 <template v-if="selected">

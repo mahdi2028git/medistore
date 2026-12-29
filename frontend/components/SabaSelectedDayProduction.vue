@@ -8,20 +8,21 @@ const fa=n=>n==null?'نیازمند بررسی':new Intl.NumberFormat('fa-IR',{m
 const stages={cut:'برش',intermediate:'دوخت / مرحله میانی',packing:'دوخت / بسته‌بندی',finished:'محصول نهایی',other:'سایر مراحل'}
 const labels={pending:'در انتظار تأیید',registered:'ثبت‌شده، تأیید نشده',unknown:'نیازمند بررسی',paperPending:'گزارش در انتظار تأیید',paperChecked:'بازخوانی‌شده؛ هنوز در آمار نیست'}
 watch(()=>props.shop,v=>filter.value=v)
-async function load(){
+async function load(background=false){
  if(import.meta.server)return
- const id=++seq;controller?.abort();data.value=null;error.value=false;busy.value=false
+ const id=++seq;controller?.abort();if(background!==true)data.value=null;error.value=false;busy.value=false
  if(!props.enabled||!props.date||!shops.value.includes(filter.value)&&!(filter.value==='all'&&shops.value.length===2))return
  controller=new AbortController();busy.value=true
- try{const x=await $fetch('/api/planning/saba-selected-day-production',{query:{date:props.date,workshop:filter.value},signal:controller.signal,cache:'no-store',retry:0});if(id!==seq)return;if(x.date!==props.date||x.shop!==filter.value||!Array.isArray(x.actual)||!Array.isArray(x.pending))throw Error();data.value=x}catch{if(id===seq)error.value=true}finally{if(id===seq)busy.value=false}
+ try{const x=await $fetch('/api/planning/saba-selected-day-production',{query:{date:props.date,workshop:filter.value},signal:controller.signal,cache:'no-store',retry:0});if(id!==seq)return;if(x.date!==props.date||x.shop!==filter.value||!Array.isArray(x.actual)||!Array.isArray(x.pending))throw Error();data.value=x}catch{if(id===seq){data.value=null;error.value=true}}finally{if(id===seq)busy.value=false}
 }
 watch(()=>[props.date,filter.value,props.enabled],load,{immediate:true})
 onBeforeUnmount(()=>{seq++;controller?.abort()})
+useVisibleLiveRefresh(async()=>{await load(true);return !error.value},{enabled:()=>props.enabled&&!busy.value&&!!props.date,interval:90000})
 </script>
 <template>
  <section class="day-production" aria-label="تولید روز">
-  <header><div><h3>تولید روز</h3><span dir="ltr">{{date}}</span></div><div><label v-if="shops.length===2">کارگاه<select v-model="filter" aria-label="کارگاه"><option value="all">همه کارگاه‌ها</option><option v-for="w in shops" :key="w" :value="w">کارگاه {{fa(Number(w))}}</option></select></label><button type="button" class="refresh" :disabled="busy" @click="load">به‌روزرسانی</button></div></header>
-  <p v-if="busy" role="status">در حال دریافت تولید روز…</p>
+  <header><div><h3>تولید روز</h3><span dir="ltr">{{date}}</span></div><div><label v-if="shops.length===2">کارگاه<select v-model="filter" aria-label="کارگاه"><option value="all">همه کارگاه‌ها</option><option v-for="w in shops" :key="w" :value="w">کارگاه {{fa(Number(w))}}</option></select></label></div></header>
+  <p v-if="busy&&!data" role="status">در حال دریافت تولید روز…</p>
   <p v-else-if="error" role="alert">گزارش‌ها دریافت نشد؛ دوباره تلاش کنید.</p>
   <template v-else-if="data">
    <p v-if="data.future">این تاریخ هنوز نرسیده است.</p>

@@ -41,11 +41,13 @@ function sheets(){const p=plan.value,columns=['مرحله','کد کالا','نا
  {name:'ظرفیت مستقل پایان ماه',rows:[['کد','نام','واحد','حداکثر افزایشی مستقل؛ قابل جمع نیست'],...(state.value?.capacityProducts||[]).map(r=>[r.code,r.name,r.unit,show(headroom.value[headKey(r)]?.remainingCapacity)])]}]}
 async function excel(){if(!plan.value?.ready)return;const m=await import('../shared/saba-production-export.mjs'),url=URL.createObjectURL(new Blob([m.productionWorkbook(sheets())],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})),a=document.createElement('a');a.href=url;a.download='production-plan-'+props.shop+'-'+props.month.replace('/','-')+'.xlsx';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)}
 async function pdf(){if(!plan.value?.ready)return;const win=window.open('','_blank');if(!win)return;try{const m=await import('../shared/saba-production-export.mjs');win.opener=null;win.document.write(m.printableProduction(sheets(),props.shop,props.month));win.document.close();win.focus();setTimeout(()=>win.print(),350)}catch{win.close()}}
+const canReadPlan=()=>!busy.value&&!headroomBusy.value&&!props.settingsMode&&!context.value&&!review.value
+useVisibleLiveRefresh(async()=>{const start=serial,query=q();try{const next=await $fetch('/api/admin/saba-commercial-plan',{query,cache:'no-store',retry:0});if(start===serial&&canReadPlan()&&next.month===props.month&&next.shop===String(props.shop)){if(state.value?.revision!==next.revision||state.value?.asOf!==next.asOf){headroomEpoch++;headroom.value={};headroomNotice.value=''}state.value=next;error.value=''}return true}catch(e){if([401,403].includes(e?.statusCode??e?.response?.status)){state.value=null;error.value='دسترسی برنامه تغییر کرده است.'}return false}},{enabled:canReadPlan,interval:180000})
 </script>
 <template>
  <details class="commercial" open dir="rtl">
   <summary>برنامه تولید و اهداف سفارش‌ها</summary><SabaHistoricalOrderEvidence :shop="String(shop)" :month="month"/>
-  <div class="top"><button type="button" class="secondary" :disabled="busy" @click="load">به‌روزرسانی سفارش‌ها</button><span v-if="state">نسخه {{f(state.revision)}} · {{state.asOf}}</span></div>
+  <div class="top"><span v-if="state">نسخه {{f(state.revision)}} · {{state.asOf}}</span></div>
   <p v-if="busy">در حال بررسی…</p><p v-if="error" class="warn" role="alert">{{error}}</p>
   <template v-if="plan"><p v-if="state.planStatus==='stale'" class="warn">سفارش یا تاریخ مبنا تغییر کرده است. هدف جدید نمایش داده می‌شود؛ برنامه آینده به تأیید مدیر نیاز دارد. برنامه گذشته حفظ شده است.</p><p v-else-if="state.planStatus==='proposal'" class="warn">پیش‌نمایش جدید هنوز ذخیره نشده است.</p>
    <h4>تقاضای قطعی ماه (قبل از کسر موجودی آزاد)</h4>

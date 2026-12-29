@@ -83,12 +83,14 @@ async function submit(){
  try{await $fetch(path,editing.value?{method:'PATCH',body:{...row,...editing.value},retry:0}:{method:'POST',body:{...row,id:pending.value.id,reportReference:draft.value.linkedReference||pending.value.id},retry:0});editing.value=null;draft.value={...blank(),workshop:draft.value.workshop};productSearch.value='';materialSearch.value='';pending.value=null;message.value='ردیف ثبت شد.'}catch(e){message.value=e.data?.message||'ثبت انجام نشد؛ دوباره تلاش کنید.';return}finally{busy.value=false}
  await load();if(ready.value)message.value='ردیف ثبت شد.'
 }
+const canReadHistory=()=>!busy.value&&!editing.value&&!pending.value&&!!solar(date.value)
+useVisibleLiveRefresh(async()=>{const d=solar(date.value);try{const x=await $fetch(path,{query:{date:d},cache:'no-store',retry:0});if(canReadHistory()&&solar(date.value)===d&&x.date===d){rows.value=x.rows;truncated.value=x.truncated;if(!draft.value.station){catalog.value=x.catalog;formulaChoices.value=x.formulaChoices||[];stations.value=x.stations;team.value=x.team;canApprove.value=x.canApprove;canEdit.value=x.canEdit;ready.value=true}}return true}catch(e){if([401,403].includes(e?.statusCode??e?.response?.status)){rows.value=[];ready.value=false;message.value='دسترسی به گزارش تغییر کرده است.'}return false}},{enabled:canReadHistory,interval:120000})
 </script>
 <template>
 <main class="daily" dir="rtl">
 <header><NuxtLink to="/production">تقویم تولید صبا</NuxtLink><h1>ثبت گزارش روزانه</h1><p>هر انبار یا ایستگاه مستقل جداست. · گزارش ساده و جداگانهٔ کارگاه‌ها</p></header>
 <p role="status">{{message}}</p>
-<label>تاریخ شمسی<input v-model="date" :readonly="!canEdit" placeholder="۱۴۰۵/۱۰/۰۱" @change="!editing&&load()"></label><button @click="load" :disabled="busy">دریافت گزارش روز</button>
+<label>تاریخ شمسی<input v-model="date" :readonly="!canEdit" placeholder="۱۴۰۵/۱۰/۰۱" @change="!editing&&load()"></label>
 <template v-if="ready">
 <p v-if="holiday" class="hint">تعطیل هفتگی (پنجشنبه یا جمعه) · روز کاری نیست؛ نبود گزارش به معنی تولید صفر نیست.</p>
 <p v-else class="hint">روز کاری · نبود گزارش به معنای تولید صفر نیست.</p>
