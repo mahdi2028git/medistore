@@ -18,7 +18,8 @@ export default defineEventHandler(async event=>{
  const scope=await readCapacityProduct(db,query,access.allowed)
  if(!scope)throw createError({statusCode:400,statusMessage:'کالا یا واحد این کارگاه معتبر نیست.'})
  const {shop,code,unit}=scope,last=monthDates(month+'/01').at(-1),end=last<today?last:today,start=previousMonths(month,3).at(-1)+'/01'
- const {results}=await db.prepare("SELECT receipt_date AS date,MAX(source_as_of) AS sourceAsOf,SUM(receipt_quantity) AS quantity FROM saba_sepidar_daily_receipts WHERE workshop=? AND product_code=? AND display_unit=? AND final_equivalent=1 AND receipt_date>=? AND receipt_date<=? GROUP BY receipt_date ORDER BY receipt_date LIMIT 124").bind(shop,code,unit,start,end).all()
+ const stageWhere=scope.component?"final_equivalent=0 AND center_code='1005'":"final_equivalent=1"
+ const {results}=await db.prepare("SELECT receipt_date AS date,MAX(source_as_of) AS sourceAsOf,SUM(receipt_quantity) AS quantity FROM saba_sepidar_daily_receipts WHERE workshop=? AND product_code=? AND display_unit=? AND "+stageWhere+" AND receipt_date>=? AND receipt_date<=? GROUP BY receipt_date ORDER BY receipt_date LIMIT 124").bind(shop,code,unit,start,end).all()
  if(!results||results.length>=124)throw createError({statusCode:503})
  const closed=(await savedProductionPlan(db,month,shop))?.plan?.closed??[]
  const evidence=setCapacityEvidence(results,today,month,closed)

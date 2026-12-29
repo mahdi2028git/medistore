@@ -2,10 +2,10 @@ import {readPlannerGoods} from './saba-planner-goods.js'
 import {plannerCatalog} from '../saba/planner-catalog.mjs'
 import {sabaGoods} from './saba-goods.js'
 import {registrationSeed} from './registration-seed.js'
-import {manualTargetGoods} from '../../shared/saba-product-targets.mjs'
+import {manualTargetGoods,allTargetGoods} from '../../shared/saba-product-targets.mjs'
 import {standardSetScope} from '../../shared/saba-set-capacity-report.mjs'
-const project=g=>({shop:String(g.shop),code:String(g.code),name:g.name,unit:g.basis,model:g.model??null,alternate:g.alternate??null})
-export function capacityCatalog(goods,shops){return shops.flatMap(shop=>manualTargetGoods(goods,shop).map(project))}
+const project=(g,component=false)=>({shop:String(g.shop),code:String(g.code),name:g.name,unit:g.basis,model:g.model??null,alternate:g.alternate??null,component,stage:component?'intermediate':g.basis==='ست'?'set':'finished'})
+export function capacityCatalog(goods,shops){return shops.flatMap(shop=>{const finalCodes=new Set(manualTargetGoods(goods,shop).map(g=>String(g.code)));return allTargetGoods(goods,shop).map(g=>project(g,!finalCodes.has(String(g.code))))})}
 export async function readCapacityCatalog(db,shops){
  const raw=await readPlannerGoods(db)
  if(!raw?.length)throw Error('catalog unavailable')
