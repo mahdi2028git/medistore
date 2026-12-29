@@ -10,7 +10,7 @@ const file=ref(null),fileHash=ref(''),imageUrl=ref(''),rawText=ref(''),originalP
 const fa=v=>String(v??'—').replace(/\d/g,d=>'۰۱۲۳۴۵۶۷۸۹'[+d])
 const stages={cut:'برش',work:'دوخت / نیمه‌ساخته',pack:'بسته‌بندی'}
 const units=['عدد','ست','قطعه','جفت','برش','متر','سانتی متر','گرم','کیلوگرم']
-const labels={exact:'ردیف هم‌مقدار و هم‌مشخصات', 'order-only':'فقط سفارش تولید هم‌مقدار',ambiguous:'چند ردیف؛ نیازمند تطبیق',different:'اختلاف مقدار یا واحد','not-found':'در داده واردشده پیدا نشد',unresolved:'کد کالا نیازمند بررسی'}
+const labels={exact:'ردیف هم‌مقدار و هم‌مشخصات', 'order-only':'فقط سفارش تولید هم‌مقدار',ambiguous:'چند ردیف؛ نیازمند تطبیق',different:'اختلاف مرحله، مقدار یا واحد','not-found':'در داده واردشده پیدا نشد',unresolved:'کد کالا نیازمند بررسی'}
 const websiteStatuses={approved:'تأییدشده',registered:'ثبت‌شده',pending:'در انتظار بررسی',checked:'بررسی‌شده (مستند کاغذی)',unknown:'نامشخص'}
 function invalidate(){result.value=null;confirmed.value=false;notice.value=''}
 const body=computed(()=>parseReportComparison({date:solar(date.value),shop:shop.value,stage:stage.value,rows:rows.value},props.today))
@@ -94,7 +94,7 @@ async function save(){if(!props.owner||!confirmed.value||!body.value||!fileHash.
      <div v-if="r.match.suggestions?.length" class="suggestions"><small>پیشنهاد نام؛ تا انتخاب شما تأیید نیست:</small><button v-for="c in r.match.suggestions" :key="c.code" type="button" @click="choose(i,c)">{{c.name}} · {{c.code}}</button></div>
      <div v-for="(title,key) in {receipt:'رسید تولید سپیدار',actualOrder:'تولید واقعی درج‌شده در سفارش سپیدار',order:'مقدار درخواستی سفارش سپیدار',website:'گزارش سایت'}" :key="key" class="source">
       <b>{{title}}:</b> {{key==='actualOrder'&&r[key].status==='exact'?'تولید واقعی در سفارش سپیدار ثبت شده؛ این داده به تنهایی رسید انبار نیست':labels[r[key].status]}}
-      <div v-for="x in r[key].records" :key="x.id+'|'+x.quantity"><small>{{x.number?'سند '+fa(x.number):'شناسه '+x.id}} · {{x.name}} · {{fa(x.quantity)}} {{x.unit}}<span v-if="x.requested!=null"> · سفارش {{fa(x.requested)}} · ضایعات عادی {{fa(x.normalWaste)}} · غیرعادی {{fa(x.abnormalWaste)}}</span><span v-if="x.status"> · {{websiteStatuses[x.status]||x.status}}</span></small></div>
+      <div v-for="x in r[key].records" :key="x.id+'|'+x.quantity"><small>{{x.number?'سند '+fa(x.number):'شناسه '+x.id}} · {{x.name}} · {{stages[x.stage]||'مرحله نامشخص'}} · {{fa(x.quantity)}} {{x.unit}}<span v-if="x.requested!=null"> · سفارش {{fa(x.requested)}} · ضایعات عادی {{fa(x.normalWaste)}} · غیرعادی {{fa(x.abnormalWaste)}}</span><span v-if="x.status"> · {{websiteStatuses[x.status]||x.status}}</span></small></div>
      </div>
     </article>
     <template v-if="owner"><label class="verify"><input type="checkbox" v-model="confirmed"> اصل اطلاعات فایل را خواندم و فقط مستند بررسی ذخیره شود.</label><button type="button" :disabled="busy||!confirmed" @click="save">ذخیره مستند در انتظار بررسی</button></template>
