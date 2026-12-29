@@ -20,7 +20,7 @@ export default defineEventHandler(async event=>{
  const names=new Set((await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('saba_cutting_daily','saba_daily_inbox','saba_google_approved','saba_operator_report_review_audit','saba_operator_report_void_audit_v1')").all()).results.map(r=>r.name))
  if(method==='GET'){
   const filter=q.filter??'visible',requestedPage=q.page===undefined?1:Number(q.page)
-  if(!['visible','voided','deleted'].includes(filter)||filter!=='visible'&&scope.admin!==true||!Number.isSafeInteger(requestedPage)||requestedPage<1||requestedPage>10000)fail(400,'فیلتر یا صفحه معتبر نیست')
+  if(!['visible','voided','approved','unreviewed'].includes(filter)||filter==='voided'&&scope.admin!==true||!Number.isSafeInteger(requestedPage)||requestedPage<1||requestedPage>10000)fail(400,'فیلتر یا صفحه معتبر نیست')
   const shops=q.workshop?[q.workshop]:scope.allowed,reports=[];let truncated=false,invalid=false
   for(const shop of shops){
    const data=await receivedWorkshopReports(db,names,month==='all'?null:month,shop,today);truncated||=data.truncated;invalid||=data.invalid
@@ -30,7 +30,8 @@ export default defineEventHandler(async event=>{
   truncated||=paper.truncated;invalid||=paper.invalid
   for(const r of paper.reports)reports.push({...r,canVoid:false,canApprove:false})
   const states=await readReportOwnerStates(db,scope)
-  const projected=historyOwnerProjection(reports,states,scope,filter).filter(r=>(!q.workshop||r.shop===q.workshop)&&(month==='all'||(r.month??r.date?.slice(0,7))===month))
+  const main=historyOwnerProjection(reports,states,scope,filter==='voided'?'voided':'visible'),legacy=scope.admin&&['visible','voided'].includes(filter)?historyOwnerProjection(reports,states,scope,'deleted'):[]
+  const projected=[...main,...legacy].map(r=>({...r,reviewStatus:['approved','checked'].includes(r.status)?'approved':['voided','deleted','rejected'].includes(r.status)?'voided':'unreviewed'})).filter(r=>(filter==='visible'||r.reviewStatus===filter)&&(!q.workshop||r.shop===q.workshop)&&(month==='all'||(r.month??r.date?.slice(0,7))===month))
   const groups=groupWorkshopReports(projected),pageCount=Math.max(1,Math.ceil(groups.length/20)),page=Math.min(requestedPage,pageCount)
   const pageReports=groups.slice((page-1)*20,page*20).flatMap(g=>g.reports)
   return {today,month,allowed:scope.allowed,manager:scope.manager,owner:scope.admin===true,reports:pageReports,truncated,invalid,page,pageCount,totalReports:projected.length,filter}

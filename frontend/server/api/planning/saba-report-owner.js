@@ -17,7 +17,7 @@ export default defineEventHandler(async event=>{
   const length=getRequestHeader(event,'content-length');if(length&&(!/^\d+$/.test(length)||Number(length)>64000))fail(413,'درخواست بیش از حد بزرگ است')
   const raw=await readRawBody(event,false);if(!raw||raw.length>64000||length&&Number(length)!==raw.length)fail(413,'اندازه درخواست معتبر نیست')
   try{input=parseOwnerAction(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(raw)),today)}catch{}
-  if(!input||input.shop!==null&&!scope.allowed.includes(input.shop))fail(400,'مقدار یا دلیل تغییر نامعتبر است')
+  if(!input||input.action==='delete'||input.shop!==null&&!scope.allowed.includes(input.shop))fail(400,'مقدار یا دلیل تغییر نامعتبر است')
  }
  const detail=await ownerReportDetail(db,input,scope,today)
  if(!detail)fail(404,'گزارش معتبر یافت نشد')
