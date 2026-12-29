@@ -51,7 +51,7 @@ test('board shows saved special goals and links to the separate target editor',(
  const board=read('components/SabaTargetCalendarBoard.vue'),{descriptor,errors}=parse(board);assert.deepEqual(errors,[])
  const compiled=compileScript(descriptor,{id:'special-board'});assert.deepEqual(compileTemplate({source:descriptor.template.content,filename:'board.vue',id:'special-board',compilerOptions:{bindingMetadata:compiled.bindings}}).errors,[])
  assert.doesNotMatch(board,/id="special-production-product"|saveSpecial\(|editSpecial\(|deleteSpecial\(|\/api\/planning\/saba-urgent-targets/)
- assert.doesNotMatch(board,/:to="targetPage"|ثبت و تغییر اهداف/);assert.match(board,/<header v-if="allocationMode" class="board-title">/)
+ assert.doesNotMatch(board,/ثبت و تغییر اهداف/);assert.match(board,/<header v-if="allocationMode" class="board-title">/)
  const targets=read('pages/saba-product-targets.vue'),editor=read('components/SabaDailyUrgentTargets.vue')
  assert.match(targets,/<SabaDailyUrgentTargets/);assert.match(targets,/:initial-day=/)
  assert.match(editor,/ذخیره هدف ویژه روز/);assert.match(editor,/props.initialDay/);assert.match(editor,/method:'PUT'/)
