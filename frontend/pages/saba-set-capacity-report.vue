@@ -6,11 +6,11 @@ import SabaSearchCombobox from '../components/SabaSearchCombobox.vue'
 import {rankProducts} from '../shared/product-name-search.mjs'
 import {setOrderEstimate,standardSetScope,isStandardSetScope} from '../shared/saba-set-capacity-report.mjs'
 definePageMeta({layout:'production',path:'/production/set-capacity',alias:['/dashboard/saba-set-capacity-report']})
-useHead({title:'گزارش ظرفیت تولید کالا',meta:[{name:'robots',content:'noindex,nofollow'}]})
-const route=useRoute(),router=useRouter(),month=ref(typeof route.query.month==='string'?route.query.month:tehranToday().slice(0,7)),data=ref(null),busy=ref(false),error=ref(''),amount=ref('200'),selectedDay=ref('')
+useHead({title:'ظرفیت تولید مدل‌ها',meta:[{name:'robots',content:'noindex,nofollow'}]})
+const route=useRoute(),router=useRouter(),month=ref(tehranToday().slice(0,7)),data=ref(null),busy=ref(false),error=ref(''),amount=ref('200'),selectedDay=ref('')
 const endpoint='/api/planning/saba-set-capacity-report',catalog=ref([]),catalogBusy=ref(false),workshop=ref('all'),selected=ref(null),productQuery=ref(''),semantic=ref(null),semanticBusy=ref(false)
 let semanticEpoch=0
-const eligible=computed(()=>catalog.value.filter(g=>workshop.value==='all'||g.shop===workshop.value))
+const eligible=computed(()=>catalog.value)
 const localOptions=computed(()=>rankProducts(eligible.value,productQuery.value,{retain:g=>g.code===selected.value?.code}))
 const productOptions=computed(()=>{const codes=semantic.value?.mode==='rerank'?semantic.value.codes:[];return [...codes.map(code=>localOptions.value.find(g=>g.code===code)).filter(Boolean),...localOptions.value.filter(g=>!codes.includes(g.code))]})
 const similarOptions=computed(()=>semantic.value?.mode==='similar'&&!rankProducts(eligible.value,productQuery.value).length?semantic.value.codes.map(code=>eligible.value.find(g=>g.code===code)).filter(Boolean):[])
@@ -19,9 +19,8 @@ function clearSemantic(){semanticEpoch++;semantic.value=null;semanticBusy.value=
 function changeQuery(q){productQuery.value=q;clearSemantic()}
 async function checkSemantic(){const q=productQuery.value.trim(),w=workshop.value;if(!q||semanticBusy.value)return;const epoch=++semanticEpoch;semanticBusy.value=true;semantic.value=null;try{const x=await $fetch('/api/planning/saba-set-capacity-search',{method:'POST',body:{query:q,workshop:w},retry:0,cache:'no-store'});if(epoch===semanticEpoch&&q===productQuery.value.trim()&&w===workshop.value&&Array.isArray(x.codes)&&['lexical','similar','rerank'].includes(x.mode))semantic.value=x}catch{if(epoch===semanticEpoch)semantic.value={mode:'lexical',codes:[]}}finally{if(epoch===semanticEpoch)semanticBusy.value=false}}
 function clearProduct(){serial++;selected.value=null;data.value=null;busy.value=false;clearSemantic();error.value=''}
-function changeWorkshop(){clearSemantic();productQuery.value='';if(selected.value&&!eligible.value.some(g=>g.code===selected.value.code))clearProduct()}
 function chooseProduct(g){const exact=eligible.value.find(x=>x.code===g.code&&x.shop===g.shop&&x.unit===g.unit);if(!exact)return;selected.value=exact;productQuery.value='';clearSemantic();void load()}
-async function loadCatalog(){catalogBusy.value=true;error.value='';try{const x=await $fetch(endpoint,{query:{catalog:'1'},cache:'no-store',retry:0});if(!Array.isArray(x.products)||!x.products.length)throw Error('catalog');catalog.value=x.products;const code=typeof route.query.code==='string'?route.query.code:standardSetScope.code;const exact=catalog.value.find(g=>g.code===code&&(!route.query.workshop||route.query.workshop==='all'||g.shop===route.query.workshop)&&(!route.query.unit||g.unit===route.query.unit));if(exact)selected.value=exact;else error.value='کالای موردنظر معتبر نیست؛ محصول را انتخاب کنید.';if(selected.value)await load()}catch(e){error.value=[401,403].includes(e.statusCode??e.response?.status)?'دسترسی مدیر تولید لازم است.':'فهرست کالا دریافت نشد؛ دوباره تلاش کنید.'}finally{catalogBusy.value=false}}
+async function loadCatalog(){catalogBusy.value=true;error.value='';try{const x=await $fetch(endpoint,{query:{catalog:'1'},cache:'no-store',retry:0});if(!Array.isArray(x.products)||!x.products.length)throw Error('catalog');catalog.value=x.products;const code=typeof route.query.code==='string'?route.query.code:null;if(!code)return;const exact=catalog.value.find(g=>g.code===code&&(!route.query.workshop||route.query.workshop==='all'||g.shop===route.query.workshop)&&(!route.query.unit||g.unit===route.query.unit));if(exact)selected.value=exact;else error.value='کالای موردنظر معتبر نیست؛ محصول را انتخاب کنید.';if(selected.value)await load()}catch(e){error.value=[401,403].includes(e.statusCode??e.response?.status)?'دسترسی مدیر تولید لازم است.':'فهرست کالا دریافت نشد؛ دوباره تلاش کنید.'}finally{catalogBusy.value=false}}
 const fa=(v,n=1)=>v==null?'نامشخص':new Intl.NumberFormat('fa-IR',{maximumFractionDigits:n}).format(v)
 const duration=h=>h==null?'نامشخص':fa(Math.floor(Math.ceil(h*60)/60),0)+' ساعت و '+fa(Math.ceil(h*60)%60,0)+' دقیقه'
 const estimate=computed(()=>setOrderEstimate(quantity(amount.value),data.value?.evidence,data.value?.normalMinutes,data.value?.scenario,data.value?.scope??selected.value??standardSetScope))
@@ -42,8 +41,8 @@ useVisibleLiveRefresh(async()=>{if(selected.value)await load(true);else if(!cata
 </script>
 <template>
 <main class="presentation" dir="rtl">
-<header><div><p class="eyebrow">کارخانه‌یار صبا<span v-if="selected"> · کارگاه {{fa(Number(selected.shop),0)}}</span></p><h1>ظرفیت تولید {{selected?.name??'کالا'}}</h1><p v-if="selected">مدل {{selected.code}} · واحد: {{reportUnit==='ست'?'یک ست کامل':reportUnit}}</p></div><div class="controls"><label>کارگاه<select v-model="workshop" @change="changeWorkshop" :disabled="catalogBusy"><option value="all">همه کارگاه‌ها</option><option value="1">کارگاه ۱</option><option value="2">کارگاه ۲</option></select></label><div class="picker"><SabaSearchCombobox id="capacity-product" :query="productQuery" :selected-name="selected?.name||''" :selected-code="selected?.code||''" :options="productOptions" label="انتخاب محصول" placeholder="نام، کد یا مدل کالا" :disabled="catalogBusy" @query="changeQuery" @select="chooseProduct" @clear="clearProduct"/><button v-if="productQuery.trim().includes(' ')" type="button" :disabled="semanticBusy" @click="checkSemantic">{{semanticBusy?'در حال بررسی…':'بررسی نتایج مشابه'}}</button><p v-if="semantic?.mode==='lexical'">جستجوی معمول نمایش داده می‌شود.</p><div v-if="similarOptions.length"><p>کالاهای پیشنهادی (نیازمند انتخاب):</p><button v-for="g in similarOptions" :key="g.code" type="button" @click="chooseProduct(g)">{{g.name}}</button></div></div><label>ماه گزارش<input v-model="month" dir="ltr" @change="load" placeholder="۱۴۰۵/۱۰"/></label><button :disabled="!data" @click="printReport">چاپ / PDF</button></div></header>
-<p v-if="busy||catalogBusy" role="status">در حال دریافت داده‌های تولید…</p><p v-if="error" role="alert">{{error}}</p>
+<header><div><p class="eyebrow">کارخانه‌یار صبا<span v-if="selected"> · کارگاه {{fa(Number(selected.shop),0)}}</span></p><h1>ظرفیت تولید مدل‌ها</h1><h2 v-if="selected">{{selected.name}}</h2><p v-if="selected">مدل {{selected.code}} · واحد: {{reportUnit==='ست'?'یک ست کامل':reportUnit}}</p></div><div class="controls"><div class="picker"><SabaSearchCombobox id="capacity-product" :query="productQuery" :selected-name="selected?.name||''" :selected-code="selected?.code||''" :options="productOptions" label="انتخاب محصول" placeholder="نام، کد یا مدل کالا" :disabled="catalogBusy" @query="changeQuery" @select="chooseProduct" @clear="clearProduct"/><button v-if="productQuery.trim().includes(' ')" type="button" :disabled="semanticBusy" @click="checkSemantic">{{semanticBusy?'در حال بررسی…':'بررسی نتایج مشابه'}}</button><p v-if="semantic?.mode==='lexical'">جستجوی معمول نمایش داده می‌شود.</p><div v-if="similarOptions.length"><p>کالاهای پیشنهادی (نیازمند انتخاب):</p><button v-for="g in similarOptions" :key="g.code" type="button" @click="chooseProduct(g)">{{g.name}}</button></div></div><button :disabled="!data" @click="printReport">چاپ گزارش ظرفیت / PDF</button></div></header>
+<p v-if="!selected&&!catalogBusy&&!error">محصول موردنظر را انتخاب کنید تا ظرفیت آن نمایش داده شود.</p><p v-if="busy||catalogBusy" role="status">در حال دریافت داده‌های تولید…</p><p v-if="error" role="alert">{{error}}</p>
 <template v-if="data">
 <section class="evidence"><strong>مبنای محاسبه</strong><span>بازه {{data.evidence.from}} تا {{data.evidence.to}} · نسخه سپیدار {{data.evidence.sourceAsOf??'نامشخص'}} · آخرین رسید {{data.evidence.lastReceipt??'ندارد'}}</span><span>{{fa(data.evidence.days,0)}} روز کاری دارای تولید ثبت‌شده، {{data.evidence.days?fa(data.evidence.quantity,0):'بدون رسید ثبت‌شده'}} {{reportUnit}}؛ {{fa(data.evidence.excluded,0)}} روز تعطیل از برآورد کنار گذاشته شد.</span><span>مدت معمول روز: {{fa(data.normalMinutes==null?null:data.normalMinutes/60)}} ساعت (گزارش مدیر؛ زمان‌های واقعی روزانه ثبت نشده‌اند).</span></section>
 <h2>پنج نوع ظرفیت</h2>
@@ -59,4 +58,38 @@ useVisibleLiveRefresh(async()=>{if(selected.value)await load(true);else if(!cata
 </template>
 <style scoped>
 .presentation{max-width:1180px;margin:auto;padding:20px;box-sizing:border-box;color:#163f46;background:#f8fbfb}.presentation h1{font-size:clamp(23px,3.8vw,36px);line-height:1.55;margin:5px 0}.presentation h2{font-size:22px;margin-top:24px}.eyebrow{font-weight:bold;color:#287369}.presentation header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}.controls,.examples,footer,.stats{display:flex;gap:12px;flex-wrap:wrap;align-items:center}.controls .picker{width:min(100%,360px);min-width:220px}.presentation label{display:grid;gap:6px;max-width:250px;margin:10px 0}.presentation input,.presentation select,.presentation button{padding:10px;border:1px solid #b9d1cf;border-radius:8px;max-width:100%;font:inherit;background:white}.presentation button{background:#176d66;color:white;cursor:pointer}.evidence{display:grid;gap:5px;border-right:4px solid #257e74;background:#e6f4f1;padding:13px;border-radius:10px}.cards,.periods,.estimate-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:10px}.cards article,.periods article,.estimate-grid article,.statistics,.estimate,.daily{padding:14px;background:white;border:1px solid #d5e6e3;border-radius:12px;min-width:0}.cards h3,.periods h3{margin:0 0 10px;font-size:16px}.number{font-size:clamp(25px,3.5vw,36px);font-weight:bold;color:#12695e}.number small{font-size:12px}.bar{height:8px;background:#edf3f3;border-radius:8px;margin:10px 0;overflow:hidden}.bar i,.chart i{height:100%;display:block;background:#2c9b89;border-radius:8px}.cards p,.notice{font-size:13px;line-height:1.7}.notice{padding:10px;background:#fff2d6;border-radius:10px}.stats span{display:grid;min-width:100px;background:#f6faf9;padding:10px;border-radius:8px}.chart{display:grid;gap:3px;margin-top:14px}.chart div{display:grid;grid-template-columns:50px 1fr 60px;align-items:center;gap:8px;font-size:12px}.chart i{height:9px}.estimate-grid article{display:grid;gap:8px}.estimate-grid strong{font-size:25px;color:#116e64}.examples{margin-top:12px}.examples span{background:#edf5f4;padding:8px;border-radius:6px}.periods dl{display:grid;grid-template-columns:1fr auto;gap:6px;font-size:13px}.periods dd{margin:0;font-weight:bold}.daily{display:grid;gap:6px}footer{margin-top:16px}footer a{color:#17665c} @media print{.controls,footer{display:none!important}.presentation{background:white;padding:0}.cards,.periods,.estimate-grid{display:grid;grid-template-columns:repeat(3,1fr)}article,section{break-inside:avoid}.chart{display:none}.presentation h2{margin-top:10px}.presentation h1{font-size:26px}}
+
+.presentation,.presentation *{box-sizing:border-box}
+.presentation{width:100%;min-width:0;overflow-wrap:anywhere}
+.presentation header>div{min-width:0}
+.controls{min-width:0;max-width:100%}
+.controls .picker{min-width:0;width:min(100%,360px)}
+.presentation button,.presentation input,.presentation select{min-height:44px}
+.presentation .number,.estimate-grid strong,.periods dd{overflow-wrap:anywhere}
+.chart div{grid-template-columns:42px minmax(0,1fr) minmax(48px,auto)}
+.presentation button:disabled{opacity:.55;cursor:not-allowed}
+.presentation footer a{display:inline-flex;align-items:center;min-height:44px;padding:8px 12px;border:1px solid #d5e6e3;border-radius:9px;text-decoration:none;background:#fff}
+@media(max-width:720px){
+ .presentation{padding:12px}
+ .presentation header{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+ .presentation header h1{font-size:clamp(20px,5.5vw,27px);line-height:1.55}
+ .presentation header h2{font-size:17px;margin:6px 0}
+ .controls{display:grid;width:100%;grid-template-columns:minmax(0,1fr);gap:8px}
+ .controls .picker{width:100%;max-width:none}
+ .controls>button,.picker>button{width:100%;min-height:46px}
+ .presentation label{max-width:none;width:100%}
+ .presentation input,.presentation select{width:100%;font-size:16px}
+ .cards,.periods,.estimate-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .cards article,.periods article,.estimate-grid article,.statistics,.estimate,.daily{padding:10px}
+ .cards h3,.periods h3{font-size:13px;line-height:1.65}
+ .number,.estimate-grid strong{font-size:22px}
+ .stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+ .stats span{min-width:0;overflow-wrap:anywhere}
+ .presentation h2{font-size:18px;margin-top:18px}
+ .periods dl{grid-template-columns:minmax(0,1fr) minmax(0,auto);font-size:11px}
+ .presentation footer{display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
+ .presentation footer a{justify-content:center;text-align:center}
+}
+@media(max-width:380px){.cards,.periods,.estimate-grid{grid-template-columns:minmax(0,1fr)}.presentation{padding:9px}}
+@media print{:global(.production-navigation),:global(.production-download){display:none!important}.presentation{max-width:none;width:100%}.presentation header{display:block}.presentation h1{font-size:21px}.presentation h2{font-size:16px}}
 </style>

@@ -71,6 +71,6 @@ test('named product bars are from the selected month only and preserve product a
  const rows=recordedDashboardProducts(ranges,new Map([['1','کالا الف']]),'1405/10')
  assert.equal(rows.length,3);assert.equal(rows.find(r=>r.stage==='cut').total,20);assert.equal(rows.find(r=>r.stage==='set').total,4);assert.equal(rows.find(r=>r.code==='1').name,'کالا الف');assert.equal(rows.find(r=>r.code==='3').total,0)
  const c=readFileSync(new URL('../components/SabaCapacityOverview.vue',import.meta.url),'utf8')
- assert.ok(c.indexOf('v-for="r in monthMetrics"')<c.indexOf('id="product-graph-title"'))
+ assert.ok(c.includes('v-for="stage in monthFamilyStages"'));assert.ok(c.indexOf('v-for="stage in monthFamilyStages"')<c.indexOf('id="product-graph-title"'));assert.ok(c.includes('familyLabel(r)'))
  assert.ok(c.indexOf('id="product-graph-title"')<c.indexOf('آمار کلی تمام دوره‌های ثبت‌شده'))
 })

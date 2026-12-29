@@ -55,7 +55,7 @@ export async function ownerReportDetail(db,ref,scope,today){
  return {source,report,state,fingerprint:digest,snapshot}
 }
 export function ownerDetailResponse(d){
- return {report:d.report,revision:d.state?.revision??0,fingerprint:d.fingerprint,state:d.state?.state??'active',correctionPending:!!d.state?.proposal_payload,actions:Object.fromEntries(['edit','void','delete'].map(a=>[a,ownerActionMode(d.source.report,a)]))}
+ return {report:d.report,revision:d.state?.revision??0,fingerprint:d.fingerprint,state:d.state?.state??'active',correctionPending:!!d.state?.proposal_payload,actions:Object.fromEntries(['edit','void'].map(a=>[a,ownerActionMode(d.source.report,a)]))}
 }
 export async function mutateOwnerReport(db,d,input,actor,today){
  const {source,report,state}=d

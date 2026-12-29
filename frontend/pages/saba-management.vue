@@ -15,7 +15,7 @@ onMounted(loadScope)
 </script>
 <template>
  <main class="manage-saba" dir="rtl">
-  <header class="management-header"><small>تولیدیار</small><h1>داشبورد مدیریت تولید</h1></header>
+  <header class="management-header"><small>تولیدیار</small><h1>داشبورد مدیریت تولید</h1><nav v-if="accessState==='ready'" aria-label="دسترسی‌های تولید"><NuxtLink to="/production/report-entry">ثبت تولید امروز</NuxtLink><NuxtLink to="/production">تقویم تولید</NuxtLink><NuxtLink to="/production/reports">گزارش‌ها</NuxtLink><NuxtLink to="/production/targets">تعیین اهداف</NuxtLink></nav></header>
   <p v-if="accessState==='checking'" role="status">بررسی دسترسی…</p>
   <p v-else-if="accessState==='denied'" role="alert">دسترسی مدیر تولید لازم است.</p>
   <p v-else-if="accessState==='error'" role="alert">دریافت اطلاعات ممکن نیست. <button @click="loadScope">تلاش مجدد</button></p>

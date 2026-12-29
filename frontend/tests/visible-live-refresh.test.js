@@ -44,7 +44,7 @@ test('previously manual report and administration entry points use visible autom
  assert.match(calendar,/انصراف از پیش‌نویس/)
  const reports=readFileSync(new URL('../pages/surveys.vue',import.meta.url),'utf8')
  assert.match(reports,/mayReadReports=.*!ownerTarget\.value.*!approveSelected\.value/)
- assert.match(reports,/SabaSavedViewControls/)
+ assert.doesNotMatch(reports,/SabaSavedViewControls/)
  assert.match(reports,/SabaReportUploadCompare/)
 })
 
