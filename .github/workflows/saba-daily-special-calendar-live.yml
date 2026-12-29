@@ -58,7 +58,7 @@ jobs:
               return reply(403,{message:'Synthetic blocked'})
             })
             await p.goto(base+(combined?'/production?month=1405%2F10':'/production?workshop=1&month=1405%2F10'),{waitUntil:'domcontentloaded'})
-            if(!manager){await p.getByRole('button',{name:'برنامه‌ریزی',exact:true}).click()}
+            if(!manager){await p.getByRole('button',{name:'تقویم برنامه‌ریزی',exact:true}).click()}
             await p.locator(combined?'.all-board .all-grid':'.target-board .calendar-grid').waitFor()
             return {ctx,p,writes}
           }

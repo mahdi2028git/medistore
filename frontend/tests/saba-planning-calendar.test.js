@@ -31,7 +31,7 @@ test('actual on closure remains a report, never a new target',()=>{
 test('standalone dashboard opens calendar without wizard and provides accessible calendar day buttons',()=>{
  const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8')
  const monthly=read('components/SabaMonthly.vue'),plan=read('components/SabaOrderPlan.vue')
- assert.ok(monthly.includes('if(props.standalone&&scope.value&&!editing.value)await begin()'))
+ assert.ok(monthly.includes('if(props.standalone&&!allMode.value&&scope.value&&!editing.value)await begin()'))
  assert.ok(monthly.includes('const sessionDrafts=new Map()'))
  assert.ok(plan.includes('v-for="c in calendarGrid"'))
  assert.ok(plan.includes(':aria-pressed="c.date===day"'))
@@ -39,3 +39,5 @@ test('standalone dashboard opens calendar without wizard and provides accessible
  assert.ok(plan.includes('grid-template-columns:repeat(7,minmax(0,1fr))'))
  assert.ok(!plan.includes('/dashboard/saba-daily-report'))
 })
+
+test('two calendar tabs remain visible for both single and all-workshop scope before data resolves',()=>{const source=readFileSync(new URL('../components/SabaMonthly.vue',import.meta.url),'utf8');const controls=source.indexOf('aria-label="نوع تقویم"'),all=source.indexOf('<SabaAllWorkshopsCalendar');assert.ok(controls>0&&controls<all);assert.match(source,/تقویم برنامه‌ریزی/);assert.match(source,/تقویم تولید/);assert.match(source,/:view="planView==='assign'\?'plan':'actual'"/)})

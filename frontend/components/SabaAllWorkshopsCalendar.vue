@@ -3,8 +3,9 @@ import {computed,ref,watch,onBeforeUnmount} from 'vue'
 import {targetGrid} from '../shared/saba-target-calendar.mjs'
 import {tehranToday} from '../shared/saba-survey.mjs'
 import SabaSelectedDayProduction from './SabaSelectedDayProduction.vue'
-const props=defineProps({month:String,allowedShops:Array,statusSnapshot:Object})
-const today=tehranToday(),daysByShop=ref({}),plans=ref({}),activeDay=ref(''),view=ref('actual'),busy=ref(false),partial=ref(false),loaded=ref(false)
+const props=defineProps({month:String,allowedShops:Array,statusSnapshot:Object,view:{type:String,default:'actual'}})
+const today=tehranToday(),daysByShop=ref({}),plans=ref({}),activeDay=ref(''),busy=ref(false),partial=ref(false),loaded=ref(false)
+const view=computed(()=>props.view==='plan'?'plan':'actual')
 const shops=computed(()=>props.allowedShops?.filter(w=>['1','2'].includes(w))??[])
 const fa=n=>new Intl.NumberFormat('fa-IR').format(n),faDate=s=>String(s??'').replace(/\d/g,d=>'۰۱۲۳۴۵۶۷۸۹'[Number(d)])
 const weekdayNames=['شنبه','یکشنبه','دوشنبه','سه‌شنبه','چهارشنبه','پنجشنبه','جمعه'],weekdays=['ش','ی','د','س','چ','پ','ج']
@@ -34,7 +35,6 @@ useVisibleLiveRefresh(async()=>{await load(true);return !partial.value},{enabled
 </script>
 <template>
  <section class="all-board" dir="rtl" aria-label="تقویم همه کارگاه‌ها">
-  <div class="calendar-mode" role="group" aria-label="نوع تقویم"><button type="button" :class="{active:view==='plan'}" :aria-pressed="view==='plan'" @click="view='plan'">تقویم برنامه‌ریزی</button><button type="button" :class="{active:view==='actual'}" :aria-pressed="view==='actual'" @click="view='actual'">تقویم تولید</button></div>
   <div class="calendar-legend"><span><i class="record-dot"></i> تولید ثبت‌شده</span><span v-if="view==='plan'"><i class="plan-dot"></i> روز دارای برنامه</span><span><i class="closed-dot"></i> تعطیل</span><span><i class="selected-dot"></i> روز انتخابی</span></div>
   <p v-if="busy&&!loaded" class="calendar-note" role="status">در حال دریافت اطلاعات…</p>
   <div v-if="partial" class="calendar-warning" role="alert"><span>بخشی از اطلاعات دریافت نشد؛ داده‌های موجود نمایش داده می‌شوند.</span><button type="button" :disabled="busy" @click="load(true)">تلاش مجدد</button></div>
