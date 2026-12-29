@@ -19,3 +19,10 @@ test('printed production plan is not company-branded',()=>{
  assert.doesNotMatch(source,companyBrand)
  assert.match(source,/<body><h1>برنامه تولید کارگاه/u)
 })
+
+test('reports hub uses a neutral title and does not render company logo or icon',()=>{
+ const source=readFileSync(new URL('../pages/surveys.vue',import.meta.url),'utf8')
+ assert.doesNotMatch(source,/saba-surveys-company-logo\.svg|saba-surveys\.svg|نشان شرکت صبا/u)
+ assert.match(source,/<h1>گزارش‌های کارگاه‌ها<\/h1>/u)
+ assert.match(source,/<section class="listing" aria-label="گزارش‌های ثبت‌شده">/u)
+})
