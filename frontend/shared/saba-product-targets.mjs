@@ -1,5 +1,5 @@
 import {observedPeriodCapacityAt,observedCapacityAt} from './saba-observed-daily-capacity.mjs'
-import {finalPlannerGoods,validPlanScope} from './saba-production-settings.mjs'
+import {finalPlannerGoods,validPlanScope,isSetComponent} from './saba-production-settings.mjs'
 import {sabaWeekday} from './saba-period.mjs'
 import {quantity,monthCalendar,spread} from './saba-order-plan.mjs'
 // A target is a finished production-plan SKU, not a purchased input or an
@@ -7,17 +7,19 @@ import {quantity,monthCalendar,spread} from './saba-order-plan.mjs'
 export function manualTargetGoods(catalog,shop){
  return finalPlannerGoods(catalog,shop).filter(g=>g.active===true&&g.kind==='محصول تولیدی'&&/^[34]\d{6}$/.test(String(g.code)))
 }
+// All verified production models may have a planning target; parts are stage goals, not additional finished sets.
+export function allTargetGoods(catalog,shop){return catalog.filter(g=>String(g.shop)===String(shop)&&g.active===true&&g.kind==='محصول تولیدی'&&/^[34]\d{6}$/.test(String(g.code))&&['عدد','ست'].includes(g.basis))}
 export function partitionManualTargets(rows,catalog,shop){
- const keys=new Set(manualTargetGoods(catalog,shop).map(g=>String(g.code)+'|'+g.basis))
+ const keys=new Set(allTargetGoods(catalog,shop).map(g=>String(g.code)+'|'+g.basis))
  return {valid:rows.filter(r=>keys.has(String(r.code)+'|'+r.unit)),held:rows.filter(r=>!keys.has(String(r.code)+'|'+r.unit))}
 }
 export function manualTargetCatalog(catalog,shop){
- const eligible=manualTargetGoods(catalog,shop)
- return eligible.map(g=>({code:String(g.code),name:g.name,group:g.group,kind:g.kind,shop:g.shop==null?null:String(g.shop),active:g.active===true,unit:g.unit,model:g.model??null,alternate:g.alternate??null,basis:g.basis,eligible:true}))
+ const eligible=allTargetGoods(catalog,shop)
+ return eligible.map(g=>({code:String(g.code),name:g.name,group:g.group,kind:g.kind,shop:g.shop==null?null:String(g.shop),active:g.active===true,unit:g.unit,model:g.model??null,alternate:g.alternate??null,basis:g.basis,component:isSetComponent(shop,g.code),eligible:true}))
 }
 export function normalizeManualTargets(rows,catalog,month,shop){
  if(!validPlanScope(month,shop)||!Array.isArray(rows)||rows.length>500)throw Error('فهرست هدف معتبر نیست.')
- const goods=new Map(manualTargetGoods(catalog,shop).map(g=>[String(g.code),g]))
+ const goods=new Map(allTargetGoods(catalog,shop).map(g=>[String(g.code),g]))
  const seen=new Set(),out=[]
  for(const r of rows){
   const code=typeof r?.code==='string'?r.code:'',g=goods.get(code)

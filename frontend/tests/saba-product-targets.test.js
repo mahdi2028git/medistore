@@ -90,8 +90,8 @@ test('approved independent cap and sleeve trousers; verified exact roll; compone
  const raw=[{code:'3020005',name:'شلوار اسلیو آبی نفتی 38 گرم',group_name:'شلوارها',active:1,saleable:1,unit:'عدد'},{code:'3030003',name:'کلاه بیمار آبی نفتی 25 گرم',group_name:'کلاه ها',active:1,saleable:1,unit:'عدد'},{code:'3100002',name:'رول ملحفه  16 گرم عرض 80 طول 20',group_name:'رول ملحفه',active:1,saleable:1,unit:'عدد'},{code:'3020006',name:'شلوار بیمار',group_name:'شلوارها',active:1,saleable:1,unit:'عدد'}]
  const approved=[{id:2078074,name:'شلوار بیمار اسلیو',registration_status:'approved'},{id:2078084,name:'کلاه بیمار',registration_status:'approved'}]
  const catalog=plannerCatalog(raw,[],approved)
- assert.deepEqual(manualTargetCatalog(catalog,'1').map(r=>r.code),['3020005','3030003']);assert.deepEqual(manualTargetCatalog(catalog,'2').map(r=>r.code),['3100002']);assert.ok(isSetComponent('1','3020005'))
- assert.equal(manualTargetCatalog(plannerCatalog(raw,[],[]),'1').length,0)
+ assert.deepEqual(manualTargetCatalog(catalog,'1').map(r=>r.code),['3020005','3030003','3020006']);assert.deepEqual(manualTargetCatalog(catalog,'2').map(r=>r.code),['3100002']);assert.ok(isSetComponent('1','3020005'))
+ assert.equal(manualTargetCatalog(plannerCatalog(raw,[],[]),'1').length,3)
  assert.equal(manualTargetCatalog(plannerCatalog(raw.map(r=>({...r,saleable:0})),[],approved),'2').length,0)
 })
 test('monthly, decade and calendar-week allocations are consistent; unknown dates not invented',()=>{
@@ -107,3 +107,7 @@ test('capacity evidence prefers exact history and does not mix dissimilar SKU or
  ranges.push({code:g.code,unit:'عدد',stage:'finished',days:[{date:'1405/09/03',quantity:40},{date:'1405/09/04',quantity:80}]});assert.equal(productCapacityEvidence(g,'2','1405/10','1405/10/05',ranges).daily,40)
  assert.equal(productCapacityEvidence({code:'3100002',basis:'عدد'},'2','1405/10','1405/10/05',ranges).kind,'unknown')
 })
+
+test('all verified models of selected workshop can receive a separate stage target',()=>{const complete=[...goods,{code:'3020010',name:'شلوار جزء ست',shop:1,basis:'عدد',active:true,kind:'محصول تولیدی'}];const list=manualTargetCatalog(complete,'1');assert.ok(list.some(g=>g.code==='3020010'&&g.component));assert.equal(normalizeManualTargets([{code:'3020010',unit:'عدد',quantity:123}],complete,'1405/10','1')[0].quantity,123);assert.ok(!list.some(g=>g.code==='1010001'||g.code==='4200001'))})
+
+test('new Kardex models with verified production orders enter their exact workshops',()=>{const catalog=plannerCatalog([{code:'4200007',name:'کیف چرمی هدیه افتتاحیه (فیروزه ای)',group_name:'کیف بیمار',active:1,saleable:1,unit:'عدد'},{code:'4300001',name:'کاور کفش نایلونی (آبی)',group_name:'کاورهای نایلونی',active:1,saleable:1,unit:'عدد'}],[],[]);assert.deepEqual(manualTargetCatalog(catalog,'1').map(r=>r.code),['4300001']);assert.deepEqual(manualTargetCatalog(catalog,'2').map(r=>r.code),['4200007'])})
