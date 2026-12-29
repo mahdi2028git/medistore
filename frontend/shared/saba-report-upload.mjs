@@ -105,8 +105,8 @@ export function websiteStage(row,report){
  return null
 }
 function evidence(row,code,candidates,stage,{orders=false}={}){
- const context=candidates.filter(r=>r.code===code&&r.stage===stage)
- const relevant=context.filter(r=>r.unit===row.unit)
+ const context=candidates.filter(r=>r.code===code)
+ const relevant=context.filter(r=>r.stage===stage&&r.unit===row.unit)
  const exact=relevant.filter(r=>qtyEquals(r.quantity,row.quantity))
  if(!context.length)return {status:'not-found',records:[]}
  if(exact.length===1&&relevant.length===1&&context.length===relevant.length)return {status:orders?'order-only':'exact',records:exact}
