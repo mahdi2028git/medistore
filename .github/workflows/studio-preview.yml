@@ -1,10 +1,10 @@
 name: Raw Nuxt Studio preview
 on:
   pull_request:
-    paths: ['studio-preview/**','.github/workflows/studio-preview.yml','frontend/components/ProductDiagram.vue','frontend/components/CatalogLabelVisual.vue','frontend/utils/product-diagrams.js','frontend/utils/storefront-product-media.mjs','frontend/utils/storefront-inline-thumbnails.mjs','frontend/shared/saba-additional-public-catalog.mjs','frontend/shared/product-name-search.mjs','frontend/public/meditoos-icon.png']
+    paths: ['studio-preview/**','.github/workflows/studio-preview.yml','frontend/components/**','frontend/server/utils/registered-catalog.js','frontend/shared/saba-finished-public-catalog.mjs','frontend/utils/storefront-header-search.mjs','frontend/public/media/products/**','frontend/utils/product-diagrams.js','frontend/utils/storefront-product-media.mjs','frontend/utils/storefront-inline-thumbnails.mjs','frontend/shared/saba-additional-public-catalog.mjs','frontend/shared/product-name-search.mjs','frontend/public/meditoos-icon.png']
   push:
     branches: [main]
-    paths: ['studio-preview/**','.github/workflows/studio-preview.yml','frontend/components/ProductDiagram.vue','frontend/components/CatalogLabelVisual.vue','frontend/utils/product-diagrams.js','frontend/utils/storefront-product-media.mjs','frontend/utils/storefront-inline-thumbnails.mjs','frontend/shared/saba-additional-public-catalog.mjs','frontend/shared/product-name-search.mjs','frontend/public/meditoos-icon.png']
+    paths: ['studio-preview/**','.github/workflows/studio-preview.yml','frontend/components/**','frontend/server/utils/registered-catalog.js','frontend/shared/saba-finished-public-catalog.mjs','frontend/utils/storefront-header-search.mjs','frontend/public/media/products/**','frontend/utils/product-diagrams.js','frontend/utils/storefront-product-media.mjs','frontend/utils/storefront-inline-thumbnails.mjs','frontend/shared/saba-additional-public-catalog.mjs','frontend/shared/product-name-search.mjs','frontend/public/meditoos-icon.png']
   workflow_dispatch:
 permissions:
   contents: read
