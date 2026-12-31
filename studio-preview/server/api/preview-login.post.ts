@@ -19,7 +19,18 @@ export default defineEventHandler(async event=>{
   // Owner permission was verified by the one-time handoff above. Studio's
   // internal routes also need the encrypted session used by its official module.
   const studio=await useSession(event,{name:'studio-session',password:studioPassword(secret),cookie:{secure:true,httpOnly:true,sameSite:'strict',path:'/',maxAge:1800}})
-  await studio.update({user:previewUser})
+  // The fine-grained PAT is available only at runtime, never in the build.
+  // The official Studio Git provider performs Git operations for the authenticated owner.
+  const gitToken=event.context.cloudflare?.env?.NUXT_STUDIO_GIT_GITHUB_TOKEN
+  if(typeof gitToken==='string'&&gitToken.startsWith('github_pat_')){
+    const config=useRuntimeConfig(event)
+    config.studio.auth.sessionSecret=studioPassword(secret)
+    config.studio.git.githubToken=gitToken
+    await setStudioUserSession(event,{name:'Meditoos Studio',email:'353093353+mahdi2028git@users.noreply.github.com',providerId:'cms-preview',avatar:''})
+  }else{
+    // No credential: keep the original preview-only behavior.
+    await studio.update({user:previewUser})
+  }
   setCookie(event,CMS_COOKIE,token(secret,'session',1800),{httpOnly:true,secure:true,sameSite:'strict',path:'/',maxAge:1800})
   setCookie(event,'studio-session-check','true',{httpOnly:false,secure:true,sameSite:'strict',path:'/',maxAge:1800})
   return sendRedirect(event,'/?studio=1',303)
