@@ -146,6 +146,11 @@ jobs:
               if(layout.dir!=='rtl'||layout.scroll>layout.client+2)throw Error('Preview content overflow: '+JSON.stringify(layout))
               console.log('Verified official Studio and responsive existing components at',viewport.width,layout)
             }
+            // Navigate to a second document via its actual isolated CMS route.
+            await page.goto('https://127.0.0.1:8799/catalog?studio=1',{waitUntil:'domcontentloaded'})
+            await page.locator('body[data-studio-active="true"]').waitFor({state:'attached',timeout:30000})
+            await page.locator('nuxt-studio').getByText('Meditoos Product Catalog',{exact:true}).first().waitFor({state:'visible',timeout:20000})
+            console.log('Verified second document opens in native Studio',viewport.width)
             await context.close()
             }
           }finally{await b.close()}
