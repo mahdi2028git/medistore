@@ -21,7 +21,7 @@ for(const path of pages){
   assert.match(type,/text\/html/i,path)
   if(path==='/'||path==='/?fresh=1'){
    const html=bytes.toString()
-   assert.match(html,/مدی[‌\s]?طوس|مدیتوس/,path+' visible SSR shop')
+   assert.match(html,/مدیتوس/,path+' visible SSR shop');assert.doesNotMatch(html,/مد[یيى][\s\u200c\u200d-]*طوس/,path+' canonical brand spelling')
    const assets=[...new Set([...html.matchAll(/(?:src|href)="(\/_nuxt\/[^"?#]+\.(?:js|css))(?:[?#][^"]*)?"/g)].map(m=>m[1]))]
    assert.ok(assets.some(p=>p.endsWith('.js')),path+' missing hydration bundle')
    await Promise.all(assets.slice(0,12).map(async asset=>{
