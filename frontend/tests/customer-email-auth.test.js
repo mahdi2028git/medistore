@@ -69,11 +69,27 @@ test('anonymous HTML private production target request uses existing manager sig
  await assert.rejects(handler('application/json')(event),{statusCode:401})
 })
 
-test('both email authentication routes deny unsafe origin before reading body or invoking any delivery',async()=>{
+test('both email routes share the original bounded same-origin request contract',async()=>{
+ const implementation=read('../server/utils/customer-email-request.js').replace(/^import.*\n/gm,'').replace('export function','function')+'\nreturn customerEmailRequest'
+ const make=Function('defineEventHandler','setHeader','getHeader','createError','readRawBody',implementation)
  for(const route of ['auth-start','auth-finish']){
   const source=read('../server/api/customer-email/'+route+'.post.js').replace(/^import.*\n/gm,'').replace('export default','return')
-  let readAttempt=false,called=false
-  const handler=Function('defineEventHandler','setHeader','getHeader','createError','readRawBody','startCustomerEmailAuth','verifyCustomerEmailAuth',source)(x=>x,()=>{},(_e,k)=>k==='origin'?'https://example.invalid':'application/json',x=>Object.assign(Error(x.message),x),()=>{readAttempt=true},()=>{called=true},()=>{called=true})
-  await assert.rejects(handler({}),{statusCode:403});assert.equal(readAttempt,false);assert.equal(called,false)
+  const cases=[
+   {origin:'https://example.invalid',statusCode:403,read:false},
+   {contentType:'text/plain',statusCode:403,read:false},
+   {length:'2049',statusCode:413,read:false},
+   {raw:'',statusCode:400,read:true},
+   {raw:'x'.repeat(2049),statusCode:400,read:true},
+   {raw:'{',statusCode:400,read:true},
+   {contentType:'application/json ; charset=utf-8',raw:JSON.stringify({email:'new@example.test'}),read:true}
+  ]
+  for(const c of cases){
+   let readAttempt=false,called=null,headers=[]
+   const request=make(x=>x,(_e,k,v)=>headers.push([k,v]),(_e,k)=>({'origin':c.origin??'https://meditoos.ir','content-type':c.contentType??'application/json','content-length':c.length??''}[k]),x=>Object.assign(Error(x.message),x),async(_e,asString)=>{assert.equal(asString,false);readAttempt=true;return new TextEncoder().encode(c.raw??'{}')})
+   const handler=Function('customerEmailRequest','startCustomerEmailAuth','verifyCustomerEmailAuth',source)(request,(_e,b)=>{called=['start',b];return b},(_e,b)=>{called=['finish',b];return b})
+   if(c.statusCode){await assert.rejects(handler({}),{statusCode:c.statusCode});assert.equal(called,null)}
+   else{assert.deepEqual(await handler({}),{email:'new@example.test'});assert.deepEqual(called,[route==='auth-start'?'start':'finish',{email:'new@example.test'}])}
+   assert.equal(readAttempt,c.read);assert.deepEqual(headers,[['Cache-Control','private, no-store']])
+  }
  }
 })
