@@ -1,0 +1,83 @@
+name: English Meditoos storefront
+on:
+  pull_request:
+    paths: ['english-storefront/**','.github/workflows/english-storefront.yml']
+  push:
+    branches: [main]
+    paths: ['english-storefront/**','.github/workflows/english-storefront.yml','frontend/utils/storefront-product-media.mjs']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: meditoos-english-storefront
+  cancel-in-progress: true
+jobs:
+  english:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: english-storefront
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm install
+      - run: npm test
+      - run: npm run build
+      - name: Verify generated worker
+        run: |
+          test -f .output/server/index.mjs
+          test -d .output/public
+      - name: Deploy English site only
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: 6b69469c755b76ca66f2e7bb9fec45dd
+        run: npx wrangler deploy --keep-vars
+      - name: Verify production and product catalogue
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: |
+          set -eu
+          for attempt in $(seq 1 18); do
+            if curl --fail --silent --show-error --max-time 15 https://en.meditoos.ir/api/catalog > /tmp/en-catalog.json && node -e 'const r=require("/tmp/en-catalog.json");if(!Array.isArray(r)||!r.length||!r[0].title)process.exit(1)'; then break; fi
+            sleep 10
+          done
+          node -e 'const r=require("/tmp/en-catalog.json");if(!Array.isArray(r)||!r.length||!r.every(p=>p.title&&p.originalUrl.startsWith("https://meditoos.ir/products/")))process.exit(1);console.log("Public English catalog:",r.length,"products")'
+          curl --fail --silent --show-error --max-time 20 https://en.meditoos.ir/ > /tmp/en-home.html
+          grep -q 'lang="en"' /tmp/en-home.html
+          grep -q 'professional care' /tmp/en-home.html
+          id="$(node -p 'require("/tmp/en-catalog.json")[0].id')"
+          curl --fail --silent --show-error --max-time 20 "https://en.meditoos.ir/products/$id" > /tmp/en-product.html
+          grep -q 'Product specifications' /tmp/en-product.html
+          curl --fail --silent --show-error --max-time 20 https://en.meditoos.ir/sitemap.xml | grep -q '<urlset'
+          curl --fail --silent --show-error --max-time 20 https://meditoos.ir/ >/tmp/fa-home.html
+          grep -q 'lang="fa"' /tmp/fa-home.html
+      - name: Verify mobile and desktop English user journey
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: |
+          npm install --prefix "$RUNNER_TEMP/en-browser" --no-save --package-lock=false playwright-core
+          export PLAYWRIGHT_MODULE="$RUNNER_TEMP/en-browser/node_modules/playwright-core/index.mjs"
+          export CHROME_PATH="$(command -v google-chrome || command -v chromium || true)"
+          if [ -z "$CHROME_PATH" ]; then "$RUNNER_TEMP/en-browser/node_modules/.bin/playwright-core" install chromium; fi
+          node --input-type=module <<'JS'
+          const { chromium }=await import(process.env.PLAYWRIGHT_MODULE)
+          const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined,args:['--no-sandbox']})
+          try {
+            for (const width of [390,1366]){
+              const page=await browser.newPage({viewport:{width,height:900}})
+              const response=await page.goto('https://en.meditoos.ir/',{waitUntil:'domcontentloaded',timeout:45000})
+              if(response?.status()!==200)throw Error('English home failed')
+              const cards=page.locator('a.product')
+              await cards.first().waitFor({state:'visible',timeout:30000})
+              if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2))throw Error('Horizontal overflow '+width)
+              await page.getByRole('textbox',{name:'Search products'}).fill('surgical')
+              await page.waitForFunction(()=>document.querySelectorAll('a.product').length>0&&Array.from(document.querySelectorAll('a.product')).every(e=>e.innerText.toLowerCase().includes('surgical')))
+              await cards.first().click()
+              await page.getByRole('heading',{name:'Product specifications'}).waitFor({state:'visible'})
+              await page.getByRole('link',{name:'View the original product listing'}).waitFor({state:'visible'})
+              await page.close()
+            }
+            console.log('English search and product details passed on mobile and desktop')
+          } finally { await browser.close() }
+          JS
