@@ -8,15 +8,19 @@ test('landing eligibility uses only matched approved photos and valid managed ph
  assert.deepEqual(products.filter(p=>displayPhotoCandidates(p).length).map(p=>p.id),[2078097,2078834,99])
  assert.equal(products.length,7)
 })
-test('home defaults to complete public catalog while spotlight retains real photos and explicit diagrams',()=>{
+test('landing prioritizes actual photos while explicit catalog and search retain all items',()=>{
  const src=readFileSync(new URL('../components/Storefront.vue',import.meta.url),'utf8')
  const {descriptor,errors}=parse(src);assert.deepEqual(errors,[])
  assert.deepEqual(compileTemplate({source:descriptor.template.content,filename:'Storefront.vue',id:'home-media'}).errors,[])
  assert.match(src,/homePhotoProducts=computed\(\(\)=>\(products.value\|\|\[\]\).filter\(hasHomePhoto\)\)/)
- assert.match(src,/storefrontSearchResults\(activeCatalog.value,query.value/)
+ assert.match(src,/storefrontSearchResults\(browseCatalog.value,query.value/)
+ assert.match(src,/const photoBrowse=computed\(\(\)=>view==='home'&&route.query.catalog!=='all'&&!query.value.trim\(\)\)/)
+ assert.match(src,/const browseCatalog=computed\(\(\)=>photoBrowse.value\?homePhotoProducts.value:activeCatalog.value\)/)
+ assert.match(src,/:photo-only="photoBrowse" @photo-unavailable="homePhotoFailed"/)
+ assert.match(src,/href="\/\?catalog=all#catalog"/)
  assert.doesNotMatch(src,/catalogExpanded|fullCatalog/)
  assert.match(src,/photo-only @photo-unavailable="homePhotoFailed"/)
- assert.match(src,/v-if="view==='home'&&!query.trim\(\)" compact :query="query"/)
+ assert.match(src,/v-if="view==='home'&&!query.trim\(\)" compact :query="query" :photo-only="photoBrowse"/)
  assert.match(src,/v-if="view==='additional-catalog'"/)
  assert.match(src,/همه محصولات صبا/)
  assert.match(src,/view==='home'&&diagramVisible&&products\?\.length/)
@@ -49,4 +53,16 @@ test('unified dropdown includes exact codes, genuine variants, and bounded resul
  assert.match(src,/setTimeout\(\(\)=>\{suggestionQuery.value=value\},120\)/)
  assert.match(src,/pointerdown',outsideSearch/)
  assert.match(src,/watch\(suggestions,\(\)=>\{searchActive.value=-1\}\)/)
+})
+
+test('compact additional catalog filters registered real or explicitly edited photos, and prevents sample fallback',()=>{
+ const src=readFileSync(new URL('../components/AdditionalProductionCatalog.vue',import.meta.url),'utf8')
+ const label=readFileSync(new URL('../components/CatalogLabelVisual.vue',import.meta.url),'utf8')
+ for(const [name,content] of [['AdditionalProductionCatalog.vue',src],['CatalogLabelVisual.vue',label]]){
+  const {descriptor,errors}=parse(content);assert.deepEqual(errors,[])
+  assert.deepEqual(compileTemplate({source:descriptor.template.content,filename:name,id:'photo-only'}).errors,[])
+ }
+ assert.match(src,/props.compact&&props.photoOnly\?list.filter\(hasPhoto\):list/)
+ assert.match(label,/v-else-if="!photoOnly" class="sample-label"/)
+ assert.match(src,/@photo-unavailable="photoUnavailable"/)
 })
