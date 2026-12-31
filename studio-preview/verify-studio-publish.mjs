@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { chromium } from 'playwright-core'
+const { chromium }=await import(process.env.PLAYWRIGHT_MODULE)
 const base='https://127.0.0.1:8799'
 const testBranch='cms-publish-verification'
 const expectedFile='studio-preview/content/index.md'
