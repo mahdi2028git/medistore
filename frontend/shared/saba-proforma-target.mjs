@@ -1,5 +1,4 @@
-import {digits,solar} from './saba-survey.mjs'
-const norm=v=>digits(v??'').normalize('NFKC').replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/[\u200c\s]+/g,' ').trim().toLowerCase()
+import {digits,solar,normalizeTargetLabel as norm} from './saba-survey.mjs'
 export function documentIdentity(number,date){
  const no=digits(number??'').trim(),d=solar(digits(date??'').trim())
  if(!/^\d{1,15}$/.test(no)||!d)throw Error('شماره و تاریخ شمسی پیش‌فاکتور لازم است.')
