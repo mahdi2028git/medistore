@@ -1,7 +1,7 @@
 import {randomBytes,createHmac} from 'node:crypto'
 import {currentImedAdmin} from '../../utils/imed-integration'
 export default defineEventHandler(async event=>{
-  setHeader(event,'Cache-Control','private, no-store');setHeader(event,'X-Robots-Tag','noindex, nofollow');setHeader(event,'Referrer-Policy','no-referrer')
+  setHeader(event,'Cache-Control','private, no-store');setHeader(event,'X-Robots-Tag','noindex, nofollow');setHeader(event,'Referrer-Policy','strict-origin')
   if(!(await currentImedAdmin(event)))return sendRedirect(event,'/dashboard?mode=owner',302)
   const secret=event.context.cloudflare?.env?.CMS_PREVIEW_SECRET
   if(typeof secret!=='string'||!/^[a-f0-9]{64}$/.test(secret))throw createError({statusCode:503,statusMessage:'CMS preview is not configured'})
