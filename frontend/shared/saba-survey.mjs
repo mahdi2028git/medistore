@@ -3,6 +3,8 @@ import {monthDays,isSabaClosedDay} from './saba-period.mjs'
 import {completeSetCount} from './saba-capacity.mjs'
 
 export const digits=x=>String(x??'').replace(/[۰-۹٠-٩]/g,d=>d.charCodeAt(0)&15)
+// Strict canonical label used by target Excel and proforma matching only.
+export const normalizeTargetLabel=v=>digits(v??'').normalize('NFKC').replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/[\u200c\s]+/g,' ').trim().toLowerCase()
 const key=x=>digits(x).normalize('NFKC').replace(/ي/g,'ی').replace(/ك/g,'ک').trim().toLowerCase()
 const list=x=>key(x).split(/[,،\s]+/).filter(Boolean)
 const valid=(x,max=1000000)=>Number.isInteger(x)&&x>=0&&x<=max
