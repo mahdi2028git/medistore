@@ -69,7 +69,8 @@ jobs:
           const {chromium}=await import(process.env.PLAYWRIGHT_MODULE)
           const b=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined,args:['--no-sandbox']})
           try{
-            const context=await b.newContext({viewport:{width:1366,height:900},ignoreHTTPSErrors:true})
+            for(const viewport of [{width:1366,height:900},{width:390,height:844}]){
+            const context=await b.newContext({viewport,ignoreHTTPSErrors:true,hasTouch:viewport.width<500,isMobile:viewport.width<500})
             await context.addCookies([{name:'__Host-meditoos-cms',value:process.env.CMS_TEST_SESSION,url:'https://127.0.0.1:8799/',secure:true,httpOnly:true},{name:'studio-session',value:process.env.STUDIO_TEST_SESSION,url:'https://127.0.0.1:8799/',secure:true,httpOnly:true},{name:'studio-session-check',value:'true',url:'https://127.0.0.1:8799/',secure:true}])
             const page=await context.newPage()
             page.on('pageerror',e=>console.log('Browser error:',e.message.slice(0,180)))
@@ -83,7 +84,11 @@ jobs:
             await page.locator('body[data-studio-active="true"]').waitFor({state:'attached',timeout:45000})
             await page.locator('[data-meditoos-component="product-diagram"] svg').waitFor({state:'attached',timeout:20000})
             await page.locator('[data-meditoos-component="catalog-label"] .sample-label').waitFor({state:'attached',timeout:20000})
-            console.log('Verified Nuxt Studio editor is open and existing product components render')
+            const layout=await page.locator('.studio-preview-content').evaluate(el=>({client:el.clientWidth,scroll:el.scrollWidth,dir:getComputedStyle(el).direction}))
+            if(layout.dir!=='rtl'||layout.scroll>layout.client+2)throw Error('Preview content overflow: '+JSON.stringify(layout))
+            console.log('Verified official Studio and responsive existing components at',viewport.width,layout)
+            await context.close()
+            }
           }finally{await b.close()}
           JS
       - name: Deploy isolated preview only
