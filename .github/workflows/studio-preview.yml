@@ -29,6 +29,30 @@ jobs:
           test -f .output/server/index.mjs
           test -d .output/public
           npm ls nuxt-studio @nuxt/content
+      - name: Check owner handoff and protected raw sample locally
+        run: |
+          set -eu
+          secret="$(printf 'a%.0s' {1..64})"
+          npx wrangler dev --local --ip 127.0.0.1 --port 8799 --var "CMS_PREVIEW_SECRET:$secret" > /tmp/cms-preview-local.log 2>&1 &
+          proc=$!
+          trap 'kill "$proc" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 35); do
+            status="$(curl -s --max-time 5 -o /dev/null -w '%{http_code}' http://127.0.0.1:8799/__nuxt_studio/auth/session || true)"
+            [ "$status" = 403 ] && break
+            sleep 2
+          done
+          if [ "$status" != 403 ]; then tail -60 /tmp/cms-preview-local.log; exit 1; fi
+          ticket="$(CMS_TEST_KEY="$secret" node -e 'const {createHmac,randomBytes}=require("node:crypto");const exp=Math.floor(Date.now()/1000)+60,nonce=randomBytes(16).toString("hex");const mac=createHmac("sha256",process.env.CMS_TEST_KEY).update(["handoff",exp,nonce,"cms.meditoos.ir"].join(":")).digest("hex");console.log([exp,nonce,mac].join("."))')"
+          status="$(curl -s --max-time 15 -o /tmp/cms-auth-result -c /tmp/cms-cookies -w '%{http_code}' -H 'Origin: https://meditoos.ir' -H 'Content-Type: application/x-www-form-urlencoded' --data-urlencode "ticket=$ticket" http://127.0.0.1:8799/api/preview-login)"
+          if [ "$status" != 303 ]; then tail -60 /tmp/cms-preview-local.log; exit 1; fi
+          status="$(curl -s --max-time 15 -o /dev/null -w '%{http_code}' -H 'Origin: https://meditoos.ir' -H 'Content-Type: application/x-www-form-urlencoded' --data-urlencode "ticket=$ticket" http://127.0.0.1:8799/api/preview-login)"
+          test "$status" = 403
+          session="$(awk '$6=="__Host-meditoos-cms"{print $7}' /tmp/cms-cookies)"
+          test -n "$session"
+          curl --fail --max-time 20 -sS -H "Cookie: __Host-meditoos-cms=$session" http://127.0.0.1:8799/__nuxt_studio/auth/session > /tmp/cms-studio-session.json
+          node -e 'const j=require("/tmp/cms-studio-session.json");if(j.user?.providerId!=="cms-preview"||j.user.accessToken!=="")process.exit(1)'
+          curl --fail --max-time 45 -sS -H "Cookie: __Host-meditoos-cms=$session; studio-session-check=true" http://127.0.0.1:8799/ > /tmp/cms-raw-page.html
+          grep -q 'Nuxt Studio' /tmp/cms-raw-page.html
       - name: Deploy isolated preview only
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         env:
