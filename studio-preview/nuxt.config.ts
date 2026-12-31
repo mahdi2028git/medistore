@@ -6,8 +6,8 @@ export default defineNuxtConfig({
   content: { experimental:{sqliteConnector:'native'}, database: { type:'d1', bindingName:'CONTENT_DB' } },
   studio: {
     route:'/admin',
-    repository:{provider:'github',owner:'mahdi2028git',repo:'medistore',branch:'feat/raw-nuxt-studio-cms-preview'},
-    i18n:{defaultLocale:'en'}
+    repository:{provider:'github',owner:'mahdi2028git',repo:'medistore',branch:'feat/raw-nuxt-studio-cms-preview',rootDir:'studio-preview'},
+    editor:{components:{include:['Meditoos*']}}
   },
   nitro:{preset:'cloudflare_module'},
   devtools:{enabled:false},
