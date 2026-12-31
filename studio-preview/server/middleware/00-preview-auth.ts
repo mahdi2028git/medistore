@@ -1,5 +1,6 @@
-import { CMS_COOKIE,key,valid } from '../utils/preview-auth'
-export default defineEventHandler(event=>{
+import { CMS_COOKIE,key,valid,studioPassword } from '../utils/preview-auth'
+import {useSession} from 'h3'
+export default defineEventHandler(async event=>{
   const path=getRequestURL(event).pathname
   setHeader(event,'X-Robots-Tag','noindex, nofollow')
   setHeader(event,'Cache-Control','private, no-store')
@@ -14,16 +15,21 @@ export default defineEventHandler(event=>{
     if(path.startsWith('/__nuxt_')||path.startsWith('/api/'))throw createError({statusCode:403})
     return sendRedirect(event,'https://meditoos.ir/dashboard/cms',302)
   }
-  // Preview-only adapter: a valid owner handoff activates the raw Studio
-  // client as an explicitly non-publishing local demo identity (no Git token).
+  // Configure the official Studio session verifier only after authenticating
+  // the separate preview cookie. No repository token or publishing scope is granted.
+  const config=useRuntimeConfig(event)
+  if(!config.studio?.auth)throw createError({statusCode:503})
+  config.studio.auth.sessionSecret=studioPassword(secret!)
   if(path==='/__nuxt_studio/auth/session'){
     if(getMethod(event)==='DELETE'){
+      const studio=await useSession(event,{name:'studio-session',password:studioPassword(secret!),cookie:{secure:true,httpOnly:true,sameSite:'strict',path:'/'}})
+      await studio.clear()
       deleteCookie(event,CMS_COOKIE,{path:'/',secure:true})
       deleteCookie(event,'studio-session-check',{path:'/',secure:true})
       return {loggedOut:true}
     }
-    if(getMethod(event)==='GET')return {user:{name:'مدیر اصلی (آزمایشی)',email:'preview@meditoos.invalid',provider:'github',providerId:'cms-preview',avatar:'',accessToken:''}}
+    if(getMethod(event)==='GET')return // Official Nuxt Studio handler verifies the encrypted session.
     throw createError({statusCode:405})
   }
-  if(path.startsWith('/__nuxt_studio/auth/')||path==='/admin')return sendRedirect(event,'/',302)
+  if(path.startsWith('/__nuxt_studio/auth/')||path==='/admin')return sendRedirect(event,'/?studio=1',302)
 })
