@@ -17,7 +17,7 @@ function photoFailed(){if(infoPhoto.value)failed.value=[...failed.value,infoPhot
    <figcaption>{{infoPhoto.edited?'تصویر ویرایش‌شده':'عکس واقعی یک گونه'}}: {{infoPhoto.caption}}</figcaption>
   </figure>
   <div v-else class="sample-label" :aria-label="'تصویر نمونه برچسب '+product.name">
-   <div class="sample-brand"><img v-if="original" src="/meditoos-icon.png" width="32" height="32" alt="" loading="lazy" decoding="async"><span>{{original?'مدی‌طوس':'توسعه تجهیز صبا'}}</span></div>
+   <div class="sample-brand"><img v-if="original" src="/meditoos-icon.png" width="32" height="32" alt="" loading="lazy" decoding="async"><span>{{original?'مدیتوس':'توسعه تجهیز صبا'}}</span></div>
    <span class="sample-divider" aria-hidden="true"></span>
    <small>{{product.group}}</small>
    <strong>{{product.name}}</strong>
