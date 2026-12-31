@@ -4,6 +4,9 @@ export default defineEventHandler(event=>{
   setHeader(event,'X-Robots-Tag','noindex, nofollow')
   setHeader(event,'Cache-Control','private, no-store')
   setHeader(event,'Referrer-Policy','no-referrer')
+  // Only the generated dump of the intentionally public synthetic sample may prerender.
+  // All Studio sessions and editing routes still require the owner handoff.
+  if(path==='/__nuxt_content/pages/sql_dump.txt'&&['GET','HEAD'].includes(getMethod(event)))return
   if(path==='/api/preview-login'&&getMethod(event)==='POST')return
   const secret=key(event)
   const allowed=secret&&valid(secret,'session',getCookie(event,CMS_COOKIE),1800)
