@@ -155,18 +155,5 @@ jobs:
             }
           }finally{await b.close()}
           JS
-      - name: Deploy isolated preview only
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: 6b69469c755b76ca66f2e7bb9fec45dd
-        run: npx wrangler deploy --keep-vars
-      - name: Verify preview denies anonymous access
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        run: |
-          for attempt in $(seq 1 12); do
-            status="$(curl -sS -o /dev/null -w '%{http_code}' https://cms.meditoos.ir/__nuxt_studio/auth/session || true)"
-            [ "$status" = 403 ] && break
-            sleep 5
-          done
-          test "$status" = 403
+      # Main only runs compatibility tests. The dedicated cms-content branch
+      # publishes cms.meditoos.ir; deploying here would overwrite editor content.

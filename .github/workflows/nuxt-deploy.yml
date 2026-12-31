@@ -422,7 +422,7 @@ jobs:
             }
             throw Error('Expected catalog content unavailable at '+path)
           }
-          const home=await get('/?landing_probe=1',s=>s.includes('همه محصولات صبا')&&s.includes('تصویر نمونه')&&s.includes('role="combobox"'))
+          const home=await get('/?landing_probe=1',s=>s.includes('محصولات دارای عکس')&&s.includes('role="combobox"'))
           assert(home.includes('سایر محصولات تولیدی'))
           assert(home.includes('href="/production-catalog"'))
           const full=await get('/?catalog=all',s=>s.includes('other-production-catalog')&&s.includes('همه محصولات صبا'))
@@ -454,13 +454,16 @@ jobs:
           console.log('Verified exact approved photos and supplementary original images')
           const cardIds=html=>[...html.matchAll(/<a\b[^>]*class="product-name"[^>]*>/g)].map(m=>Number(m[0].match(/href="\/products\/(\d+)"/)?.[1])).filter(Number.isSafeInteger)
           const expected=products.map(p=>p.id)
-          assert.deepEqual(cardIds(home),expected.slice(0,24))
-          assert.equal((home.match(/class="other-card"/g)||[]).length,15)
-          assert(home.includes('عکس واقعی موجود نیست'))
+          assert.deepEqual(cardIds(home),products.filter(p=>displayPhotoCandidates(p).length).slice(0,24).map(p=>p.id))
+          const {publicAdditionalProductionProducts}=await import('./shared/saba-finished-public-catalog.mjs')
+          assert.equal((home.match(/class="other-card"/g)||[]).length,publicAdditionalProductionProducts.filter(p=>p.photos?.length).length)
+          assert(!home.includes('عکس واقعی موجود نیست'))
+          assert.equal((full.match(/class="other-card"/g)||[]).length,15)
+          assert(full.includes('عکس واقعی موجود نیست'))
           assert(detail.includes('تصویر نمونه'))
           assert.deepEqual(cardIds(full),products.slice(0,24).map(p=>p.id))
           console.log(JSON.stringify({allHomeCards:cardIds(home).length,fullCatalogCards:cardIds(full).length,informationalCards:15,headerCombobox:true}))
-          console.log('15 verified finished informational sheets visible, original 23 retail records preserved and brand mark rendered; no order submitted.')
+          console.log('Photo-only landing verified, full catalog retains all 15 informational sheets and 23 retail records; no order submitted.')
           JS
 
       - name: Verify live unified storefront search deep links

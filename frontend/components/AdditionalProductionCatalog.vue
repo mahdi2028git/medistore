@@ -3,11 +3,13 @@ import {computed,ref} from 'vue'
 import CatalogLabelVisual from './CatalogLabelVisual.vue'
 import {publicAdditionalProductionProducts as additionalProductionProducts,publicAdditionalProductGroups as additionalProductGroups,publicAdditionalProductBySlug as additionalProductBySlug} from '../shared/saba-finished-public-catalog.mjs'
 import {storefrontSearchResults} from '../utils/storefront-header-search.mjs'
-const props=defineProps({query:{type:String,default:''},compact:{type:Boolean,default:false},detailSlug:{type:String,default:''}})
-const localQuery=ref(''),group=ref('')
+const props=defineProps({query:{type:String,default:''},compact:{type:Boolean,default:false},detailSlug:{type:String,default:''},photoOnly:Boolean})
+const localQuery=ref(''),group=ref(''),failedPhotos=ref([])
+const hasPhoto=p=>Array.isArray(p.photos)&&p.photos.some(photo=>typeof photo?.url==='string'&&/^\/media\/products\/[a-z0-9][a-z0-9-]*\.(?:webp|jpg|jpeg|png)$/.test(photo.url))&&!failedPhotos.value.includes(p.slug)
+function photoUnavailable(slug){if(!failedPhotos.value.includes(slug))failedPhotos.value=[...failedPhotos.value,slug]}
 const routeFor=p=>'/production-catalog?model='+encodeURIComponent(p.slug)
 const selected=computed(()=>additionalProductBySlug(props.detailSlug))
-const results=computed(()=>{const q=props.compact?props.query:localQuery.value;return q.trim()?storefrontSearchResults([],q,{group:group.value||'همه محصولات'}).map(r=>r.product):additionalProductionProducts.filter(p=>!group.value||p.group===group.value)})
+const results=computed(()=>{const q=props.compact?props.query:localQuery.value;const list=q.trim()?storefrontSearchResults([],q,{group:group.value||'همه محصولات'}).map(r=>r.product):additionalProductionProducts.filter(p=>!group.value||p.group===group.value);return props.compact&&props.photoOnly?list.filter(hasPhoto):list})
 const visible=computed(()=>props.compact&&!props.query.trim()?[...results.value].sort((a,b)=>Number(b.slug.endsWith('-mri'))-Number(a.slug.endsWith('-mri'))):results.value)
 const count=n=>new Intl.NumberFormat('fa-IR').format(n)
 function printSheet(){if(import.meta.client)window.print()}
@@ -35,7 +37,7 @@ function printSheet(){if(import.meta.client)window.print()}
    <p class="found">{{count(results.length)}} مدل{{compact&&query?' مطابق جستجو':''}}</p>
    <p v-if="!results.length" class="notice">مدلی مطابق این جستجو در برگه‌های معرفی دیگر پیدا نشد.</p>
    <div class="other-grid"><article v-for="p in visible" :key="p.slug" class="other-card">
-    <CatalogLabelVisual :product="p" compact/>
+    <CatalogLabelVisual :product="p" compact :photo-only="photoOnly&&compact" @photo-unavailable="photoUnavailable"/>
     <div class="card-content"><small>{{p.group}}</small><h3><a :href="routeFor(p)">{{p.name}}</a></h3><p>{{p.variants.length===1?p.variants[0]:count(p.variants.length)+' گونه دارای مشخصات ثبت‌شده'}}</p><span class="info-label">{{p.photos?.some(x=>!x.edited)?'فقط اطلاعات · عکس واقعی یک گونه':p.photos?.length?'فقط اطلاعات · تصویر ویرایش‌شده':'فقط اطلاعات · عکس در حال تکمیل'}}</span><a class="detail-link" :href="routeFor(p)">مشخصات و برگه معرفی ←</a></div>
    </article></div>
    <p class="notice">محصولات این بخش هنوز برای ثبت سفارش آنلاین فعال نشده‌اند. برای مدل، بسته‌بندی، قیمت و وضعیت عرضه اطلاعات نهایی جداگانه تأیید می‌شود.</p>
