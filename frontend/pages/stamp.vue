@@ -1,5 +1,5 @@
 <template>
-<main dir="rtl" class="stamp"><h1>مهر فاکتور مدی‌طوس</h1><p>فایل‌ها در مرورگر پردازش می‌شوند و به سرور ارسال نمی‌شوند.</p>
+<main dir="rtl" class="stamp"><h1>مهر فاکتور مدیتوس</h1><p>فایل‌ها در مرورگر پردازش می‌شوند و به سرور ارسال نمی‌شوند.</p>
 <label>فاکتور PDF <input type="file" accept="application/pdf,.pdf" @change="pdf=$event.target.files[0]"/></label>
 <label>تصویر مهر PNG یا JPG <input type="file" accept="image/png,image/jpeg" @change="pick"/></label>
 <img v-if="preview" :src="preview" alt="پیش‌نمایش مهر" width="140"/>

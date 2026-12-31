@@ -4,7 +4,7 @@ const base='https://meditoos.ir',imed=base+'/dashboard/imed-manager'
 const direct='https://imed-manager-site.mahdigithub28.workers.dev'
 async function get(url,options={}){return fetch(url,{redirect:'manual',signal:AbortSignal.timeout(20000),...options})}
 test('public storefront and catalog',async()=>{
- const home=await get(base+'/');assert.equal(home.status,200);assert.match(await home.text(),/مدی.?طوس|مدیتوس/)
+ const home=await get(base+'/');assert.equal(home.status,200);const homeHtml=await home.text();assert.match(homeHtml,/مدیتوس/);if(process.env.MEDITOOS_VERIFY_BRAND==='true')assert.doesNotMatch(homeHtml,/مد[یيى][\s\u200c\u200d-]*طوس/)
  const res=await get(base+'/api/products');assert.equal(res.status,200);const data=await res.json();assert.ok(Array.isArray(data));assert.ok(data.length>0);assert.ok(data.every(p=>p.id&&p.name))
 })
 test('central login and recovery pages remain available',async()=>{
