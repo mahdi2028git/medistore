@@ -1,6 +1,5 @@
-import {digits} from './saba-survey.mjs'
+import {digits,normalizeTargetLabel as norm} from './saba-survey.mjs'
 import {targetEditText} from './saba-target-draft.mjs'
-const norm=v=>digits(v??'').normalize('NFKC').replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/[\u200c\s]+/g,' ').trim().toLowerCase()
 export function previewTargetImport(sheet,catalog){
  if(!Array.isArray(sheet)||sheet.length<2||sheet.length>2001)return {rows:[],errors:['فایل باید حداکثر ۲۰۰۰ ردیف کالا داشته باشد.']}
  const header=sheet[0].map(norm),columns=[['کد','کد کالا','code'],['نام','نام کالا','نام محصول','product name','name'],['هدف','هدف تولید','تعداد هدف','مقدار هدف','target qty','quantity']].map(names=>header.findIndex(x=>names.includes(x)))
