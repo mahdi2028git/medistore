@@ -1,14 +1,15 @@
 <script setup>
 import {computed, ref, watch} from 'vue'
 import {isOriginalMeditoos} from '../shared/saba-additional-public-catalog.mjs'
-const props=defineProps({product:{type:Object,required:true},compact:Boolean})
+const props=defineProps({product:{type:Object,required:true},compact:Boolean,photoOnly:Boolean})
+const emit=defineEmits(['photo-unavailable'])
 const original=computed(()=>isOriginalMeditoos(props.product.id))
 const failed=ref([])
 const infoPhoto=computed(()=>props.product.informationalOnly
   ? props.product.photos?.find(p=>typeof p?.url==='string'&&/^\/media\/products\/[a-z0-9][a-z0-9-]*\.(?:webp|jpg|jpeg|png)$/.test(p.url)&&!failed.value.includes(p.url))
   : null)
 watch(()=>props.product.slug??props.product.id,()=>{failed.value=[]})
-function photoFailed(){if(infoPhoto.value)failed.value=[...failed.value,infoPhoto.value.url]}
+function photoFailed(){if(infoPhoto.value)failed.value=[...failed.value,infoPhoto.value.url];if(props.photoOnly&&!infoPhoto.value)emit('photo-unavailable',props.product.slug??props.product.id)}
 </script>
 <template>
  <div class="model-visual" :class="{'model-visual-compact':compact}" dir="rtl">
@@ -16,7 +17,7 @@ function photoFailed(){if(infoPhoto.value)failed.value=[...failed.value,infoPhot
    <img :src="infoPhoto.url" :alt="infoPhoto.caption" width="600" height="450" loading="lazy" decoding="async" @error="photoFailed">
    <figcaption>{{infoPhoto.edited?'تصویر ویرایش‌شده':'عکس واقعی یک گونه'}}: {{infoPhoto.caption}}</figcaption>
   </figure>
-  <div v-else class="sample-label" :aria-label="'تصویر نمونه برچسب '+product.name">
+  <div v-else-if="!photoOnly" class="sample-label" :aria-label="'تصویر نمونه برچسب '+product.name">
    <div class="sample-brand"><img v-if="original" src="/meditoos-icon.png" width="32" height="32" alt="" loading="lazy" decoding="async"><span>{{original?'مدیتوس':'توسعه تجهیز صبا'}}</span></div>
    <span class="sample-divider" aria-hidden="true"></span>
    <small>{{product.group}}</small>
