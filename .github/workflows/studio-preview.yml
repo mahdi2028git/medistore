@@ -53,6 +53,26 @@ jobs:
           node -e 'const j=require("/tmp/cms-studio-session.json");if(j.user?.providerId!=="cms-preview"||j.user.accessToken!=="")process.exit(1)'
           curl --fail --max-time 45 -sS -H "Cookie: __Host-meditoos-cms=$session; studio-session-check=true" http://127.0.0.1:8799/ > /tmp/cms-raw-page.html
           grep -q 'Nuxt Studio' /tmp/cms-raw-page.html
+          npm install --prefix "$RUNNER_TEMP/studio-browser" --no-save --package-lock=false playwright-core
+          export PLAYWRIGHT_MODULE="$RUNNER_TEMP/studio-browser/node_modules/playwright-core/index.mjs"
+          export CHROME_PATH="$(command -v google-chrome || command -v chromium || true)"
+          if [ -z "$CHROME_PATH" ]; then "$RUNNER_TEMP/studio-browser/node_modules/.bin/playwright-core" install chromium; fi
+          export CMS_TEST_SESSION="$session"
+          node --input-type=module <<'JS'
+          const {chromium}=await import(process.env.PLAYWRIGHT_MODULE)
+          const b=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined,args:['--no-sandbox']})
+          try{
+            const context=await b.newContext({viewport:{width:1366,height:900}})
+            await context.addCookies([{name:'__Host-meditoos-cms',value:process.env.CMS_TEST_SESSION,url:'http://127.0.0.1:8799',secure:true,httpOnly:true},{name:'studio-session-check',value:'true',url:'http://127.0.0.1:8799'}])
+            const page=await context.newPage()
+            page.on('pageerror',e=>console.log('Browser error:',e.message.slice(0,180)))
+            await page.route('**/*',route=>{const url=new URL(route.request().url());return url.hostname==='127.0.0.1'?route.continue():route.abort()})
+            await page.goto('http://127.0.0.1:8799/',{waitUntil:'domcontentloaded'})
+            await page.locator('nuxt-studio').waitFor({state:'attached',timeout:30000})
+            await page.waitForFunction(()=>Boolean(customElements.get('nuxt-studio')),{},{timeout:30000})
+            console.log('Verified upstream Nuxt Studio custom element for authenticated preview owner')
+          }finally{await b.close()}
+          JS
       - name: Deploy isolated preview only
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         env:
