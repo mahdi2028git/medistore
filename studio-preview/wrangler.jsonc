@@ -1,0 +1,27 @@
+{
+  "name": "meditoos-cms-preview",
+  "main": ".output/server/index.mjs",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": {
+    "directory": ".output/public",
+    "binding": "ASSETS"
+  },
+  "routes": [
+    {
+      "pattern": "cms.meditoos.ir",
+      "custom_domain": true
+    }
+  ],
+  "d1_databases": [
+    {
+      "binding": "CONTENT_DB",
+      "database_name": "meditoos-cms-preview-db",
+      "database_id": "0e06d7aa-d7f7-41c6-bd4a-8c069ffb9056"
+    }
+  ]
+}

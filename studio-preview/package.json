@@ -1,0 +1,19 @@
+{
+  "name": "meditoos-nuxt-studio-preview",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "nuxt build",
+    "dev": "nuxt dev"
+  },
+  "dependencies": {
+    "nuxt": "4.7.1",
+    "@nuxt/content": "3.16.2",
+    "nuxt-studio": "1.8.2",
+    "vue": "^3.5.0",
+    "vue-router": "^4.6.0"
+  },
+  "devDependencies": {
+    "wrangler": "^4.55.0"
+  }
+}
