@@ -1,14 +1,14 @@
 <script setup>
 import {postCustomerAuth,customerAuthNext} from '../shared/customer-landing.mjs'
 import {workshopLoginReturn} from '../shared/saba-workshop-login.mjs'
-const props=defineProps({email:{type:String,required:true},online:{type:Boolean,default:true},panelMode:Boolean})
+const props=defineProps({email:{type:String,required:true},online:{type:Boolean,default:true},panelMode:Boolean,autoSend:{type:Boolean,default:true}})
 const emit=defineEmits(['busy-change','use-password','unavailable'])
 const route=useRoute(),challenge=ref(''),code=ref(''),busy=ref(false),notice=ref(''),error=ref(''),retryAt=ref(0),expiresAt=ref(0),now=ref(Date.now())
 const seconds=computed(()=>Math.max(0,Math.ceil((retryAt.value-now.value)/1000)))
 const expired=computed(()=>!!challenge.value&&expiresAt.value<=now.value)
 let timer
 watch(busy,v=>emit('busy-change',v))
-onMounted(()=>{timer=setInterval(()=>{now.value=Date.now()},1000);void send()})
+onMounted(()=>{timer=setInterval(()=>{now.value=Date.now()},1000);if(props.autoSend)void send()})
 onUnmounted(()=>{clearInterval(timer);emit('busy-change',false)})
 async function send(){
  if(busy.value||seconds.value||!props.online)return

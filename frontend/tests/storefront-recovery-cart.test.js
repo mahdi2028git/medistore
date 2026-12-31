@@ -30,8 +30,8 @@ test('email completion preserves safe return path and strips fragment without lo
  for(const [raw,expected] of [['cart','cart'],['https://evil.example/','account'],[['orders'],'account']]){
   const calls=[],changes=[]
   const location={hash:'#purpose=reset&token='+'a'.repeat(64),pathname:'/email-access',search:'?mode=reset&next=cart'}
-  const x=Function('ref','useRoute','useFetch','status','location','history','onMounted','onBeforeUnmount','window','$fetch',script+';return {next,run,readLink,purpose,token,password,repeat,completed,message}')(
-   ref,()=>({query:{next:raw,mode:'reset'}}),()=>{},ref({enabled:true}),location,{state:null,replaceState:(_s,_t,p)=>changes.push(p)},()=>{},()=>{},{},async(path,opt)=>calls.push([path,opt.body]))
+  const x=Function('ref','computed','useRoute','useFetch','status','location','history','onMounted','onBeforeUnmount','window','$fetch',script+';return {next,run,readLink,purpose,token,password,repeat,completed,message}')(
+   ref,fn=>({get value(){return fn()}}),()=>({query:{next:raw,mode:'reset'}}),()=>{},ref({enabled:true}),location,{state:null,replaceState:(_s,_t,p)=>changes.push(p)},()=>{},()=>{},{},async(path,opt)=>calls.push([path,opt.body]))
   assert.equal(x.next,expected)
   x.readLink()
   assert.equal(x.purpose.value,'reset')

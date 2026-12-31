@@ -1,8 +1,12 @@
 <script setup>
+import EmailOtpEntry from '../components/EmailOtpEntry.vue'
 useSeoMeta({title:'تأیید ایمیل و بازیابی رمز | مدیتوس',robots:'noindex, nofollow'})
 useHead({meta:[{name:'referrer',content:'no-referrer'}]})
 const {data:status}=await useFetch('/api/customer-email/status',{default:()=>({enabled:false})})
 const route=useRoute()
+const googleMode=route.query.mode==='google',verifyMode=route.query.mode==='verify'
+const accountEmail=ref(''),googleEmail=ref(''),online=ref(true)
+const verifyOnly=computed(()=>verifyMode||!!accountEmail.value&&!resetFirst)
 const ready=ref(false),repeat=ref(''),resetFirst=route.query.mode==='reset'
 const next=['cart','orders','account','production-register'].includes(route.query.next)?route.query.next:'account'
 const completed=ref('')
@@ -18,7 +22,14 @@ function readLink(){
  if(['reset','verify'].includes(mode)&&/^[a-f0-9]{64}$/.test(value)){ password.value=repeat.value=message.value=manualCode.value=completed.value='';purpose.value=mode; token.value=value }
  if(location.hash)history.replaceState(history.state,'',location.pathname+location.search)
 }
-onMounted(()=>{readLink();ready.value=true;window.addEventListener('hashchange',readLink)})
+onMounted(async()=>{
+ readLink()
+ try{
+  if(googleMode){const r=await $fetch('/api/customer-google/status',{cache:'no-store',retry:0});if(['email_method','verify_google_email'].includes(r?.prefill?.reason))googleEmail.value=r.prefill.email}
+  else if(!resetFirst){const me=await $fetch('/api/me',{cache:'no-store',retry:0});if(me?.role==='customer')accountEmail.value=me.email||''}
+ }catch{}
+ ready.value=true;window.addEventListener('hashchange',readLink)
+})
 onBeforeUnmount(()=>window.removeEventListener('hashchange',readLink))
 async function run(action){
  if(busy.value||!status.value?.enabled)return
@@ -42,19 +53,38 @@ async function run(action){
 </script>
 <template>
  <main dir="rtl" class="email-access">
-  <h1>تأیید ایمیل و بازیابی رمز</h1>
+  <h1>{{googleMode||verifyOnly?'تأیید ایمیل':'تأیید ایمیل و بازیابی رمز'}}</h1>
   <p v-if="!ready" role="status">در حال آماده‌سازی…</p>
+  <template v-else-if="googleMode">
+   <template v-if="googleEmail&&status?.authEnabled">
+    <p>ایمیل حساب گوگل:</p><strong><bdi>{{googleEmail}}</bdi></strong>
+    <p>کد تأیید را دریافت کنید تا وارد مدیتوس شوید یا حساب جدیدتان ساخته شود.</p>
+    <EmailOtpEntry :email="googleEmail" :online="online" :auto-send="false" @use-password="navigateTo('/login?next='+next)"/>
+   </template>
+   <p v-else>دریافت کد این حساب فعلاً در دسترس نیست. دوباره از صفحه ورود اقدام کنید.</p>
+  </template>
   <p v-else-if="!status?.enabled">این امکان هنوز فعال نیست.</p>
   <template v-else-if="completed"><p role="status">{{message}}</p><a v-if="completed==='reset'" :href="'/login?next='+next">ورود با رمز جدید</a><a v-else :href="next==='production-register'?'/production/register':'/'+next">ادامه به حساب یا خرید</a></template>
-  <form v-else-if="token" @submit.prevent="run('finish')">
+  <form v-else-if="token&&(!verifyOnly||!manualVisible)" @submit.prevent="run('finish')">
    <label v-if="purpose==='reset'&&shortCode(token)">ایمیل حساب<input v-model.trim="email" type="email" autocomplete="email" dir="ltr" required maxlength="254"></label>
    <label v-if="purpose==='reset'">رمز عبور جدید (حداقل ۹ کاراکتر)<input v-model="password" type="password" autocomplete="new-password" required minlength="9" maxlength="128"></label>
    <label v-if="purpose==='reset'">تکرار رمز عبور جدید<input v-model="repeat" type="password" autocomplete="new-password" required minlength="9" maxlength="128"></label>
    <button type="button" class="secondary" :disabled="busy" @click="token='';password='';repeat='';message=''">درخواست لینک تازه</button>
    <button :disabled="busy">{{ purpose==='reset'?'ثبت رمز جدید':'تأیید ایمیل' }}</button>
   </form>
+  <template v-else-if="verifyOnly">
+   <template v-if="accountEmail">
+    <p>ایمیل حساب شما:</p><strong><bdi>{{accountEmail}}</bdi></strong>
+    <button :disabled="busy" @click="run('verify')">{{manualVisible?'ارسال مجدد کد':'دریافت کد تأیید'}}</button>
+    <form v-if="manualVisible" @submit.prevent="purpose='verify';token=manualCode.trim();run('finish')">
+     <label>کد ۶ رقمی ایمیل<input v-model.trim="manualCode" dir="ltr" inputmode="numeric" required maxlength="64" pattern="[0-9۰-۹٠-٩]{6}|[a-f0-9]{64}" autocomplete="one-time-code"></label>
+     <button :disabled="busy">تأیید ایمیل</button>
+    </form>
+   </template>
+   <p v-else>ابتدا با حساب خود وارد مدیتوس شوید.</p>
+  </template>
   <template v-else>
-   <button v-if="!resetFirst" :disabled="busy" @click="run('verify')">ارسال تأیید به ایمیل حسابِ واردشده</button>
+   <p v-if="!resetFirst">برای تأیید ایمیل ابتدا وارد حساب خود شوید.</p>
    <p v-if="!status.publicEnabled">این امکان در حال حاضر فقط برای حساب آزمایشی مجاز است.</p>
    <p>برای بازیابی، ایمیلی را بنویسید که قبلاً در حساب خود تأیید کرده‌اید.</p>
    <form @submit.prevent="run('reset')">

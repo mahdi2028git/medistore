@@ -21,10 +21,30 @@ const emailAccessEnabled=ref(false), emailAccessPublic=ref(false), emailOtpEnabl
 if(view==='login'||view==='account')onMounted(async()=>{try{const status=await $fetch('/api/customer-email/status');emailAccessEnabled.value=status?.enabled===true;emailAccessPublic.value=emailAccessEnabled.value&&status?.publicEnabled===true;emailOtpEnabled.value=status?.authEnabled===true}catch{}finally{emailOtpChecked.value=true}})
 const route=useRoute()
 const googleEnabled=ref(false)
-if(view==='login')onMounted(async()=>{try{googleEnabled.value=(await $fetch('/api/customer-google/status'))?.enabled===true}catch{}})
+const googleLinkEmail=ref('')
+if(view==='login')onMounted(async()=>{try{
+ const status=await $fetch('/api/customer-google/status',{cache:'no-store'})
+ googleEnabled.value=status?.enabled===true
+ if(route.query.google==='link_required'&&status?.prefill?.reason==='link_required'&&classifyCustomerIdentifier(status.prefill.email)?.kind==='email'&&!identifierKind.value){
+  googleLinkEmail.value=status.prefill.email;identifier.value=status.prefill.email;chooseIdentifier()
+ }
+}catch{}})
 const workshopLogin=computed(()=>view==='login'?workshopLoginReturn(route.query):null)
 const authNext=computed(()=>customerAuthNext(route.query.next,panelMode))
 const googleNext=authNext
+const googleNotice=computed(()=>{
+ const reason=route.query.google
+ const messages={
+  link_required:'این ایمیل قبلاً حساب دارد. ابتدا با رمز قبلی وارد شوید، ایمیل را در حساب کاربری تأیید کنید و سپس با گوگل ادامه دهید.',
+  verify_google_email:'ابتدا ایمیل حساب گوگل خود را تأیید کنید و دوباره «ادامه با گوگل» را بزنید.',
+  email_method:'برای این نشانی، با ایمیل و کد تأیید مدیتوس ادامه دهید.',
+  denied:'ورود از طرف گوگل کامل نشد. حساب گوگل را دوباره انتخاب کنید یا با کد تأیید ایمیل وارد شوید.',
+  expired:'مهلت ورود با گوگل تمام شد. دوباره «ادامه با گوگل» را بزنید.',
+  unavailable:'ورود با گوگل موقتاً در دسترس نیست. با کد ایمیل یا شماره تلفن ادامه دهید.',
+  failed:'ارتباط ورود با گوگل کامل نشد. دوباره تلاش کنید یا با کد ایمیل ادامه دهید.'
+ }
+ return typeof reason==='string'&&Object.hasOwn(messages,reason)?messages[reason]:''
+})
 const roleProfile=ref(null)
 const assignedHome=computed(()=>customerApp.value?'/account':safeCustomerHome(roleProfile.value))
 const authChecked=ref(false)
@@ -124,6 +144,7 @@ const email = ref(''), password = ref(''), message = ref('')
 onMounted(async () => { try {
  if(panelMode){try{const admin=await $fetch('/api/admin/session',{cache:'no-store',retry:0});if(admin?.role==='admin'){window.location.replace(safeProductionReturn(route.query.production_return)||'/dashboard?mode=owner');return}}catch{}}
  user.value = await $fetch('/api/me');
+ if(user.value?.role==='customer'&&route.query.google==='link_required'){window.location.replace('/email-access?mode=verify&next='+authNext.value);return}
  if(panelMode&&user.value?.role==='customer'){window.location.replace('/production/register');return}
  if(view==='orders')await history();if(user.value?.role==='customer'){try{roleProfile.value=await $fetch('/api/customer-home');if(view==='account'&&route.query.home==='1'&&assignedHome.value!=='/account')window.location.assign(assignedHome.value)}catch{}} } catch {} finally {authChecked.value=true} })
 const authBusy=ref(false), authMessage=ref('')
@@ -169,7 +190,9 @@ async function authenticate(){
   const result=await $fetch(phoneLogin?'/api/customer-sms/password':'/api/login',{method:'POST',body:phoneLogin?{phone:identifierPhone.value,password:password.value}:{email:email.value,password:password.value},retry:0})
   if(!result?.user)throw Error('نشست ورود ایجاد نشد')
   const me=await $fetch('/api/me',{cache:'no-store',retry:0});if(me?.id!==result.user.id)throw Error('session not confirmed')
-  user.value=me;password.value='';authMessage.value='ورود موفق';window.location.assign(workshopLogin.value||postCustomerAuth(authNext.value))
+  user.value=me;password.value='';authMessage.value='ورود موفق';
+  if(route.query.google==='link_required'&&googleLinkEmail.value===me.email&&me.role==='customer'){window.location.assign('/email-access?mode=verify&next='+authNext.value);return}
+  window.location.assign(workshopLogin.value||postCustomerAuth(authNext.value))
  }catch(e){
   const status=e.statusCode||e.response?.status
   authMessage.value=status===429?'لطفاً کمی بعد دوباره تلاش کنید.':status===401?'شناسه و رمز قبلی حساب را بررسی کنید. اگر رمز تعیین نکرده‌اید باید با روش تأیید فعال وارد شوید.':(!status||status>=500)?'ورود با رمز عبور موقتاً در دسترس نیست. اطلاعات سبد محفوظ است؛ از روش دیگر یا پشتیبانی استفاده کنید.':'شناسه و رمز عبور را بررسی کنید.'
@@ -300,7 +323,7 @@ useVisibleLiveRefresh(async()=>{await fetchCatalog();return !error.value},{enabl
 <a v-if="emailAccessEnabled" class="page-link" :href="'/email-access?mode=reset&next='+authNext">{{emailAccessPublic?'بازیابی با ایمیل تأییدشده':'بازیابی آزمایشی با ایمیل'}}</a><p v-if="emailAccessEnabled&&!emailAccessPublic" class="muted">فعلاً فقط حساب آزمایشی مجاز که ایمیل خود را تأیید کرده است می‌تواند از این روش استفاده کند.</p>
 <button v-if="smsResetReady" type="button" class="secondary" @click="smsEntry?.recover()">بازیابی با شمارهٔ متصل به حساب</button>
 <a class="page-link" href="/contact-us">تماس با پشتیبانی</a></details>
-<p v-if="!user&&route.query.google" role="status">ورود گوگل کامل نشد. اگر حساب ایمیلی قبلی دارید، ابتدا با روش قبلی وارد شوید و ایمیل خود را تأیید کنید.</p><div v-if="!workshopLogin&&!user&&identifierKind!=='phone'" class="google-entry"><a v-if="googleEnabled" class="page-link" :href="'/api/customer-google/start?next='+googleNext">ادامه با گوگل</a><template v-else><button type="button" disabled class="secondary">ادامه با گوگل</button><small>ورود با گوگل هنوز فعال نیست.</small></template></div><div v-if="panelMode" class="panel-login-links"><a href="/">بازگشت به فروشگاه</a></div></section><section v-if="view==='customer-profile'" class="standalone-panel"><CustomerProfile v-if="user?.role==='customer'" @session-ended="profileSessionEnded"/><template v-else><h1>تکمیل حساب</h1><p v-if="!authChecked">در حال بررسی حساب…</p><template v-else><p>برای تکمیل اطلاعات وارد حساب مشتری شوید.</p><a class="page-link" href="/login">ورود به مدیتوس</a></template></template></section><section v-if="view==='account'" class="account standalone-panel"><h2>حساب من</h2><p v-if="!authChecked">در حال بررسی حساب…</p><template v-else-if="user"><p>خوش آمدید</p><template v-if="user.role!=='customer'"><p>{{user.name}}</p><p v-if="user.email">{{user.email}}</p></template><CustomerAccountDetails v-if="user.role==='customer'" /><section v-if="user.role==='customer'" aria-label="نقش حساب"><p>نقش حساب: <strong>{{roleProfile?.label||'در دست بررسی'}}</strong></p><p v-if="roleProfile?.state==='pending'">درخواست عضویت صبا منتظر تأیید مدیر است.</p><p v-if="roleProfile?.state==='revoked'">دسترسی صبا فعلاً غیرفعال است.</p><a v-if="assignedHome!=='/account'" class="page-link" :href="assignedHome">ورود به بخش کاری من</a></section><SmsCustomerEntry v-if="user.email&&user.role==='customer'" :online="online" link-mode /><a v-if="emailAccessEnabled && user.email && user.role==='customer'" class="page-link" href="/email-access?next=account">{{emailAccessPublic?'تأیید ایمیل حساب':'تأیید آزمایشی ایمیل حساب'}}</a><div class="account-links"><a class="page-link" href="/orders">سفارش‌های من</a><a class="page-link" href="/cart">سبد خرید</a><a class="page-link" href="/">محصولات</a></div><button class="secondary" @click="logout">خروج از حساب</button><p role="status">{{authMessage}}</p></template><template v-else><p>برای مشاهده حساب خود وارد شوید.</p><a class="page-link" href="/login">ورود / ثبت‌نام</a></template></section><section v-if="view==='home'" id="hospital-purchasing" class="hospital-purchasing" aria-labelledby="hospital-purchasing-title" dir="rtl">
+<p v-if="!user&&googleNotice" role="status">{{googleNotice}}</p><div v-if="!workshopLogin&&!user&&identifierKind!=='phone'" class="google-entry"><a v-if="googleEnabled" class="page-link" :href="'/api/customer-google/start?next='+googleNext">ادامه با گوگل</a><small v-if="googleEnabled">اگر حساب ندارید، پس از تأیید جیمیل توسط گوگل، حساب شما خودکار ساخته می‌شود.</small><template v-else><button type="button" disabled class="secondary">ادامه با گوگل</button><small>ورود با گوگل هنوز فعال نیست.</small></template></div><div v-if="panelMode" class="panel-login-links"><a href="/">بازگشت به فروشگاه</a></div></section><section v-if="view==='customer-profile'" class="standalone-panel"><CustomerProfile v-if="user?.role==='customer'" @session-ended="profileSessionEnded"/><template v-else><h1>تکمیل حساب</h1><p v-if="!authChecked">در حال بررسی حساب…</p><template v-else><p>برای تکمیل اطلاعات وارد حساب مشتری شوید.</p><a class="page-link" href="/login">ورود به مدیتوس</a></template></template></section><section v-if="view==='account'" class="account standalone-panel"><h2>حساب من</h2><p v-if="!authChecked">در حال بررسی حساب…</p><template v-else-if="user"><p>خوش آمدید</p><template v-if="user.role!=='customer'"><p>{{user.name}}</p><p v-if="user.email">{{user.email}}</p></template><CustomerAccountDetails v-if="user.role==='customer'" /><section v-if="user.role==='customer'" aria-label="نقش حساب"><p>نقش حساب: <strong>{{roleProfile?.label||'در دست بررسی'}}</strong></p><p v-if="roleProfile?.state==='pending'">درخواست عضویت صبا منتظر تأیید مدیر است.</p><p v-if="roleProfile?.state==='revoked'">دسترسی صبا فعلاً غیرفعال است.</p><a v-if="assignedHome!=='/account'" class="page-link" :href="assignedHome">ورود به بخش کاری من</a></section><SmsCustomerEntry v-if="user.email&&user.role==='customer'" :online="online" link-mode /><a v-if="emailAccessEnabled && user.email && user.role==='customer'" class="page-link" href="/email-access?next=account">{{emailAccessPublic?'تأیید ایمیل حساب':'تأیید آزمایشی ایمیل حساب'}}</a><div class="account-links"><a class="page-link" href="/orders">سفارش‌های من</a><a class="page-link" href="/cart">سبد خرید</a><a class="page-link" href="/">محصولات</a></div><button class="secondary" @click="logout">خروج از حساب</button><p role="status">{{authMessage}}</p></template><template v-else><p>برای مشاهده حساب خود وارد شوید.</p><a class="page-link" href="/login">ورود / ثبت‌نام</a></template></section><section v-if="view==='home'" id="hospital-purchasing" class="hospital-purchasing" aria-labelledby="hospital-purchasing-title" dir="rtl">
   <div class="hospital-intro">
     <div><p class="hospital-kicker">ویژهٔ واحد خرید بیمارستان‌ها و مراکز درمانی</p>
     <h2 id="hospital-purchasing-title">برای خرید عمده، با مشخصات روشن تصمیم بگیرید</h2>
