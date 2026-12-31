@@ -124,7 +124,7 @@ jobs:
               await studio.getByText('Meditoos Additional Catalog',{exact:true}).first().waitFor({state:'visible',timeout:15000})
               console.log('Inserted additional catalog using the visual editor slash menu into a disposable local draft')
               await page.locator('[data-meditoos-component="additional-catalog"]').waitFor({state:'attached',timeout:15000})
-              await studio.getByRole('button',{name:'Content',exact:true}).first().click()
+              await studio.locator('button').filter({hasText:/^Content$/}).first().click({timeout:10000})
               await page.waitForTimeout(800)
               console.log('Content tree controls:',await studio.evaluate(el=>Array.from(el.shadowRoot?.querySelectorAll('button,[role="treeitem"],a,span')||[]).map(n=>({text:n.textContent?.trim().slice(0,80),aria:n.getAttribute('aria-label')})).filter(x=>x.text||x.aria).slice(0,120)))
             }
