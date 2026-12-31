@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {generateKeyPair,exportJWK,SignJWT,createLocalJWKSet} from 'jose'
-import {googleConfig,challenge,authorizationUrl,validChallenge,identityFromToken,exchange,accountForGoogle,destination,callback} from '../server/utils/customer-google.js'
+import {googleConfig,challenge,authorizationUrl,validChallenge,identityFromToken,exchange,accountForGoogle,destination,callback,googlePrefill,GoogleLoginError} from '../server/utils/customer-google.js'
 const client='12345-test.apps.googleusercontent.com'
 const config={client,secret:'synthetic-secret'}
 test('Google disabled by default, requires actual complete config and safe redirect',()=>{
@@ -82,4 +82,28 @@ test('callback gives distinct safe guidance and never leaks the identity or toke
  assert.match(callbackSource,/await createSession\(event,user\)/)
  assert.doesNotMatch(callbackSource,/console\.(?:warn|log|error)\([^\n]*(?:error\.|identity\.|q\.code|token)/)
  assert.match(ui,/حساب شما خودکار ساخته می‌شود/)
+})
+
+test('Google verification carries only a short-lived display-only email, not a credential',()=>{
+ const now=1000000,email='new@gmail.com'
+ const raw=JSON.stringify({email,reason:'verify_google_email',expires:now+600000})
+ assert.deepEqual(googlePrefill(raw,now),{email,reason:'verify_google_email'})
+ assert.equal(googlePrefill(raw,now+600000),null)
+ assert.equal(googlePrefill(JSON.stringify({email,reason:'session',expires:now+100}),now),null)
+ assert.equal(googlePrefill(JSON.stringify({email:'fake@sms.meditoos.invalid',reason:'email_method',expires:now+100}),now),null)
+ assert.equal(new GoogleLoginError('verify_google_email','test',email).email,email)
+})
+test('verification page displays the selected address and asks for code only',async()=>{
+ const {readFileSync}=await import('node:fs')
+ const read=p=>readFileSync(new URL(p,import.meta.url),'utf8')
+ const page=read('../pages/email-access.vue'),entry=read('../components/EmailOtpEntry.vue')
+ assert.match(page,/googleEmail.value=r.prefill.email/)
+ assert.match(page,/:email="googleEmail" :online="online" :auto-send="false"/)
+ assert.match(page,/accountEmail.value=me.email/)
+ assert.match(page,/run\('verify'\)/)
+ assert.match(entry,/if\(props.autoSend\)void send\(\)/)
+ const finish=read('../server/api/customer-google/callback.get.js')
+ assert.match(finish,/setCookie\(event,pendingCookie/)
+ assert.match(finish,/email-access\?mode=google&next=/)
+ assert.doesNotMatch(finish,/email-access[^\n]*error.email/)
 })
