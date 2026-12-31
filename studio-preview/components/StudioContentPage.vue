@@ -25,9 +25,10 @@ const { data: page } = await useAsyncData(()=>'studio-content:'+route.path,()=>q
 .studio-preview-content :deep(img) { max-width: 100%; }
 .studio-preview-content :deep(h1) { font-size: clamp(18px, 4vw, 28px); }
 .studio-preview-content :deep(h2) { font-size: clamp(16px, 3vw, 22px); }
-/* Studio's desktop split pane leaves no readable preview on a phone.
-   Let the official editor occupy the phone; closing it reveals the preview. */
+</style>
+<style>
+/* Keep Studio's own shadow-DOM editor visible. Only the host preview is hidden on phones. */
 @media (max-width: 700px) {
-  :global(body[data-studio-active="true"]) .studio-preview-content { display: none; }
+  body[data-studio-active="true"] .studio-preview-content { display: none; }
 }
 </style>
