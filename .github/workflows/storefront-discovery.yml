@@ -59,6 +59,12 @@ jobs:
               _, fresh = get('/?fresh=1')
               assert Meta(fresh).canonical == origin + '/', 'Fresh URL canonical missing'
               assert Meta(page).canonical == origin + '/', 'Homepage canonical missing'
+              for label, html in [('homepage',page),('fresh homepage',fresh)]:
+                  pool = re.findall(r'<script\b[^>]*type="application/ld\+json"[^>]*>(.*?)</script>', html, re.DOTALL)
+                  entities = [json.loads(chunk) for chunk in pool]
+                  websites = [x for x in entities if isinstance(x,dict) and x.get('@type') == 'WebSite']
+                  assert len(websites) == 1 and websites[0].get('name') == 'مدیتوس' and websites[0].get('url') == origin + '/', label + ' WebSite brand metadata missing'
+                  assert 'مدیتوس' in re.search(r'<h1\b[^>]*>(.*?)</h1>',html,re.DOTALL).group(1), label + ' brand heading missing'
               for label, html in [('home',page),('fresh home',fresh)]:
                   assert 'مدیتوس' in html and not re.search(r'مد[یيى][\s\u200c\u200d-]*طوس', html), label + ' incorrect brand spelling'
               assert 'tel:+982191015246' in page and '02191015246' in page, 'Public phone missing on homepage'
