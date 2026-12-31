@@ -44,14 +44,27 @@ jobs:
             sleep 10
           done
           node -e 'const r=require("/tmp/en-catalog.json");if(!Array.isArray(r)||!r.length||!r.every(p=>p.title&&p.originalUrl.startsWith("https://meditoos.ir/products/")))process.exit(1);console.log("Public English catalog:",r.length,"products")'
-          curl --fail --silent --show-error --max-time 20 https://en.meditoos.ir/ > /tmp/en-home.html
+          check_page() {
+            url="$1"; target="$2"
+            for attempt in $(seq 1 4); do
+              status="$(curl --silent --show-error --max-time 20 -o "$target" -w '%{http_code}' "$url" || true)"
+              echo "GET $url: HTTP $status"
+              [ "$status" = 200 ] && return 0
+              sleep 5
+            done
+            if [ -s "$target" ]; then head -c 500 "$target"; echo; fi
+            return 1
+          }
+          check_page https://en.meditoos.ir/ /tmp/en-home.html
           grep -q 'lang="en"' /tmp/en-home.html
           grep -q 'professional care' /tmp/en-home.html
+          grep -q 'View specifications' /tmp/en-home.html
           id="$(node -p 'require("/tmp/en-catalog.json")[0].id')"
-          curl --fail --silent --show-error --max-time 20 "https://en.meditoos.ir/products/$id" > /tmp/en-product.html
+          check_page "https://en.meditoos.ir/products/$id" /tmp/en-product.html
           grep -q 'Product specifications' /tmp/en-product.html
-          curl --fail --silent --show-error --max-time 20 https://en.meditoos.ir/sitemap.xml | grep -q '<urlset'
-          curl --fail --silent --show-error --max-time 20 https://meditoos.ir/ >/tmp/fa-home.html
+          check_page https://en.meditoos.ir/sitemap.xml /tmp/en-sitemap.xml
+          grep -q '<urlset' /tmp/en-sitemap.xml
+          check_page https://meditoos.ir/ /tmp/fa-home.html
           grep -q 'lang="fa"' /tmp/fa-home.html
       - name: Verify mobile and desktop English user journey
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
