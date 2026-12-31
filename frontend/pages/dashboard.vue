@@ -80,7 +80,8 @@ const menus=[{id:'overview',icon:'▦',name:'نمای کلی'},{id:'orders',icon
 const salesMenu=menus.filter(m=>['overview','orders','products','customers'].includes(m.id))
 const sbLinkGroups=[
  {title:'کارهای مدیریتی',items:[
-  {text:'پیام‌ها و درخواست‌ها',href:'/contact/todo',icon:'✉',messages:true}
+  {text:'پیام‌ها و درخواست‌ها',href:'/contact/todo',icon:'✉',messages:true},
+  {text:'CMS',href:'/dashboard/cms',icon:'▦'}
  ]}
 ]
 const statusName=s=>({pending:'در انتظار بررسی',approved:'تأیید شده',cancelled:'لغو شده'}[s]||s)
