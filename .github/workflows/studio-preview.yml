@@ -59,6 +59,7 @@ jobs:
           grep -q 'data-meditoos-component="catalog-label"' /tmp/cms-raw-page.html
           curl -k --fail --max-time 20 -sS -H "Cookie: __Host-meditoos-cms=$session; studio-session=$studio_session" https://127.0.0.1:8799/__nuxt_studio/meta > /tmp/cms-studio-meta.json
           node -e 'const j=require("/tmp/cms-studio-meta.json");if(!j.components||!Array.isArray(j.components.list))process.exit(1);const components=JSON.stringify(j.components.list).toLowerCase().replace(/[^a-z0-9]/g,"");for(const name of ["meditoosproductdiagram","meditooscataloglabel"])if(!components.includes(name)){console.error("Missing Studio component",name);process.exit(1)}'
+          node -e 'const j=require("/tmp/cms-studio-meta.json");console.log("Studio metadata keys",Object.keys(j));for(const k of ["files","content","collections","repository","navigation"]){if(k in j)console.log(k,JSON.stringify(j[k]).slice(0,4000))}'
           npm install --prefix "$RUNNER_TEMP/studio-browser" --no-save --package-lock=false playwright-core
           export PLAYWRIGHT_MODULE="$RUNNER_TEMP/studio-browser/node_modules/playwright-core/index.mjs"
           export CHROME_PATH="$(command -v google-chrome || command -v chromium || true)"
@@ -67,7 +68,7 @@ jobs:
           export STUDIO_TEST_SESSION="$studio_session"
           node --input-type=module <<'JS'
           const {chromium}=await import(process.env.PLAYWRIGHT_MODULE)
-          const b=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined,args:['--no-sandbox']})
+          const b=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined,args:['--no-sandbox','--ignore-certificate-errors']})
           try{
             for(const viewport of [{width:1366,height:900},{width:390,height:844}]){
             const context=await b.newContext({viewport,ignoreHTTPSErrors:true,hasTouch:viewport.width<500,isMobile:viewport.width<500})
@@ -88,6 +89,11 @@ jobs:
             await page.locator('nuxt-studio').waitFor({state:'attached',timeout:30000})
             await page.waitForFunction(()=>Boolean(customElements.get('nuxt-studio')),{},{timeout:30000})
             await page.locator('body[data-studio-active="true"]').waitFor({state:'attached',timeout:45000})
+            await page.waitForTimeout(3000)
+            const studio=page.locator('nuxt-studio')
+            const visibility=await studio.evaluate(el=>({text:Array.from(el.shadowRoot?.querySelectorAll('button,[role="treeitem"],h1,h2,h3,p,span')||[]).map(n=>({text:n.textContent?.trim().slice(0,100),aria:n.getAttribute('aria-label'),title:n.getAttribute('title')})).filter(n=>n.text||n.aria||n.title).slice(0,160),worker:!!navigator.serviceWorker?.controller}))
+            console.log('Editor UI diagnostic',JSON.stringify(visibility))
+            await studio.getByText(/^(index(\.md)?)$/i).first().waitFor({state:'visible',timeout:20000})
             await page.locator('[data-meditoos-component="product-diagram"] svg').waitFor({state:'attached',timeout:20000})
             await page.locator('[data-meditoos-component="catalog-label"] .sample-label').waitFor({state:'attached',timeout:20000})
             if(viewport.width<500){
