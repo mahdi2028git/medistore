@@ -1,10 +1,10 @@
 name: Raw Nuxt Studio preview
 on:
   pull_request:
-    paths: ['studio-preview/**','.github/workflows/studio-preview.yml']
+    paths: ['studio-preview/**','.github/workflows/studio-preview.yml','frontend/components/ProductDiagram.vue','frontend/components/CatalogLabelVisual.vue','frontend/utils/product-diagrams.js','frontend/utils/storefront-product-media.mjs','frontend/utils/storefront-inline-thumbnails.mjs','frontend/shared/saba-additional-public-catalog.mjs','frontend/shared/product-name-search.mjs','frontend/public/meditoos-icon.png']
   push:
     branches: [main]
-    paths: ['studio-preview/**','.github/workflows/studio-preview.yml']
+    paths: ['studio-preview/**','.github/workflows/studio-preview.yml','frontend/components/ProductDiagram.vue','frontend/components/CatalogLabelVisual.vue','frontend/utils/product-diagrams.js','frontend/utils/storefront-product-media.mjs','frontend/utils/storefront-inline-thumbnails.mjs','frontend/shared/saba-additional-public-catalog.mjs','frontend/shared/product-name-search.mjs','frontend/public/meditoos-icon.png']
   workflow_dispatch:
 permissions:
   contents: read
@@ -55,8 +55,10 @@ jobs:
           node -e 'const j=require("/tmp/cms-studio-session.json");if(j.user?.providerId!=="cms-preview"||j.user.accessToken!=="")process.exit(1)'
           curl -k --fail --max-time 45 -sS -H "Cookie: __Host-meditoos-cms=$session; studio-session=$studio_session; studio-session-check=true" https://127.0.0.1:8799/ > /tmp/cms-raw-page.html
           grep -q 'Nuxt Studio' /tmp/cms-raw-page.html
+          grep -q 'data-meditoos-component="product-diagram"' /tmp/cms-raw-page.html
+          grep -q 'data-meditoos-component="catalog-label"' /tmp/cms-raw-page.html
           curl -k --fail --max-time 20 -sS -H "Cookie: __Host-meditoos-cms=$session; studio-session=$studio_session" https://127.0.0.1:8799/__nuxt_studio/meta > /tmp/cms-studio-meta.json
-          node -e 'const j=require("/tmp/cms-studio-meta.json");if(!j.components||!Array.isArray(j.components.list))process.exit(1)'
+          node -e 'const j=require("/tmp/cms-studio-meta.json");if(!j.components||!Array.isArray(j.components.list))process.exit(1);const components=JSON.stringify(j.components.list).toLowerCase().replace(/[^a-z0-9]/g,"");for(const name of ["meditoosproductdiagram","meditooscataloglabel"])if(!components.includes(name)){console.error("Missing Studio component",name);process.exit(1)}'
           npm install --prefix "$RUNNER_TEMP/studio-browser" --no-save --package-lock=false playwright-core
           export PLAYWRIGHT_MODULE="$RUNNER_TEMP/studio-browser/node_modules/playwright-core/index.mjs"
           export CHROME_PATH="$(command -v google-chrome || command -v chromium || true)"
@@ -79,7 +81,9 @@ jobs:
             await page.locator('nuxt-studio').waitFor({state:'attached',timeout:30000})
             await page.waitForFunction(()=>Boolean(customElements.get('nuxt-studio')),{},{timeout:30000})
             await page.locator('body[data-studio-active="true"]').waitFor({state:'attached',timeout:45000})
-            console.log('Verified Nuxt Studio editor is actually open with official metadata session')
+            await page.locator('[data-meditoos-component="product-diagram"] svg').waitFor({state:'attached',timeout:20000})
+            await page.locator('[data-meditoos-component="catalog-label"] .sample-label').waitFor({state:'attached',timeout:20000})
+            console.log('Verified Nuxt Studio editor is open and existing product components render')
           }finally{await b.close()}
           JS
       - name: Deploy isolated preview only

@@ -4,7 +4,9 @@
   "type": "module",
   "scripts": {
     "build": "nuxt build",
-    "dev": "nuxt dev"
+    "dev": "nuxt dev",
+    "prebuild": "node prepare-assets.mjs",
+    "predev": "node prepare-assets.mjs"
   },
   "dependencies": {
     "nuxt": "4.7.1",

@@ -1,8 +1,29 @@
 ---
 title: Nuxt Studio
-description: An isolated preview
+description: پیش‌نمایش مستقل کامپوننت‌های مدیتوس
 ---
 
-# Nuxt Studio
+# کامپوننت‌های مدیتوس
 
-Welcome to Nuxt Content. Edit this sample Markdown page with Nuxt Studio.
+نمونه‌های زیر از همان کامپوننت‌های نمایشی فروشگاه استفاده می‌کنند. تغییرات این صفحه صرفاً پیش‌نمایش هستند و به سفارش، قیمت یا موجودی فروشگاه متصل نیستند.
+
+## نمای شماتیک محصول
+
+::meditoos-product-diagram
+---
+productId: 2079195
+name: گان جراح
+compact: false
+---
+::
+
+## تصویر نمونه برچسب
+
+::meditoos-catalog-label
+---
+productId: 2079195
+name: گان جراح
+group: پوشاک جراحی
+compact: false
+---
+::
