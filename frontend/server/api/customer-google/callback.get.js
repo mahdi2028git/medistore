@@ -1,4 +1,4 @@
-import {GoogleLoginError,accountForGoogle,cookie,cookieOptions,destination,exchange,googleConfig,identityFromToken,origin,privateHeaders,validChallenge} from '../../utils/customer-google.js'
+import {GoogleLoginError,accountForGoogle,cookie,cookieOptions,destination,exchange,googleConfig,identityFromToken,origin,pendingCookie,privateHeaders,validChallenge} from '../../utils/customer-google.js'
 import {createSession,currentUser,getDB} from '../../utils/db.js'
 import {postCustomerAuth} from '../../../shared/customer-landing.mjs'
 export default defineEventHandler(async event=>{
@@ -25,10 +25,18 @@ export default defineEventHandler(async event=>{
   const user=await accountForGoogle(getDB(event),identity)
   stage='session_create'
   await createSession(event,user)
+  deleteCookie(event,pendingCookie,cookieOptions)
   return sendRedirect(event,postCustomerAuth(record.auto?undefined:destination(record.next)),303)
  }catch(error){
   // Only fixed diagnostic labels; never log an email, token, code or provider response.
-  if(error instanceof GoogleLoginError&&['verify_google_email','email_method','link_required'].includes(error.reason))return retry(error.reason)
+  if(error instanceof GoogleLoginError&&['verify_google_email','email_method','link_required'].includes(error.reason)){
+   if(error.email){
+    // Display-only prefill. It never authorizes a session; OTP or the old account credential is still required.
+    setCookie(event,pendingCookie,JSON.stringify({email:error.email,reason:error.reason,expires:Date.now()+600000}),cookieOptions)
+    if(error.reason!=='link_required')return sendRedirect(event,'/email-access?mode=google&next='+destination(record.next),303)
+   }
+   return retry(error.reason)
+  }
   console.warn('customer-google: '+stage+'_failed')
   return sendRedirect(event,failure,303)
  }
