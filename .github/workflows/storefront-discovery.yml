@@ -59,9 +59,12 @@ jobs:
               _, fresh = get('/?fresh=1')
               assert Meta(fresh).canonical == origin + '/', 'Fresh URL canonical missing'
               assert Meta(page).canonical == origin + '/', 'Homepage canonical missing'
+              for label, html in [('home',page),('fresh home',fresh)]:
+                  assert 'مدیتوس' in html and not re.search(r'مد[یيى][\s\u200c\u200d-]*طوس', html), label + ' incorrect brand spelling'
               assert 'tel:+982191015246' in page and '02191015246' in page, 'Public phone missing on homepage'
               assert '.apk' not in page and 'class="install-banner"' not in page and 'href="/downloads"' not in page, 'Download CTA present in homepage HTML'
               _, downloads = get('/downloads')
+              assert 'مدیتوس' in downloads and not re.search(r'مد[یيى][\s\u200c\u200d-]*طوس', downloads), 'Downloads incorrect brand spelling'
               assert 'دریافت برنامه‌ها' in downloads and 'تولیدیار صبا' in downloads and 'ماشین حساب تولید صبا' in downloads, 'Download page incomplete'
               assert 'noindex' in Meta(downloads).meta.get('robots',''), 'Unlisted download page indexed'
               assert 'href="/api/admin/saba-workshop-apk"' not in downloads and 'href="/api/admin/android-test-apps"' not in downloads, 'Protected download exposed to anonymous visitor'
