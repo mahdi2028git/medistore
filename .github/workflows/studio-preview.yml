@@ -63,10 +63,11 @@ jobs:
           const b=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined,args:['--no-sandbox']})
           try{
             const context=await b.newContext({viewport:{width:1366,height:900}})
-            await context.addCookies([{name:'__Host-meditoos-cms',value:process.env.CMS_TEST_SESSION,url:'http://127.0.0.1:8799',secure:true,httpOnly:true},{name:'studio-session-check',value:'true',url:'http://127.0.0.1:8799'}])
+            await context.addCookies([{name:'studio-session-check',value:'true',url:'http://127.0.0.1:8799'}])
             const page=await context.newPage()
             page.on('pageerror',e=>console.log('Browser error:',e.message.slice(0,180)))
-            await page.route('**/*',route=>{const url=new URL(route.request().url());return url.hostname==='127.0.0.1'?route.continue():route.abort()})
+            // Only local CI: the signed session was issued by the real protected handoff. Chromium rejects __Host cookies on this HTTP test origin, so pass that test cookie only to loopback requests.
+            await page.route('**/*',route=>{const url=new URL(route.request().url());return url.hostname==='127.0.0.1'?route.continue({headers:{...route.request().headers(),cookie:'__Host-meditoos-cms='+process.env.CMS_TEST_SESSION+'; studio-session-check=true'}}):route.abort()})
             await page.goto('http://127.0.0.1:8799/',{waitUntil:'domcontentloaded'})
             await page.locator('nuxt-studio').waitFor({state:'attached',timeout:30000})
             await page.waitForFunction(()=>Boolean(customElements.get('nuxt-studio')),{},{timeout:30000})
