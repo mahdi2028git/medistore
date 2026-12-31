@@ -33,25 +33,25 @@ jobs:
         run: |
           set -eu
           secret="$(printf 'a%.0s' {1..64})"
-          npx wrangler dev --local --ip 127.0.0.1 --port 8799 --var "CMS_PREVIEW_SECRET:$secret" > /tmp/cms-preview-local.log 2>&1 &
+          npx wrangler dev --local --local-protocol https --ip 127.0.0.1 --port 8799 --var "CMS_PREVIEW_SECRET:$secret" > /tmp/cms-preview-local.log 2>&1 &
           proc=$!
           trap 'kill "$proc" 2>/dev/null || true' EXIT
           for attempt in $(seq 1 35); do
-            status="$(curl -s --max-time 5 -o /dev/null -w '%{http_code}' http://127.0.0.1:8799/__nuxt_studio/auth/session || true)"
+            status="$(curl -ks --max-time 5 -o /dev/null -w '%{http_code}' https://127.0.0.1:8799/__nuxt_studio/auth/session || true)"
             [ "$status" = 403 ] && break
             sleep 2
           done
           if [ "$status" != 403 ]; then tail -60 /tmp/cms-preview-local.log; exit 1; fi
           ticket="$(CMS_TEST_KEY="$secret" node -e 'const {createHmac,randomBytes}=require("node:crypto");const exp=Math.floor(Date.now()/1000)+60,nonce=randomBytes(16).toString("hex");const mac=createHmac("sha256",process.env.CMS_TEST_KEY).update(["handoff",exp,nonce,"cms.meditoos.ir"].join(":")).digest("hex");console.log([exp,nonce,mac].join("."))')"
-          status="$(curl -s --max-time 15 -o /tmp/cms-auth-result -c /tmp/cms-cookies -w '%{http_code}' -H 'Origin: https://meditoos.ir' -H 'Content-Type: application/x-www-form-urlencoded' --data-urlencode "ticket=$ticket" http://127.0.0.1:8799/api/preview-login)"
+          status="$(curl -ks --max-time 15 -o /tmp/cms-auth-result -c /tmp/cms-cookies -w '%{http_code}' -H 'Origin: https://meditoos.ir' -H 'Content-Type: application/x-www-form-urlencoded' --data-urlencode "ticket=$ticket" https://127.0.0.1:8799/api/preview-login)"
           if [ "$status" != 303 ]; then tail -60 /tmp/cms-preview-local.log; exit 1; fi
-          status="$(curl -s --max-time 15 -o /dev/null -w '%{http_code}' -H 'Origin: https://meditoos.ir' -H 'Content-Type: application/x-www-form-urlencoded' --data-urlencode "ticket=$ticket" http://127.0.0.1:8799/api/preview-login)"
+          status="$(curl -ks --max-time 15 -o /dev/null -w '%{http_code}' -H 'Origin: https://meditoos.ir' -H 'Content-Type: application/x-www-form-urlencoded' --data-urlencode "ticket=$ticket" https://127.0.0.1:8799/api/preview-login)"
           test "$status" = 403
           session="$(awk '$6=="__Host-meditoos-cms"{print $7}' /tmp/cms-cookies)"
           test -n "$session"
-          curl --fail --max-time 20 -sS -H "Cookie: __Host-meditoos-cms=$session" http://127.0.0.1:8799/__nuxt_studio/auth/session > /tmp/cms-studio-session.json
+          curl -k --fail --max-time 20 -sS -H "Cookie: __Host-meditoos-cms=$session" https://127.0.0.1:8799/__nuxt_studio/auth/session > /tmp/cms-studio-session.json
           node -e 'const j=require("/tmp/cms-studio-session.json");if(j.user?.providerId!=="cms-preview"||j.user.accessToken!=="")process.exit(1)'
-          curl --fail --max-time 45 -sS -H "Cookie: __Host-meditoos-cms=$session; studio-session-check=true" http://127.0.0.1:8799/ > /tmp/cms-raw-page.html
+          curl -k --fail --max-time 45 -sS -H "Cookie: __Host-meditoos-cms=$session; studio-session-check=true" https://127.0.0.1:8799/ > /tmp/cms-raw-page.html
           grep -q 'Nuxt Studio' /tmp/cms-raw-page.html
           npm install --prefix "$RUNNER_TEMP/studio-browser" --no-save --package-lock=false playwright-core
           export PLAYWRIGHT_MODULE="$RUNNER_TEMP/studio-browser/node_modules/playwright-core/index.mjs"
@@ -62,13 +62,15 @@ jobs:
           const {chromium}=await import(process.env.PLAYWRIGHT_MODULE)
           const b=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined,args:['--no-sandbox']})
           try{
-            const context=await b.newContext({viewport:{width:1366,height:900}})
-            await context.addCookies([{name:'studio-session-check',value:'true',url:'http://127.0.0.1:8799'}])
+            const context=await b.newContext({viewport:{width:1366,height:900},ignoreHTTPSErrors:true})
+            await context.addCookies([{name:'__Host-meditoos-cms',value:process.env.CMS_TEST_SESSION,url:'https://127.0.0.1:8799/',secure:true,httpOnly:true},{name:'studio-session-check',value:'true',url:'https://127.0.0.1:8799/',secure:true}])
             const page=await context.newPage()
             page.on('pageerror',e=>console.log('Browser error:',e.message.slice(0,180)))
-            // Only local CI: the signed session was issued by the real protected handoff. Chromium rejects __Host cookies on this HTTP test origin, so pass that test cookie only to loopback requests.
-            await page.route('**/*',route=>{const url=new URL(route.request().url());return url.hostname==='127.0.0.1'?route.continue({headers:{...route.request().headers(),cookie:'__Host-meditoos-cms='+process.env.CMS_TEST_SESSION+'; studio-session-check=true'}}):route.abort()})
-            await page.goto('http://127.0.0.1:8799/',{waitUntil:'domcontentloaded'})
+            await page.route('**/*',route=>{const url=new URL(route.request().url());return url.hostname==='127.0.0.1'?route.continue():route.abort()})
+            page.on('response',r=>{if(r.url().includes('/__nuxt_studio')||r.status()>=400)console.log('HTTP',r.status(),new URL(r.url()).pathname)})
+            const response=await page.goto('https://127.0.0.1:8799/',{waitUntil:'domcontentloaded'})
+            console.log('Preview page status',response?.status(),'cookie names',(await context.cookies()).map(c=>c.name).join(','))
+            if(response?.status()!==200)throw Error('Raw preview page did not load')
             await page.locator('nuxt-studio').waitFor({state:'attached',timeout:30000})
             await page.waitForFunction(()=>Boolean(customElements.get('nuxt-studio')),{},{timeout:30000})
             console.log('Verified upstream Nuxt Studio custom element for authenticated preview owner')
