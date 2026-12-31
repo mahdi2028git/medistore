@@ -21,7 +21,14 @@ const emailAccessEnabled=ref(false), emailAccessPublic=ref(false), emailOtpEnabl
 if(view==='login'||view==='account')onMounted(async()=>{try{const status=await $fetch('/api/customer-email/status');emailAccessEnabled.value=status?.enabled===true;emailAccessPublic.value=emailAccessEnabled.value&&status?.publicEnabled===true;emailOtpEnabled.value=status?.authEnabled===true}catch{}finally{emailOtpChecked.value=true}})
 const route=useRoute()
 const googleEnabled=ref(false)
-if(view==='login')onMounted(async()=>{try{googleEnabled.value=(await $fetch('/api/customer-google/status'))?.enabled===true}catch{}})
+const googleLinkEmail=ref('')
+if(view==='login')onMounted(async()=>{try{
+ const status=await $fetch('/api/customer-google/status',{cache:'no-store'})
+ googleEnabled.value=status?.enabled===true
+ if(route.query.google==='link_required'&&status?.prefill?.reason==='link_required'&&classifyCustomerIdentifier(status.prefill.email)?.kind==='email'&&!identifierKind.value){
+  googleLinkEmail.value=status.prefill.email;identifier.value=status.prefill.email;chooseIdentifier()
+ }
+}catch{}})
 const workshopLogin=computed(()=>view==='login'?workshopLoginReturn(route.query):null)
 const authNext=computed(()=>customerAuthNext(route.query.next,panelMode))
 const googleNext=authNext
@@ -137,6 +144,7 @@ const email = ref(''), password = ref(''), message = ref('')
 onMounted(async () => { try {
  if(panelMode){try{const admin=await $fetch('/api/admin/session',{cache:'no-store',retry:0});if(admin?.role==='admin'){window.location.replace(safeProductionReturn(route.query.production_return)||'/dashboard?mode=owner');return}}catch{}}
  user.value = await $fetch('/api/me');
+ if(user.value?.role==='customer'&&route.query.google==='link_required'){window.location.replace('/email-access?mode=verify&next='+authNext.value);return}
  if(panelMode&&user.value?.role==='customer'){window.location.replace('/production/register');return}
  if(view==='orders')await history();if(user.value?.role==='customer'){try{roleProfile.value=await $fetch('/api/customer-home');if(view==='account'&&route.query.home==='1'&&assignedHome.value!=='/account')window.location.assign(assignedHome.value)}catch{}} } catch {} finally {authChecked.value=true} })
 const authBusy=ref(false), authMessage=ref('')
@@ -182,7 +190,9 @@ async function authenticate(){
   const result=await $fetch(phoneLogin?'/api/customer-sms/password':'/api/login',{method:'POST',body:phoneLogin?{phone:identifierPhone.value,password:password.value}:{email:email.value,password:password.value},retry:0})
   if(!result?.user)throw Error('نشست ورود ایجاد نشد')
   const me=await $fetch('/api/me',{cache:'no-store',retry:0});if(me?.id!==result.user.id)throw Error('session not confirmed')
-  user.value=me;password.value='';authMessage.value='ورود موفق';window.location.assign(workshopLogin.value||postCustomerAuth(authNext.value))
+  user.value=me;password.value='';authMessage.value='ورود موفق';
+  if(route.query.google==='link_required'&&googleLinkEmail.value===me.email&&me.role==='customer'){window.location.assign('/email-access?mode=verify&next='+authNext.value);return}
+  window.location.assign(workshopLogin.value||postCustomerAuth(authNext.value))
  }catch(e){
   const status=e.statusCode||e.response?.status
   authMessage.value=status===429?'لطفاً کمی بعد دوباره تلاش کنید.':status===401?'شناسه و رمز قبلی حساب را بررسی کنید. اگر رمز تعیین نکرده‌اید باید با روش تأیید فعال وارد شوید.':(!status||status>=500)?'ورود با رمز عبور موقتاً در دسترس نیست. اطلاعات سبد محفوظ است؛ از روش دیگر یا پشتیبانی استفاده کنید.':'شناسه و رمز عبور را بررسی کنید.'
