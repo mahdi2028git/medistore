@@ -10,10 +10,14 @@ try{
   await ctx.addCookies([{name:'__Host-meditoos-cms',value:process.env.CMS_TEST_SESSION,url:base,secure:true,httpOnly:true},{name:'studio-session',value:process.env.STUDIO_TEST_SESSION,url:base,secure:true,httpOnly:true},{name:'studio-session-check',value:'true',url:base,secure:true}])
   const page=await ctx.newPage()
   let branchWrite=false
+  const safe=s=>String(s||'').replace(/github_pat_[A-Za-z0-9_]+|gh[pousr]_[A-Za-z0-9]+/g,'[REDACTED]').slice(0,500)
+  page.on('response',r=>{const u=new URL(r.url());if(u.hostname==='api.github.com') console.log('GitHub response',r.request().method(),u.pathname,r.status())})
+  page.on('requestfailed',r=>{const u=new URL(r.url());if(u.hostname==='api.github.com')console.log('GitHub request failed',r.method(),u.pathname,safe(r.failure()?.errorText))})
   await page.route('**/*',async route=>{
     const url=new URL(route.request().url()), method=route.request().method()
     if(url.hostname==='127.0.0.1')return route.continue()
     if(url.hostname!=='api.github.com')return route.abort()
+    if(method==='OPTIONS')return route.continue()
     if(url.pathname==='/user'||url.pathname==='/user/emails')return method==='GET'?route.continue():route.abort()
     const prefix='/repos/mahdi2028git/medistore'
     if(!url.pathname.startsWith(prefix+'/'))return route.abort()
@@ -22,7 +26,10 @@ try{
     if(method==='OPTIONS')return route.continue()
     if(method==='POST'&&path==='/git/trees'){
       const body=route.request().postDataJSON()
-      if(!Array.isArray(body.tree)||!body.tree.length||body.tree.some(x=>x.path!==expectedFile))return route.abort()
+      if(!Array.isArray(body.tree)||!body.tree.length||body.tree.some(x=>x.path!==expectedFile)){
+        console.log('Blocked unexpected Git tree paths',JSON.stringify((body.tree||[]).map(x=>safe(x.path))))
+        return route.abort()
+      }
       return route.continue()
     }
     if(method==='POST'&&['/git/blobs','/git/commits'].includes(path))return route.continue()
@@ -49,7 +56,14 @@ try{
   await review.click({timeout:30000})
   await studio.getByPlaceholder('Commit message',{exact:true}).fill('Verify isolated Studio publishing',{timeout:30000})
   await studio.getByRole('button',{name:'Publish',exact:true}).click({timeout:30000})
-  await studio.getByText('Changes Published',{exact:true}).waitFor({state:'visible',timeout:60000})
+  try{
+    await studio.getByText('Changes Published',{exact:true}).waitFor({state:'visible',timeout:40000})
+  }catch(e){
+    // Never expose request headers or session data. Print only visible review/error labels.
+    const labels=await studio.evaluate(el=>Array.from(el.shadowRoot?.querySelectorAll('button,h1,h2,h3,p,[role=alert]')||[]).map(n=>(n.textContent||'').trim()).filter(Boolean).slice(0,45))
+    console.log('Native review visible labels',JSON.stringify(labels.map(safe)))
+    throw e
+  }
   assert.ok(branchWrite,'Studio did not update verification branch')
   console.log('Native Studio review and publish succeeded on the verification branch')
   await ctx.close()
