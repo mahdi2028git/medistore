@@ -1,18 +1,17 @@
-name: Raw Nuxt Studio preview
+name: Meditoos Studio content publication
 on:
-  pull_request:
-    paths: ['studio-preview/**','.github/workflows/studio-preview.yml','frontend/components/**','frontend/server/utils/registered-catalog.js','frontend/shared/saba-finished-public-catalog.mjs','frontend/utils/storefront-header-search.mjs','frontend/public/media/products/**','frontend/utils/product-diagrams.js','frontend/utils/storefront-product-media.mjs','frontend/utils/storefront-inline-thumbnails.mjs','frontend/shared/saba-additional-public-catalog.mjs','frontend/shared/product-name-search.mjs','frontend/public/meditoos-icon.png']
   push:
-    branches: [main]
-    paths: ['studio-preview/**','.github/workflows/studio-preview.yml','frontend/components/**','frontend/server/utils/registered-catalog.js','frontend/shared/saba-finished-public-catalog.mjs','frontend/utils/storefront-header-search.mjs','frontend/public/media/products/**','frontend/utils/product-diagrams.js','frontend/utils/storefront-product-media.mjs','frontend/utils/storefront-inline-thumbnails.mjs','frontend/shared/saba-additional-public-catalog.mjs','frontend/shared/product-name-search.mjs','frontend/public/meditoos-icon.png']
+    branches: [cms-content]
+    paths: ['studio-preview/**','.github/workflows/studio-preview.yml']
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
   group: meditoos-studio-preview
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
-  preview:
+  cms:
+    if: github.ref == 'refs/heads/cms-content'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -22,147 +21,76 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - name: Verify fine-grained credential is available
+        env:
+          STUDIO_PAT: ${{ secrets.NUXT_STUDIO_GIT_GITHUB_TOKEN }}
+        run: |
+          node --input-type=module <<'JS'
+          if(!process.env.STUDIO_PAT?.startsWith('github_pat_'))throw Error('Missing or incorrect fine-grained GitHub Secret: NUXT_STUDIO_GIT_GITHUB_TOKEN')
+          const r=await fetch('https://api.github.com/repos/mahdi2028git/medistore/git/ref/heads/cms-content',{headers:{Authorization:'Bearer '+process.env.STUDIO_PAT,Accept:'application/vnd.github+json'}})
+          if(!r.ok)throw Error('GitHub credential cannot read CMS branch: HTTP '+r.status)
+          console.log('GitHub credential can read cms-content')
+          JS
       - run: npm install
       - run: npm run build
-      - name: Verify real Studio modules
+      - name: Verify native Studio modules and branch build
         run: |
           test -f .output/server/index.mjs
           test -d .output/public
           npm ls nuxt-studio @nuxt/content
-      - name: Check owner handoff and protected raw sample locally
+      - name: Install browser for initial native publishing verification
+        if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, 'Enable native Studio publishing')
+        run: |
+          npm install --prefix "$RUNNER_TEMP/studio-browser" --no-save --package-lock=false playwright-core
+          if ! command -v google-chrome && ! command -v chromium; then "$RUNNER_TEMP/studio-browser/node_modules/.bin/playwright-core" install chromium; fi
+      - name: Verify isolated owner-only native Studio publish
+        if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, 'Enable native Studio publishing')
+        env:
+          STUDIO_PAT: ${{ secrets.NUXT_STUDIO_GIT_GITHUB_TOKEN }}
         run: |
           set -eu
+          umask 077
           secret="$(printf 'a%.0s' {1..64})"
-          npx wrangler dev --local --local-protocol https --ip 127.0.0.1 --port 8799 --var "CMS_PREVIEW_SECRET:$secret" > /tmp/cms-preview-local.log 2>&1 &
+          printf 'CMS_PREVIEW_SECRET=%s\nNUXT_STUDIO_GIT_GITHUB_TOKEN=%s\nNUXT_PUBLIC_STUDIO_REPOSITORY_BRANCH=cms-publish-verification\nNUXT_STUDIO_REPOSITORY_BRANCH=cms-publish-verification\n' "$secret" "$STUDIO_PAT" > .dev.vars
+          env -u GITHUB_ACTIONS -u GITHUB_REF_NAME -u GITHUB_REPOSITORY npx wrangler dev --local --local-protocol https --ip 127.0.0.1 --port 8799 > "$RUNNER_TEMP/cms-studio-local.log" 2>&1 &
           proc=$!
-          trap 'kill "$proc" 2>/dev/null || true' EXIT
+          trap 'kill "$proc" 2>/dev/null || true; rm -f .dev.vars "$RUNNER_TEMP/cms-studio-local.log" /tmp/cms-auth-result /tmp/cms-cookies /tmp/cms-studio-session.json' EXIT
           for attempt in $(seq 1 35); do
             status="$(curl -ks --max-time 5 -o /dev/null -w '%{http_code}' https://127.0.0.1:8799/__nuxt_studio/auth/session || true)"
             [ "$status" = 403 ] && break
             sleep 2
           done
-          if [ "$status" != 403 ]; then tail -60 /tmp/cms-preview-local.log; exit 1; fi
+          test "$status" = 403
           ticket="$(CMS_TEST_KEY="$secret" node -e 'const {createHmac,randomBytes}=require("node:crypto");const exp=Math.floor(Date.now()/1000)+60,nonce=randomBytes(16).toString("hex");const mac=createHmac("sha256",process.env.CMS_TEST_KEY).update(["handoff",exp,nonce,"cms.meditoos.ir"].join(":")).digest("hex");console.log([exp,nonce,mac].join("."))')"
           status="$(curl -ks --max-time 15 -o /tmp/cms-auth-result -c /tmp/cms-cookies -w '%{http_code}' -H 'Origin: https://meditoos.ir' -H 'Content-Type: application/x-www-form-urlencoded' --data-urlencode "ticket=$ticket" https://127.0.0.1:8799/api/preview-login)"
-          if [ "$status" != 303 ]; then tail -60 /tmp/cms-preview-local.log; exit 1; fi
-          status="$(curl -ks --max-time 15 -o /dev/null -w '%{http_code}' -H 'Origin: https://meditoos.ir' -H 'Content-Type: application/x-www-form-urlencoded' --data-urlencode "ticket=$ticket" https://127.0.0.1:8799/api/preview-login)"
-          test "$status" = 403
-          session="$(awk '$6=="__Host-meditoos-cms"{print $7}' /tmp/cms-cookies)"
-          studio_session="$(awk '$6=="studio-session"{print $7}' /tmp/cms-cookies)"
-          test -n "$session"
-          test -n "$studio_session"
-          curl -k --fail --max-time 20 -sS -H "Cookie: __Host-meditoos-cms=$session; studio-session=$studio_session" https://127.0.0.1:8799/__nuxt_studio/auth/session > /tmp/cms-studio-session.json
-          node -e 'const j=require("/tmp/cms-studio-session.json");if(j.user?.providerId!=="cms-preview"||j.user.accessToken!=="")process.exit(1)'
-          curl -k --fail --max-time 45 -sS -H "Cookie: __Host-meditoos-cms=$session; studio-session=$studio_session; studio-session-check=true" https://127.0.0.1:8799/ > /tmp/cms-raw-page.html
-          grep -q 'Nuxt Studio' /tmp/cms-raw-page.html
-          grep -q 'data-meditoos-component="product-diagram"' /tmp/cms-raw-page.html
-          grep -q 'data-meditoos-component="catalog-label"' /tmp/cms-raw-page.html
-          for name in about services contact-us catalog production-catalog components; do
-            curl -k --fail --max-time 45 -sS -H "Cookie: __Host-meditoos-cms=$session; studio-session=$studio_session; studio-session-check=true" "https://127.0.0.1:8799/$name" > "/tmp/cms-$name.html"
-          done
-          grep -q 'data-meditoos-component="public-info"' /tmp/cms-about.html
-          grep -q 'data-meditoos-component="public-info"' /tmp/cms-services.html
-          grep -q 'data-meditoos-component="public-info"' /tmp/cms-contact-us.html
-          grep -q 'data-meditoos-component="product-catalog"' /tmp/cms-catalog.html
-          grep -q 'data-meditoos-component="additional-catalog"' /tmp/cms-production-catalog.html
-          grep -q 'Storefront.vue' /tmp/cms-components.html
-          curl -k --fail --max-time 20 -sS -H "Cookie: __Host-meditoos-cms=$session; studio-session=$studio_session" https://127.0.0.1:8799/__nuxt_studio/meta > /tmp/cms-studio-meta.json
-          node -e 'const j=require("/tmp/cms-studio-meta.json");if(!j.components||!Array.isArray(j.components.list))process.exit(1);const components=JSON.stringify(j.components.list).toLowerCase().replace(/[^a-z0-9]/g,"");for(const name of ["meditoosproductdiagram","meditooscataloglabel","meditoospublicinfo","meditoosadditionalcatalog","meditoosproductcatalog"])if(!components.includes(name)){console.error("Missing Studio component",name);process.exit(1)}'
-          node -e 'const j=require("/tmp/cms-studio-meta.json");console.log("Studio metadata keys",Object.keys(j));for(const k of ["files","content","collections","repository","navigation"]){if(k in j)console.log(k,JSON.stringify(j[k]).slice(0,4000))}'
-          npm install --prefix "$RUNNER_TEMP/studio-browser" --no-save --package-lock=false playwright-core
+          test "$status" = 303
+          replay="$(curl -ks --max-time 15 -o /dev/null -w '%{http_code}' -H 'Origin: https://meditoos.ir' -H 'Content-Type: application/x-www-form-urlencoded' --data-urlencode "ticket=$ticket" https://127.0.0.1:8799/api/preview-login)"
+          test "$replay" = 403
+          export CMS_TEST_SESSION="$(awk '$6=="__Host-meditoos-cms"{print $7}' /tmp/cms-cookies)"
+          export STUDIO_TEST_SESSION="$(awk '$6=="studio-session"{print $7}' /tmp/cms-cookies)"
+          test -n "$CMS_TEST_SESSION"
+          test -n "$STUDIO_TEST_SESSION"
+          curl -ks --fail --max-time 20 -H "Cookie: __Host-meditoos-cms=$CMS_TEST_SESSION; studio-session=$STUDIO_TEST_SESSION" https://127.0.0.1:8799/__nuxt_studio/auth/session > /tmp/cms-studio-session.json
+          node -e 'const j=require("/tmp/cms-studio-session.json");if(j.user?.providerId!=="cms-preview"||j.user.accessToken!==process.env.STUDIO_PAT)throw Error("Native owner session did not receive the intended credential")'
           export PLAYWRIGHT_MODULE="$RUNNER_TEMP/studio-browser/node_modules/playwright-core/index.mjs"
           export CHROME_PATH="$(command -v google-chrome || command -v chromium || true)"
-          if [ -z "$CHROME_PATH" ]; then "$RUNNER_TEMP/studio-browser/node_modules/.bin/playwright-core" install chromium; fi
-          export CMS_TEST_SESSION="$session"
-          export STUDIO_TEST_SESSION="$studio_session"
-          node --input-type=module <<'JS'
-          const {chromium}=await import(process.env.PLAYWRIGHT_MODULE)
-          const b=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined,args:['--no-sandbox','--ignore-certificate-errors']})
-          try{
-            for(const viewport of [{width:1366,height:900},{width:390,height:844}]){
-            const context=await b.newContext({viewport,ignoreHTTPSErrors:true,hasTouch:viewport.width<500,isMobile:viewport.width<500})
-            await context.addCookies([{name:'__Host-meditoos-cms',value:process.env.CMS_TEST_SESSION,url:'https://127.0.0.1:8799/',secure:true,httpOnly:true},{name:'studio-session',value:process.env.STUDIO_TEST_SESSION,url:'https://127.0.0.1:8799/',secure:true,httpOnly:true},{name:'studio-session-check',value:'true',url:'https://127.0.0.1:8799/',secure:true}])
-            const page=await context.newPage()
-            page.on('pageerror',e=>console.log('Browser error:',e.message.slice(0,180)))
-            await page.route('**/*',route=>{const url=new URL(route.request().url());return url.hostname==='127.0.0.1'?route.continue():route.abort()})
-            page.on('response',r=>{if(r.url().includes('/__nuxt_studio')||r.status()>=400)console.log('HTTP',r.status(),new URL(r.url()).pathname)})
-            if(viewport.width<500){
-              await page.goto('https://127.0.0.1:8799/',{waitUntil:'domcontentloaded'})
-              await page.locator('.studio-preview-content').waitFor({state:'visible',timeout:15000})
-              const preview=await page.locator('.studio-preview-content').evaluate(el=>({client:el.clientWidth,scroll:el.scrollWidth}))
-              if(preview.client<viewport.width-40||preview.scroll>preview.client+2)throw Error('Closed mobile preview is not readable: '+JSON.stringify(preview))
-            }
-            const response=await page.goto('https://127.0.0.1:8799/?studio=1',{waitUntil:'domcontentloaded'})
-            console.log('Preview page status',response?.status(),'cookie names',(await context.cookies()).map(c=>c.name).join(','))
-            if(response?.status()!==200)throw Error('Raw preview page did not load')
-            await page.locator('nuxt-studio').waitFor({state:'attached',timeout:30000})
-            await page.waitForFunction(()=>Boolean(customElements.get('nuxt-studio')),{},{timeout:30000})
-            await page.locator('body[data-studio-active="true"]').waitFor({state:'attached',timeout:45000})
-            await page.waitForTimeout(3000)
-            const studio=page.locator('nuxt-studio')
-            const visibility=await studio.evaluate(el=>({text:Array.from(el.shadowRoot?.querySelectorAll('button,[role="treeitem"],h1,h2,h3,p,span')||[]).map(n=>({text:n.textContent?.trim().slice(0,100),aria:n.getAttribute('aria-label'),title:n.getAttribute('title')})).filter(n=>n.text||n.aria||n.title).slice(0,160),worker:!!navigator.serviceWorker?.controller}))
-            console.log('Editor UI diagnostic',JSON.stringify(visibility))
-            if(viewport.width<500){
-              console.log('Mobile actual editor layout',JSON.stringify(await studio.evaluate(el=>{
-                const target=Array.from(el.shadowRoot?.querySelectorAll('span')||[]).find(n=>n.textContent?.trim()==='Meditoos Product Diagram')
-                const chain=[];let n=target;
-                while(n&&chain.length<20){const b=n.getBoundingClientRect(),s=getComputedStyle(n);chain.push({tag:n.tagName,cls:n.getAttribute('class')?.slice(0,160),display:s.display,visibility:s.visibility,position:s.position,width:b.width,height:b.height,x:b.x,y:b.y,overflow:s.overflow});n=n.parentElement||n.getRootNode()?.host}
-                return {innerWidth,visual:visualViewport?.width,chain}
-              })))
-            }
-            await studio.getByText('Meditoos Product Diagram',{exact:true}).first().waitFor({state:'visible',timeout:20000})
-            await studio.getByText('Meditoos Catalog Label',{exact:true}).first().waitFor({state:'visible',timeout:20000})
-            const uiButtons=await studio.evaluate(el=>Array.from(el.shadowRoot?.querySelectorAll('button')||[]).map(n=>({text:n.innerText?.trim().slice(0,80),aria:n.getAttribute('aria-label'),title:n.getAttribute('title')})).filter(x=>x.text||x.aria||x.title))
-            console.log('Content controls:',JSON.stringify(uiButtons))
-            if(viewport.width>=500){
-              const editor=studio.locator('.tiptap[contenteditable="true"]').first()
-              await editor.waitFor({state:'visible',timeout:15000})
-              await editor.locator('p').first().click()
-              await page.keyboard.press('Home')
-              await page.keyboard.press('Enter')
-              await page.keyboard.press('ArrowUp')
-              await page.keyboard.press('Home')
-              await page.keyboard.type('/Meditoos')
-              await page.waitForTimeout(800)
-              console.log('Slash menu and editor:',await studio.evaluate(el=>Array.from(el.shadowRoot?.querySelectorAll('[role="option"],[role="menuitem"],button,[contenteditable=true],span')||[]).map(n=>n.textContent?.trim().slice(0,100)).filter(Boolean).slice(-100)))
-              console.log('Editor text',await editor.innerText())
-              const block=studio.getByText('Meditoos Additional Catalog',{exact:true}).last()
-              await block.waitFor({state:'visible',timeout:15000})
-              await block.click()
-              await studio.getByText('Meditoos Additional Catalog',{exact:true}).first().waitFor({state:'visible',timeout:15000})
-              console.log('Inserted additional catalog using the visual editor slash menu into a disposable local draft')
-              await page.locator('[data-meditoos-component="additional-catalog"]').waitFor({state:'attached',timeout:15000})
-              await studio.locator('button').filter({hasText:/^Content$/}).first().click({timeout:10000})
-              await page.waitForTimeout(800)
-              console.log('Content tree controls:',await studio.evaluate(el=>Array.from(el.shadowRoot?.querySelectorAll('button,[role="treeitem"],a,span')||[]).map(n=>({text:n.textContent?.trim().slice(0,80),aria:n.getAttribute('aria-label')})).filter(x=>x.text||x.aria).slice(0,120)))
-            }
-            await page.locator('[data-meditoos-component="product-diagram"] svg').waitFor({state:'attached',timeout:20000})
-            await page.locator('[data-meditoos-component="catalog-label"] .sample-label').waitFor({state:'attached',timeout:20000})
-            if(viewport.width<500){
-              await page.locator('.studio-preview-content').waitFor({state:'hidden',timeout:15000})
-              console.log('Verified mobile Studio opens without a squeezed content preview',viewport.width)
-            }else{
-              const layout=await page.locator('.studio-preview-content').evaluate(el=>({client:el.clientWidth,scroll:el.scrollWidth,dir:getComputedStyle(el).direction}))
-              if(layout.dir!=='rtl'||layout.scroll>layout.client+2)throw Error('Preview content overflow: '+JSON.stringify(layout))
-              console.log('Verified official Studio and responsive existing components at',viewport.width,layout)
-            }
-            // Navigate to a second document via its actual isolated CMS route.
-            await page.goto('https://127.0.0.1:8799/catalog?studio=1',{waitUntil:'domcontentloaded'})
-            await page.locator('body[data-studio-active="true"]').waitFor({state:'attached',timeout:30000})
-            await page.locator('nuxt-studio').getByText('Meditoos Product Catalog',{exact:true}).first().waitFor({state:'visible',timeout:20000})
-            console.log('Verified second document opens in native Studio',viewport.width)
-            await context.close()
-            }
-          }finally{await b.close()}
-          JS
-      - name: Deploy isolated preview only
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+          node verify-studio-publish.mjs
+      - name: Deploy CMS worker only
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: 6b69469c755b76ca66f2e7bb9fec45dd
         run: npx wrangler deploy --keep-vars
-      - name: Verify preview denies anonymous access
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+      - name: Install owner-only Studio GitHub credential as encrypted worker secret
+        if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, 'Enable native Studio publishing')
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: 6b69469c755b76ca66f2e7bb9fec45dd
+          STUDIO_PAT: ${{ secrets.NUXT_STUDIO_GIT_GITHUB_TOKEN }}
+        run: |
+          set -eu
+          test -n "$STUDIO_PAT"
+          printf '%s' "$STUDIO_PAT" | npx wrangler secret put NUXT_STUDIO_GIT_GITHUB_TOKEN
+      - name: Verify anonymous users cannot access Studio
         run: |
           for attempt in $(seq 1 12); do
             status="$(curl -sS -o /dev/null -w '%{http_code}' https://cms.meditoos.ir/__nuxt_studio/auth/session || true)"
