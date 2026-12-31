@@ -1,6 +1,7 @@
 export default defineNuxtConfig({
   srcDir:'.',
   compatibilityDate: '2026-12-01',
+  components:[{path:'~/components/content',global:true,pathPrefix:false}],
   modules: ['@nuxt/content','nuxt-studio'],
   content: { experimental:{sqliteConnector:'native'}, database: { type:'d1', bindingName:'CONTENT_DB' } },
   studio: {
