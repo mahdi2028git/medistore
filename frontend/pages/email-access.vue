@@ -59,13 +59,13 @@ async function run(action){
    <template v-if="googleEmail&&status?.authEnabled">
     <p>ایمیل حساب گوگل:</p><strong><bdi>{{googleEmail}}</bdi></strong>
     <p>کد تأیید را دریافت کنید تا وارد مدیتوس شوید یا حساب جدیدتان ساخته شود.</p>
-    <EmailOtpEntry :email="googleEmail" :online="online" :auto-send="false" @use-password="navigateTo('/login?next='+next)" @unavailable="()=>{}"/>
+    <EmailOtpEntry :email="googleEmail" :online="online" :auto-send="false" @use-password="navigateTo('/login?next='+next)"/>
    </template>
    <p v-else>دریافت کد این حساب فعلاً در دسترس نیست. دوباره از صفحه ورود اقدام کنید.</p>
   </template>
   <p v-else-if="!status?.enabled">این امکان هنوز فعال نیست.</p>
   <template v-else-if="completed"><p role="status">{{message}}</p><a v-if="completed==='reset'" :href="'/login?next='+next">ورود با رمز جدید</a><a v-else :href="next==='production-register'?'/production/register':'/'+next">ادامه به حساب یا خرید</a></template>
-  <form v-else-if="token" @submit.prevent="run('finish')">
+  <form v-else-if="token&&(!verifyOnly||!manualVisible)" @submit.prevent="run('finish')">
    <label v-if="purpose==='reset'&&shortCode(token)">ایمیل حساب<input v-model.trim="email" type="email" autocomplete="email" dir="ltr" required maxlength="254"></label>
    <label v-if="purpose==='reset'">رمز عبور جدید (حداقل ۹ کاراکتر)<input v-model="password" type="password" autocomplete="new-password" required minlength="9" maxlength="128"></label>
    <label v-if="purpose==='reset'">تکرار رمز عبور جدید<input v-model="repeat" type="password" autocomplete="new-password" required minlength="9" maxlength="128"></label>
@@ -84,7 +84,7 @@ async function run(action){
    <p v-else>ابتدا با حساب خود وارد مدیتوس شوید.</p>
   </template>
   <template v-else>
-   <button v-if="!resetFirst" :disabled="busy" @click="run('verify')">ارسال تأیید به ایمیل حسابِ واردشده</button>
+   <p v-if="!resetFirst">برای تأیید ایمیل ابتدا وارد حساب خود شوید.</p>
    <p v-if="!status.publicEnabled">این امکان در حال حاضر فقط برای حساب آزمایشی مجاز است.</p>
    <p>برای بازیابی، ایمیلی را بنویسید که قبلاً در حساب خود تأیید کرده‌اید.</p>
    <form @submit.prevent="run('reset')">
