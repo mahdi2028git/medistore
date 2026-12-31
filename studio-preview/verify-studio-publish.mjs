@@ -3,7 +3,7 @@ const { chromium }=await import(process.env.PLAYWRIGHT_MODULE)
 const base='https://127.0.0.1:8799'
 const testBranch='cms-publish-verification'
 const expectedFile='studio-preview/content/index.md'
-const marker='Meditoos Studio publication verification '+process.env.GITHUB_RUN_ID
+const marker='Meditoos Studio publication verification '+process.env.GITHUB_RUN_ID+'-'+process.env.GITHUB_RUN_ATTEMPT
 const b=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined,args:['--no-sandbox','--ignore-certificate-errors']})
 try{
   const ctx=await b.newContext({viewport:{width:1366,height:900},ignoreHTTPSErrors:true})
