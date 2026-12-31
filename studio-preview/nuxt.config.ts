@@ -6,9 +6,9 @@ export default defineNuxtConfig({
   studio: {
     route:'/admin',
     repository:{provider:'github',owner:'mahdi2028git',repo:'medistore',branch:'feat/raw-nuxt-studio-cms-preview'},
-    i18n:{defaultLocale:'fa'}
+    i18n:{defaultLocale:'en'}
   },
   nitro:{preset:'cloudflare_module'},
   devtools:{enabled:false},
-  app:{head:{title:'Nuxt Studio | مدیتوس',htmlAttrs:{lang:'fa',dir:'rtl'},meta:[{name:'robots',content:'noindex,nofollow'}]}},
+  app:{head:{title:'Nuxt Studio',htmlAttrs:{lang:'en',dir:'ltr'},meta:[{name:'robots',content:'noindex,nofollow'}], script:[{key:'open-studio',innerHTML:"try{if(new URLSearchParams(location.search).get('studio')==='1'){localStorage.setItem('studio-active',JSON.stringify({active:true,feature:'content',fsPath:'/'}))}}catch{}",tagPriority:'critical'}]}},
 })
