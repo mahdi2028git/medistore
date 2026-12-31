@@ -1,4 +1,5 @@
-import { CMS_COOKIE,key,token,valid } from '../utils/preview-auth'
+import { CMS_COOKIE,key,token,valid,studioPassword,previewUser } from '../utils/preview-auth'
+import {useSession} from 'h3'
 export default defineEventHandler(async event=>{
   setHeader(event,'Cache-Control','private, no-store')
   if(getHeader(event,'origin')!=='https://meditoos.ir'||!String(getHeader(event,'content-type')||'').startsWith('application/x-www-form-urlencoded'))throw createError({statusCode:403})
@@ -15,7 +16,11 @@ export default defineEventHandler(async event=>{
   await db.prepare('DELETE FROM cms_preview_handoffs WHERE expires<=?').bind(now).run()
   const taken=await db.prepare('INSERT OR IGNORE INTO cms_preview_handoffs(nonce,expires) VALUES(?,?)').bind(nonce,now+60).run()
   if(taken.meta.changes!==1)throw createError({statusCode:403})
+  // Owner permission was verified by the one-time handoff above. Studio's
+  // internal routes also need the encrypted session used by its official module.
+  const studio=await useSession(event,{name:'studio-session',password:studioPassword(secret),cookie:{secure:true,httpOnly:true,sameSite:'strict',path:'/',maxAge:1800}})
+  await studio.update({user:previewUser})
   setCookie(event,CMS_COOKIE,token(secret,'session',1800),{httpOnly:true,secure:true,sameSite:'strict',path:'/',maxAge:1800})
   setCookie(event,'studio-session-check','true',{httpOnly:false,secure:true,sameSite:'strict',path:'/',maxAge:1800})
-  return sendRedirect(event,'/',303)
+  return sendRedirect(event,'/?studio=1',303)
 })

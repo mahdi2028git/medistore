@@ -15,3 +15,7 @@ export function valid(secret:string,kind:string,value:unknown,ttl:number) {
   if(parts.length!==3||!/^\d{10}$/.test(exp)||!Number.isSafeInteger(expires)||expires<=now||expires>now+ttl||!(/^[a-f0-9]{32}$/.test(nonce))||!(/^[a-f0-9]{64}$/.test(mac)))return false
   return timingSafeEqual(Buffer.from(mac),Buffer.from(sign(secret,kind,expires,nonce)))
 }
+
+// Distinct domain-separated signing key for Studio's own encrypted H3 session.
+export function studioPassword(secret:string){return createHmac('sha256',secret).update('nuxt-studio-session-v1').digest('hex')}
+export const previewUser={name:'Main administrator (preview)',email:'preview@meditoos.invalid',provider:'github',providerId:'cms-preview',avatar:'',accessToken:''}

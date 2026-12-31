@@ -48,32 +48,38 @@ jobs:
           status="$(curl -ks --max-time 15 -o /dev/null -w '%{http_code}' -H 'Origin: https://meditoos.ir' -H 'Content-Type: application/x-www-form-urlencoded' --data-urlencode "ticket=$ticket" https://127.0.0.1:8799/api/preview-login)"
           test "$status" = 403
           session="$(awk '$6=="__Host-meditoos-cms"{print $7}' /tmp/cms-cookies)"
+          studio_session="$(awk '$6=="studio-session"{print $7}' /tmp/cms-cookies)"
           test -n "$session"
-          curl -k --fail --max-time 20 -sS -H "Cookie: __Host-meditoos-cms=$session" https://127.0.0.1:8799/__nuxt_studio/auth/session > /tmp/cms-studio-session.json
+          test -n "$studio_session"
+          curl -k --fail --max-time 20 -sS -H "Cookie: __Host-meditoos-cms=$session; studio-session=$studio_session" https://127.0.0.1:8799/__nuxt_studio/auth/session > /tmp/cms-studio-session.json
           node -e 'const j=require("/tmp/cms-studio-session.json");if(j.user?.providerId!=="cms-preview"||j.user.accessToken!=="")process.exit(1)'
-          curl -k --fail --max-time 45 -sS -H "Cookie: __Host-meditoos-cms=$session; studio-session-check=true" https://127.0.0.1:8799/ > /tmp/cms-raw-page.html
+          curl -k --fail --max-time 45 -sS -H "Cookie: __Host-meditoos-cms=$session; studio-session=$studio_session; studio-session-check=true" https://127.0.0.1:8799/ > /tmp/cms-raw-page.html
           grep -q 'Nuxt Studio' /tmp/cms-raw-page.html
+          curl -k --fail --max-time 20 -sS -H "Cookie: __Host-meditoos-cms=$session; studio-session=$studio_session" https://127.0.0.1:8799/__nuxt_studio/meta > /tmp/cms-studio-meta.json
+          node -e 'const j=require("/tmp/cms-studio-meta.json");if(!j.components||!Array.isArray(j.components.list))process.exit(1)'
           npm install --prefix "$RUNNER_TEMP/studio-browser" --no-save --package-lock=false playwright-core
           export PLAYWRIGHT_MODULE="$RUNNER_TEMP/studio-browser/node_modules/playwright-core/index.mjs"
           export CHROME_PATH="$(command -v google-chrome || command -v chromium || true)"
           if [ -z "$CHROME_PATH" ]; then "$RUNNER_TEMP/studio-browser/node_modules/.bin/playwright-core" install chromium; fi
           export CMS_TEST_SESSION="$session"
+          export STUDIO_TEST_SESSION="$studio_session"
           node --input-type=module <<'JS'
           const {chromium}=await import(process.env.PLAYWRIGHT_MODULE)
           const b=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined,args:['--no-sandbox']})
           try{
             const context=await b.newContext({viewport:{width:1366,height:900},ignoreHTTPSErrors:true})
-            await context.addCookies([{name:'__Host-meditoos-cms',value:process.env.CMS_TEST_SESSION,url:'https://127.0.0.1:8799/',secure:true,httpOnly:true},{name:'studio-session-check',value:'true',url:'https://127.0.0.1:8799/',secure:true}])
+            await context.addCookies([{name:'__Host-meditoos-cms',value:process.env.CMS_TEST_SESSION,url:'https://127.0.0.1:8799/',secure:true,httpOnly:true},{name:'studio-session',value:process.env.STUDIO_TEST_SESSION,url:'https://127.0.0.1:8799/',secure:true,httpOnly:true},{name:'studio-session-check',value:'true',url:'https://127.0.0.1:8799/',secure:true}])
             const page=await context.newPage()
             page.on('pageerror',e=>console.log('Browser error:',e.message.slice(0,180)))
             await page.route('**/*',route=>{const url=new URL(route.request().url());return url.hostname==='127.0.0.1'?route.continue():route.abort()})
             page.on('response',r=>{if(r.url().includes('/__nuxt_studio')||r.status()>=400)console.log('HTTP',r.status(),new URL(r.url()).pathname)})
-            const response=await page.goto('https://127.0.0.1:8799/',{waitUntil:'domcontentloaded'})
+            const response=await page.goto('https://127.0.0.1:8799/?studio=1',{waitUntil:'domcontentloaded'})
             console.log('Preview page status',response?.status(),'cookie names',(await context.cookies()).map(c=>c.name).join(','))
             if(response?.status()!==200)throw Error('Raw preview page did not load')
             await page.locator('nuxt-studio').waitFor({state:'attached',timeout:30000})
             await page.waitForFunction(()=>Boolean(customElements.get('nuxt-studio')),{},{timeout:30000})
-            console.log('Verified upstream Nuxt Studio custom element for authenticated preview owner')
+            await page.locator('body[data-studio-active="true"]').waitFor({state:'attached',timeout:45000})
+            console.log('Verified Nuxt Studio editor is actually open with official metadata session')
           }finally{await b.close()}
           JS
       - name: Deploy isolated preview only

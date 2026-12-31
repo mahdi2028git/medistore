@@ -1,12 +1,8 @@
 ---
 title: Nuxt Studio
-description: محتوای آزمایشی و مستقل
+description: An isolated preview
 ---
 
 # Nuxt Studio
 
-این صفحه صرفاً یک محتوای آزمایشی است، جدا از فروشگاه مدیتوس. متن را در ویرایشگر خام Nuxt Studio تغییر دهید.
-
-## Markdown + MDC
-
-این بخش یک نمونه‌ی ساده از محتوای Nuxt Content است.
+Welcome to Nuxt Content. Edit this sample Markdown page with Nuxt Studio.

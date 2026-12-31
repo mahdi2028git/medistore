@@ -23,5 +23,15 @@
       "database_name": "meditoos-cms-preview-db",
       "database_id": "0e06d7aa-d7f7-41c6-bd4a-8c069ffb9056"
     }
-  ]
+  ],
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "redact_query_string": true,
+    "logs": {
+      "enabled": true,
+      "invocation_logs": true,
+      "persist": true
+    }
+  }
 }
