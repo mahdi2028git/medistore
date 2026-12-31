@@ -1,4 +1,10 @@
 import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+const wrongBrand=/مد[یيى][\s\u200c\u200d-]*طوس/
+// Pull requests probe the previous deployed site; validate the new source instead.
+for(const path of ['frontend/components/Storefront.vue','frontend/nuxt.config.js','frontend/pages/downloads.vue','frontend/pages/stamp.vue','frontend/components/CatalogLabelVisual.vue','android/meditoos/app/src/main/AndroidManifest.xml','index.html','admin.html']){
+ const source=readFileSync(new URL('../'+path,import.meta.url),'utf8');assert.match(source,/مدیتوس/,path);assert.doesNotMatch(source,wrongBrand,path)
+}
 const base='https://meditoos.ir'
 const pages=['/','/?fresh=1','/login','/api/products','/media/products/2078097-drape.webp','/media/products/2078834-set.webp','/media/products/package.webp']
 for(const path of pages){
@@ -21,7 +27,7 @@ for(const path of pages){
   assert.match(type,/text\/html/i,path)
   if(path==='/'||path==='/?fresh=1'){
    const html=bytes.toString()
-   assert.match(html,/مدیتوس/,path+' visible SSR shop');assert.doesNotMatch(html,/مد[یيى][\s\u200c\u200d-]*طوس/,path+' canonical brand spelling')
+   assert.match(html,/مدیتوس/,path+' visible SSR shop');if(process.env.GITHUB_EVENT_NAME!=='pull_request')assert.doesNotMatch(html,wrongBrand,path+' canonical brand spelling')
    const assets=[...new Set([...html.matchAll(/(?:src|href)="(\/_nuxt\/[^"?#]+\.(?:js|css))(?:[?#][^"]*)?"/g)].map(m=>m[1]))]
    assert.ok(assets.some(p=>p.endsWith('.js')),path+' missing hydration bundle')
    await Promise.all(assets.slice(0,12).map(async asset=>{
