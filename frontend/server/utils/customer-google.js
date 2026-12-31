@@ -8,6 +8,9 @@ export function googleConfig(env){
  const client=env?.MEDITOOS_GOOGLE_CLIENT_ID,secret=env?.MEDITOOS_GOOGLE_CLIENT_SECRET
  return env?.MEDITOOS_GOOGLE_ENABLED==='1'&&typeof client==='string'&&/^[a-zA-Z0-9._-]+\.apps\.googleusercontent\.com$/.test(client)&&typeof secret==='string'&&secret.length>=12?{client,secret}:null
 }
+export class GoogleLoginError extends Error {
+ constructor(reason,message){super(message);this.name='GoogleLoginError';this.reason=reason}
+}
 const random=()=>randomBytes(32).toString('base64url')
 export function challenge(next,now=Date.now()){return {state:random(),nonce:random(),verifier:random(),next:destination(next),auto:typeof next!=='string'||!['account','cart','orders','production-register'].includes(next),expires:now+600000}}
 export function validChallenge(record,state,now=Date.now()){
@@ -22,7 +25,9 @@ export async function identityFromToken(token,client,nonce,{keys=jwks,now=Date.n
  if(typeof token!=='string'||token.length>16000)throw Error('Invalid ID token')
  const {payload}=await jwtVerify(token,keys,{algorithms:['RS256'],issuer:['https://accounts.google.com','accounts.google.com'],audience:client,requiredClaims:['sub','iat','exp','nonce','email','email_verified'],maxTokenAge:'10 minutes',clockTolerance:5,currentDate:new Date(now)})
  const email=typeof payload.email==='string'?payload.email.trim().toLowerCase():''
- if(payload.nonce!==nonce||payload.email_verified!==true||!/^\S+@gmail\.com$/.test(email)||email.length>254||typeof payload.sub!=='string'||!/^[a-zA-Z0-9_-]{1,255}$/.test(payload.sub)||typeof payload.azp!=='undefined'&&payload.azp!==client||Array.isArray(payload.aud)&&payload.aud.length!==1)throw Error('Invalid Google identity')
+ if(payload.nonce!==nonce||email.length>254||typeof payload.sub!=='string'||!/^[a-zA-Z0-9_-]{1,255}$/.test(payload.sub)||typeof payload.azp!=='undefined'&&payload.azp!==client||Array.isArray(payload.aud)&&payload.aud.length!==1)throw Error('Invalid Google identity')
+ if(payload.email_verified!==true)throw new GoogleLoginError('verify_google_email','Google email is not verified')
+ if(!/^[^\s@]+@gmail\.com$/.test(email))throw new GoogleLoginError('email_method','Google email is not a supported Gmail address')
  return {subject:payload.sub,email,name:(typeof payload.name==='string'?payload.name.trim().slice(0,100):'')||email.split('@')[0].slice(0,100)}
 }
 export async function exchange(config,record,code,request=fetch){
@@ -51,6 +56,7 @@ export async function accountForGoogle(db,identity){
   ])
  }
  const user=await linked()
+ if(!user&&existing)throw new GoogleLoginError('link_required','Account requires verified linking')
  if(!user||user.email!==email||user.google_email!==email||user.role!=='customer')throw Error('Account requires verified linking')
  return user
 }
