@@ -6,7 +6,7 @@ const pages = {
   contact: {title:'تماس با ما',path:'/contact-us',description:'شماره تماس و نشانی مدیتوس برای استعلام محصولات، سفارش سازمانی و پشتیبانی.'}
 }
 const page = pages[props.kind]
-useSeoMeta({title:page.title+' | مدیتوس',description:page.description,ogTitle:page.title+' | مدیتوس',ogDescription:page.description})
+useSeoMeta({title:page.title+' | مدیتوس',description:page.description,ogTitle:page.title+' | مدیتوس',ogSiteName:'مدیتوس',ogDescription:page.description})
 useHead({link:[{rel:'canonical',href:'https://meditoos.ir'+page.path}]})
 </script>
 
