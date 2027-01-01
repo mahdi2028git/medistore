@@ -2,14 +2,17 @@
 import SabaSearchCombobox from '../components/SabaSearchCombobox.vue'
 import {computed,ref,onMounted} from 'vue'
 import {customerOrderUnit} from '../shared/saba-customer-production-order.mjs'
+import {wholesalePrefill} from '../shared/storefront-wholesale.mjs'
 import {rankProducts} from '../shared/product-name-search.mjs'
 import {digits,solar,tehranToday} from '../shared/saba-survey.mjs'
 useHead({title:'ثبت سفارش تولید مدیتوس',meta:[{name:'robots',content:'noindex,follow'},{name:'referrer',content:'no-referrer'}]})
+const route=useRoute();let wholesaleApplied=false
 const today=tehranToday(),customer=ref(''),phone=ref(''),delivery=ref(''),note=ref(''),website=ref('')
 const products=ref([]),loading=ref(true),catalogError=ref(''),query=ref(''),selected=ref(null),quantity=ref(''),color=ref(''),size=ref(''),print=ref(''),lines=ref([])
 const busy=ref(false),message=ref(''),receipt=ref(''),pending=ref(null)
 const fa=v=>String(v??'').replace(/\d/g,d=>'۰۱۲۳۴۵۶۷۸۹'[d])
 const qty=v=>{const n=Number(digits(String(v)).trim());return Number.isSafeInteger(n)&&n>=1&&n<=1000000?n:null}
+const wholesaleMode=computed(()=>route.query.wholesale==='1')
 const semantic=ref(null),semanticBusy=ref(false);let semanticEpoch=0
 function clearSemantic(){semanticEpoch++;semantic.value=null;semanticBusy.value=false}
 const localChoices=computed(()=>rankProducts(products.value.map(p=>({...p,code:p.code??String(p.id)})),query.value))
@@ -22,7 +25,7 @@ const picked=computed(()=>choices.value.find(p=>p.id===Number(selected.value)))
 const due=computed(()=>solar(delivery.value))
 const locked=computed(()=>busy.value||!!pending.value||!!receipt.value)
 const valid=computed(()=>!!customer.value.trim()&&!!phone.value.trim()&&due.value&&due.value>=today&&lines.value.length>0&&lines.value.every(l=>qty(l.quantity)!==null))
-async function load(){loading.value=true;catalogError.value='';try{const data=await $fetch('/api/products',{retry:0});if(!Array.isArray(data))throw Error();products.value=data.map(p=>({...p,unit:customerOrderUnit(p)})).filter(p=>p.unit);if(!products.value.length)catalogError.value='محصول قابل سفارش در حال حاضر دریافت نشد.'}catch{catalogError.value='فهرست محصولات موقتاً در دسترس نیست.'}finally{loading.value=false}}
+async function load(){loading.value=true;catalogError.value='';try{const data=await $fetch('/api/products',{retry:0});if(!Array.isArray(data))throw Error();products.value=data.map(p=>({...p,unit:customerOrderUnit(p)})).filter(p=>p.unit);if(!products.value.length)catalogError.value='محصول قابل سفارش در حال حاضر دریافت نشد.';else if(!wholesaleApplied){const prefill=wholesalePrefill(route.query,products.value);if(prefill){wholesaleApplied=true;if(!note.value)note.value=prefill.note;if(prefill.line&&!lines.value.length)lines.value.push(prefill.line)}}}catch{catalogError.value='فهرست محصولات موقتاً در دسترس نیست.'}finally{loading.value=false}}
 onMounted(load)
 function add(){
  if(locked.value||!picked.value||qty(quantity.value)===null||lines.value.length>=50)return
@@ -43,7 +46,7 @@ async function submit(){
 <template>
  <main dir="rtl" class="order-page">
   <NuxtLink to="/" class="back">بازگشت به مدیتوس</NuxtLink>
-  <header class="card title"><h1>ثبت سفارش تولید</h1><p>درخواست خرید سازمانی برای محصولات مدیتوس؛ پس از بررسی بازرگانی، امکان تولید، قیمت و تحویل مشخص می‌شود.</p><small>تاریخ درخواست: {{fa(today)}}</small></header>
+  <header class="card title"><h1>ثبت سفارش تولید</h1><p>درخواست خرید سازمانی برای محصولات مدیتوس؛ پس از بررسی بازرگانی، امکان تولید، قیمت و تحویل مشخص می‌شود.</p><small>تاریخ درخواست: {{fa(today)}}</small><p v-if="wholesaleMode">استعلام خرید عمده است؛ تعداد پیشنهادی را می‌توانید قبل از ثبت تغییر دهید.</p><NuxtLink v-else to="/wholesale" class="back">استعلام قیمت عمده</NuxtLink></header>
   <template v-if="!receipt">
    <section class="card"><h2>اطلاعات درخواست‌کننده</h2><label>نام مشتری / بیمارستان<input v-model="customer" maxlength="120" autocomplete="organization" :disabled="locked" required></label><label>شماره تماس<input v-model="phone" type="tel" inputmode="tel" maxlength="32" autocomplete="tel" :disabled="locked" required></label><label>تاریخ موردنیاز تحویل (شمسی)<input v-model="delivery" placeholder="۱۴۰۵/۱۰/۲۰" inputmode="numeric" maxlength="10" :disabled="locked" required></label><small>تاریخ موردنیاز شماست، نه تعهد تحویل.</small><label class="trap" aria-hidden="true">وب‌سایت<input v-model="website" tabindex="-1" autocomplete="off"></label></section>
    <section class="card"><h2>افزودن محصول</h2><p v-if="loading">در حال دریافت محصولات…</p><p v-else-if="catalogError" role="alert">{{catalogError}} <button :disabled="locked" @click="load">تلاش مجدد</button></p><template v-else>
