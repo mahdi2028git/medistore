@@ -11,6 +11,7 @@ const selected=ref('')
 const product=computed(()=>products.value.find(p=>String(p.id)===selected.value)??null)
 const source=computed(()=>wholesaleSource(route.query.source))
 const orderLink=quantity=>product.value?wholesaleLink(product.value.id,quantity,source.value):'/production-order'
+const generalLink=computed(()=>'/production-order?wholesale=1'+(source.value?'&source='+source.value:''))
 const fa=new Intl.NumberFormat('fa-IR')
 </script>
 
@@ -48,7 +49,7 @@ const fa=new Intl.NumberFormat('fa-IR')
     <p class="hint">در فرم بعد می‌توانید تعداد و مشخصات را اصلاح کنید، کالاهای دیگر اضافه کنید، موعد موردنیاز را بنویسید و درخواست را ثبت کنید. هیچ سفارشی خودکار ثبت نمی‌شود.</p>
    </template>
    <p v-else>در حال حاضر کالای فعال برای این درخواست دریافت نشده است.</p>
-   <a class="secondary" href="/production-order?wholesale=1">فرم عمومی درخواست خرید سازمانی</a>
+   <a class="secondary" :href="generalLink">فرم عمومی درخواست خرید سازمانی</a>
   </section>
   <section class="two">
    <article class="card">
